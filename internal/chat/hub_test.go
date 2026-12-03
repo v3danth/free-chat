@@ -56,7 +56,7 @@ func (ownImages) Attach(_ context.Context, mediaID, owner uint64) (media.Attachm
 	if mediaID != owner {
 		return media.Attachment{}, media.ErrNotOwner
 	}
-	return media.AttachmentOf(mediaID, "key", 0), nil
+	return media.AttachmentOf(mediaID, "key", 0, false), nil
 }
 
 type memBlocks struct {

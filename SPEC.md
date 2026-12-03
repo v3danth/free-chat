@@ -171,9 +171,23 @@ shows the right way up.
   "width": 1280, "height": 960 }
 ```
 Errors: 413 too large, 415 not an image, 403 a banned image, 429 more than
-20 uploads in 10 minutes. A 415 for a HEIC photo says "HEIC photos are not
+20 uploads in 10 minutes, 503 the image could not be processed right now
+(try again later). A 415 for a HEIC photo says "HEIC photos are not
 supported yet. Choose a JPEG or PNG." A 415 for a moving (animated) WebP
 says "Moving WebP images are not supported. Send it as a GIF."
+
+Each upload is checked by a local NSFW classifier sidecar over HTTP
+(`POST` of the processed bytes to `CLASSIFIER_ADDR`, expecting JSON
+`{"score": 0.0..1.0}`). No image data leaves your infrastructure. If the
+classifier is unreachable, times out (`CLASSIFIER_TIMEOUT`, default 5 s),
+or returns a malformed response or out-of-range score, the upload fails
+closed with `503` and no files or database row are saved. Images scoring
+at or above `NSFW_THRESHOLD` (default `0.85`) are stored with
+`sensitive = true` and a heavily blurred `blur/<key>.jpg` variant (48 px
+downscale, 320 px upscale, Gaussian blur sigma 12, JPEG quality 60).
+Message `image` payloads set `sensitive: true` and point `thumb_url` at
+`/media/t/{ticket}/blur` (refusing `/thumb`), so the web client shows the
+blurred image with a tap-to-reveal prompt and fetches `/full` only on tap.
 
 "Too large" also covers images that would take too much memory to open,
 even when the file is small. A progressive JPEG counts about 4 bytes more
@@ -259,7 +273,7 @@ copy. Staff can open any image, including hidden ones. Their copy has their
 name on it. The server writes each such open to the moderation log as
 `view_media`. Anyone else gets `404`.
 
-### GET /media/t/{ticket}/{full|thumb} → 200
+### GET /media/t/{ticket}/{full|thumb|blur} → 200
 An image someone shared. Message events and revealed profile photos include
 these URLs. The ticket is signed. It names who can open it:
 

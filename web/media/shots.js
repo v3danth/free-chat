@@ -35,23 +35,45 @@ export function shot(image, { id = null, mine = false, veil = false, held = fals
   const gif = image.animated;
   const label = gif ? 'Open GIF' : 'Open photo';
   if (held) return heldShot(image, label, onReport);
-  const veiled = veil && !state.unveiled.has(id);
+  const sensitive = !!image.sensitive;
+  const veiled = (veil || sensitive) && !state.unveiled.has(id);
+  const tagText = sensitive ? t('sensitiveTap') : t('tapToView');
   // A blurred GIF stays still: nobody chose to see it move yet.
   const { canvas, animation } = thumbCanvas(image, label, veiled);
+  let revealing = false;
   return h('button', {
-    type: 'button', class: `shot-btn${gif ? ' gif' : ''}${veiled ? ' veiled' : ''}`, 'aria-label': veiled ? t('tapToView') : label,
+    type: 'button',
+    class: `shot-btn${gif ? ' gif' : ''}${veiled ? ' veiled' : ''}${veiled && sensitive ? ' sensitive' : ''}`,
+    'aria-label': veiled ? tagText : label,
     'data-picture': image.url,
-    onclick: (e) => {
-      if (!veil || state.unveiled.has(id)) { openViewer(image.url, { onReport }); return; }
+    onclick: async (e) => {
+      const btn = e.currentTarget;
+      if (!btn.classList.contains('veiled')) { openViewer(image.url, { onReport }); return; }
+      if (revealing) return;
+      if (sensitive) {
+        revealing = true;
+        try {
+          const anim = await paintImage(canvas, image.url, THUMB_MAX_SIDE, prefersStill());
+          state.unveiled.add(id);
+          btn.classList.remove('veiled', 'sensitive');
+          btn.setAttribute('aria-label', label);
+          if (anim && !prefersStill()) anim.play();
+        } catch (ex) {
+          toast(ex.message, true);
+        } finally {
+          revealing = false;
+        }
+        return;
+      }
       state.unveiled.add(id);
-      e.currentTarget.classList.remove('veiled');
-      e.currentTarget.setAttribute('aria-label', label);
+      btn.classList.remove('veiled');
+      btn.setAttribute('aria-label', label);
       animation.then((a) => { if (a && !prefersStill()) a.play(); });
     },
   },
     canvas,
     gif ? h('span', { class: 'gif-tag' }, t('gif')) : null,
-    veiled ? h('span', { class: 'veil-tag' }, t('tapToView')) : null);
+    veiled ? h('span', { class: 'veil-tag' }, tagText) : null);
 }
 
 // thumbCanvas draws an image's thumbnail in chat; a failed load leaves a
@@ -68,10 +90,11 @@ function thumbCanvas(image, label, paused = false) {
 // see it. Its thumbnail is never shown sharp.
 function heldShot(image, label, onReport) {
   const { canvas } = thumbCanvas(image, label, true);
+  const tag = image.sensitive ? t('sensitiveHold') : t('holdTag');
   return h('button', {
-    type: 'button', class: 'shot-btn veiled', 'aria-label': `${label}. ${t('holdTag')}`, 'data-picture': image.url,
+    type: 'button', class: `shot-btn veiled${image.sensitive ? ' sensitive' : ''}`, 'aria-label': `${label}. ${tag}`, 'data-picture': image.url,
     onclick: () => openViewer(image.url, { hold: true, onReport, onCapture: () => reportCapture(image.url) }),
-  }, canvas, h('span', { class: 'veil-tag' }, t('holdTag')));
+  }, canvas, h('span', { class: 'veil-tag' }, tag));
 }
 
 // reported holds the photos this page already said may have been

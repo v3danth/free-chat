@@ -18,13 +18,14 @@ type Variant string
 const (
 	Full  Variant = "full"  // longest side 1280px
 	Thumb Variant = "thumb" // longest side 320px
+	Blur  Variant = "blur"  // longest side 320px, heavily blurred JPEG for sensitive images
 	// Original is not stored separately: it names the unblurred image
 	// behind a blurred copy, open only to its owner and staff.
 	Original Variant = "original"
 )
 
-// Variants are the files stored for every image.
-var Variants = []Variant{Full, Thumb}
+// Variants are the files stored for an image.
+var Variants = []Variant{Full, Thumb, Blur}
 
 // AnimatedPrefix starts the key of an animated GIF. Keys are otherwise
 // lowercase base32 (a-z, 2-7), so "0" never begins a still image's key and
@@ -70,6 +71,9 @@ func ContentType(key string) string {
 
 // File is the path of a variant relative to the storage root.
 func File(v Variant, key string) string {
+	if v == Blur {
+		return path.Join(string(v), key+".jpg")
+	}
 	ext, _ := kindOf(key)
 	return path.Join(string(v), key+ext)
 }

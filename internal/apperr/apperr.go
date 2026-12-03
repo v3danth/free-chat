@@ -19,6 +19,8 @@ const (
 	// Gone is something that existed and never will again, such as a
 	// view-once image already opened.
 	Gone
+	// Unavailable is a temporary dependency failure (e.g. local classifier).
+	Unavailable
 )
 
 type Error struct {

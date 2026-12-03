@@ -20,6 +20,7 @@ import (
 	"github.com/v3danth/free-chat/internal/block"
 	"github.com/v3danth/free-chat/internal/capacity"
 	"github.com/v3danth/free-chat/internal/chat"
+	"github.com/v3danth/free-chat/internal/classifier"
 	"github.com/v3danth/free-chat/internal/config"
 	"github.com/v3danth/free-chat/internal/database"
 	"github.com/v3danth/free-chat/internal/fanout"
@@ -115,7 +116,8 @@ func run() error {
 		return err
 	}
 	tickets := mediaticket.NewSigner(cfg.JWTSecret, cfg.Retention, photoTicketTTL)
-	mediaSvc := media.NewService(media.NewRepository(db), storage, tickets, newObscurer(cfg.BlurURL))
+	clf := classifier.NewHTTPClient(cfg.ClassifierAddr, cfg.ClassifierTimeout)
+	mediaSvc := media.NewService(media.NewRepository(db), storage, tickets, newObscurer(cfg.BlurURL), clf, cfg.NSFWThreshold)
 	if enc := newVoiceEncoder(ctx, cfg.VoiceFFmpeg); enc != nil {
 		mediaSvc.SetVoiceEncoder(enc)
 	}

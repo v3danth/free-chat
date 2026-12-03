@@ -11,6 +11,7 @@ import (
 	"image/jpeg"
 	_ "image/png"
 	"iter"
+	"math"
 	"slices"
 
 	"golang.org/x/image/draw"
@@ -18,10 +19,14 @@ import (
 )
 
 const (
-	fullMax   = 1280
-	thumbMax  = 320
-	maxPixels = 40_000_000
-	maxSide   = 12_000
+	fullMax       = 1280
+	thumbMax      = 320
+	blurMax       = 320
+	blurPreShrink = 48
+	blurSigma     = 12.0
+	blurQuality   = 60
+	maxPixels     = 40_000_000
+	maxSide       = 12_000
 	// maxDecoded caps the memory one decode may take. Pixels alone are not
 	// enough: a 40 MP 16-bit PNG needs 320 MB but compresses to a few
 	// hundred KB, and a progressive JPEG holds every DCT coefficient while
@@ -45,6 +50,7 @@ type Processed struct {
 	Full, Thumb   []byte
 	// Animated: Full and Thumb are the same GIF, stored under an animated key.
 	Animated bool
+	full     image.Image // kept only long enough to derive Blur when sensitive
 }
 
 // upload is what Process learns from an image's header before it decodes
@@ -155,7 +161,7 @@ func (u upload) process() (Processed, error) {
 	full := oriented(fit(near, fullMax, draw.CatmullRom), turn)
 	thumb := oriented(fit(near, thumbMax, draw.ApproxBiLinear), turn)
 
-	p := Processed{SHA256: sha256.Sum256(u.raw), Width: full.Bounds().Dx(), Height: full.Bounds().Dy()}
+	p := Processed{SHA256: sha256.Sum256(u.raw), Width: full.Bounds().Dx(), Height: full.Bounds().Dy(), full: full}
 	for _, v := range []struct {
 		img *image.RGBA
 		q   int
@@ -200,9 +206,13 @@ func processAnimated(raw []byte) (Processed, bool) {
 		return Processed{}, false
 	}
 	out := buf.Bytes()
+	var frame0 image.Image
+	if len(g.Image) > 0 {
+		frame0 = g.Image[0]
+	}
 	return Processed{
 		SHA256: sha256.Sum256(raw), Width: g.Config.Width, Height: g.Config.Height,
-		Full: out, Thumb: out, Animated: true,
+		Full: out, Thumb: out, Animated: true, full: frame0,
 	}, true
 }
 
@@ -520,4 +530,124 @@ func oriented(src *image.RGBA, turn int) *image.RGBA {
 		}
 	}
 	return dst
+}
+
+// BlurImage derives a heavily blurred, non-recoverable preview from src:
+// shrinking to 48px discards recognizable detail, nearest-neighbor upscaling
+// to 320px avoids inventing sharpness, and Gaussian blur (sigma 12) smooths
+// block edges.
+func BlurImage(src image.Image) *image.RGBA {
+	tiny := fit(src, blurPreShrink, draw.ApproxBiLinear)
+	mosaic := scaleTo(tiny, blurMax, draw.NearestNeighbor)
+	return gaussianBlur(mosaic, blurSigma)
+}
+
+// EncodeBlur generates the Blur variant JPEG from p.
+func EncodeBlur(p Processed) ([]byte, error) {
+	src := p.full
+	if src == nil {
+		decoded, _, err := image.Decode(bytes.NewReader(p.Full))
+		if err != nil {
+			return nil, fmt.Errorf("decode for blur: %w", err)
+		}
+		src = decoded
+	}
+	blurred := BlurImage(src)
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, blurred, &jpeg.Options{Quality: blurQuality}); err != nil {
+		return nil, fmt.Errorf("encode blur: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+// scaleTo scales src so its longest side equals limit (upscaling or downscaling).
+func scaleTo(src image.Image, limit int, s draw.Scaler) *image.RGBA {
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w <= 0 || h <= 0 {
+		return image.NewRGBA(image.Rect(0, 0, 1, 1))
+	}
+	if w >= h {
+		h = max(1, h*limit/w)
+		w = limit
+	} else {
+		w = max(1, w*limit/h)
+		h = limit
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	s.Scale(dst, dst.Bounds(), src, b, draw.Src, nil)
+	return dst
+}
+
+// gaussianBlur applies a separable 2D Gaussian blur with edge clamping.
+func gaussianBlur(src *image.RGBA, sigma float64) *image.RGBA {
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w <= 0 || h <= 0 || sigma <= 0 {
+		return src
+	}
+	radius := max(1, int(math.Ceil(3*sigma)))
+	kernel := make([]float64, 2*radius+1)
+	var sum float64
+	denom := 2 * sigma * sigma
+	for i := -radius; i <= radius; i++ {
+		v := math.Exp(-float64(i*i) / denom)
+		kernel[i+radius] = v
+		sum += v
+	}
+	for i := range kernel {
+		kernel[i] /= sum
+	}
+
+	tmp := make([]float64, w*h*4)
+	for y := range h {
+		row := src.Pix[y*src.Stride:]
+		for x := range w {
+			var r, g, bl, a float64
+			for k := -radius; k <= radius; k++ {
+				sx := min(max(x+k, 0), w-1)
+				p := row[sx*4:]
+				wgt := kernel[k+radius]
+				r += float64(p[0]) * wgt
+				g += float64(p[1]) * wgt
+				bl += float64(p[2]) * wgt
+				a += float64(p[3]) * wgt
+			}
+			idx := (y*w + x) * 4
+			tmp[idx], tmp[idx+1], tmp[idx+2], tmp[idx+3] = r, g, bl, a
+		}
+	}
+
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		outRow := dst.Pix[y*dst.Stride:]
+		for x := range w {
+			var r, g, bl, a float64
+			for k := -radius; k <= radius; k++ {
+				sy := min(max(y+k, 0), h-1)
+				idx := (sy*w + x) * 4
+				wgt := kernel[k+radius]
+				r += tmp[idx] * wgt
+				g += tmp[idx+1] * wgt
+				bl += tmp[idx+2] * wgt
+				a += tmp[idx+3] * wgt
+			}
+			p := outRow[x*4:]
+			p[0] = clampByte(r)
+			p[1] = clampByte(g)
+			p[2] = clampByte(bl)
+			p[3] = clampByte(a)
+		}
+	}
+	return dst
+}
+
+func clampByte(v float64) uint8 {
+	if v <= 0 {
+		return 0
+	}
+	if v >= 255 {
+		return 255
+	}
+	return uint8(math.Round(v))
 }

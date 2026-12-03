@@ -24,7 +24,9 @@ the app keeps everything in one SQLite file, `data/drift.db`, and makes it
 on first start.
 
 ```sh
-cp .env.example .env      # then fill in JWT_SECRET
+cp .env.example .env      # then fill in JWT_SECRET and CLASSIFIER_ADDR
+make classifier-setup     # one-time: install local NSFW classifier sidecar
+make classifier           # run the classifier sidecar (http://127.0.0.1:9000)
 make geoip                # optional: country flags
 make mediapipe            # optional: photo blur in the browser (about 19 MB)
 make start                # http://localhost:8080

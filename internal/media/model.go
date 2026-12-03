@@ -20,6 +20,7 @@ type Media struct {
 	Bytes    int
 	// DurationMS is a voice note's length; zero for an image.
 	DurationMS int
+	Sensitive  bool
 	RemovedAt  *time.Time
 	CreatedAt  time.Time
 }
@@ -34,10 +35,14 @@ type Attachment struct {
 	Animated   bool
 	Voice      bool
 	DurationMS int
+	Sensitive  bool
 }
 
-func AttachmentOf(id uint64, key string, durationMS int) Attachment {
-	return Attachment{ID: id, Animated: mediapath.Animated(key), Voice: mediapath.Voice(key), DurationMS: durationMS}
+func AttachmentOf(id uint64, key string, durationMS int, sensitive bool) Attachment {
+	return Attachment{
+		ID: id, Animated: mediapath.Animated(key), Voice: mediapath.Voice(key),
+		DurationMS: durationMS, Sensitive: sensitive,
+	}
 }
 
 // Viewer is the signed-in person opening an image.
@@ -54,23 +59,24 @@ type Served struct {
 }
 
 var (
-	ErrNotFound       = apperr.New(apperr.NotFound, "image not found")
-	ErrTooLarge       = apperr.New(apperr.TooLarge, "image is too large")
-	ErrInvalidType    = apperr.New(apperr.Unsupported, "only JPEG, PNG, GIF and WebP images are allowed")
-	ErrHEIC           = apperr.New(apperr.Unsupported, "HEIC photos are not supported yet. Choose a JPEG or PNG.")
-	ErrAnimatedWebP   = apperr.New(apperr.Unsupported, "Moving WebP images are not supported. Send it as a GIF.")
-	ErrBannedImage    = apperr.New(apperr.Forbidden, "this image is not allowed")
-	ErrNotOwner       = apperr.New(apperr.Forbidden, "you can only share images you uploaded")
-	ErrRemoved        = apperr.New(apperr.Forbidden, "this image was removed")
-	ErrMessageRemoved = apperr.New(apperr.Gone, "this message was removed")
-	ErrMissingFile    = apperr.New(apperr.Invalid, "an image file is required")
-	ErrUploadRate     = apperr.New(apperr.RateLimited, "too many uploads, try again in a few minutes")
-	ErrAlreadyViewed  = apperr.New(apperr.Gone, "already opened. View-once photos and play-once voice notes open one time")
-	ErrInvalidVoice   = apperr.New(apperr.Unsupported, "only voice notes recorded in Drift can be sent")
-	ErrVoiceTooLong   = apperr.New(apperr.TooLarge, "voice notes can be up to 60 seconds")
-	ErrMissingVoice   = apperr.New(apperr.Invalid, "a voice recording is required")
-	ErrBlurOff        = apperr.New(apperr.Unsupported, "can't blur photos right now. Send without blur, or try again in a minute")
-	ErrBlurAnimated   = apperr.New(apperr.Unsupported, "GIFs can't be blurred")
-	ErrBlurredSize    = apperr.New(apperr.Invalid, "a blurred copy must be the same size as its photo")
-	ErrBadVariant     = apperr.New(apperr.NotFound, "image not found")
+	ErrNotFound              = apperr.New(apperr.NotFound, "image not found")
+	ErrTooLarge              = apperr.New(apperr.TooLarge, "image is too large")
+	ErrInvalidType           = apperr.New(apperr.Unsupported, "only JPEG, PNG, GIF and WebP images are allowed")
+	ErrHEIC                  = apperr.New(apperr.Unsupported, "HEIC photos are not supported yet. Choose a JPEG or PNG.")
+	ErrAnimatedWebP          = apperr.New(apperr.Unsupported, "Moving WebP images are not supported. Send it as a GIF.")
+	ErrBannedImage           = apperr.New(apperr.Forbidden, "this image is not allowed")
+	ErrNotOwner              = apperr.New(apperr.Forbidden, "you can only share images you uploaded")
+	ErrRemoved               = apperr.New(apperr.Forbidden, "this image was removed")
+	ErrMessageRemoved        = apperr.New(apperr.Gone, "this message was removed")
+	ErrMissingFile           = apperr.New(apperr.Invalid, "an image file is required")
+	ErrUploadRate            = apperr.New(apperr.RateLimited, "too many uploads, try again in a few minutes")
+	ErrAlreadyViewed         = apperr.New(apperr.Gone, "already opened. View-once photos and play-once voice notes open one time")
+	ErrInvalidVoice          = apperr.New(apperr.Unsupported, "only voice notes recorded in Drift can be sent")
+	ErrVoiceTooLong          = apperr.New(apperr.TooLarge, "voice notes can be up to 60 seconds")
+	ErrMissingVoice          = apperr.New(apperr.Invalid, "a voice recording is required")
+	ErrBlurOff               = apperr.New(apperr.Unsupported, "can't blur photos right now. Send without blur, or try again in a minute")
+	ErrBlurAnimated          = apperr.New(apperr.Unsupported, "GIFs can't be blurred")
+	ErrBlurredSize           = apperr.New(apperr.Invalid, "a blurred copy must be the same size as its photo")
+	ErrBadVariant            = apperr.New(apperr.NotFound, "image not found")
+	ErrClassifierUnavailable = apperr.New(apperr.Unavailable, "could not process this image right now, try again later")
 )

@@ -26,6 +26,7 @@ var statusByKind = map[apperr.Kind]int{
 	apperr.Unsupported:  http.StatusUnsupportedMediaType,
 	apperr.RateLimited:  http.StatusTooManyRequests,
 	apperr.Gone:         http.StatusGone,
+	apperr.Unavailable:  http.StatusServiceUnavailable,
 }
 
 var errBadBody = apperr.New(apperr.Invalid, "invalid request body")

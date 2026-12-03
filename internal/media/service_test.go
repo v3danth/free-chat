@@ -85,6 +85,15 @@ func (f *fakeObscurer) Obscure(_ context.Context, jpeg []byte, whole bool) (Obsc
 	return Obscured{Image: jpeg, Faces: f.faces}, f.err
 }
 
+type fakeClassifier struct {
+	score float64
+	err   error
+}
+
+func (f fakeClassifier) Classify(context.Context, []byte) (float64, error) {
+	return f.score, f.err
+}
+
 var (
 	testNow     = time.Date(2026, 11, 15, 1, 0, 0, 0, time.UTC)
 	testTickets = mediaticket.NewSigner(strings.Repeat("k", 32), time.Hour, time.Hour)
@@ -98,7 +107,7 @@ func newTestService(t *testing.T, ob Obscurer) (*Service, Media) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewService(newMemRepo(), storage, testTickets, ob)
+	s := NewService(newMemRepo(), storage, testTickets, ob, fakeClassifier{score: 0.1}, 0.85)
 	m, err := s.Upload(context.Background(), owner, grayJPEG(t, 400, 300))
 	if err != nil {
 		t.Fatal(err)

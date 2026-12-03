@@ -7,6 +7,8 @@ bin
 .DS_Store
 
 /data
+classifier/.venv
+classifier/__pycache__
 
 # Binaries from "go build ./cmd/<name>" without -o
 /server

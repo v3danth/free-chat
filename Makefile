@@ -2,7 +2,7 @@
 # Drift - Makefile. Run `make help` for the list.
 # =============================================================================
 
-.PHONY: start build run dev test test-coverage fmt lint vet tidy \
+.PHONY: start build run dev classifier classifier-setup test test-coverage fmt lint vet tidy \
         db-reset db-shell geoip mediapipe clean help
 
 # Database settings come from .env (the same ones the server uses).
@@ -36,6 +36,14 @@ run: build ## Build and run without the start checks
 
 dev: ## Run with go run
 	go run ./cmd/server
+
+classifier-setup: ## Create classifier/.venv and install NSFW classifier dependencies
+	@python3.13 -m venv classifier/.venv
+	@classifier/.venv/bin/pip install -r classifier/requirements.txt
+	$(call done,Classifier environment ready)
+
+classifier: ## Run the local NSFW classifier sidecar (uses CLASSIFIER_ADDR from .env)
+	@CLASSIFIER_ADDR='$(CLASSIFIER_ADDR)' classifier/.venv/bin/python classifier/server.py
 
 # -----------------------------------------------------------------------------
 # Quality
