@@ -21,13 +21,14 @@ import (
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 2
+const schemaVersion = 3
 
 // upgrades bring a database from the version it is keyed by to the next,
 // so a dev database keeps its accounts across a small schema change.
 // schema.sql always holds the newest schema for a fresh database.
 var upgrades = map[int]string{
 	1: `ALTER TABLE media ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0`,
+	2: `ALTER TABLE media ADD COLUMN sensitive INTEGER NOT NULL DEFAULT 0`,
 }
 
 // DefaultMaxConns sizes the pool. WAL lets readers run beside the one

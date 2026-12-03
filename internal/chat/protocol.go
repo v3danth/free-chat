@@ -157,11 +157,12 @@ var personCommands = map[string]func(uint64) command{
 // instead; a voice note never has one. MediaID lets a viewer report the
 // file itself; it opens nothing without the ticket, so it is safe to send.
 type imageView struct {
-	MediaID  uint64 `json:"media_id"`
-	URL      string `json:"url"`
-	ThumbURL string `json:"thumb_url,omitempty"`
-	Once     bool   `json:"once,omitempty"`
-	Animated bool   `json:"animated,omitempty"`
+	MediaID   uint64 `json:"media_id"`
+	URL       string `json:"url"`
+	ThumbURL  string `json:"thumb_url,omitempty"`
+	Once      bool   `json:"once,omitempty"`
+	Animated  bool   `json:"animated,omitempty"`
+	Sensitive bool   `json:"sensitive,omitempty"`
 	// Voice notes only: the length, shown before playing.
 	Voice      bool `json:"voice,omitempty"`
 	DurationMS int  `json:"duration_ms,omitempty"`
@@ -170,10 +171,14 @@ type imageView struct {
 func imageOf(a media.Attachment, ticket string, once bool) *imageView {
 	v := &imageView{
 		MediaID: a.ID, URL: mediapath.TicketURL(ticket, mediapath.Full), Once: once,
-		Animated: a.Animated, Voice: a.Voice, DurationMS: a.DurationMS,
+		Animated: a.Animated, Sensitive: a.Sensitive, Voice: a.Voice, DurationMS: a.DurationMS,
 	}
 	if !once && !a.Voice {
-		v.ThumbURL = mediapath.TicketURL(ticket, mediapath.Thumb)
+		if a.Sensitive {
+			v.ThumbURL = mediapath.TicketURL(ticket, mediapath.Blur)
+		} else {
+			v.ThumbURL = mediapath.TicketURL(ticket, mediapath.Thumb)
+		}
 	}
 	return v
 }
@@ -361,6 +366,7 @@ var codeByKind = map[apperr.Kind]string{
 	apperr.Unsupported:  "UNSUPPORTED",
 	apperr.RateLimited:  "RATE_LIMITED",
 	apperr.Gone:         "GONE",
+	apperr.Unavailable:  "UNAVAILABLE",
 }
 
 func roomEvent(m message.Message, img *imageView, filtered bool) chatEvent {

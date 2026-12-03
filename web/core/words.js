@@ -113,6 +113,8 @@ const WORDS = {
   pastChat: 'Past chat', pastEnded: 'This chat has ended.', knockAgain: 'Knock again',
   elsewhere: 'Drift is open in another tab.', useHere: 'Use here', photoFailed: 'Your photo was saved, but the preview did not load.',
   tapToView: 'Tap to view',
+  sensitiveTap: 'Sensitive · Tap to reveal',
+  sensitiveHold: 'Sensitive · Hold to view',
   onceSealed: 'Photo, view once', onceTap: 'Tap to open', onceSent: 'Sent', onceOpened: 'Opened', onceOpening: 'Opening...',
   markedName: 'Marked with your name', secondsLeft: '{n} seconds',
   holdToView: 'Press and hold to view', holdTag: 'Hold to view', curtain: 'Hidden while you are away',

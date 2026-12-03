@@ -1,8 +1,10 @@
 package chat
 
 import (
+	"encoding/json"
 	"testing"
 
+	"github.com/v3danth/free-chat/internal/media"
 	"github.com/v3danth/free-chat/internal/user"
 )
 
@@ -64,5 +66,22 @@ func TestCompactCard(t *testing.T) {
 
 	if full, short := len(encode(full)), len(compactCard(full)); short*2 > full {
 		t.Errorf("compact card is %d bytes, full %d; want under half", short, full)
+	}
+}
+
+func TestImageOfSensitivity(t *testing.T) {
+	sens := imageOf(media.AttachmentOf(9, "abc", 0, true), "tok", false)
+	if !sens.Sensitive || sens.ThumbURL != "/media/t/tok/blur" || sens.URL != "/media/t/tok/full" {
+		t.Fatalf("sensitive imageView = %+v", sens)
+	}
+	norm := imageOf(media.AttachmentOf(9, "abc", 0, false), "tok", false)
+	if norm.Sensitive || norm.ThumbURL != "/media/t/tok/thumb" || norm.URL != "/media/t/tok/full" {
+		t.Fatalf("normal imageView = %+v", norm)
+	}
+	raw, _ := json.Marshal(norm)
+	var m map[string]any
+	_ = json.Unmarshal(raw, &m)
+	if _, ok := m["sensitive"]; ok {
+		t.Fatalf("non-sensitive JSON should omit sensitive field: %s", raw)
 	}
 }

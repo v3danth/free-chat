@@ -37,6 +37,7 @@ type Entry struct {
 	Message
 	MediaKey        string
 	MediaDurationMS int
+	MediaSensitive  bool
 }
 
 var ErrNotFound = apperr.New(apperr.NotFound, "message not found")

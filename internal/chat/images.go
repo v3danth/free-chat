@@ -15,7 +15,7 @@ import (
 func (h *Hub) entryEvent(e message.Entry) chatEvent {
 	var att media.Attachment
 	if e.MediaKey != "" {
-		att = media.AttachmentOf(e.MediaID, e.MediaKey, e.MediaDurationMS)
+		att = media.AttachmentOf(e.MediaID, e.MediaKey, e.MediaDurationMS, e.MediaSensitive)
 	}
 	return roomEvent(e.Message, h.roomImage(e.Message, att), false)
 }

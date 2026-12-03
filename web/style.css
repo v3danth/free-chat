@@ -649,12 +649,15 @@ dialog.tall { height: min(640px, calc(100vh - 32px)); }
 }
 .field .fine { margin: 4px 0 0; }
 
-/* ---------- Room images arrive blurred until tapped ---------- */
+/* ---------- Room and sensitive images arrive blurred until tapped ---------- */
 .shot-btn.veiled { overflow: hidden; }
 .shot-btn.veiled .shot { filter: blur(18px) saturate(0.6); transform: scale(1.05); }
+.shot-btn.veiled.sensitive .shot { filter: none; transform: none; }
+.shot-btn.veiled:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .veil-tag {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  font-size: 13px; font-weight: 600; color: var(--text); background: rgba(14,15,19,0.35);
+  padding: 8px; text-align: center;
+  font-size: 13px; font-weight: 600; color: var(--text); background: rgba(14,15,19,0.45);
 }
 .shot-btn:not(.veiled) .veil-tag { display: none; }
 

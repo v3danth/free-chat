@@ -105,6 +105,12 @@ type Config struct {
 	// unblurred photos must never cross the network to reach it.
 	BlurURL string
 
+	// ClassifierAddr is the local NSFW image classifier sidecar URL.
+	// Required, no default: uploads fail closed without it.
+	ClassifierAddr    string
+	ClassifierTimeout time.Duration
+	NSFWThreshold     float64
+
 	ReportAutoHideThreshold int
 
 	// GIFProvider is "giphy" or "tenor"; with GIFAPIKey it turns on GIF
@@ -200,6 +206,9 @@ func Load() (Config, error) {
 		MediaStoragePath:   get(e, "MEDIA_STORAGE_PATH", "./uploads", text),
 		MediaMaxUploadSize: get(e, "MEDIA_MAX_UPLOAD_SIZE", int64(10<<20), int64s),
 		BlurURL:            os.Getenv("BLUR_URL"),
+		ClassifierAddr:     e.required("CLASSIFIER_ADDR"),
+		ClassifierTimeout:  get(e, "CLASSIFIER_TIMEOUT", 5*time.Second, seconds),
+		NSFWThreshold:      get(e, "NSFW_THRESHOLD", 0.85, floats),
 
 		ReportAutoHideThreshold: get(e, "REPORT_AUTOHIDE_THRESHOLD", 3, strconv.Atoi),
 
@@ -244,6 +253,9 @@ func Load() (Config, error) {
 	e.check(cfg.MetricsAddr == "" || isLoopback(cfg.MetricsAddr), "METRICS_ADDR must be a loopback address such as localhost:9100")
 	e.check(cfg.CapacityUsers >= 0, "CAPACITY_USERS must be 0 or more")
 	e.check(cfg.BlurURL == "" || isLoopbackURL(cfg.BlurURL), "BLUR_URL must be an http URL on a loopback address such as http://127.0.0.1:8091")
+	e.check(cfg.ClassifierTimeout > 0, "CLASSIFIER_TIMEOUT must be positive")
+	e.check(cfg.NSFWThreshold >= 0 && cfg.NSFWThreshold <= 1, "NSFW_THRESHOLD must be between 0 and 1")
+	e.check(cfg.ClassifierAddr == "" || isHTTPURL(cfg.ClassifierAddr), "CLASSIFIER_ADDR must be an http or https URL")
 
 	return cfg, errors.Join(e.errs...)
 }
@@ -263,6 +275,11 @@ func isLoopback(addr string) bool {
 func isLoopbackURL(raw string) bool {
 	u, err := url.Parse(raw)
 	return err == nil && u.Scheme == "http" && u.Path == "" && isLoopback(u.Host)
+}
+
+func isHTTPURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
 type env struct{ errs []error }
@@ -296,6 +313,8 @@ func get[T any](e *env, key string, def T, parse func(string) (T, error)) T {
 func text(s string) (string, error) { return s, nil }
 
 func int64s(s string) (int64, error) { return strconv.ParseInt(s, 10, 64) }
+
+func floats(s string) (float64, error) { return strconv.ParseFloat(s, 64) }
 
 // seconds keeps the existing env format: durations are whole seconds.
 func seconds(s string) (time.Duration, error) {

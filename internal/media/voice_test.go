@@ -54,7 +54,7 @@ func TestVoiceStoresServesAndPlaysOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewService(newMemRepo(), storage, testTickets, nil)
+	s := NewService(newMemRepo(), storage, testTickets, nil, fakeClassifier{score: 0.1}, 0.85)
 	raw := fakeWebM(2000)
 	m, err := s.UploadVoice(context.Background(), owner, raw, 4200)
 	if err != nil {

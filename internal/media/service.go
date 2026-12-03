@@ -5,10 +5,12 @@ import (
 	"crypto/rand"
 	"fmt"
 	"log/slog"
+	"math"
 	"runtime"
 	"strings"
 	"time"
 
+	"github.com/v3danth/free-chat/internal/classifier"
 	"github.com/v3danth/free-chat/internal/mediapath"
 	"github.com/v3danth/free-chat/internal/mediaticket"
 	"github.com/v3danth/free-chat/internal/ratelimit"
@@ -16,11 +18,13 @@ import (
 )
 
 type Service struct {
-	repo     Repository
-	storage  *Storage
-	tickets  *mediaticket.Signer
-	obscurer Obscurer     // nil: blurring is off
-	voice    VoiceEncoder // nil: voice notes are stored as recorded
+	repo       Repository
+	storage    *Storage
+	tickets    *mediaticket.Signer
+	obscurer   Obscurer          // nil: blurring is off
+	classifier classifier.Client // required: nil fails uploads closed
+	threshold  float64
+	voice      VoiceEncoder // nil: voice notes are stored as recorded
 	// decodes holds the bytes every running image decode may take. Each
 	// decode reserves what its header says it needs, so two large uploads
 	// wait for each other while small ones run side by side.
@@ -43,15 +47,17 @@ const (
 
 // NewService wires the image service. obscurer may be nil, which turns
 // face blur off: every blur request then fails closed.
-func NewService(repo Repository, storage *Storage, tickets *mediaticket.Signer, obscurer Obscurer) *Service {
+func NewService(repo Repository, storage *Storage, tickets *mediaticket.Signer, obscurer Obscurer, c classifier.Client, nsfwThreshold float64) *Service {
 	return &Service{
-		repo:     repo,
-		storage:  storage,
-		tickets:  tickets,
-		obscurer: obscurer,
-		decodes:  semaphore.NewWeighted(decodeBudget),
-		minCost:  decodeBudget / int64(min(4, runtime.NumCPU())),
-		uploads:  ratelimit.New(ratelimit.Config{Rate: 20, Window: 10 * time.Minute}),
+		repo:       repo,
+		storage:    storage,
+		tickets:    tickets,
+		obscurer:   obscurer,
+		classifier: c,
+		threshold:  nsfwThreshold,
+		decodes:    semaphore.NewWeighted(decodeBudget),
+		minCost:    decodeBudget / int64(min(4, runtime.NumCPU())),
+		uploads:    ratelimit.New(ratelimit.Config{Rate: 20, Window: 10 * time.Minute}),
 	}
 }
 
@@ -64,7 +70,8 @@ func (s *Service) Admit(owner uint64) error {
 	return nil
 }
 
-// Upload processes and stores an image; the caller has called Admit.
+// Upload processes, classifies, and stores an image; the caller has called Admit.
+// Classification fails closed so unclassified explicit images are never stored.
 func (s *Service) Upload(ctx context.Context, owner uint64, raw []byte) (Media, error) {
 	p, err := s.process(ctx, raw)
 	if err != nil {
@@ -77,7 +84,28 @@ func (s *Service) Upload(ctx context.Context, owner uint64, raw []byte) (Media, 
 	if banned {
 		return Media{}, ErrBannedImage
 	}
-	return s.save(ctx, Media{OwnerID: owner, SHA256: p.SHA256[:]}, p)
+	sensitive, err := s.classify(ctx, owner, p.Full)
+	if err != nil {
+		return Media{}, err
+	}
+	return s.save(ctx, Media{OwnerID: owner, SHA256: p.SHA256[:], Sensitive: sensitive}, p)
+}
+
+func (s *Service) classify(ctx context.Context, owner uint64, img []byte) (bool, error) {
+	if s.classifier == nil {
+		slog.Error("media classifier failure: classifier not configured", "owner", owner)
+		return false, ErrClassifierUnavailable
+	}
+	score, err := s.classifier.Classify(ctx, img)
+	if err != nil {
+		slog.Warn("media classifier failure", "owner", owner, "err", err)
+		return false, ErrClassifierUnavailable
+	}
+	if math.IsNaN(score) || score < 0 || score > 1 {
+		slog.Warn("media classifier out-of-range score", "owner", owner, "score", score)
+		return false, ErrClassifierUnavailable
+	}
+	return score >= s.threshold, nil
 }
 
 // UploadVoice stores a voice note: re-encoded and measured when the
@@ -148,8 +176,8 @@ func (s *Service) Blur(ctx context.Context, owner, id uint64, whole bool) (Media
 	if err != nil {
 		return Media{}, 0, err
 	}
-	// The copy carries the original's hash, so banning either bans both.
-	m, err := s.save(ctx, Media{OwnerID: owner, SourceID: src.ID, SHA256: src.SHA256}, p)
+	// The copy carries the original's hash and sensitivity, so banning either bans both.
+	m, err := s.save(ctx, Media{OwnerID: owner, SourceID: src.ID, SHA256: src.SHA256, Sensitive: src.Sensitive}, p)
 	return m, out.Faces, err
 }
 
@@ -181,7 +209,7 @@ func (s *Service) AttachBlurred(ctx context.Context, owner, id uint64, raw []byt
 	if p.Width != src.Width || p.Height != src.Height {
 		return Media{}, ErrBlurredSize
 	}
-	return s.save(ctx, Media{OwnerID: owner, SourceID: src.ID, SHA256: src.SHA256}, p)
+	return s.save(ctx, Media{OwnerID: owner, SourceID: src.ID, SHA256: src.SHA256, Sensitive: src.Sensitive}, p)
 }
 
 // process decodes and re-encodes raw once the memory it needs is free.
@@ -212,8 +240,16 @@ func (s *Service) save(ctx context.Context, m Media, p Processed) (Media, error)
 	if p.Animated {
 		prefix = mediapath.AnimatedPrefix
 	}
+	files := map[mediapath.Variant][]byte{mediapath.Full: p.Full, mediapath.Thumb: p.Thumb}
+	if m.Sensitive {
+		blur, err := EncodeBlur(p)
+		if err != nil {
+			return Media{}, err
+		}
+		files[mediapath.Blur] = blur
+	}
 	m.Width, m.Height, m.Bytes = p.Width, p.Height, len(p.Full)
-	return s.store(ctx, m, prefix, map[mediapath.Variant][]byte{mediapath.Full: p.Full, mediapath.Thumb: p.Thumb})
+	return s.store(ctx, m, prefix, files)
 }
 
 // store writes files under a fresh key that starts with prefix (the file
@@ -266,12 +302,12 @@ func (s *Service) Open(ctx context.Context, v Viewer, token string, variant medi
 	if err != nil || !t.Admits(v.ID) {
 		return Opened{}, ErrNotFound
 	}
-	if variant != mediapath.Full && (variant != mediapath.Thumb || t.Once) {
-		return Opened{}, ErrBadVariant
-	}
 	m, messageHidden, err := s.repo.GetShared(ctx, t.Media, t.Message)
 	if err != nil {
 		return Opened{}, err
+	}
+	if !allowedTicketVariant(variant, t.Once, m) {
+		return Opened{}, ErrBadVariant
 	}
 	if m.RemovedAt != nil {
 		return Opened{}, ErrRemoved
@@ -295,8 +331,21 @@ func (s *Service) Open(ctx context.Context, v Viewer, token string, variant medi
 	if err != nil {
 		return Opened{}, err
 	}
-	out.Served, err = s.serve(ctx, m, raw, v, now)
+	out.Served, err = s.serve(ctx, m, variant, raw, v, now)
 	return out, err
+}
+
+func allowedTicketVariant(variant mediapath.Variant, once bool, m Media) bool {
+	if variant == mediapath.Full {
+		return true
+	}
+	if once || m.Voice() {
+		return false
+	}
+	if m.Sensitive {
+		return variant == mediapath.Blur
+	}
+	return variant == mediapath.Thumb
 }
 
 // Captured names the owner of a privately sent image that its viewer may
@@ -342,6 +391,10 @@ func (s *Service) OpenOwn(ctx context.Context, v Viewer, id uint64, variant medi
 		}
 		variant = mediapath.Full
 	case mediapath.Full, mediapath.Thumb:
+	case mediapath.Blur:
+		if !m.Sensitive {
+			return Served{}, Media{}, ErrBadVariant
+		}
 	default:
 		return Served{}, Media{}, ErrBadVariant
 	}
@@ -353,15 +406,17 @@ func (s *Service) OpenOwn(ctx context.Context, v Viewer, id uint64, variant medi
 	if err != nil {
 		return Served{}, Media{}, err
 	}
-	served, err := s.serve(ctx, file, raw, v, now)
+	served, err := s.serve(ctx, file, variant, raw, v, now)
 	return served, m, err
 }
 
 // serve marks raw for anyone but its owner. Owners get their file as is,
 // so resending one of their own photos never burns a name into it.
-// Animated GIFs are not marked: redrawing every frame would mean
-// re-quantising each palette.
-func (s *Service) serve(ctx context.Context, m Media, raw []byte, v Viewer, now time.Time) (Served, error) {
+// Blur variants and animated GIFs/voice notes are served directly.
+func (s *Service) serve(ctx context.Context, m Media, variant mediapath.Variant, raw []byte, v Viewer, now time.Time) (Served, error) {
+	if variant == mediapath.Blur {
+		return Served{Body: raw, ContentType: "image/jpeg"}, nil
+	}
 	if m.Animated() || m.Voice() {
 		return Served{Body: raw, ContentType: mediapath.ContentType(m.Key)}, nil
 	}
@@ -383,7 +438,7 @@ func (s *Service) Attach(ctx context.Context, mediaID, owner uint64) (Attachment
 	if err != nil {
 		return Attachment{}, err
 	}
-	return AttachmentOf(m.ID, m.Key, m.DurationMS), nil
+	return AttachmentOf(m.ID, m.Key, m.DurationMS, m.Sensitive), nil
 }
 
 func (s *Service) Get(ctx context.Context, id uint64) (Media, error) { return s.repo.GetByID(ctx, id) }
