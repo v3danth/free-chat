@@ -160,7 +160,7 @@ async function playFrames(canvas, blob, maxSide, paused) {
     if (!canvas.isConnected) { anim.stop(); return; }
     busy = true;
     const started = performance.now();
-    let ms = DEFAULT_FRAME_MS;
+    let ms;
     try {
       const { image } = await decoder.decode({ frameIndex: index });
       if (!stopped) ctx.drawImage(image, 0, 0, canvas.width, canvas.height);

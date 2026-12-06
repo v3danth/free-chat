@@ -110,7 +110,7 @@ export function withBusyForm(err, submit, run) {
     machine ??= createFormMachine('form', e.currentTarget).machine;
     if (!machine.send('send')) return;
     err.textContent = '';
-    let reason = '';
+    let reason;
     try {
       reason = (await run()) || '';
     } catch (ex) {

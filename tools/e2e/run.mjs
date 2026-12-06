@@ -111,6 +111,13 @@ function countBy(rows) {
   return counts;
 }
 
+// A test that fails while one of its own waits (a waitForResponse, say) is
+// still pending leaves that wait to fail later, after the test is over.
+// It must not end the run: the test already failed and says why.
+process.on('unhandledRejection', (err) => {
+  console.error(`      (a finished test left a wait that failed: ${String(err?.message ?? err).split('\n')[0]})`);
+});
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const moves = planMoves(PLAN);

@@ -14,7 +14,7 @@ import { pictureStyle, staffBadge, staffRole, whoName } from '../ui/person.js';
 import { reachBar } from '../ui/reach.js';
 import { renderSide } from '../core/redraw.js';
 import { openReport } from '../ui/report.js';
-import { isStaff, state } from '../core/state.js';
+import { isStaff, screen, state } from '../core/state.js';
 import { STAFF_ROLES, genderAge, genderLabel, t } from '../core/words.js';
 import { isStarted, saveArchive } from './convos.js';
 import { isPeopleShowing, openChat, refreshCounts } from './layout.js';
@@ -159,6 +159,13 @@ export function markPeopleStale() {
   peopleStale = true;
 }
 
+// isPeoplePaneBuilt: the Tonight pane is in the page, shown or hidden.
+const isPeoplePaneBuilt = () => screen.is('room') && Boolean(document.querySelector('#side .tonight'));
+
+// isPeoplePaneCurrent: the Tonight pane is built and missed no change,
+// so showing it again needs no rebuild.
+export const isPeoplePaneCurrent = () => !peopleStale && isPeoplePaneBuilt();
+
 // hasStalePeople: the pane missed changes and is on screen again.
 export const hasStalePeople = () => peopleStale && isPeopleShowing();
 
@@ -181,10 +188,13 @@ function sectionFor(card) {
 // it on top of its section (newest first; people who turn me away go to
 // the end), a leave or a move out of the section removes it, any other
 // change redraws just that card. A change the pane has no place for (the
-// first card in an empty section) rebuilds the pane. While the pane is
-// hidden it only marks the pane for one rebuild when it shows.
+// first card in an empty section) rebuilds the pane. A Tonight pane that
+// is built but hidden (on the Lounge tab) is kept current the same way:
+// its DOM changes cost nothing until it shows, and switching back then
+// needs no rebuild. Only a pane that is not built at all (Chats on screen,
+// or the room not open) is marked for a rebuild.
 export function refreshPerson(id) {
-  if (!isPeopleShowing()) {
+  if (!isPeoplePaneBuilt()) {
     peopleStale = true;
     return;
   }

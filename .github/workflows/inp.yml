@@ -1,0 +1,40 @@
+# The cross-browser responsiveness check (tools/uibench/inp.mjs): taps and
+# typing in Chromium, Firefox and WebKit, measured with Event Timing. Run by
+# hand: it is slow, and a shared runner's numbers vary, so it reports, it
+# does not pass or fail. Compare runs with each other, not with a phone.
+name: Cross-browser INP
+
+on:
+  workflow_dispatch:
+    inputs:
+      online:
+        description: People online in the fake room
+        default: '5000'
+      rounds:
+        description: Rounds of each action
+        default: '5'
+
+permissions:
+  contents: read
+
+jobs:
+  inp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: tools/uibench/package-lock.json
+      - run: npm ci --prefix tools/uibench
+      - run: node tools/uibench/node_modules/playwright-core/cli.js install --with-deps chromium firefox webkit
+      - name: Measure
+        run: |
+          node tools/uibench/inp.mjs --online "${{ inputs.online }}" --rounds "${{ inputs.rounds }}" --out "$RUNNER_TEMP/inp.md"
+          cat "$RUNNER_TEMP/inp.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: inp-${{ github.run_id }}
+          path: ${{ runner.temp }}/inp.md

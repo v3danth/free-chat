@@ -62,3 +62,11 @@ The page loads its fonts from `web/fonts/`. Any request to another site
 is refused and listed under "Problems seen".
 
 Lower is better for every number except "bubbles drawn".
+
+## Cross-browser INP (inp.mjs)
+
+`node tools/uibench/inp.mjs [--online 1000] [--rounds 5] [--out file]`
+measures taps and typing in Chromium, Firefox and WebKit with Event Timing
+(the INP API all three have). Install the browsers once with
+`node tools/uibench/node_modules/playwright-core/cli.js install firefox webkit`.
+Results and limits: docs/perf/browser-research-2026-12.md.

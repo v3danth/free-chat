@@ -2,6 +2,7 @@ package database_test
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -282,5 +283,19 @@ func TestEveryForeignKeyIsIndexed(t *testing.T) {
 				t.Errorf("%s.%s points at another table but no index starts with it", table, col)
 			}
 		}
+	}
+}
+
+// A first start has no data folder: Open makes it, readable by Drift only.
+func TestOpenMakesTheFolder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "new", "data")
+	db, err := database.Open(context.Background(), database.Config{Path: filepath.Join(dir, "drift.db")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	info, err := os.Stat(dir)
+	if err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatalf("folder: %v, %v", info, err)
 	}
 }

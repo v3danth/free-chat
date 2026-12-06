@@ -12,6 +12,7 @@ import { screen, state } from '../core/state.js';
 import { t } from '../core/words.js';
 import { convo } from './convos.js';
 import { countTap } from '../core/events.js';
+import { isPeoplePaneCurrent } from './people.js';
 
 const BASE_TITLE = document.title;
 
@@ -72,7 +73,11 @@ export function showView(view) {
   if (view === 'room') state.mentions = 0;
   const stage = $('#stage');
   if (stage) stage.dataset.view = view;
-  renderSide();
+  // Building Tonight again sorts everyone and rebuilds its cards: with
+  // 5,000 online that made the tab switch take 290 ms in WebKit (Safari)
+  // (docs/perf/browser-research-2026-12.md). A pane that missed nothing
+  // while hidden is shown as it is.
+  if (!(view === 'people' && isPeoplePaneCurrent())) renderSide();
   renderTabs();
 }
 

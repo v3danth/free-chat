@@ -215,6 +215,22 @@ export default [
     await sayInRoom(a.page, said('back after the screen lock'));
   }),
 
+  test('people: Tonight is kept while on the Lounge: no rebuild, joins already there', ['PEOPLE-20'], async (t) => {
+    const a = await t.person({ label: 'Jem' });
+    await showSide(a.page, 'Tonight');
+    await seen(a.page, '.tonight');
+    await showSide(a.page, 'Lounge');
+    t.step('a join while on the Lounge reaches the hidden pane');
+    const b = await t.person({ label: 'Kip' });
+    await until(() => a.page.locator(`#side [data-person="${b.user.id}"]`).count(), 'the newcomer on the hidden pane');
+    await a.page.evaluate(() => { document.querySelector('#side .tonight').dataset.e2eMark = 'same'; });
+    t.step('switching back shows that pane, not a rebuilt one');
+    await showSide(a.page, 'Tonight');
+    await seen(a.page, `[data-person="${b.user.id}"]`);
+    const same = await a.page.evaluate(() => document.querySelector('#side .tonight')?.dataset.e2eMark === 'same');
+    assert(same, 'switching back to Tonight rebuilt the pane');
+  }),
+
   test('room: the server stays down: the offline bar, Try now, and back', [
     'CONN-13', 'CONN-14', 'CONN-15', 'CONN-16',
   ], async (t) => {

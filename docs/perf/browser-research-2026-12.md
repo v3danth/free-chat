@@ -38,6 +38,46 @@ the point is marked unverified.
    a tall sheet could sit under it. `100dvh` is the visible height; `vh`
    stays as the fallback for older browsers.
 
+## Cross-browser INP check (tools/uibench/inp.mjs)
+
+`node tools/uibench/inp.mjs [--online 5000] [--rounds 5]` drives real taps
+and typing in Chromium, Firefox and WebKit (Playwright builds) against the
+same fake server as the UI benchmark, and reads Event Timing: the API
+behind INP, which all three engines have. The UI benchmark's LoAF numbers
+are Chromium-only; this is the check for the other two.
+
+Limits: no CPU throttling outside Chromium, so compare engines and runs,
+not phones. Event Timing rounds to 8 ms. Playwright's Firefox records only
+some synthetic taps as interactions (about 30 of 110), so its numbers are
+partial.
+
+**What it found:** with 5,000 people online, switching to the Tonight tab
+took 280-296 ms in WebKit (Chromium: 24 ms). Event Timing split it: about
+70 ms in the click handler, the rest painting. The handler rebuilt the whole
+Tonight pane on every switch, sorting everyone again; and while the pane
+was hidden, every join marked it for a rebuild, so in a busy room it was
+always rebuilt.
+
+**Fix:** a hidden Tonight pane is kept current the same way as a shown one
+(its DOM changes cost nothing until it shows), and switching back shows it
+without a rebuild when nothing is missing. Test PEOPLE-20.
+
+| 5,000 online | INP before | INP after |
+|---|---|---|
+| WebKit | 280 ms (needs work) | 96 ms (good) |
+| Chromium | 24 ms | 32 ms |
+| Firefox (partial) | 72 ms | 128 ms |
+
+WebKit's handler for the switch went from 63-85 ms to 2-3 ms. What is left
+(about 90 ms, 168 ms in a busy room) is WebKit laying out the pane as it
+appears after `display: none`. Chromium and Firefox moved only within the
+8 ms rounding and run-to-run noise. Data:
+`data/inp-cross-browser-2026-12-06.txt` (before) and `-after.txt`.
+
+Next step if WebKit's layout matters: keep hidden panes laid out with
+`content-visibility: hidden` instead of `display: none` (Safari 18+), which
+keeps their rendering state. It needs the panes stacked in one grid cell.
+
 ## Looked at and not done
 
 - **A service worker.** With hashed files cached a year and a `no-cache`

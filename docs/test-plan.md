@@ -581,6 +581,7 @@ turn me away last (web/room/tonight.js; unit tests in tools/e2e/unit).
 | PEOPLE-13 | list | they take women's knocks, I am a man | list | Knock is off and reads "Takes knocks from women"; a woman sees Knock |
 | PEOPLE-18 | list | read the heading | list | "Tonight" (or "Tonight in place") and "n here now", me included |
 | PEOPLE-19 | list | hello has busy | list | "London is busiest from 9 PM to 1 AM." in my own time; no line without a week of real counts |
+| PEOPLE-20 | lounge (Tonight built, hidden) | someone joins, then Tonight tab | list | the same pane, not rebuilt; the newcomer is already on it (a rebuild cost 290 ms in WebKit at 5,000 online) |
 
 ```mermaid
 stateDiagram-v2

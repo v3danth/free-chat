@@ -12,7 +12,7 @@ import { chromium } from 'playwright-core';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
 const DEFAULT_WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../web');
@@ -722,7 +722,14 @@ async function main() {
   if (opts.out) writeFileSync(opts.out, `${out.join('\n')}\n`);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+// The fake server, page routing and test user are shared with inp.mjs,
+// the cross-browser check; the Chromium benchmark runs only when this file
+// is the script being run.
+export { ME, ORIGIN, VIEWPORT, createFileReader, installFakeServer, routePage };
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

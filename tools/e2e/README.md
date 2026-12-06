@@ -8,17 +8,17 @@ in the plan as passed, failed or not covered, with the reason.
 
 ## Run it
 
-You need Go, Node 18 or newer, and a dev database (the one `.env` points
-at). Install Playwright without changing the repo:
+You need Go and Node 26. A `.env` is optional: without one, set
+`JWT_SECRET` (32+ characters) and the server makes its own database.
+Install the pinned Playwright and its headless Chromium:
 
 ```sh
-npm i --no-save playwright-core
-npx playwright-core install --only-shell chromium
+npm ci --prefix tools/e2e
+node tools/e2e/node_modules/playwright-core/cli.js install --only-shell chromium
 node tools/e2e/run.mjs
 ```
 
-You can also install `playwright-core` in a scratch folder and link its
-`node_modules` folder into `tools/e2e/`.
+CI runs the same (docs/ci.md).
 
 The runner:
 

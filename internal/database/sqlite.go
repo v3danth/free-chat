@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -174,6 +176,13 @@ type Config struct {
 //   - a 64 MB page cache per connection, and foreign keys on.
 func Open(ctx context.Context, cfg Config) (*sql.DB, error) {
 	registerOnce.Do(register)
+	// A first start (a new server, a CI checkout) has no data folder yet.
+	// Only Drift's user may read it: it holds accounts and messages.
+	if dir := filepath.Dir(cfg.Path); cfg.Path != ":memory:" {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, fmt.Errorf("make database folder %s: %w", dir, err)
+		}
+	}
 	q := url.Values{}
 	q.Set("_journal_mode", "WAL")
 	q.Set("_synchronous", "NORMAL")
