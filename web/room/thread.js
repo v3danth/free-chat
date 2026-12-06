@@ -18,7 +18,7 @@ import { genderAge, t } from '../core/words.js';
 import { isEnded, isMessage, pastConvo, takeFreshMarker } from './convos.js';
 import { GROUP_SECONDS } from './feed.js';
 import { declineKnock } from './knocks.js';
-import { openChat } from './layout.js';
+import { openChat, savePlace } from './layout.js';
 import { canLetterAfter, composeLetter } from './letters.js';
 import { blockPerson, leaveAndBlock, openPerson } from './people.js';
 import { guarded } from './sendguard.js';
@@ -40,7 +40,7 @@ export function convoView(peerId, c) {
   // Leave is a word, always in the header: the way out is never hidden
   // behind an icon or a menu.
   const head = h('div', { class: `convo-head${gone ? ' gone' : ''}` },
-    h('button', { class: 'icon-btn bare', type: 'button', 'aria-label': t('back'), onclick: () => { state.active = null; renderSide(); } }, icon('back')),
+    h('button', { class: 'icon-btn bare', type: 'button', 'aria-label': t('back'), onclick: () => { state.active = null; savePlace(); renderSide(); } }, icon('back')),
     h('button', { class: 'who-btn', type: 'button', onclick: () => openPerson(peerId, peer.name), 'aria-label': `${t('viewCard')}: ${peer.name}` },
       avatar(peer, 44),
       h('span', { class: 'who' }, h('b', {}, whoName(peer)), h('small', {}, c.phase === 'past' ? t('pastChat') : gone ? t('ended', { name: peer.name }) : meta))),

@@ -37,6 +37,7 @@ const WORDS = {
   agreeBox: 'I am 18+ and agree to the ', signInAgree: 'By signing in you agree to the ',
   andWord: ' and ', terms: 'Terms of Service', privacy: 'Privacy Policy',
   share: 'Share', sharePhoto: 'Photo', shareVoice: 'Voice note',
+  voiceNeedsHttps: 'Needs a secure (https) page to use the microphone', voiceUnsupported: 'This browser cannot record',
   guestFace: 'Guests wear the mask drawn from their name. Save your card to add your own photo.',
   hideCity: 'Hide my city', hideCityHelp: 'You show under your country only.',
   name: 'Name',

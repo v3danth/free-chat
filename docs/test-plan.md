@@ -489,6 +489,7 @@ in a private chat is view once.
 | UPLOAD-13 | preview | look at the sheet | preview | no View once switch; the line says it opens once, for 10 seconds |
 | UPLOAD-14 | preview (GIF) | Blur faces | preview | the switch is disabled |
 | UPLOAD-15 | uploading | an iPhone HEIC photo | idle | toast: "HEIC photos are not supported yet. Choose a JPEG or PNG." |
+| UPLOAD-16 | preview | the send sheet opens, then Blur faces | blurring | the detector loads and runs in a worker (/blur-worker.js): the page keeps drawing frames (a 12 MP photo froze it 83 ms on a laptop, 2-3 s on an iPhone 12); the status pulses; turning blur off or on again redraws from memory, no download |
 
 ```mermaid
 stateDiagram-v2
@@ -658,6 +659,7 @@ table is what each phase lets the user do.
 | CHATS-10 | open | they leave | gone | ended bar, row faded |
 | CHATS-11 | any | Back | list | |
 | CHATS-12 | past | reload | past | the kept chat reads back, read-only |
+| CHATS-13 | open chat on screen | reload | the same chat | the page comes back on Chats with that chat open; after Back, a reload shows the list (sessionStorage, this browser tab only) |
 
 ```mermaid
 stateDiagram-v2
@@ -1025,6 +1027,7 @@ the bottom; a wide screen has the same three in the top bar.
 | PHONE-10 | lounge | knock in | lounge | the toast does not cover the box |
 | PHONE-11 | any screen | a 100-letter word in a message, About or tag | same | it wraps inside its box; nothing scrolls sideways at 375 px |
 | PHONE-12 | any screen | Arabic or Hebrew text in a message, About, letter or knock | same | it reads right to left from its own first letter, punctuation in place (CSS unicode-bidi: plaintext) |
+| PHONE-13 | any screen | tap a text box | same | no zoom: every text box is 16 px or more (iPhone Safari zooms in under 16 px; seen on an iPhone 12, iOS 27) |
 
 ```mermaid
 stateDiagram-v2

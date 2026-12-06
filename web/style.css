@@ -127,7 +127,7 @@ a.btn.primary { color: var(--amber-ink); }
 .field > span { font-size: 13px; color: var(--muted); }
 .input {
   height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line-2);
-  background: var(--card); color: var(--text); font-size: 15px; width: 100%; min-width: 0;
+  background: var(--card); color: var(--text); font-size: 16px; width: 100%; min-width: 0;
 }
 textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.45; }
 .input:focus { border-color: var(--amber); outline: none; }
@@ -913,3 +913,17 @@ body[data-away] .bubbles-wrap::after { content: attr(data-curtain); position: ab
 
 /* A report past the one-hour target for a first look. */
 .report .overdue { display: inline-flex; align-items: center; gap: 4px; color: var(--error); font-weight: 600; font-size: 13px; }
+
+/* iPhone Safari zooms the page in when a text box under 16 px gets focus,
+   and leaves it zoomed (seen on an iPhone 12, iOS 27). Every field people
+   type in is 16 px. Turning off zoom in the viewport would stop it too,
+   but it would also stop people with low vision from zooming. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select { font-size: 16px; }
+
+/* The blur status while the worker runs: a moving dot says it is working,
+   since the page no longer freezes. Still for people who ask for less
+   motion. */
+.send-status.working::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 8px; border-radius: 50%; background: currentColor; vertical-align: middle; animation: pulse 0.9s ease-in-out infinite; }
+@keyframes pulse { from { opacity: 0.2; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1); } to { opacity: 0.2; transform: scale(0.7); } }
+@media (prefers-reduced-motion: reduce) { .send-status.working::after { animation: none; } }
+.sheet-item small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }

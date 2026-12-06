@@ -167,6 +167,24 @@ export default [
     await seen(a.page, `${pickyKnock}:not([disabled])`, { text: 'Knock' });
   }),
 
+  test('chats: a reload comes back to the chat that was open, on the Chats tab', ['CHATS-13'], async (t) => {
+    const a = await t.person({ label: 'Rem' });
+    const b = await t.person({ label: 'Ren' });
+    await openDoor(a, b, a.user, b.user);
+    await seen(a.page, `.convo[data-peer="${b.user.id}"]`);
+    await a.page.reload();
+    await waitLive(a.page);
+    await seen(a.page, `.convo[data-peer="${b.user.id}"]`);
+    await seen(a.page, '.main-tabs .tab[aria-selected="true"]:visible', { text: 'Chats' });
+    t.step('Back to the list, reload: the list, not the chat');
+    await a.page.locator('.convo .icon-btn[aria-label="Back"]').click();
+    await seen(a.page, `.convo-item[data-peer="${b.user.id}"]`);
+    await a.page.reload();
+    await waitLive(a.page);
+    await seen(a.page, `.convo-item[data-peer="${b.user.id}"]`);
+    assert(!(await a.page.locator(`.convo[data-peer="${b.user.id}"]`).count()), 'a closed chat opened again after a reload');
+  }),
+
   test('chats: a reload keeps the open chat and the waiting knock', ['SESSION-10', 'CHAT-19'], async (t) => {
     const a = await t.person({ label: 'Lia' });
     const b = await t.person({ label: 'Max' });

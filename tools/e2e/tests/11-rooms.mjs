@@ -127,6 +127,12 @@ export default [
   ], async (t) => {
     const p = await t.person({ label: 'Rua', card: { tags: ['night owl'] } });
     const other = await t.person({ label: 'Sid', card: { tags: ['night owl'] } });
+    // The server puts each newcomer in their rooms just after hello; a
+    // history per room (main and the tag room) says it is done. A line sent
+    // before that arrives as history, not as a new line, and is not counted.
+    for (const who of [p, other]) {
+      await until(() => who.page.evaluate(() => (window.__e2e.frames.history || 0) >= 2), 'both room histories');
+    }
     const sheetRow = (name) => p.page.locator('dialog[open] .room-row', { hasText: name }).first();
     t.step('the title opens the sheet: the Lounge and the tag room are yours, the Lounge shows');
     await p.page.click('#room-head .room-switch');

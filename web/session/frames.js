@@ -22,7 +22,7 @@ import {
 } from '../room/convos.js';
 import { addFeed, redrawFeed } from '../room/feed.js';
 import { announceKnock } from '../room/knocks.js';
-import { isRoomVisible, isViewing, refreshCounts, renderTabs } from '../room/layout.js';
+import { isRoomVisible, isViewing, refreshCounts, renderTabs, restorePlace } from '../room/layout.js';
 import { keepLetter } from '../room/letters.js';
 import { markPeopleStale, refreshPerson } from '../room/people.js';
 import { openReconsider } from '../room/reconsider.js';
@@ -74,7 +74,10 @@ const HANDLERS = {
     enterRooms(f);
     state.busy = f.busy || null;
     state.letterTo = new Map((f.letter_to || []).map((l) => [l.id, { name: l.name, until: l.until }]));
-    if (screen.is('room')) renderSignedIn();
+    if (screen.is('room')) {
+      renderSignedIn();
+      restorePlace(); // a reload comes back to its tab and open chat
+    }
     // The desk is not redrawn on hello: only its people list and the count
     // in its top bar follow the room.
     else refreshCounts();

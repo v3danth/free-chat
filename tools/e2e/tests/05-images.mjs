@@ -110,9 +110,12 @@ export default [
     await never(async () => (await lineCount(a.page)) !== before, 'a cancelled photo was sent');
   }),
 
-  test('images: blur in the browser, the whole photo, and back', ['UPLOAD-8', 'UPLOAD-9', 'UPLOAD-11', 'UPLOAD-12'], async (t) => {
+  test('images: blur in the browser, the whole photo, and back', ['UPLOAD-8', 'UPLOAD-9', 'UPLOAD-11', 'UPLOAD-12', 'UPLOAD-16'], async (t) => {
     const { a } = await closeChat(t, 'Ori', 'Oki');
+    // The detector runs in a worker, so the page never freezes (UPLOAD-16).
+    const worker = a.page.waitForEvent('worker', { predicate: (w) => w.url().endsWith('/blur-worker.js'), timeout: 15000 });
     await pickSharePhoto(a.page, photoFile(45));
+    await worker;
     await seen(a.page, sheet);
     const stored = a.page.waitForResponse((r) => r.url().includes('/blurred') && r.status() === 201, { timeout: 30000 });
     const blur = a.page.locator(`${sheet} .switch-row`, { hasText: 'Blur faces' }).locator('input');

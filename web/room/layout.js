@@ -64,6 +64,29 @@ function mainTabs() {
   return [tab('people', t('tonight')), tab('room', t('lounge'), state.mentions ? `@${state.mentions}` : null), tab('chats', t('chats'), unseenCount())];
 }
 
+// PLACE_KEY keeps the tab and the open chat for a reload of this browser
+// tab (sessionStorage: another tab starts fresh). Only ids, nothing said.
+const PLACE_KEY = 'drift.place';
+const VIEWS = ['people', 'room', 'chats'];
+let placeRestored = false;
+
+// savePlace notes where this tab is; storage may be off (private mode).
+export function savePlace() {
+  try { sessionStorage.setItem(PLACE_KEY, JSON.stringify({ view: state.view, active: state.active })); } catch { /* no storage */ }
+}
+
+// restorePlace puts a reloaded page back on its tab and its open chat,
+// once per page load: a reconnect's hello later must not move anyone. A
+// chat that ended while the page was away opens on the Chats list instead.
+export function restorePlace() {
+  if (placeRestored) return;
+  placeRestored = true;
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(PLACE_KEY)); } catch { /* none */ }
+  if (saved?.active != null && state.convos.has(saved.active)) showChat(saved.active);
+  else if (VIEWS.includes(saved?.view) && saved.view !== state.view) showView(saved.view);
+}
+
 // showView switches to the Tonight (people), Lounge (room) or Chats tab.
 export function showView(view) {
   state.view = view;
@@ -79,6 +102,7 @@ export function showView(view) {
   // while hidden is shown as it is.
   if (!(view === 'people' && isPeoplePaneCurrent())) renderSide();
   renderTabs();
+  savePlace();
 }
 
 export function refreshCounts() {
@@ -88,7 +112,7 @@ export function refreshCounts() {
 
 export function showChat(peerId) {
   // Back closes an open chat, back to the list, like any chat app.
-  if (state.active == null) pushLayer(() => { state.active = null; renderSide(); }, () => state.active != null);
+  if (state.active == null) pushLayer(() => { state.active = null; savePlace(); renderSide(); }, () => state.active != null);
   state.active = peerId;
   const c = state.convos.get(peerId);
   if (c) c.knockSeen = true;

@@ -4,12 +4,13 @@
 // switch; it is always view once. Showing images in chat is shots.js.
 
 import { IMAGE_TYPES, api, uploadPhoto } from '../core/api.js';
-import { BlurUnavailable, blurInBrowser } from './blur.js';
+import { BlurUnavailable, blurInBrowser, warmBlur } from './blur.js';
+import { fetchImage, paintBlob } from './private-image.js';
+import { state } from '../core/state.js';
 import { closeButton, closeIconButton, labelledSwitch, sheet } from '../ui/controls.js';
 import { h, toast } from '../core/dom.js';
 import { SEND_PREFS_KEY } from '../core/keys.js';
 import { blockSaving, wipe } from './private-image.js';
-import { paintImage } from './shots.js';
 import { readJSON, writeJSON } from '../core/store.js';
 import { t } from '../core/words.js';
 import { canRecord, recordVoice } from './voice.js';
@@ -34,7 +35,10 @@ function openShare(onSend, title) {
     h('div', { class: 'sheet-head' }, h('b', {}, title)),
     h('label', { class: 'sheet-item', for: fileId }, t('sharePhoto')),
     filePicker(fileId, (m) => { d.close(); openSendSheet(m, title, onSend); }),
-    canRecord() ? item(t('shareVoice'), () => recordVoice(onSend, title)) : null,
+    canRecord() ? item(t('shareVoice'), () => recordVoice(onSend, title))
+      // Browsers give the microphone only to secure pages (HTTPS, or
+      // localhost): say so rather than hide the choice.
+      : h('button', { class: 'sheet-item muted', type: 'button', disabled: true }, t('shareVoice'), h('small', {}, window.isSecureContext ? t('voiceUnsupported') : t('voiceNeedsHttps'))),
     item(t('cancel'), () => {})));
 }
 
@@ -70,18 +74,28 @@ function openSendSheet(upload, title, deliver) {
     onchange: () => { savePrefs(); if (blurBox.checked) blur(false); else show(upload, ''); },
   });
 
+  // blobs keeps each version shown (the original, each blurred copy), so
+  // turning blur off or on again redraws at once instead of downloading
+  // the photo again.
+  const blobs = new Map();
+  const blobOf = async (v) => {
+    if (!blobs.has(v.url)) blobs.set(v.url, v.blob ?? await fetchImage(v.url, state.token));
+    return blobs.get(v.url);
+  };
   const show = (v, words, offerWhole = false) => {
     current = v;
     status.textContent = words;
+    status.classList.remove('working');
     wholeBtn.hidden = !offerWhole;
     sendBtn.disabled = false;
-    paintImage(canvas, v.url, PREVIEW_MAX_SIDE).catch((ex) => { status.textContent = ex.message; });
+    blobOf(v).then((b) => paintBlob(canvas, b, PREVIEW_MAX_SIDE)).catch((ex) => { status.textContent = ex.message; });
   };
   const blur = async (whole) => {
     const mine = ++seq;
     sendBtn.disabled = true;
     wholeBtn.hidden = true;
     status.textContent = t('findingFaces');
+    status.classList.add('working');
     try {
       const v = await blurredCopy(upload, whole);
       if (mine !== seq || !blurBox.checked) return;
@@ -103,7 +117,8 @@ function openSendSheet(upload, title, deliver) {
     labelledSwitch(t('blurFaces'), upload.animated ? 'GIFs can\'t be blurred' : '', blurBox),
     h('p', { class: 'fine' }, t('onceHelp')),
     h('div', { class: 'actions' }, closeButton('btn ghost', t('cancel')), sendBtn)));
-  d.addEventListener('close', () => wipe(canvas));
+  d.addEventListener('close', () => { wipe(canvas); blobs.clear(); });
+  if (!upload.animated) warmBlur(); // the detector loads while they look
   if (blurBox.checked) blur(false);
   else show(upload, '');
 }

@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit db14c08 (plus uncommitted changes). If the code changed since, run the
+Generated at commit 5b1f749 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -100,6 +100,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/user/usertest](go/internal-user-usertest.md) | 21 | Package usertest provides an in-memory user.Repository that enforces the same constraints as the database schema, for use in other packages' tests. |
 | [tools/lint/node_modules/flatted/golang/pkg/flatted](go/tools-lint-node_modules-flatted-golang-pkg-flatted.md) | 11 | (no doc comment) |
 | [web/app](web/app.md) | 1 | Drift: browser client. |
+| [web/blur-worker](web/blur-worker.md) | 0 | Drift: photo blur off the main thread (web/media/blur.js). |
 | [web/core/api](web/core-api.md) | 2 | Drift: the HTTP boundary. |
 | [web/core/back](web/core-back.md) | 3 | Drift: the phone back button. |
 | [web/core/cards](web/core-cards.md) | 2 | Drift: cards in their short form (internal/chat/protocol.go, compactCard), as the people list and presence notices carry them: each card is an array in a fixed order, which made a newcomer's hello les... |
@@ -125,7 +126,8 @@ The output is sorted, so the same code gives the same files.
 | [web/desk/queue](web/desk-queue.md) | 5 | Drift: the order the report queue is worked in. |
 | [web/faces](web/faces.md) | 7 | Faces page: a UI over the v3 face route (see SPEC.md, "Faces"). |
 | [web/media/attachment](web/media-attachment.md) | 1 | Drift: what a message carries, drawn in chat: a voice note (voice.js) or an image (shots.js). |
-| [web/media/blur](web/media-blur.md) | 8 | Drift: photo blur in the browser. |
+| [web/media/blur](web/media-blur.md) | 4 | Drift: photo blur in the browser. |
+| [web/media/blur-core](web/media-blur-core.md) | 8 | Drift: finding and destroying faces in a photo, shared by the blur worker (web/blur-worker.js, off the main thread) and by blur.js when a worker cannot run. |
 | [web/media/media](web/media-media.md) | 5 | Drift: sharing in a close private chat. |
 | [web/media/private-image](web/media-private-image.md) | 17 | Drift: private images. |
 | [web/media/shots](web/media-shots.md) | 13 | Drift: images inside chats. |
@@ -135,7 +137,7 @@ The output is sorted, so the same code gives the same files.
 | [web/room/convos](web/room-convos.md) | 20 | Drift: private chats as data, with no DOM. |
 | [web/room/feed](web/room-feed.md) | 8 | Drift: the room feed. |
 | [web/room/knocks](web/room-knocks.md) | 2 | Drift: knocks for you. |
-| [web/room/layout](web/room-layout.md) | 14 | Drift: which tab is on screen: Tonight (the people pane, the home tab), the Lounge (the public room) or Chats. |
+| [web/room/layout](web/room-layout.md) | 16 | Drift: which tab is on screen: Tonight (the people pane, the home tab), the Lounge (the public room) or Chats. |
 | [web/room/letters](web/room-letters.md) | 7 | Drift: letters between members. |
 | [web/room/people](web/room-people.md) | 26 | Drift: Tonight, the home tab: who can knock on you, then the people in your city as big mask cards with one button each, and the country below when the city is quiet (room/tonight.js has the rules). |
 | [web/room/reconsider](web/room-reconsider.md) | 2 | Drift: the second look before a message with flagged words goes out. |

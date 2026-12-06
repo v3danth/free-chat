@@ -99,4 +99,20 @@ export default [
     });
     assert(firstLetterAtRight, 'Arabic text started on the left');
   }),
+
+  test('phone: text boxes are 16 px, so iPhone Safari does not zoom in on them', ['PHONE-13'], async (t) => {
+    const small = (page) => page.evaluate(() => [...document.querySelectorAll('input, textarea, select')]
+      .filter((el) => !['checkbox', 'radio', 'range', 'hidden', 'file'].includes(el.type) && el.offsetParent)
+      .map((el) => [el.name || el.id || el.className, parseFloat(getComputedStyle(el).fontSize)])
+      .filter(([, size]) => size < 16));
+    const v = await t.person({ label: 'Zed', kind: 'visitor', phone: true });
+    await v.page.goto('/');
+    await seen(v.page, 'form.make-card input[name=name]');
+    let under = await small(v.page);
+    assert(!under.length, `enter card fields under 16 px: ${JSON.stringify(under)}`);
+    const a = await t.person({ label: 'Yul', phone: true });
+    await seen(a.page, '#room-input');
+    under = await small(a.page);
+    assert(!under.length, `room fields under 16 px: ${JSON.stringify(under)}`);
+  }),
 ];

@@ -116,6 +116,34 @@ Two bugs found by trying it in a real browser, both fixed and tested:
 Needs HTTPS in production (browsers use dictionaries only in secure
 contexts; localhost counts). HAProxy passes the headers through.
 
+## Photo blur off the main thread (2026-12-06)
+
+On an iPhone 12 (iOS 27) turning on "Blur faces" froze the page for 2-3
+seconds, and turning it off lagged too. The face detector (MediaPipe,
+WebAssembly) loaded and ran several detection windows on the main thread,
+then re-encoded the photo; turning blur off downloaded the original again.
+
+Now the detector loads and runs in a worker (`web/blur-worker.js`, code
+shared with the fallback in `web/media/blur-core.js`), starting to load as
+soon as the send sheet opens. The sheet keeps every version it showed, so
+switching blur off and on redraws from memory. The status line pulses
+while the worker runs.
+
+A classic worker, not a module worker: MediaPipe loads its glue with
+`importScripts`, which module workers lack; the code comes in with
+`import()`, which classic workers support in all three engines.
+
+Measured on a laptop with a 3024 x 4032 photo, the longest gap between
+frames while blurring:
+
+| | First blur | Second blur |
+|---|---|---|
+| Main thread (before) | 83 ms | 33 ms |
+| Worker (after) | 17 ms (one frame) | 17 ms |
+
+A phone is several times slower, which fits the 2-3 s seen there. Test
+UPLOAD-16 checks the worker runs.
+
 ## Looked at and not done
 
 - **A service worker.** With hashed files cached a year and a `no-cache`

@@ -304,6 +304,9 @@ export default [
     const a = await t.person({ label: 'Kit' });
     a.expectHttpError('/me');
     a.expectHttpError('/ws');
+    // Tonight is kept current while hidden: a newcomer's face may be asked
+    // for while this page is offline on purpose.
+    a.expectHttpError('/avatar/');
     t.step('offline: the reconnect fails while connecting');
     await a.ctx.setOffline(true);
     await dropSocket(a.page);

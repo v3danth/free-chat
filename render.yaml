@@ -1,0 +1,51 @@
+# Render blueprint for Drift (docs/deploy-render.md). One instance only:
+# SQLite and the live chat hub live in this one process.
+services:
+  - type: web
+    name: drift
+    runtime: go
+    # A paid plan: the free plan has no disk (everything is wiped on each
+    # deploy) and sleeps after 15 idle minutes, which drops live chats.
+    plan: starter
+    # The face detector for photo blur is downloaded and checked (SHA-256)
+    # at build time. cgo is required: the SQLite driver is C.
+    buildCommand: make mediapipe && CGO_ENABLED=1 go build -tags netgo -ldflags '-s -w' -o app ./cmd/server
+    startCommand: ./app
+    healthCheckPath: /healthz
+    disk:
+      name: drift-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: SERVER_PORT
+        value: "10000"
+      - key: BUNDLE_WEB
+        value: "true"
+      # Render's proxy is in front: read the visitor from X-Forwarded-For.
+      - key: BEHIND_PROXY
+        value: "true"
+      - key: TRUSTED_PROXIES
+        value: 10.0.0.0/8
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_PATH
+        value: /var/data/drift.db
+      - key: MEDIA_STORAGE_PATH
+        value: /var/data/uploads
+      - key: ANONYMIZER_DIR
+        value: /var/data/anonymizer
+      - key: STAFF_TWO_STEP
+        value: "true"
+      # Set these in the dashboard; they are not kept in the repo.
+      - key: PUBLIC_URL
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SITE_OPERATOR
+        sync: false
+      - key: SITE_CONTACT
+        sync: false
