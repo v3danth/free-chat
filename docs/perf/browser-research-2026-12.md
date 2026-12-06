@@ -74,9 +74,47 @@ appears after `display: none`. Chromium and Firefox moved only within the
 8 ms rounding and run-to-run noise. Data:
 `data/inp-cross-browser-2026-12-06.txt` (before) and `-after.txt`.
 
-Next step if WebKit's layout matters: keep hidden panes laid out with
-`content-visibility: hidden` instead of `display: none` (Safari 18+), which
-keeps their rendering state. It needs the panes stacked in one grid cell.
+**Tried and rejected: `content-visibility: hidden` for hidden panes.**
+The idea: keep a hidden tab's layout instead of `display: none`, panes
+stacked in one grid cell. In WebKit, showing Tonight dropped from 88 ms to
+32-40, but hiding it got as slow as the showing had been: switching to the
+Lounge went from 24-48 ms to 240-296 ms, with the Lounge itself still on
+`display: none`. WebKit pays when a big subtree enters
+`content-visibility: hidden` about what it saves when it leaves, so the
+switch only moved the cost. Applying it to both panes was worse (the
+Lounge's feed took about 260 ms to show again). Chromium gained 16 ms.
+Reverted; data in `data/inp-cross-browser-2026-12-06-content-visibility-rejected.txt`.
+Lesson: measure both directions of a toggle, in WebKit, before trusting
+`content-visibility: hidden` for tabs.
+
+## Updates as a difference: Compression Dictionary Transport (done)
+
+After a deploy, a returning visitor downloaded the whole bundle again. Now
+each bundle file says it may be the dictionary for its next version
+(`Use-As-Dictionary`); a browser that holds a version sends its SHA-256
+(`Available-Dictionary`), and the server answers with zstd using that
+file as the dictionary (`Content-Encoding: dcz`). Chrome 130 and Firefox
+161 support it; other browsers get Brotli as before. The server keeps the
+last 8 bundle files in `bundles/` beside the database, named by SHA-256,
+so versions browsers hold survive restarts and deploys
+(`internal/dictcomp`).
+
+Measured:
+
+| | Before (Brotli) | After (dcz) |
+|---|---|---|
+| Two real releases (927df21 -> db14c08), offline with zstd | 36.9 KB | 1.8 KB |
+| Real Chromium, a small deploy, bytes over the wire (encodedBodySize) | 36.8 KB | 164 B |
+
+Two bugs found by trying it in a real browser, both fixed and tested:
+- esbuild renames a chunk whose bytes did not change when a file it
+  imports is renamed. The browser then offers the same bytes as the
+  dictionary; that is now a delta of about 66 bytes instead of a refusal.
+- For a tiny file the delta can be bigger than the plain compressed copy
+  (the dcz header alone is 40 bytes); the smaller one is sent.
+
+Needs HTTPS in production (browsers use dictionaries only in secure
+contexts; localhost counts). HAProxy passes the headers through.
 
 ## Looked at and not done
 
@@ -87,12 +125,8 @@ keeps their rendering state. It needs the panes stacked in one grid cell.
 - **103 Early Hints.** It helps when the server takes time to build the
   page; Drift's page is built once and served from memory in microseconds.
   It also needs HTTP/2 through HAProxy end to end.
-- **Compression Dictionary Transport** (Chrome 130, Firefox 161). It makes
-  an update download only the difference from the last bundle. Worth
-  measuring once updates are frequent and the bundle is bigger; needs a
-  zstd or Brotli dictionary encoder in the Go build.
-- **zstd.** Brotli at build time is already smaller for static files; zstd
-  wins on dynamic compression, which Drift does not do.
+- **zstd** on its own: Brotli at build time is already smaller for static
+  files. (It is used for dictionary deltas, below.)
 - **`immutable` differences.** Firefox honours it; Chrome stopped
   revalidating on reload instead. Both avoid 304 storms, nothing to do.
 - **LoAF everywhere.** Long Animation Frames exist only in Chrome. The UI

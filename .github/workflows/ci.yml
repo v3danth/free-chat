@@ -1,7 +1,8 @@
 # Every check run by hand before a commit (CLAUDE.md, "Before finishing a
 # change"), on every push and pull request: Go format, vet, lint and tests;
 # ESLint and the JavaScript unit tests; and the browser suite against a real
-# server built from this commit.
+# server built from this commit. The commands live in scripts/ci.sh, which
+# `make ci` runs locally, so both run exactly the same checks.
 name: CI
 
 on:
@@ -27,17 +28,12 @@ jobs:
       - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: go.mod
-      - name: gofmt
-        run: |
-          unformatted="$(gofmt -l $(git ls-files '*.go'))"
-          if [ -n "$unformatted" ]; then echo "Not gofmt-formatted:"; echo "$unformatted"; exit 1; fi
-      - name: go vet
-        run: go vet ./...
+      # Installed here; scripts/ci.sh runs it with the other Go checks.
       - uses: golangci/golangci-lint-action@v9.3.0
         with:
           version: v2.15.0
-      - name: go test
-        run: go test ./...
+          install-only: true
+      - run: scripts/ci.sh go
 
   web:
     name: JavaScript (ESLint, unit tests)
@@ -50,12 +46,7 @@ jobs:
           cache: npm
           cache-dependency-path: tools/lint/package-lock.json
       - run: npm ci --prefix tools/lint
-      - name: ESLint web/
-        run: npm --prefix tools/lint run web
-      - name: ESLint tools/
-        run: npm --prefix tools/lint run tools
-      - name: Unit tests
-        run: node --test tools/e2e/unit/
+      - run: scripts/ci.sh web
 
   e2e:
     name: Browser suite (tools/e2e)
@@ -92,9 +83,10 @@ jobs:
       # A fresh secret each run: the suite's server makes its own admin
       # (tools/e2e/lib/server.mjs) and needs nothing else from .env.
       - name: Run the suite
-        run: |
-          export JWT_SECRET="$(openssl rand -hex 32)"
-          node tools/e2e/run.mjs --log "$RUNNER_TEMP/drift-e2e-server.log" --out "$RUNNER_TEMP/e2e-coverage.md"
+        env:
+          CI_E2E_LOG: ${{ runner.temp }}/drift-e2e-server.log
+          CI_E2E_OUT: ${{ runner.temp }}/e2e-coverage.md
+        run: scripts/ci.sh e2e
       - name: Keep the server log and coverage
         if: always()
         uses: actions/upload-artifact@v7.0.2

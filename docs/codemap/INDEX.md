@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 927df21 (plus uncommitted changes). If the code changed since, run the
+Generated at commit db14c08 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -71,11 +71,12 @@ The output is sorted, so the same code gives the same files.
 | [internal/database](go/internal-database.md) | 22 | Package database opens the app's SQLite database and holds the small helpers every repository shares. |
 | [internal/database/dbtest](go/internal-database-dbtest.md) | 2 | Package dbtest gives each test its own fresh database file, so database tests need no server and no setup and run in plain `go test`. |
 | [internal/device](go/internal-device.md) | 15 | Package device recognises a browser that comes back after its account was banned (docs/requirements.md item 4). |
+| [internal/dictcomp](go/internal-dictcomp.md) | 8 | Package dictcomp sends an updated app bundle as the difference from the version the browser already has (Compression Dictionary Transport, RFC 9842: Chrome 130, Firefox 161). |
 | [internal/fanout](go/internal-fanout.md) | 72 | Package fanout writes WebSocket messages to thousands of connections from one goroutine. |
 | [internal/filter](go/internal-filter.md) | 43 | Package filter is a pure content filter. |
 | [internal/geo](go/internal-geo.md) | 6 | Package geo maps a client IP to an ISO 3166-1 alpha-2 country code using a local MaxMind-format database (e.g. |
 | [internal/gifs](go/internal-gifs.md) | 12 | Package gifs searches a GIF library (GIPHY or Tenor) on the server's key and brings a chosen GIF into Drift as an ordinary upload, so it is stored, reported and removed like any other image and never ... |
-| [internal/httpx](go/internal-httpx.md) | 29 | Package httpx holds the HTTP boundary helpers: decoding untrusted request bodies and encoding responses/errors. |
+| [internal/httpx](go/internal-httpx.md) | 31 | Package httpx holds the HTTP boundary helpers: decoding untrusted request bodies and encoding responses/errors. |
 | [internal/id](go/internal-id.md) | 3 | Package id issues unique, time-ordered 64-bit ids without a database round trip, so a message can be broadcast before it is written. |
 | [internal/janitor](go/internal-janitor.md) | 14 | Package janitor enforces retention: old messages and letters, guests who left long ago (with their image files), and expired IP bans. |
 | [internal/karma](go/internal-karma.md) | 12 | Package karma keeps a trust score for each person from what they do: good behaviour raises it, spam and abuse lower it (docs/requirements.md item 1). |
@@ -90,7 +91,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/ratelimit](go/internal-ratelimit.md) | 8 | Package ratelimit is a fixed-window limiter. |
 | [internal/rooms](go/internal-rooms.md) | 14 | Package rooms is the list of public chat rooms: the main room, which always exists, the rooms admins open and close from the desk, and the place rooms (a country, a city) that open by themselves when ... |
 | [internal/site](go/internal-site.md) | 15 | Package site serves Drift's public pages for people and search engines: landing pages for what people actually search for, the terms of use, the privacy policy, robots.txt and sitemap.xml. |
-| [internal/static](go/internal-static.md) | 28 | Package static serves the web client. |
+| [internal/static](go/internal-static.md) | 32 | Package static serves the web client. |
 | [internal/switches](go/internal-switches.md) | 6 | Package switches lets staff turn a way in off during an attack, in seconds and without a deploy: new accounts, guest cards, photo uploads. |
 | [internal/text](go/internal-text.md) | 16 | Package text holds small pure string helpers shared across packages. |
 | [internal/twostep](go/internal-twostep.md) | 20 | Package twostep is the second sign-in step for staff: a 6-digit code from an authenticator app (RFC 6238, the TOTP standard every app supports). |

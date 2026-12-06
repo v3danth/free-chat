@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+#
+# Runs the quick checks (Go and JavaScript, about a minute) before a push,
+# so CI does not find what a minute here would have. The browser suite runs
+# in CI, or here with `make ci`. Skip once with: git push --no-verify
+# Installed by `make hooks`.
+
+set -euo pipefail
+exec "$(git rev-parse --show-toplevel)/scripts/ci.sh" quick

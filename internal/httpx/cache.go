@@ -69,6 +69,17 @@ func NewBrotliPayload(contentType string, body []byte, quality int) Payload {
 	return p
 }
 
+// SmallestSize is the size of the smallest copy p can send.
+func (p Payload) SmallestSize() int {
+	n := len(p.Body)
+	for _, c := range [][]byte{p.Gzip, p.Brotli} {
+		if c != nil && len(c) < n {
+			n = len(c)
+		}
+	}
+	return n
+}
+
 // Size is what the payload holds in memory, for caches with a byte budget.
 func (p Payload) Size() int { return len(p.Body) + len(p.Gzip) + len(p.Brotli) }
 
@@ -78,7 +89,9 @@ func (p Payload) Serve(w http.ResponseWriter, r *http.Request) {
 	body, encoding, etag := p.encodedFor(r.Header.Get("Accept-Encoding"))
 	h := w.Header()
 	h.Set("Content-Type", p.Type)
-	h.Set("Vary", "Accept-Encoding")
+	if h.Get("Vary") == "" { // a caller may vary on more (static's dictionaries)
+		h.Set("Vary", "Accept-Encoding")
+	}
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("ETag", etag)
 	if etagMatches(r.Header.Get("If-None-Match"), etag) {
@@ -111,6 +124,21 @@ func (p Payload) encodedFor(acceptEncoding string) (body []byte, encoding, etag 
 // br and gzip: 1 when listed without q, the "*" value when not listed,
 // and 0 when refused or absent. It runs on every static request, so it
 // walks the header without allocating.
+// Accepts says whether an Accept-Encoding header lists encoding with a
+// quality above zero. A wildcard does not count: dictionary encodings are
+// only used when named.
+func Accepts(acceptEncoding, encoding string) bool {
+	for rest := acceptEncoding; rest != ""; {
+		var part string
+		part, rest, _ = strings.Cut(rest, ",")
+		name, params, _ := strings.Cut(part, ";")
+		if strings.EqualFold(strings.TrimSpace(name), encoding) {
+			return qValue(params) > 0
+		}
+	}
+	return false
+}
+
 func encodingQualities(header string) (br, gz float64) {
 	br, gz = -1, -1
 	star := 0.0

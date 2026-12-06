@@ -56,7 +56,19 @@ export async function never(fn, what, ms = 1500) {
   }
 }
 
-export const toastSeen = (page, text, timeout) => seen(page, '#toasts .toast', { text, timeout });
+// When it times out, the failure says which toasts and sheet errors were on
+// screen instead, so an intermittent failure explains itself.
+export async function toastSeen(page, text, timeout) {
+  try {
+    return await seen(page, '#toasts .toast', { text, timeout });
+  } catch (ex) {
+    const shown = await page.evaluate(() => ({
+      toasts: [...document.querySelectorAll('#toasts .toast')].map((t) => t.textContent),
+      sheetError: document.querySelector('dialog[open] .error-text')?.textContent || '',
+    })).catch(() => null);
+    throw new CheckError(`${ex.message}; on screen: ${JSON.stringify(shown)}`);
+  }
+}
 
 // clearToasts removes the toasts on screen, so the next check sees only new ones.
 export const clearToasts = (page) => page.evaluate(() => document.querySelectorAll('#toasts .toast').forEach((el) => el.remove()));

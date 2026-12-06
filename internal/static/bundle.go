@@ -65,6 +65,16 @@ type release struct {
 	chunks map[string]httpx.Payload
 }
 
+// files are the release's scripts: the entry and its chunks.
+func (r release) files() []httpx.Payload {
+	out := make([]httpx.Payload, 0, 1+len(r.chunks))
+	out = append(out, r.app)
+	for _, c := range r.chunks {
+		out = append(out, c)
+	}
+	return out
+}
+
 // build is one bundled version of the client, served whole. It also keeps
 // the release before it: a page that loaded the old index.html just
 // before a rebuild still asks for the old name.
@@ -85,6 +95,8 @@ type bundler struct {
 	// current build instead of waiting on esbuild.
 	rebuilding sync.Mutex
 	lastErr    string // guarded by rebuilding
+	// onRelease is told each new release a rebuild makes (dictionaries).
+	onRelease func(release)
 }
 
 func newBundler(root string) (*bundler, error) {
@@ -133,6 +145,9 @@ func (b *bundler) latest() *build {
 	b.lastErr = ""
 	next.previous = olderRelease(cur, next.current)
 	b.current.Store(next)
+	if b.onRelease != nil && next.current.path != cur.current.path {
+		b.onRelease(next.current)
+	}
 	logBuild("web bundle rebuilt", next, time.Since(start))
 	return next
 }

@@ -26,13 +26,18 @@ not pass or fail: shared runners vary, so compare runs with each other.
 
 ## Running the same checks here
 
-```sh
-gofmt -l . ; go vet ./... ; golangci-lint run ./... ; go test ./...
-npm ci --prefix tools/lint && npm --prefix tools/lint run web && npm --prefix tools/lint run tools
-node --test tools/e2e/unit/
-npm ci --prefix tools/e2e && node tools/e2e/node_modules/playwright-core/cli.js install --only-shell chromium
-make mediapipe && node tools/e2e/run.mjs
-```
+`scripts/ci.sh` holds every command, and the GitHub workflow calls it, so
+the two always run the same checks:
+
+| Command | Runs | Time |
+|---|---|---|
+| `make ci` | everything, browser suite included | about 5 minutes |
+| `make ci-quick` | Go and JavaScript checks, no browser suite | about a minute |
+| `make hooks` | turns on a pre-push hook that runs `ci-quick` before every `git push` (skip once: `git push --no-verify`; turn off: `git config --unset core.hooksPath`) | |
+
+The browser suite needs no `.env`: the script makes a fresh `JWT_SECRET`
+when none is set. It installs the Node packages and the face detector the
+first time.
 
 Proved on 2026-12-06: a copy of the repo with no `.env` and no database
 passed all 84 browser tests with only a generated `JWT_SECRET`. That run

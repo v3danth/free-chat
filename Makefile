@@ -3,7 +3,7 @@
 # =============================================================================
 
 .PHONY: start build run dev test test-coverage fmt lint vet tidy \
-        db-reset db-shell geoip geoip-city mediapipe clean help
+        db-reset db-shell geoip geoip-city mediapipe clean help ci ci-quick hooks
 
 # Database settings come from .env (the same ones the server uses).
 -include .env
@@ -111,6 +111,16 @@ mediapipe: ## Download the browser face detector for photo blur
 	@for f in vision_bundle.mjs wasm/vision_wasm_internal.js wasm/vision_wasm_internal.wasm face.tflite; do gzip -9 -k $(MEDIAPIPE_DIR).tmp/package/$$f; done
 	@rm -rf $(MEDIAPIPE_DIR) && mv $(MEDIAPIPE_DIR).tmp/package $(MEDIAPIPE_DIR) && rm -rf $(MEDIAPIPE_DIR).tmp
 	$(call done,Saved $(MEDIAPIPE_DIR))
+
+ci: ## Run every check CI runs: Go, JavaScript and the browser suite (about 5 minutes)
+	@scripts/ci.sh all
+
+ci-quick: ## Run the Go and JavaScript checks only (about a minute; the pre-push hook)
+	@scripts/ci.sh quick
+
+hooks: ## Run ci-quick before every git push (skip once with git push --no-verify)
+	@git config core.hooksPath scripts/hooks
+	$(call done,Pre-push hook on: scripts/hooks/pre-push)
 
 clean: ## Remove build output, coverage files and uploaded images
 	rm -rf $(BUILD_DIR) coverage.out coverage.html

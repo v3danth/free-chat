@@ -14,6 +14,7 @@ import (
 	"net/http/pprof"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"runtime/metrics"
 	"strings"
@@ -32,6 +33,7 @@ import (
 	"github.com/v3danth/free-chat/internal/config"
 	"github.com/v3danth/free-chat/internal/database"
 	"github.com/v3danth/free-chat/internal/device"
+	"github.com/v3danth/free-chat/internal/dictcomp"
 	"github.com/v3danth/free-chat/internal/fanout"
 	"github.com/v3danth/free-chat/internal/filter"
 	"github.com/v3danth/free-chat/internal/geo"
@@ -65,7 +67,7 @@ func main() {
 
 // webServer serves the client bundled for a live site, or module by
 // module for development.
-func webServer(root string, bundle bool) (*static.Server, error) {
+func webServer(root string, bundle bool, dictDir string) (*static.Server, error) {
 	if !bundle {
 		return static.New(root), nil
 	}
@@ -73,8 +75,18 @@ func webServer(root string, bundle bool) (*static.Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("bundle web client: %w", err)
 	}
+	dicts, err := dictcomp.Open(dictDir, keptBundleFiles)
+	if err != nil {
+		return nil, err
+	}
+	s.UseDictionaries(dicts)
 	return s, nil
 }
+
+// keptBundleFiles is how many past bundle files stay on disk as
+// dictionaries: a few releases (an entry and a chunk or two each), so a
+// visitor a few deploys behind still gets a delta.
+const keptBundleFiles = 8
 
 // photoTicketTTL bounds a revealed profile photo's ticket to a session's
 // life; reconnecting mints a fresh one.
@@ -229,7 +241,7 @@ func run() error {
 	}); err != nil {
 		return err
 	}
-	web, err := webServer("./web", cfg.BundleWeb)
+	web, err := webServer("./web", cfg.BundleWeb, filepath.Join(filepath.Dir(cfg.DatabasePath), "bundles"))
 	if err != nil {
 		return err
 	}

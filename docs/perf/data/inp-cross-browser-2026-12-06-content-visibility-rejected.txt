@@ -1,0 +1,24 @@
+INP by engine: 5000 people online, 5 rounds of each action, then the same in a busy room (40 lines/s).
+
+| Engine | Interactions | INP | Median | Band |
+|---|---|---|---|---|
+| chromium 159.0.8154.6 | 117 | 24 ms | 16 ms | good |
+| firefox 159.0 | 30 | 72 ms | 32 ms | good |
+| webkit 27.2 | 167 | 280 ms | 32 ms | needs work |
+
+Worst interaction per action (ms):
+
+| Action | chromium | firefox | webkit |
+|---|---|---|---|
+| switch to Tonight | 144 | 72 | 32 |
+| open a card | 24 | - | 40 |
+| switch to Lounge | 16 | 32 | 240 |
+| open Me | 16 | 16 | 48 |
+| open Rooms | 16 | 16 | 32 |
+| type and send | 16 | - | 40 |
+| switch to Tonight (busy room) | 16 | 32 | 32 |
+| open a card (busy room) | 16 | 16 | 32 |
+| switch to Lounge (busy room) | 24 | 40 | 296 |
+| open Me (busy room) | 24 | 24 | 40 |
+| open Rooms (busy room) | 24 | 24 | 40 |
+| type and send (busy room) | 16 | - | 40 |

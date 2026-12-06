@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Marks the repo's JavaScript as ES modules for Node (the unit tests import web/). Tools keep their own package.json under tools/."
+}

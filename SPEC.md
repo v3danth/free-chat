@@ -698,6 +698,18 @@ lists open reports oldest first, and closed reports newest first.
 | PUT /admin/switches/{name} | moderator, admin | `{"off": true}` pauses that way in at once, no restart; `false` turns it back on. Saved, so a restart keeps it. Written to the audit log. Paused: `signups` stops new accounts and guests saving their card; `guests` stops new guest cards; `photos` stops photo and voice uploads. The refused request gets `503` with a plain "paused for a short while" (no reason) |
 | POST /admin/users/{id}/two-step/reset | admin | Removes that person's two-step secret (lost phone) and signs them out. Written to the audit log |
 
+### Bundle updates as a difference (internal/dictcomp)
+
+Bundle files (`/app.<hash>.js`, `/chunk-<hash>.js`) send
+`Use-As-Dictionary` (`match="/app.*.js"`, `match="/chunk-*.js"`) and
+`Vary: Accept-Encoding, Available-Dictionary`. A request with
+`Available-Dictionary: :<base64 SHA-256>:` naming a kept past file, and
+`dcz` in Accept-Encoding, gets `Content-Encoding: dcz`: the 8-byte dcz
+magic, the dictionary's SHA-256, then a zstd frame using that file as a
+raw dictionary (RFC 9842). The last 8 bundle files are kept in `bundles/`
+beside the database. The delta is sent only when smaller than the plain
+compressed copy.
+
 ### Page errors (internal/clienterrors)
 
 `POST /client-errors` with `{"message": "...", "source": "/file.js line:col"}`

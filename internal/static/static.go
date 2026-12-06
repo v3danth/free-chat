@@ -9,6 +9,7 @@ package static
 
 import (
 	"io/fs"
+	"log/slog"
 	"mime"
 	"net/http"
 	"os"
@@ -19,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/v3danth/free-chat/internal/dictcomp"
 	"github.com/v3danth/free-chat/internal/httpx"
 )
 
@@ -65,6 +67,7 @@ type Server struct {
 	cache   map[string]*asset // by the path asked for, so "/" finds index.html
 	missing map[string]int64  // path -> Unix nanoseconds it was found missing
 	bundle  *bundler          // nil serves each module from disk
+	dicts   *dictcomp.Store   // nil sends every bundle file whole
 }
 
 // New serves root as it is on disk, one module per request: what
@@ -88,10 +91,33 @@ func NewBundled(root string) (*Server, error) {
 	return s, nil
 }
 
+// UseDictionaries lets bundle files be sent as the difference from a
+// version the browser already holds (internal/dictcomp). Every release
+// built from now on is kept as a dictionary for the next.
+func (s *Server) UseDictionaries(store *dictcomp.Store) {
+	if s.bundle == nil {
+		return
+	}
+	s.dicts = store
+	remember := func(rel release) {
+		for _, p := range rel.files() {
+			if err := store.Remember(p.Body); err != nil {
+				slog.Warn("bundle not kept as a dictionary", "err", err)
+			}
+		}
+	}
+	remember(s.bundle.current.Load().current)
+	s.bundle.onRelease = remember
+}
+
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := path.Clean("/" + r.URL.Path)
 	if p, cc, ok := s.bundled(name); ok {
 		w.Header().Set("Cache-Control", cc)
+		if match := dictionaryMatch(name); match != "" && cc == cacheForever && s.dicts != nil {
+			s.serveWithDictionary(w, r, p, match)
+			return
+		}
 		p.Serve(w, r)
 		return
 	}
@@ -212,6 +238,47 @@ func (s *Server) bundled(name string) (httpx.Payload, string, bool) {
 		}
 	}
 	return httpx.Payload{}, "", false
+}
+
+// dictionaryMatch is the Use-As-Dictionary value for a bundle file: later
+// versions of the entry, or of any chunk, may use it as their dictionary.
+// Empty for files that are not bundle scripts.
+func dictionaryMatch(name string) string {
+	switch {
+	case strings.HasPrefix(name, "/app.") && strings.HasSuffix(name, ".js"):
+		return `match="/app.*.js", match-dest=("script")`
+	case strings.HasPrefix(name, "/chunk-") && strings.HasSuffix(name, ".js"):
+		return `match="/chunk-*.js"`
+	}
+	return ""
+}
+
+// serveWithDictionary sends p as a dcz delta when the browser holds a kept
+// version (Available-Dictionary) and accepts dcz; otherwise as usual. Both
+// say p may be the dictionary for the next version.
+func (s *Server) serveWithDictionary(w http.ResponseWriter, r *http.Request, p httpx.Payload, match string) {
+	h := w.Header()
+	h.Set("Use-As-Dictionary", match)
+	h.Set("Vary", "Accept-Encoding, Available-Dictionary")
+	avail := r.Header.Get("Available-Dictionary")
+	if avail == "" || !httpx.Accepts(r.Header.Get("Accept-Encoding"), dictcomp.Encoding) {
+		p.Serve(w, r)
+		return
+	}
+	delta, ok := s.dicts.Delta(p.Body, avail)
+	// A tiny file can come out bigger than its plain compressed copy: the
+	// dcz header alone is 40 bytes.
+	if !ok || len(delta) >= p.SmallestSize() {
+		p.Serve(w, r)
+		return
+	}
+	h.Set("Content-Type", p.Type)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Encoding", dictcomp.Encoding)
+	h.Set("ETag", strings.TrimSuffix(p.ETag, `"`)+`-dcz"`)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(delta)
+	}
 }
 
 func cacheControl(name string) string {
