@@ -45,9 +45,8 @@ var reportDriver = &recordingDriver{}
 
 func init() { sql.Register("moderation-recording", reportDriver) }
 
-// Evidence must go to the database as text: MySQL refused a binary string
-// in a JSON column (error 3144), and every report failed with a 500 until
-// it was sent as text. SQLite would store bytes as a BLOB, not JSON text.
+// Evidence must go to the database as text: stored as bytes it would be a
+// BLOB, not JSON text, and reading reports back as JSON would fail.
 func TestCreateReportSendsEvidenceAsText(t *testing.T) {
 	db, err := sql.Open("moderation-recording", "")
 	if err != nil {
@@ -71,7 +70,7 @@ func TestCreateReportSendsEvidenceAsText(t *testing.T) {
 	}
 }
 
-// TestRepositorySQL covers the statements the move from MySQL rewrote: the
+// TestRepositorySQL covers the statements with subtle rules: the
 // IP-ban upsert keeps the later end, trusted reports skip new guests, words
 // are unique ignoring case, and resolving a target closes its reports once.
 func TestRepositorySQL(t *testing.T) {

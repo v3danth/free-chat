@@ -14,6 +14,9 @@ import { asSentence, t } from '../core/words.js';
 // Six ideas keep the card short; any other tag can still be typed.
 const TAG_IDEAS = ['just talk', 'dom', 'sub', 'switch', 'roleplay', 'kink curious'];
 const MAX_TAGS = 3;
+// TAG_SHAPE is the server's tag rule (user.ParseTags): letters, numbers,
+// spaces, _ and -, at most 20.
+const TAG_SHAPE = /^[\p{L}\p{M}\p{N}_ -]{1,20}$/u;
 
 // dialog shows children in a modal that closes on a click outside it and
 // removes itself once closed.
@@ -202,11 +205,22 @@ export function tagEditor(tags) {
   const list = h('div', { class: 'tag-list' });
   const input = h('input', { class: 'input tag-input', maxlength: 20, placeholder: 'Type a tag and press Enter', 'aria-label': 'Add a tag' });
   const ideas = h('div', { class: 'tag-ideas' });
+  const hint = h('small', { class: 'field-error tag-hint', role: 'alert', hidden: true });
+  // add takes a tag as typed. A leading # is dropped (people write
+  // hashtags); anything else the server would refuse stays out, with a
+  // hint, instead of failing the whole card on Enter.
   const add = (raw) => {
-    const tag = raw.trim().replace(/\s+/g, ' ');
-    if (!tag || tags.length >= MAX_TAGS || tags.some((x) => x.toLowerCase() === tag.toLowerCase())) return;
+    const tag = raw.trim().replace(/^#+/, '').trim().replace(/\s+/g, ' ');
+    hint.hidden = true;
+    if (!tag || tags.length >= MAX_TAGS || tags.some((x) => x.toLowerCase() === tag.toLowerCase())) return true;
+    if (!TAG_SHAPE.test(tag)) {
+      hint.textContent = 'Tags use letters, numbers, spaces, _ and -.';
+      hint.hidden = false;
+      return false;
+    }
     tags.push(tag);
     draw();
+    return true;
   };
   const draw = () => {
     list.replaceChildren(...tags.map((tag, i) => h('span', { class: 'tag-chip' }, tag,
@@ -218,13 +232,13 @@ export function tagEditor(tags) {
       h('button', { type: 'button', class: 'chip sm', disabled: full, onclick: () => add(idea) }, `+ ${idea}`)));
   };
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(input.value); input.value = ''; }
+    if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); if (add(input.value)) input.value = ''; }
     if (e.key === 'Backspace' && !input.value && tags.length) { tags.pop(); draw(); }
   });
   draw();
   return {
-    el: h('div', { class: 'tag-editor' }, list, input, ideas),
-    value: () => { add(input.value); input.value = ''; return [...tags]; },
+    el: h('div', { class: 'tag-editor' }, list, input, hint, ideas),
+    value: () => { if (add(input.value)) input.value = ''; return [...tags]; },
   };
 }
 

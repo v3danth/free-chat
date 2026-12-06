@@ -24,12 +24,12 @@ async function closeChat(t, aLabel, bLabel) {
   return { a, b };
 }
 
-// sendPhoto shares a photo from the chat's Share sheet and sends it. It is
-// always view once: the sheet says so and has no switch for it.
+// sendPhoto shares a photo from the chat's Share sheet and sends it, with
+// Open once on, as it is by default.
 async function sendPhoto(page, file) {
   await pickSharePhoto(page, file);
   await seen(page, sheet, { text: 'View once: they can open it one time, for 10 seconds.' });
-  assert(!(await page.locator(`${sheet} .switch-row`, { hasText: 'View once' }).count()), 'a View once switch in the send sheet');
+  assert(await page.locator(`${sheet} .switch-row`, { hasText: 'Open once' }).locator('input').isChecked(), 'Open once is not on by default');
   await page.locator(`${sheet} button`, { hasText: 'Send photo' }).click();
   await unseen(page, sheet);
 }
@@ -95,8 +95,19 @@ export default [
     await unseen(a.page, 'dialog[open] .sheet-list');
     await pickSharePhoto(a.page, notAnImage());
     await toastSeen(a.page, 'only JPEG, PNG, GIF and WebP images are allowed');
+    // A huge photo is shrunk on the phone before upload (UPLOAD_MAX_SIDE),
+    // so it now goes through instead of being refused.
     await pickSharePhoto(a.page, hugeImage());
+    await seen(a.page, `${sheet} button:not([disabled])`, { text: 'Send photo', timeout: 20000 });
+    await a.page.locator(`${sheet} button`, { hasText: 'Cancel' }).click();
+    await unseen(a.page, sheet);
+    // The server can still refuse a size (a huge GIF is not shrunk): its
+    // words are shown and the sheet closes.
+    await a.page.route('**/media/upload', (route) => route.fulfill({ status: 413, contentType: 'application/json', body: '{"error":"image is too large"}' }));
+    await pickSharePhoto(a.page, photoFile(41));
     await toastSeen(a.page, 'image is too large');
+    await unseen(a.page, sheet);
+    await a.page.unroute('**/media/upload');
     await pickSharePhoto(a.page, heicPhoto());
     await toastSeen(a.page, 'HEIC photos are not supported yet. Choose a JPEG or PNG.');
     await a.page.route('**/media/upload', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"internal server error"}' }));
@@ -108,6 +119,29 @@ export default [
     await a.page.locator(`${sheet} button`, { hasText: 'Cancel' }).click();
     await unseen(a.page, sheet);
     await never(async () => (await lineCount(a.page)) !== before, 'a cancelled photo was sent');
+  }),
+
+  test('images: the sheet opens before a slow upload ends; Open once off lets them look again', ['UPLOAD-17', 'UPLOAD-13'], async (t) => {
+    const { a, b } = await closeChat(t, 'Upa', 'Upb');
+    // A slow network: the upload answers after 2 seconds.
+    await a.page.route('**/media/upload', async (route) => { await new Promise((r) => setTimeout(r, 2000)); await route.continue(); });
+    await pickSharePhoto(a.page, photoFile(47));
+    await seen(a.page, `${sheet} .send-status.working`, { text: 'Uploading...', timeout: 1500 });
+    assert(await a.page.locator(`${sheet} button`, { hasText: 'Send photo' }).isDisabled(), 'Send works before the upload ended');
+    await seen(a.page, `${sheet} button:not([disabled])`, { text: 'Send photo', timeout: 10000 });
+    await a.page.unroute('**/media/upload');
+    t.step('Open once off: the help changes, and the photo stays to look at again');
+    await a.page.locator(`${sheet} .switch-row`, { hasText: 'Open once' }).locator('input').uncheck();
+    await seen(a.page, sheet, { text: 'They can look again' });
+    await a.page.locator(`${sheet} button`, { hasText: 'Send photo' }).click();
+    await unseen(a.page, sheet);
+    await seen(b.page, `.convo[data-peer="${a.user.id}"] .shot-btn`);
+    assert(!(await b.page.locator(`.convo[data-peer="${a.user.id}"] .once-bubble, .convo[data-peer="${a.user.id}"] .once`).count()), 'a kept photo arrived as view once');
+    t.step('the choice is remembered for the next photo');
+    await pickSharePhoto(a.page, photoFile(48));
+    assert(!(await a.page.locator(`${sheet} .switch-row`, { hasText: 'Open once' }).locator('input').isChecked()), 'Open once was not remembered');
+    await a.page.locator(`${sheet} .switch-row`, { hasText: 'Open once' }).locator('input').check();
+    await a.page.locator(`${sheet} button`, { hasText: 'Cancel' }).click();
   }),
 
   test('images: blur in the browser, the whole photo, and back', ['UPLOAD-8', 'UPLOAD-9', 'UPLOAD-11', 'UPLOAD-12', 'UPLOAD-16'], async (t) => {
@@ -137,16 +171,15 @@ export default [
 
   test('images: blur fails closed, and GIFs cannot be blurred', ['UPLOAD-8', 'UPLOAD-10', 'UPLOAD-14'], async (t) => {
     const { a } = await closeChat(t, 'Pim', 'Pom');
-    // No detector in the browser, so blur falls back to the server's face
-    // service, which the suite does not run: blur must fail closed.
+    // No detector in the browser (and no server fallback): blur must fail
+    // closed, saying why.
     await a.page.route('**/vendor/mediapipe/**', (route) => route.abort());
-    a.expectHttpError('/blur');
     a.expectHttpError('/vendor/mediapipe');
     await pickSharePhoto(a.page, photoFile(44));
     await seen(a.page, sheet);
     const blur = a.page.locator(`${sheet} .switch-row`, { hasText: 'Blur faces' }).locator('input');
     await blur.check();
-    await seen(a.page, `${sheet} .send-status`, { text: 'can\'t blur photos right now' });
+    await seen(a.page, `${sheet} .send-status`, { text: 'This browser can\'t blur photos.' });
     assert(!(await blur.isChecked()), 'the blur switch stayed on after blur failed');
     assert(await a.page.locator(`${sheet} button`, { hasText: 'Send photo' }).isEnabled(), 'Send stayed disabled after blur failed');
     await a.page.locator(`${sheet} button`, { hasText: 'Cancel' }).click();

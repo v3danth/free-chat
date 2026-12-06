@@ -69,7 +69,6 @@ var (
 	ErrInvalidVoice   = apperr.New(apperr.Unsupported, "only voice notes recorded in Drift can be sent")
 	ErrVoiceTooLong   = apperr.New(apperr.TooLarge, "voice notes can be up to 60 seconds")
 	ErrMissingVoice   = apperr.New(apperr.Invalid, "a voice recording is required")
-	ErrBlurOff        = apperr.New(apperr.Unsupported, "can't blur photos right now. Send without blur, or try again in a minute")
 	ErrBlurAnimated   = apperr.New(apperr.Unsupported, "GIFs can't be blurred")
 	ErrBlurredSize    = apperr.New(apperr.Invalid, "a blurred copy must be the same size as its photo")
 	ErrBadVariant     = apperr.New(apperr.NotFound, "image not found")

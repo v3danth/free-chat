@@ -9,7 +9,7 @@ services:
     plan: starter
     # The face detector for photo blur is downloaded and checked (SHA-256)
     # at build time. cgo is required: the SQLite driver is C.
-    buildCommand: make mediapipe && CGO_ENABLED=1 go build -tags netgo -ldflags '-s -w' -o app ./cmd/server
+    buildCommand: make mediapipe geoip && CGO_ENABLED=1 go build -tags netgo -ldflags '-s -w' -o app ./cmd/server
     startCommand: ./app
     healthCheckPath: /healthz
     disk:

@@ -39,7 +39,6 @@ func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.
 	h := handler{svc: svc, cfg: cfg}
 	mux.Handle("POST /media/upload", authSvc.RequireBearer(ipOf, h.upload))
 	mux.Handle("POST /media/voice", authSvc.RequireBearer(ipOf, h.uploadVoice))
-	mux.Handle("POST /media/{id}/blur", authSvc.RequireBearer(ipOf, h.blur))
 	mux.Handle("POST /media/{id}/blurred", authSvc.RequireBearer(ipOf, h.blurred))
 	mux.Handle("GET /media/own/{id}/{variant}", authSvc.RequireBearer(ipOf, h.openOwn))
 	mux.Handle("GET /media/t/{ticket}/{variant}", authSvc.RequireBearer(ipOf, h.open))
@@ -132,36 +131,8 @@ func voiceTooLongOr(err error) error {
 	return ErrMissingVoice
 }
 
-// blur answers with the blurred copy, for the sender to check before
-// sending. It spends an upload: each blur is a decode and a new file.
-func (h handler) blur(w http.ResponseWriter, r *http.Request, id auth.Identity) {
-	mediaID, err := idInPath(r)
-	if err != nil {
-		httpx.Error(w, err)
-		return
-	}
-	in, err := httpx.DecodeJSON[struct {
-		Whole bool `json:"whole"`
-	}](w, r)
-	if err != nil {
-		httpx.Error(w, err)
-		return
-	}
-	if err := h.svc.Admit(id.UserID); err != nil {
-		httpx.Error(w, err)
-		return
-	}
-	m, faces, err := h.svc.Blur(r.Context(), id.UserID, mediaID, in.Whole)
-	if err != nil {
-		httpx.Error(w, err)
-		return
-	}
-	v := ViewOf(m)
-	v.Faces = &faces
-	httpx.JSON(w, http.StatusCreated, v)
-}
-
-// blurred stores a copy the browser blurred. It spends an upload, like blur.
+// blurred stores a copy the browser blurred. It spends an upload: each is
+// a decode and a new file.
 func (h handler) blurred(w http.ResponseWriter, r *http.Request, id auth.Identity) {
 	mediaID, err := idInPath(r)
 	if err != nil {

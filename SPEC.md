@@ -267,9 +267,9 @@ image.
 A multipart upload with one `image` part: a copy of one of your photos that
 the app blurred in the browser. The app finds faces on the device with
 MediaPipe, served from this server at `/vendor/mediapipe/` (`make
-mediapipe`), so the photo never goes to a face service. The copy is stored
-exactly like one from `/blur`: it points at the original, which only you
-and staff can open. It must be the same size as the original's full
+mediapipe`), so the photo never goes to a face service. The copy points
+at the original, which only you and staff can open; blurring a copy again
+starts from the original. It must be the same size as the original's full
 image. It counts as one upload. The response is the same as an upload
 response, with `original_url`.
 
@@ -298,26 +298,8 @@ reported, hidden and removed the same way. They are not watermarked.
 Errors: 415 not a recording, 413 longer than 60 seconds (or over the
 size), 400 no recording.
 
-### POST /media/{id}/blur → 201
-`{ "whole": false }`
-
-Makes a copy of one of your photos with every face it finds blurred out
-completely. With `whole: true`, it blurs the whole photo. A separate face
-service (the sidecar at `BLUR_URL`) does the work. The app uses this only
-when it cannot blur in the browser (`/blurred` above). It counts as one upload.
-If you blur a blurred copy, the server starts again from the original.
-
-The response is the same as an upload response, plus `faces` (how many
-faces it found) and `original_url`. Show the result before sending, because
-the service can miss small faces or faces turned to the side. Send the copy
-by its `id`.
-
-The original stays on the server. Only its owner and staff can see it. The
-data retention job (`DATA_RETENTION`) deletes it later, with its copies.
-
-Errors: 403 not yours or removed, 415 a GIF, or `can't blur photos right
-now` when the face service is off or fails. The server never sends the
-unblurred photo instead.
+Blur happens only in the browser: there is no server blur. A browser that
+cannot run the detector says so, and nothing unblurred is sent instead.
 
 ### GET /media/own/{id}/{full|thumb|original} → 200
 Your own image, without a mark. `original` is the photo behind a blurred

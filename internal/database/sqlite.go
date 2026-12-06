@@ -171,7 +171,7 @@ type Config struct {
 //     no fsync; a power cut can lose the last commits, never corrupt the file.
 //   - _txlock=immediate: every transaction takes the write lock when it
 //     begins, so two transactions never deadlock trying to upgrade, and a
-//     read-then-write transaction is as safe as MySQL's SELECT ... FOR UPDATE.
+//     read-then-write transaction is as safe as SELECT ... FOR UPDATE elsewhere.
 //   - busy_timeout: a writer waits up to 5 s for the lock instead of failing.
 //   - a 64 MB page cache per connection, and foreign keys on.
 func Open(ctx context.Context, cfg Config) (*sql.DB, error) {

@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
-	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -52,8 +51,8 @@ type Config struct {
 	GCPercent     int
 	MemoryLimitMB int
 	// MediaPipeDir holds the browser face detector (`make mediapipe`),
-	// served at /vendor/mediapipe/. Without it, photo blur uses the face
-	// service at BLUR_URL, if any.
+	// served at /vendor/mediapipe/. Without it, photo blur is off (the
+	// switch says so; nothing unblurred is sent).
 	MediaPipeDir string
 	// VoiceFFmpeg is the ffmpeg that re-encodes voice notes to small Opus
 	// and measures them (a name on PATH or a path). Empty, or not working,
@@ -121,10 +120,6 @@ type Config struct {
 
 	MediaStoragePath   string
 	MediaMaxUploadSize int64
-	// BlurURL is the face-glitch-mob privacy sidecar, e.g.
-	// http://127.0.0.1:8091. Empty turns face blur off. Loopback only:
-	// unblurred photos must never cross the network to reach it.
-	BlurURL string
 
 	ReportAutoHideThreshold int
 
@@ -236,7 +231,6 @@ func Load() (Config, error) {
 
 		MediaStoragePath:   get(e, "MEDIA_STORAGE_PATH", "./uploads", text),
 		MediaMaxUploadSize: get(e, "MEDIA_MAX_UPLOAD_SIZE", int64(10<<20), int64s),
-		BlurURL:            os.Getenv("BLUR_URL"),
 
 		ReportAutoHideThreshold: get(e, "REPORT_AUTOHIDE_THRESHOLD", 3, strconv.Atoi),
 
@@ -284,7 +278,6 @@ func Load() (Config, error) {
 	e.check(cfg.PprofAddr == "" || isLoopback(cfg.PprofAddr), "PPROF_ADDR must be a loopback address such as localhost:6060")
 	e.check(cfg.MetricsAddr == "" || isLoopback(cfg.MetricsAddr), "METRICS_ADDR must be a loopback address such as localhost:9100")
 	e.check(cfg.CapacityUsers >= 0, "CAPACITY_USERS must be 0 or more")
-	e.check(cfg.BlurURL == "" || isLoopbackURL(cfg.BlurURL), "BLUR_URL must be an http URL on a loopback address such as http://127.0.0.1:8091")
 
 	return cfg, errors.Join(e.errs...)
 }
@@ -299,11 +292,6 @@ func isLoopback(addr string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
-}
-
-func isLoopbackURL(raw string) bool {
-	u, err := url.Parse(raw)
-	return err == nil && u.Scheme == "http" && u.Path == "" && isLoopback(u.Host)
 }
 
 type env struct{ errs []error }

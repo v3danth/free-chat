@@ -1,7 +1,6 @@
 // Why a move in docs/test-plan.md has no test yet. The runner prints this
 // beside every id no test covers.
 
-const BLUR_OFF = 'the face blur service is off on the dev server (BLUR_URL is empty), so blur always fails closed (UPLOAD-10)';
 const SAME_RUNG = 'a closer frame that repeats the current rung; the server sends none in normal use';
 
 export const NOT_COVERED = {
@@ -19,9 +18,6 @@ export const NOT_COVERED = {
   'LADDER-5': SAME_RUNG,
   'LADDER-7': SAME_RUNG,
   'LADDER-9': SAME_RUNG,
-  'UPLOAD-9': BLUR_OFF,
-  'UPLOAD-11': BLUR_OFF,
-  'UPLOAD-12': BLUR_OFF,
   'LETTER-8': 'needs a masked word, and only staff can add one; the same sheet is walked for the room in COMPOSER-6 with a fake frame',
   'PEOPLE-19': 'the server sends busy only after a week of hourly counts; the line is covered by the unit test in tools/e2e/unit (busyHours)',
 };

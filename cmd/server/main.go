@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -154,7 +155,7 @@ func run() error {
 		return err
 	}
 	tickets := mediaticket.NewSigner(cfg.JWTSecret, cfg.Retention, photoTicketTTL)
-	mediaSvc := media.NewService(media.NewRepository(db), storage, tickets, newObscurer(cfg.BlurURL))
+	mediaSvc := media.NewService(media.NewRepository(db), storage, tickets)
 	if enc := newVoiceEncoder(ctx, cfg.VoiceFFmpeg); enc != nil {
 		mediaSvc.SetVoiceEncoder(enc)
 	}
@@ -386,17 +387,6 @@ func entryGuards(ctx context.Context, cfg config.Config) auth.Guards {
 	return g
 }
 
-// newObscurer returns the face-blur sidecar, or nil when none is
-// configured. It returns a nil interface, not a nil *Sidecar, because the
-// media service checks for nil to fail blur requests closed.
-func newObscurer(blurURL string) media.Obscurer {
-	if blurURL == "" {
-		slog.Info("no face service (BLUR_URL not set): photo blur runs in the browser only")
-		return nil
-	}
-	return media.NewSidecar(blurURL)
-}
-
 // checkDevice runs before a socket is accepted. A browser on the banned
 // list (the same browser, or a similar device on the same network) gets
 // its account banned at once, with no moderator: moderation is meant to be
@@ -456,6 +446,13 @@ func openGeo(path, offNote string) (geo.Locator, func(), error) {
 		return geo.None{}, func() {}, nil
 	}
 	db, err := geo.Open(path)
+	// A missing file turns the feature off rather than stopping the site:
+	// a host that never ran `make geoip` (Render did not) still serves
+	// everyone, just without flags. A damaged file is still an error.
+	if errors.Is(err, fs.ErrNotExist) {
+		slog.Warn(offNote, "missing", path)
+		return geo.None{}, func() {}, nil
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("open geoip database: %w", err)
 	}

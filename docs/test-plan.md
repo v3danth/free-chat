@@ -367,6 +367,7 @@ docs/design/form-states.md) and shows it as `data-state`.
 | ENTRY-31 | room | look at the top bar | room | the mask and your own name, not "Me", also on a phone (cut with ... if long) |
 | ENTRY-32 | Save my card (Me) | submit, private email | refused | the same provider rule as Create account |
 | ENTRY-33 | any sheet open | phone back button | sheet closed | stays on Drift; an open chat closes back to the list the same way |
+| ENTRY-34 | guest tab | type `#drift_forever`, Enter; then `bad!tag`, Enter | editing | the chip is `drift_forever` (no #); `bad!tag` stays in the box with "Tags use letters, numbers, spaces, _ and -."; the card goes in (seen on a phone: hashtags failed the whole card) |
 
 ```mermaid
 stateDiagram-v2
@@ -486,10 +487,11 @@ in a private chat is view once.
 | UPLOAD-10 | blurring | no detector in the browser, and the face service off or failing | preview | switch turns off, says why |
 | UPLOAD-11 | blurred | Blur the whole photo | blurring | |
 | UPLOAD-12 | blurred | Blur faces off | preview | the original again |
-| UPLOAD-13 | preview | look at the sheet | preview | no View once switch; the line says it opens once, for 10 seconds |
+| UPLOAD-13 | preview | look at the sheet | preview | an Open once switch, on by default (the choice is remembered); on, the line says it opens once for 10 seconds; off, that it stays blurred in the chat and shows while held |
 | UPLOAD-14 | preview (GIF) | Blur faces | preview | the switch is disabled |
 | UPLOAD-15 | uploading | an iPhone HEIC photo | idle | toast: "HEIC photos are not supported yet. Choose a JPEG or PNG." |
 | UPLOAD-16 | preview | the send sheet opens, then Blur faces | blurring | the detector loads and runs in a worker (/blur-worker.js): the page keeps drawing frames (a 12 MP photo froze it 83 ms on a laptop, 2-3 s on an iPhone 12); the status pulses; turning blur off or on again redraws from memory, no download |
+| UPLOAD-17 | idle | pick a photo | uploading | the sheet opens at once with the photo drawn from the file and a pulsing "Uploading..."; Send waits; the photo is shrunk to 1280 px on the phone first (a 3-5 MB camera photo uploads as a few hundred KB); a refused upload closes the sheet with the server's words |
 
 ```mermaid
 stateDiagram-v2

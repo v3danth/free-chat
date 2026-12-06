@@ -18,7 +18,7 @@ func TestFold(t *testing.T) {
 		{"Zo\u00eb", "zoe", true},
 		{"rene", "renee", false},
 		{"ravi", "ravi_", false},
-		{"asha", "\u0430sha", false},                                    // Cyrillic a: MySQL keeps scripts apart too
+		{"asha", "\u0430sha", false},                                    // Cyrillic a: scripts stay apart
 		{"\u0905\u092e\u093f\u0924", "\u0905\u092e\u0940\u0924", false}, // Hindi: different vowel signs
 		{"\u0905\u092e\u093f\u0924", "\u0905\u092e\u093f\u0924", true},
 	}

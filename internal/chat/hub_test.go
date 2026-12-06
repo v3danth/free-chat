@@ -95,7 +95,7 @@ func (b *memBlocks) Remove(_ context.Context, x, y uint64) error {
 }
 
 // memLetters keeps letters in memory and refuses a second pending one per
-// pair, like the MySQL store.
+// pair, like the real store.
 type memLetters struct {
 	mu   sync.Mutex
 	sent []letters.Letter

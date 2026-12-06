@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 5b1f749 (plus uncommitted changes). If the code changed since, run the
+Generated at commit e4862b8 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -53,7 +53,7 @@ The output is sorted, so the same code gives the same files.
 | Package | Functions | Purpose |
 |---|---|---|
 | [cmd/loadtest](go/cmd-loadtest.md) | 28 | Command loadtest measures what a visitor waits for, as percentiles: static files, faces, a signed-in API call, and the round trip of a room message through the websocket (sent, fanned out, and back to... |
-| [cmd/server](go/cmd-server.md) | 20 | (no doc comment) |
+| [cmd/server](go/cmd-server.md) | 19 | (no doc comment) |
 | [cmd/simulate](go/cmd-simulate.md) | 68 | Command simulate fills a local Drift server with scripted guests, so a person testing in a browser meets every chat state from both sides: knocks in and out, replies, declines, the reveal ladder, relo... |
 | [cmd/spambot](go/cmd-spambot.md) | 28 | Command spambot attacks a Drift server the way a spammer would and reports, tactic by tactic, what reached other people. |
 | [internal/admin](go/internal-admin.md) | 22 | Package admin is the control panel's backend: live and recent numbers, and staff accounts, which only the admin can create. |
@@ -67,7 +67,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/capacity](go/internal-capacity.md) | 7 | Package capacity watches how close Drift is to the most people it was measured to hold. |
 | [internal/chat](go/internal-chat.md) | 198 | (no doc comment) |
 | [internal/clienterrors](go/internal-clienterrors.md) | 7 | Package clienterrors counts the JavaScript errors browsers report, so a bug that breaks the page for some people shows on the control panel before anyone writes in. |
-| [internal/config](go/internal-config.md) | 10 | (no doc comment) |
+| [internal/config](go/internal-config.md) | 9 | (no doc comment) |
 | [internal/database](go/internal-database.md) | 22 | Package database opens the app's SQLite database and holds the small helpers every repository shares. |
 | [internal/database/dbtest](go/internal-database-dbtest.md) | 2 | Package dbtest gives each test its own fresh database file, so database tests need no server and no setup and run in plain `go test`. |
 | [internal/device](go/internal-device.md) | 15 | Package device recognises a browser that comes back after its account was banned (docs/requirements.md item 4). |
@@ -82,7 +82,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/karma](go/internal-karma.md) | 12 | Package karma keeps a trust score for each person from what they do: good behaviour raises it, spam and abuse lower it (docs/requirements.md item 1). |
 | [internal/letters](go/internal-letters.md) | 7 | Package letters is slow mail between members. |
 | [internal/mac](go/internal-mac.md) | 4 | Package mac makes HMAC-SHA256 tags with one server key, for the session token, the photo tickets and the IP hashes. |
-| [internal/media](go/internal-media.md) | 102 | (no doc comment) |
+| [internal/media](go/internal-media.md) | 98 | (no doc comment) |
 | [internal/mediapath](go/internal-mediapath.md) | 7 | Package mediapath is the single definition of where image variants live on disk and at which URLs they are opened. |
 | [internal/mediaticket](go/internal-mediaticket.md) | 7 | Package mediaticket signs the capability a viewer needs to open an image. |
 | [internal/message](go/internal-message.md) | 21 | (no doc comment) |
@@ -128,7 +128,7 @@ The output is sorted, so the same code gives the same files.
 | [web/media/attachment](web/media-attachment.md) | 1 | Drift: what a message carries, drawn in chat: a voice note (voice.js) or an image (shots.js). |
 | [web/media/blur](web/media-blur.md) | 4 | Drift: photo blur in the browser. |
 | [web/media/blur-core](web/media-blur-core.md) | 8 | Drift: finding and destroying faces in a photo, shared by the blur worker (web/blur-worker.js, off the main thread) and by blur.js when a worker cannot run. |
-| [web/media/media](web/media-media.md) | 5 | Drift: sharing in a close private chat. |
+| [web/media/media](web/media-media.md) | 7 | Drift: sharing in a close private chat. |
 | [web/media/private-image](web/media-private-image.md) | 17 | Drift: private images. |
 | [web/media/shots](web/media-shots.md) | 13 | Drift: images inside chats. |
 | [web/media/voice](web/media-voice.md) | 6 | Drift: voice notes. |

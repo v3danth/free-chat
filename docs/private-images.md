@@ -441,8 +441,11 @@ original, which only the sender and staff can open.
 Blurring on the sender's device is safe, because the blur protects the
 sender's own photo: someone who skipped it would only expose themselves.
 
-The face service at `BLUR_URL` is now only a fallback, used when the
-browser cannot run the detector. With neither, blur still fails closed.
+The server face service (`BLUR_URL`, a Python sidecar) was removed on
+2026-12-06: the browser does all of it. A browser that cannot run the
+detector says so and the switch turns off, so blur still fails closed.
+The sections above describe the sidecar as it was designed; they stay as
+history.
 
 The detector is about 4 MB to download (gzipped). The app loads it only
 the first time someone turns blur on, never when the page opens.

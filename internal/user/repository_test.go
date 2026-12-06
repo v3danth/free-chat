@@ -19,9 +19,9 @@ func guest(name string) User {
 	return User{Kind: KindGuest, Role: RoleUser, Profile: Profile{Name: name, Gender: GenderMale, Age: 20}}
 }
 
-// TestNamesAndEmailsMatchLikeTheHub checks the rules MySQL's collation
-// used to give us: member names and emails are unique ignoring case (and
-// names ignoring accents), while guests may share a name.
+// TestNamesAndEmailsMatchLikeTheHub checks that member names and emails
+// are unique ignoring case (and names ignoring accents), as the hub
+// compares them, while guests may share a name.
 func TestNamesAndEmailsMatchLikeTheHub(t *testing.T) {
 	ctx := context.Background()
 	r := NewRepository(dbtest.Open(t))

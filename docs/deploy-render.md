@@ -8,7 +8,7 @@ blueprint (Render dashboard: New, Blueprint).
 
 | Setting | Value |
 |---|---|
-| Build Command | `make mediapipe && CGO_ENABLED=1 go build -tags netgo -ldflags '-s -w' -o app ./cmd/server` |
+| Build Command | `make mediapipe geoip && CGO_ENABLED=1 go build -tags netgo -ldflags '-s -w' -o app ./cmd/server` |
 | Start Command | `./app` |
 | Health Check Path | `/healthz` |
 
@@ -18,6 +18,10 @@ blueprint (Render dashboard: New, Blueprint).
   smaller. Both are fine.
 - `make mediapipe` downloads the face detector for photo blur and checks
   its SHA-256. Without it, blur says it cannot run.
+- `make geoip` downloads the free DB-IP country database for flags, into
+  `./data/`. Leave `GEOIP_DB_PATH` at its default (`./data/dbip-country-lite.mmdb`)
+  or unset. If the file is missing the server now starts with flags off
+  (first seen on Render: it stopped with "open geoip database").
 - The server reads `./web` at start, so run it from the repo root (Render's
   default).
 
@@ -53,8 +57,8 @@ blueprint (Render dashboard: New, Blueprint).
 
 - **ffmpeg:** voice notes are stored as recorded instead of re-encoded
   (the log says so). They still play.
-- **GeoIP files:** country flags and city rooms are off unless you add the
-  database files to the disk and set `GEOIP_DB_PATH`.
+- **City rooms:** the city database is about 125 MB (`make geoip-city`);
+  add it to the build and set `GEOIP_CITY_PATH` if you want city rooms.
 - **Backups:** Render snapshots disks daily. For every-second copies, run
   Litestream (docs/deploy.md, section 6a) as a separate worker with the
   same disk, or move to your own server.

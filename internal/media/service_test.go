@@ -74,17 +74,6 @@ func (r *memRepo) ClaimView(_ context.Context, message, viewer uint64) (bool, er
 	return true, nil
 }
 
-type fakeObscurer struct {
-	err   error
-	faces int
-	whole atomic.Bool
-}
-
-func (f *fakeObscurer) Obscure(_ context.Context, jpeg []byte, whole bool) (Obscured, error) {
-	f.whole.Store(whole)
-	return Obscured{Image: jpeg, Faces: f.faces}, f.err
-}
-
 var (
 	testNow     = time.Date(2026, 11, 15, 1, 0, 0, 0, time.UTC)
 	testTickets = mediaticket.NewSigner(strings.Repeat("k", 32), time.Hour, time.Hour)
@@ -92,13 +81,13 @@ var (
 
 const owner, friend, stranger = 1, 2, 3
 
-func newTestService(t *testing.T, ob Obscurer) (*Service, Media) {
+func newTestService(t *testing.T) (*Service, Media) {
 	t.Helper()
 	storage, err := NewStorage(filepath.Join(t.TempDir(), "uploads"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewService(newMemRepo(), storage, testTickets, ob)
+	s := NewService(newMemRepo(), storage, testTickets)
 	m, err := s.Upload(context.Background(), owner, grayJPEG(t, 400, 300))
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +96,7 @@ func newTestService(t *testing.T, ob Obscurer) (*Service, Media) {
 }
 
 func TestOpenAdmitsOnlyTicketHolders(t *testing.T) {
-	s, m := newTestService(t, nil)
+	s, m := newTestService(t)
 	pair := testTickets.ForPair(m.ID, 77, owner, friend, false, testNow)
 	tests := []struct {
 		name    string
@@ -136,7 +125,7 @@ func TestOpenAdmitsOnlyTicketHolders(t *testing.T) {
 // TestViewOnceOpensExactlyOnce races many opens of one view-once photo by
 // the same viewer: exactly one may get the bytes.
 func TestViewOnceOpensExactlyOnce(t *testing.T) {
-	s, m := newTestService(t, nil)
+	s, m := newTestService(t)
 	token := testTickets.ForRoom(m.ID, 90, 1, true, testNow)
 	var wins, gone atomic.Int32
 	var wg sync.WaitGroup
@@ -167,7 +156,7 @@ func TestViewOnceOpensExactlyOnce(t *testing.T) {
 }
 
 func TestOnlyOwnerGetsUnmarkedCopy(t *testing.T) {
-	s, m := newTestService(t, nil)
+	s, m := newTestService(t)
 	raw, err := s.storage.Read(mediapath.Full, m.Key)
 	if err != nil {
 		t.Fatal(err)
@@ -190,18 +179,13 @@ func TestOnlyOwnerGetsUnmarkedCopy(t *testing.T) {
 }
 
 func TestOpenOwn(t *testing.T) {
-	ob := &fakeObscurer{faces: 2}
-	s, m := newTestService(t, ob)
-	blurred, faces, err := s.Blur(context.Background(), owner, m.ID, false)
+	s, m := newTestService(t)
+	blurred, err := s.AttachBlurred(context.Background(), owner, m.ID, grayJPEG(t, 400, 300))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if faces != 2 || blurred.SourceID != m.ID || !bytes.Equal(blurred.SHA256, m.SHA256) {
-		t.Fatalf("blurred = %+v faces=%d; must point at the original and share its hash", blurred, faces)
-	}
-	again, _, err := s.Blur(context.Background(), owner, blurred.ID, true)
-	if err != nil || again.SourceID != m.ID || !ob.whole.Load() {
-		t.Fatalf("re-blurring a copy must start from the original: %+v %v", again, err)
+	if blurred.SourceID != m.ID || !bytes.Equal(blurred.SHA256, m.SHA256) {
+		t.Fatalf("blurred = %+v; must point at the original and share its hash", blurred)
 	}
 
 	tests := []struct {
@@ -227,23 +211,8 @@ func TestOpenOwn(t *testing.T) {
 	}
 }
 
-func TestBlurFailsClosed(t *testing.T) {
-	for name, ob := range map[string]Obscurer{"off": nil, "sidecar down": &fakeObscurer{err: errors.New("refused")}} {
-		t.Run(name, func(t *testing.T) {
-			s, m := newTestService(t, ob)
-			if _, _, err := s.Blur(context.Background(), owner, m.ID, false); !errors.Is(err, ErrBlurOff) {
-				t.Errorf("Blur = %v, want ErrBlurOff", err)
-			}
-		})
-	}
-	s, m := newTestService(t, &fakeObscurer{})
-	if _, _, err := s.Blur(context.Background(), friend, m.ID, false); !errors.Is(err, ErrNotOwner) {
-		t.Errorf("blurring someone else's photo = %v, want ErrNotOwner", err)
-	}
-}
-
 func TestCapturedNamesOwnerOnlyForThePairsOtherPerson(t *testing.T) {
-	s, m := newTestService(t, nil)
+	s, m := newTestService(t)
 	pair := testTickets.ForPair(m.ID, 77, owner, friend, true, testNow)
 	tests := []struct {
 		name    string
@@ -276,7 +245,7 @@ func TestCapturedNamesOwnerOnlyForThePairsOtherPerson(t *testing.T) {
 // Two decodes that together need more than the budget run one after the
 // other; a small one still runs beside a large one.
 func TestDecodesShareOneMemoryBudget(t *testing.T) {
-	s, _ := newTestService(t, nil)
+	s, _ := newTestService(t)
 	s.minCost = 1
 	large := int64(decodeBudget * 3 / 4)
 	started, release := make(chan struct{}), make(chan struct{})
@@ -304,7 +273,7 @@ func TestDecodesShareOneMemoryBudget(t *testing.T) {
 // in the message outlives the removal. Nobody opens it by ticket after
 // that, its sender included; the sender still has it at /media/own.
 func TestRemovedMessageImageNoLongerOpens(t *testing.T) {
-	s, m := newTestService(t, nil)
+	s, m := newTestService(t)
 	const messageID = 91
 	token := testTickets.ForRoom(m.ID, messageID, 1, false, testNow)
 	open := func(v uint64) error {
@@ -335,7 +304,7 @@ func TestRemovedMessageImageNoLongerOpens(t *testing.T) {
 // its hash, and openable as an original only by its owner; and that only a
 // same-size copy of one's own photo is accepted.
 func TestAttachBlurredLinksLikeTheSidecar(t *testing.T) {
-	s, m := newTestService(t, nil) // no face service: the browser did the work
+	s, m := newTestService(t) // no face service: the browser did the work
 	ctx := context.Background()
 
 	blurred, err := s.AttachBlurred(ctx, owner, m.ID, grayJPEG(t, 400, 300))

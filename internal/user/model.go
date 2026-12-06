@@ -185,7 +185,8 @@ func ParseTags(raw []string) ([]string, error) {
 	tags := []string{}
 	seen := map[string]bool{}
 	for _, r := range raw {
-		tag := text.SingleSpaced(r)
+		// People write tags as hashtags; the # is not part of the tag.
+		tag := text.SingleSpaced(strings.TrimLeft(strings.TrimSpace(r), "#"))
 		if tag == "" || seen[strings.ToLower(tag)] {
 			continue
 		}

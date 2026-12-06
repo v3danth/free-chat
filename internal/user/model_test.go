@@ -128,4 +128,13 @@ func TestParseTags(t *testing.T) {
 	if _, err := ParseTags([]string{"a", "A", "b", "c"}); err != nil {
 		t.Fatalf("three distinct tags must pass: %v", err)
 	}
+	// Hashtags as people type them (seen on a phone: "#drift_forever" refused
+	// the whole card): the # goes, _ stays.
+	got, err = ParseTags([]string{"#drift_forever", "##life_forever", " #rahul"})
+	if err != nil || strings.Join(got, "|") != "drift_forever|life_forever|rahul" {
+		t.Fatalf("hashtags: %q, %v", got, err)
+	}
+	if _, err := ParseTags([]string{"bad!tag"}); err == nil {
+		t.Fatal("a tag with ! must be refused")
+	}
 }

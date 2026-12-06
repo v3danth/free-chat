@@ -35,10 +35,10 @@ func TestKnockAnswerCannotCarryAPhoto(t *testing.T) {
 	ravi.expect("door")
 }
 
-// The users table compares names with utf8mb4_0900_ai_ci, which ignores
+// The users table compares names by their folded key, which ignores
 // accents as well as case. A guest named "René" therefore claims the name
-// "rene" in MySQL and revokes the session of the "rene" who is online,
-// while the hub, comparing with strings.EqualFold, let the sign-up through.
+// "rene" and revokes the session of the "rene" who is online, so the hub
+// must fold the same way (strings.EqualFold alone let the sign-up through).
 func TestAccentVariantOfAnOnlineNameIsTaken(t *testing.T) {
 	h := newHarness(t)
 	h.join("rene")

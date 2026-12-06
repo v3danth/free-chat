@@ -16,11 +16,10 @@ import (
 )
 
 type Service struct {
-	repo     Repository
-	storage  *Storage
-	tickets  *mediaticket.Signer
-	obscurer Obscurer     // nil: blurring is off
-	voice    VoiceEncoder // nil: voice notes are stored as recorded
+	repo    Repository
+	storage *Storage
+	tickets *mediaticket.Signer
+	voice   VoiceEncoder // nil: voice notes are stored as recorded
 	// decodes holds the bytes every running image decode may take. Each
 	// decode reserves what its header says it needs, so two large uploads
 	// wait for each other while small ones run side by side.
@@ -41,17 +40,16 @@ const (
 	markCost = 16 << 20
 )
 
-// NewService wires the image service. obscurer may be nil, which turns
-// face blur off: every blur request then fails closed.
-func NewService(repo Repository, storage *Storage, tickets *mediaticket.Signer, obscurer Obscurer) *Service {
+// NewService wires the image service. Faces are blurred in the browser
+// (web/media/blur.js); the server only stores the copy (AttachBlurred).
+func NewService(repo Repository, storage *Storage, tickets *mediaticket.Signer) *Service {
 	return &Service{
-		repo:     repo,
-		storage:  storage,
-		tickets:  tickets,
-		obscurer: obscurer,
-		decodes:  semaphore.NewWeighted(decodeBudget),
-		minCost:  decodeBudget / int64(min(4, runtime.NumCPU())),
-		uploads:  ratelimit.New(ratelimit.Config{Rate: 20, Window: 10 * time.Minute}),
+		repo:    repo,
+		storage: storage,
+		tickets: tickets,
+		decodes: semaphore.NewWeighted(decodeBudget),
+		minCost: decodeBudget / int64(min(4, runtime.NumCPU())),
+		uploads: ratelimit.New(ratelimit.Config{Rate: 20, Window: 10 * time.Minute}),
 	}
 }
 
@@ -113,49 +111,8 @@ func (s *Service) UploadVoice(ctx context.Context, owner uint64, raw []byte, dur
 // is set once at start, before the service is shared.
 func (s *Service) SetVoiceEncoder(e VoiceEncoder) { s.voice = e }
 
-// Blur makes a copy of one of owner's photos with the faces (or, with
-// whole, everything) destroyed. The copy points at its original, which
-// stays on disk for its owner and staff. Blurring a blurred copy starts
-// again from the original, so switching modes never stacks effects. The
-// caller has called Admit.
-func (s *Service) Blur(ctx context.Context, owner, id uint64, whole bool) (Media, int, error) {
-	if s.obscurer == nil {
-		return Media{}, 0, ErrBlurOff
-	}
-	src, err := s.shareable(ctx, id, owner)
-	if err != nil {
-		return Media{}, 0, err
-	}
-	if src.SourceID != 0 {
-		if src, err = s.shareable(ctx, src.SourceID, owner); err != nil {
-			return Media{}, 0, err
-		}
-	}
-	if src.Animated() {
-		return Media{}, 0, ErrBlurAnimated
-	}
-	full, err := s.storage.Read(mediapath.Full, src.Key)
-	if err != nil {
-		return Media{}, 0, err
-	}
-	out, err := s.obscurer.Obscure(ctx, full, whole)
-	if err != nil {
-		// Fail closed: the sender is told, and nothing unblurred is sent.
-		slog.Warn("face blur failed", "media", src.ID, "err", err)
-		return Media{}, 0, ErrBlurOff
-	}
-	p, err := s.process(ctx, out.Image)
-	if err != nil {
-		return Media{}, 0, err
-	}
-	// The copy carries the original's hash, so banning either bans both.
-	m, err := s.save(ctx, Media{OwnerID: owner, SourceID: src.ID, SHA256: src.SHA256}, p)
-	return m, out.Faces, err
-}
-
 // AttachBlurred stores a copy of one of owner's photos that the browser
-// blurred (web/media/blur.js), linked to its original exactly like Blur's
-// copies: the original stays for its owner and staff, and the copy carries
+// blurred (web/media/blur.js), linked to its original: the original stays for its owner and staff, and the copy carries
 // the original's hash, so banning either bans both. Blurring in the
 // browser costs the server nothing and needs no face service; it is safe
 // because the blur protects the sender's own photo. It must be the

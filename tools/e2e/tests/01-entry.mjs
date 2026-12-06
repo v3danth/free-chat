@@ -316,4 +316,22 @@ export default [
     await expectError(p.page, 'invalid or expired token');
     assert(await p.page.evaluate(() => localStorage.getItem('drift.token')) === null, 'a refused login was kept');
   }),
+
+  test('entry: hashtags are taken without the #, and a tag the server would refuse stays out', ['ENTRY-34'], async (t) => {
+    const p = await t.person({ label: 'Hal', kind: 'visitor', phone: true });
+    await p.page.goto('/');
+    await fillCard(p.page, { name: p.name });
+    const tagBox = `${form} input.tag-input`;
+    await p.page.fill(tagBox, '#drift_forever');
+    await p.page.press(tagBox, 'Enter');
+    await seen(p.page, `${form} .tag-chip`, { text: 'drift_forever' });
+    assert(!(await p.page.locator(`${form} .tag-chip`, { hasText: '#' }).count()), 'a chip kept the #');
+    await p.page.fill(tagBox, 'bad!tag');
+    await p.page.press(tagBox, 'Enter');
+    await seen(p.page, `${form} .tag-hint`, { text: 'Tags use letters, numbers, spaces, _ and -.' });
+    assert(await p.page.inputValue(tagBox) === 'bad!tag', 'the refused tag was cleared, not left to fix');
+    await p.page.fill(tagBox, '');
+    await p.page.click(submit);
+    await seen(p.page, '#stage');
+  }),
 ];
