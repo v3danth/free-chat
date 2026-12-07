@@ -58,7 +58,9 @@ Who might try to misuse photos, and what stops them:
   Go server calls.
 - Go already re-encodes uploads (`media.Process`). This removes EXIF and GPS
   data. The sidecar only ever sees those clean bytes, at most 1280 px.
-- Image decodes share one memory budget of 384 MB (`Service.decodes`).
+- Image decodes share one memory budget (`Service.decodes`): 384 MB on a
+  big server, half the memory limit on a small one (175 MB on a 512 MB
+  Render plan; `FitDecodes`).
   Each decode first reserves what the image's header says it will need, so
   two very large photos wait for each other, and small ones run side by
   side. At most 4 run at once (fewer on a small server), so many photos at
@@ -388,8 +390,8 @@ CREATE TABLE media_vault_reads (
   HMAC code. It is only ever on that viewer's own copy. And an id traces a
   leak without a lookup tool.
 - **Every 1280 px mark costs about 17 ms** (`BenchmarkMarkForViewer`). The
-  decode budget limits it to 2 to 4 at once, so one server marks about 120
-  to 240 opens a second.
+  decode budget runs one per CPU the server may use (`GOMAXPROCS`), at most
+  4, so one server marks about 60 to 240 opens a second (one CPU to four).
   If that ever becomes a limit, the next step is a cache of marked copies
   for normal photos. View-once copies must never be cached.
 - **Blur sidecar** (face-glitch-mob `server/privacy.py`):

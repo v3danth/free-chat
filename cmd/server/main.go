@@ -104,7 +104,7 @@ func run() error {
 		return err
 	}
 
-	tuneGC(cfg.GCPercent, cfg.MemoryLimitMB)
+	memoryLimit := tuneGC(cfg.GCPercent, cfg.MemoryLimitMB)
 
 	db, err := database.Open(ctx, database.Config{Path: cfg.DatabasePath, MaxConns: cfg.DatabaseConns})
 	if err != nil {
@@ -156,6 +156,7 @@ func run() error {
 	}
 	tickets := mediaticket.NewSigner(cfg.JWTSecret, cfg.Retention, photoTicketTTL)
 	mediaSvc := media.NewService(media.NewRepository(db), storage, tickets)
+	mediaSvc.FitDecodes(memoryLimit) // a 512 MB box must not decode for 384 MB
 	if enc := newVoiceEncoder(ctx, cfg.VoiceFFmpeg); enc != nil {
 		mediaSvc.SetVoiceEncoder(enc)
 	}
@@ -413,12 +414,8 @@ func checkDevice(devices *device.Recorder, mod *moderation.Service, hash device.
 }
 
 // newVoiceEncoder is ffmpeg for voice notes, or nil (stored as recorded)
-// when it is switched off or does not work here.
+// when it is missing or does not work here (Render has none).
 func newVoiceEncoder(ctx context.Context, bin string) media.VoiceEncoder {
-	if bin == "" {
-		slog.Info("voice notes stored as recorded (VOICE_FFMPEG empty)")
-		return nil
-	}
 	f, err := media.NewFFmpeg(ctx, bin)
 	if err != nil {
 		slog.Warn("voice notes stored as recorded: ffmpeg not usable", "err", err)

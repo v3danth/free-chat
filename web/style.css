@@ -882,7 +882,7 @@ body[data-away] .bubbles-wrap::after { content: attr(data-curtain); position: ab
 @media (max-width: 640px) {
   .people.tonight .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 }
-.composer .share-btn { flex: none; }
+.composer .attach-btn { flex: none; }
 .karma-tag, .evasion-tag { white-space: nowrap; }
 .busy-line { margin: -8px 0 0; font-size: 13px; color: var(--muted); }
 
@@ -927,3 +927,18 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, 
 @keyframes pulse { from { opacity: 0.2; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1); } to { opacity: 0.2; transform: scale(0.7); } }
 @media (prefers-reduced-motion: reduce) { .send-status.working::after { animation: none; } }
 .sheet-item small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+
+/* A nickname the user gave someone shows first; the real name stays,
+   quieter, beside it (core/nicknames.js). */
+.who-name .real-name { font-weight: 400; font-size: 0.85em; color: var(--muted); }
+
+/* Blur by hand: the photo takes the finger instead of scrolling the page. */
+.send-preview.drawing { touch-action: none; cursor: crosshair; outline: 1px dashed var(--muted); outline-offset: 2px; }
+.pen-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pen-bar .fine { flex: 1 1 100%; margin: 0; }
+
+/* On a phone the chat takes up-and-down drags as scrolling and leaves
+   sideways ones to swipe.js (swipe right to go back). */
+@media (pointer: coarse) and (max-width: 768px) {
+  .convo { touch-action: pan-y; }
+}

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRanges(t *testing.T) {
@@ -98,5 +99,34 @@ func TestRefreshKeepsOldListOnFailure(t *testing.T) {
 	}
 	if !g.IsAnonymous("198.51.100.9") || !g.IsAnonymous("203.0.113.9") {
 		t.Error("both the new and the kept list should be in force")
+	}
+}
+
+// A download killed halfway leaves its temporary file; the next refresh
+// removes it, but never one a download in flight is still writing, and
+// never a list.
+func TestStaleDownloadsAreRemoved(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, age time.Duration) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("1.2.3.0/24\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		when := time.Now().Add(-age)
+		if err := os.Chtimes(path, when, when); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	stale := write(".list-111", time.Hour)
+	inFlight := write(".list-222", time.Second)
+	list := write("vpn.txt", time.Hour)
+
+	removeStaleDownloads(dir, time.Now().Add(-downloadTimeout))
+
+	for path, want := range map[string]bool{stale: false, inFlight: true, list: true} {
+		if _, err := os.Stat(path); (err == nil) != want {
+			t.Errorf("%s: exists %v, want %v", filepath.Base(path), err == nil, want)
+		}
 	}
 }

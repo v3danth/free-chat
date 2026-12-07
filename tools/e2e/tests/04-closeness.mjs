@@ -49,7 +49,7 @@ export default [
     await cardOf(a.page, b.user.id);
     assert((await backgroundOf(a.page, `[data-key="card-${b.user.id}"]`)).includes('/avatar/'), 'a photo showed before getting closer');
     await openDoor(a, b, a.user, b.user);
-    assert(!(await a.page.locator('.convo .share-btn').count()), 'Share showed before getting closer');
+    assert(!(await a.page.locator('.convo .attach-btn').count()), 'Share showed before getting closer');
     const early = await uploadAs(t.base, a, photoFile(23));
     await sendRaw(a.page, { type: 'dm', to: b.user.id, media_id: early.id });
     await toastSeen(a.page, 'photos and voice notes open up once you both choose to get closer');

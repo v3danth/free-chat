@@ -315,15 +315,18 @@ export async function meName(page) {
 
 // openShare opens the Share sheet of the open, close chat.
 export async function openShare(page) {
-  await page.locator('.convo .composer .share-btn').click();
+  await page.locator('.convo .composer .attach-btn').click();
   return seen(page, 'dialog[open] .sheet-list', { text: 'Photo' });
 }
 
 // pickSharePhoto chooses a photo through the chat's Share sheet. After a
 // failed upload the sheet stays open, so its file input is used again.
 export async function pickSharePhoto(page, file) {
-  if (!(await page.locator('#share-photo').count())) await openShare(page);
-  await page.setInputFiles('#share-photo', file);
+  // Only an open Share sheet counts: a closing one still holds its input
+  // for a moment, and setting files on it waits for an input that leaves.
+  const input = page.locator('dialog[open] #share-photo');
+  if (!(await input.count())) await openShare(page);
+  await input.setInputFiles(file);
 }
 
 // sendPlainPhoto sends a private photo that is not view once. The app

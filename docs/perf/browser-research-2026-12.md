@@ -144,6 +144,28 @@ frames while blurring:
 A phone is several times slower, which fits the 2-3 s seen there. Test
 UPLOAD-16 checks the worker runs.
 
+## Canvas blur filters: WebKit ignores them (2026-12-06)
+
+The whole-photo blur looked different on an iPhone and a laptop. A probe
+in each engine: `ctx.filter = 'blur(4px)'` works on a page canvas and an
+OffscreenCanvas in Chromium and Firefox, and does nothing in WebKit, which
+every iPhone browser uses. Drift shrank a region to a few pixels and
+relied on the filter to soften the blocks, so iPhones got hard blocks and
+laptops got heavy mush.
+
+Now the blur uses no filter: shrink, then stretch back in two smooth steps
+(`web/media/blur-core.js`). Measured on the same test image, the hardest
+jump between neighbouring pixels (hard block edges show as big jumps):
+
+| | WebKit | Chromium | Firefox |
+|---|---|---|---|
+| Before (blocks + filter) | 210 | 67 | 65 |
+| After (smooth stretch) | 17 | 14 | 17 |
+
+The engines now differ from each other by about 10 on average (was 26 for
+WebKit). The whole-photo blur is also gentler (40 blocks across, no blur on
+top), and Blur by hand paints the same blur with a finger.
+
 ## Looked at and not done
 
 - **A service worker.** With hashed files cached a year and a `no-cache`

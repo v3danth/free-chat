@@ -30,7 +30,11 @@ export default [
     await sayInRoom(a.page, said('hello room from ada'));
     await seen(b.page, '#feed .line .text', { text: said('hello room from ada') });
     t.step('@ suggests names');
-    const prefix = b.name.slice(0, 4);
+    // Bo must be on Ada's list before @ can suggest him; under load his
+    // arrival reaches Ada later than his line. A long prefix keeps others
+    // still online from earlier tests out of the short list.
+    await until(() => a.page.locator(`[data-person="${b.user.id}"]`).count(), 'Bo on Ada\'s list');
+    const prefix = b.name.slice(0, 8);
     await a.page.fill('#room-input', '');
     await a.page.type('#room-input', `hey @${prefix}`);
     await seen(a.page, '.mention-pop .mention-opt', { text: b.name });
@@ -56,7 +60,7 @@ export default [
     await seen(b.page, '#feed .line.at-me .mention.me', { text: `@${b.name}` });
     t.step('the Lounge is the main room, words only');
     await seen(a.page, '#room-head', { text: 'Lounge' });
-    for (const sel of ['.pane.main .share-btn', '.pane.main input[type=file]', '.pane.main .voice-btn']) {
+    for (const sel of ['.pane.main .attach-btn', '.pane.main input[type=file]', '.pane.main .voice-btn']) {
       assert(!(await a.page.locator(sel).count()), `the Lounge composer has ${sel}`);
     }
     t.step('a person sheet opens from their card and closes on Escape');

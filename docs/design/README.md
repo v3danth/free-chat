@@ -390,12 +390,12 @@ options shown first.
 
 ## Built as UI v2 (2026-12-05)
 
-The design is in the app as **UI v2**, next to the old look (v1):
+The design is the app's only look (2026-12-06; the old v1 look and the
+`?ui=` switch were removed):
 
-- Open the app with `?ui=v2` to switch to it, and `?ui=v1` to go back. The
-  device remembers the choice (`drift.look`). v1 is still the default.
-- `web/v2.css` loads after `web/style.css` and only overrides it.
-  `web/ui/look.js` turns it on before the first screen is drawn.
+- `web/v2.css` loads after `web/style.css` and only overrides it, on the app,
+  the public pages and the faces page, from the first paint. It used to be
+  switched on by script, so each load showed the old look for a moment.
 - Choices the owner made after seeing the mockups:
   - **Masks keep their colour.** Members' photos and GIFs do too.
   - **One red accent** (`#FF453A`) for what needs you: the dot in

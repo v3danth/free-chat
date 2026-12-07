@@ -14,6 +14,7 @@ import { GROUP_SECONDS } from './feed.js';
 import { openChat, renderTabs, showChat, showView } from './layout.js';
 import { openLetters } from './letters.js';
 import { bubbleRow, convoView, markerText } from './thread.js';
+import { isPassing } from './knocks.js';
 
 function convoPreview(c) {
   if (c.phase === 'gone') return t('gone', { name: c.peer.name });
@@ -35,7 +36,7 @@ function convoItem(id, c) {
 
 export function chatsPane() {
   // Knocks wait at the top: they ask for a decision, messages do not.
-  const items = [...[...state.convos.entries()].filter(([id, c]) => isStarted(c) || id === state.active), ...pastConvos()]
+  const items = [...[...state.convos.entries()].filter(([id, c]) => (isStarted(c) || id === state.active) && !isPassing(id)), ...pastConvos()]
     .sort((a, b) => (b[1].phase === 'incoming') - (a[1].phase === 'incoming') || lastTs(b[1]) - lastTs(a[1]));
   if (!items.length && !state.letters.length) {
     return h('div', { class: 'people' }, h('div', { class: 'empty' }, h('p', {}, t('noChats')),

@@ -40,10 +40,41 @@ blueprint (Render dashboard: New, Blueprint).
 | `MEDIA_STORAGE_PATH` | `/var/data/uploads` |
 | `ANONYMIZER_DIR` | `/var/data/anonymizer` |
 
+## Free plan settings (0.1 CPU, 512 MB)
+
+`deploy/render-free.env` has every setting for the free plan. In the
+Environment tab use "Add from .env", paste it, then fill three things:
+`JWT_SECRET` (the placeholder is too short on purpose, so the server will
+not start with it), `PUBLIC_URL`, and `ADMIN_EMAIL` with `ADMIN_PASSWORD`.
+
+Why the values differ from a big server:
+
+| Setting | Free plan | Why |
+|---|---|---|
+| `GOMAXPROCS` | `1` | A tenth of a CPU: more Go threads only take turns on it |
+| `GC_PERCENT` | `200` | CPU is the scarce part: fewer collections |
+| `MEMORY_LIMIT_MB` | `350` | 70% of 512 MB; the rest is for SQLite, sockets and the kernel. Drift reads the box's memory by itself too, but this does not depend on that working |
+| Photo decodes | half of the limit (175 MB) | Set from `MEMORY_LIMIT_MB` (FitDecodes). The old fixed 384 MB was sized for a 2 GB server. One big photo at a time; phones shrink photos to 1280 px before sending, so most are small |
+| Decodes at once | one per Go thread | Counted from GOMAXPROCS, not NumCPU: a container with a CPU limit can still see all of the host's cores |
+| `DATABASE_CONNS` | `2` | Each connection may cache up to 64 MB of the database |
+| `CAPACITY_USERS` | `500` | One core held 8,900 people; a tenth of one, with room to spare |
+| `STAGING` | `true` | The free copy is wiped often: keep it out of search results (noindex). Set it to false on the real site |
+
+Measured on a laptop with these settings: start-up takes 0.37 s of CPU
+(0.27 s of it building the web bundle), so about 4 s on a tenth of a CPU.
+Render's own wake-up from sleep takes longer than that.
+
+Paid Starter (0.5 CPU, 512 MB, `render.yaml`) uses the same memory
+settings, with `CAPACITY_USERS` 2,500: at about 90 KB a person, memory ends
+first, near 3,900 people.
+
 ## The plan matters
 
 - **Free plan: no disk.** The database, accounts and photos are wiped on
-  every deploy and every restart. Good for a look, not for people.
+  every deploy and every restart, and a wake from sleep is a restart. The
+  admin is made again from `ADMIN_EMAIL` each time, but staff two-step
+  must be set up again too (its secret was in the wiped database). Good
+  for a look, not for people.
 - **Free plan sleeps** after about 15 idle minutes: every open chat ends,
   and the next visitor waits for it to wake.
 - **A paid plan with a Disk** (mounted at `/var/data`) keeps the data. With

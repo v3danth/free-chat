@@ -1,0 +1,46 @@
+INP by engine: 5000 people online, 5 rounds of each action, then the same in a busy room (40 lines/s).
+
+| Engine | Interactions | INP | Median | Band |
+|---|---|---|---|---|
+| chromium 159.0.8154.6 | 88 | 32 ms | 16 ms | good |
+| firefox 159.0 | 24 | 72 ms | 16 ms | good |
+| webkit 27.2 | 118 | 96 ms | 32 ms | good |
+
+Worst interaction per action (ms):
+
+| Action | chromium | firefox | webkit |
+|---|---|---|---|
+| switch to Tonight | 152 | 72 | 96 |
+| open a card | 32 | - | 40 |
+| switch to Lounge | 16 | - | 32 |
+| open Me | 16 | - | 32 |
+| open Rooms | 16 | - | 32 |
+| type and send | 16 | 16 | 40 |
+| switch to Tonight (busy room) | 24 | 32 | 336 |
+| open a card (busy room) | 16 | - | 32 |
+| switch to Lounge (busy room) | 16 | 16 | 48 |
+| open Me (busy room) | 16 | 16 | 32 |
+| open Rooms (busy room) | 16 | - | 88 |
+| type and send (busy room) | 16 | 16 | 40 |
+
+WebKit alone, three more runs (--engine webkit), worst interaction for the actions that moved:
+
+| webkit 27.2 | 139 | 96 ms | 24 ms | good |
+| switch to Tonight | 104 |
+| open Rooms | 32 |
+| switch to Tonight (busy room) | 88 |
+| open Rooms (busy room) | 184 |
+--
+| webkit 27.2 | 111 | 88 ms | 32 ms | good |
+| switch to Tonight | 88 |
+| open Rooms | 32 |
+| switch to Tonight (busy room) | 96 |
+| open Rooms (busy room) | 32 |
+--
+| webkit 27.2 | 116 | 104 ms | 24 ms | good |
+| switch to Tonight | 96 |
+| open Rooms | 32 |
+| switch to Tonight (busy room) | 120 |
+| open Rooms (busy room) | 32 |
+--
+

@@ -21,12 +21,10 @@ import { conn, screen, state } from './core/state.js';
 import { t } from './core/words.js';
 import { redrawChatsSoon } from './room/chats.js';
 import { saveArchive } from './room/convos.js';
-import { wearLook } from './ui/look.js';
 import { isRoomVisible, isViewing, renderTabs } from './room/layout.js';
 import { hasStalePeople, refreshHereCount, refreshPerson } from './room/people.js';
 import { renderSide } from './room/shell.js';
 
-wearLook();
 registerDrawers({ renderEnter, renderSignedIn, renderSide, redrawChatsSoon, refreshPerson, refreshHereCount });
 
 onRefusal((move) => toast(t('stateBug', { move }), true));

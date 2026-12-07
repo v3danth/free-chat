@@ -57,16 +57,32 @@ export default [
   }),
 
   test('chats: Pass on a knock; a second knock is refused', [
-    'KNOCK-4', 'CHAT-6', 'CHAT-10', 'CHAT-15', 'CHAT-16', 'CHATS-7',
+    'KNOCK-4', 'CHAT-6', 'CHAT-10', 'CHAT-15', 'CHAT-16', 'CHATS-7', 'KNOCK-6',
   ], async (t) => {
     const a = await t.person({ label: 'Cal' });
     const b = await t.person({ label: 'Dot' });
     await knock(a.page, b.user.id, 'hi dot, from cal');
     await knockToast(b.page, a.name);
     await seeKnock(b.page, a.name);
+    t.step('Pass can be undone: the knock leaves the list, the knocker hears nothing, Undo brings it back');
+    await b.page.locator('.knock-panel button', { hasText: 'Pass' }).click();
+    await seen(b.page, '#toasts .toast', { text: `You passed on ${a.name}.` });
+    // The toast counts down the undo time.
+    const left = async () => Number((await b.page.locator('#toasts .toast', { hasText: 'You passed on' }).textContent()).match(/(\d+)s to undo/)?.[1]);
+    const first = await left();
+    await b.page.waitForTimeout(2100);
+    const later = await left();
+    assert(first >= 28 && later <= first - 1, `countdown ${first} then ${later}`);
+    await showSide(b.page, 'Chats');
+    await never(() => b.page.locator(`.convo-item[data-peer="${a.user.id}"]`).count(), 'a passed knock stayed in the list', 500);
+    await b.page.locator('#toasts .toast', { hasText: 'You passed on' }).locator('.toast-act', { hasText: 'Undo' }).click();
+    await seen(b.page, `.convo-item[data-peer="${a.user.id}"]`);
+    await never(async () => (await a.page.locator(`.convo[data-peer="${b.user.id}"][data-phase="declined"]`).count()) > 0, 'an undone pass reached the knocker', 9000);
+    t.step('Pass again and let it go: after the undo time the knocker sees it');
+    await openChatFromList(b.page, a.user.id);
     await b.page.locator('.knock-panel button', { hasText: 'Pass' }).click();
     t.step('the knocker sees it was passed and cannot knock again');
-    await waitPhase(a.page, b.user.id, 'declined');
+    await seen(a.page, `.convo[data-peer="${b.user.id}"][data-phase="declined"]`, { timeout: 35000 });
     await seen(a.page, '.composer.ended', { text: `${b.name} passed on this chat.` });
     await sendRaw(a.page, { type: 'dm', to: b.user.id, content: 'please?' });
     await toastSeen(a.page, 'they passed on this chat');
@@ -77,12 +93,12 @@ export default [
     await waitPhase(a.page, b.user.id, 'incoming');
     t.step('Pass from inside the chat');
     await a.page.locator('.knock-panel button', { hasText: 'Pass' }).click();
-    await waitPhase(b.page, a.user.id, 'declined');
+    await seen(b.page, `.convo[data-peer="${a.user.id}"][data-phase="declined"]`, { timeout: 35000 });
     await until(async () => !(await a.page.locator(`.convo[data-peer="${b.user.id}"]`).count()), 'the passed chat to close');
     t.step('the one who passed leaves');
     await a.page.close();
     await waitPhase(b.page, a.user.id, 'gone');
-  }),
+  }, { timeout: 150000 }), // two passes wait out the 30 s undo time
 
   test('chats: two knocks head the list; a knocker who leaves', ['KNOCK-3', 'KNOCK-5', 'CHAT-11', 'CHATS-10'], async (t) => {
     const a = await t.person({ label: 'Eli' });
@@ -172,9 +188,20 @@ export default [
     const b = await t.person({ label: 'Ren' });
     await openDoor(a, b, a.user, b.user);
     await seen(a.page, `.convo[data-peer="${b.user.id}"]`);
+    // Every tab the page shows while it loads: Tonight must never flash
+    // before the saved tab (seen on a laptop for about a second).
+    await a.page.addInitScript(() => {
+      window.__views = [];
+      new MutationObserver(() => {
+        const v = document.getElementById('stage')?.dataset.view;
+        if (v && window.__views.at(-1) !== v) window.__views.push(v);
+      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-view'] });
+    });
     await a.page.reload();
     await waitLive(a.page);
     await seen(a.page, `.convo[data-peer="${b.user.id}"]`);
+    const views = await a.page.evaluate(() => window.__views);
+    assert(!views.includes('people'), `Tonight showed while reloading: ${views}`);
     await seen(a.page, '.main-tabs .tab[aria-selected="true"]:visible', { text: 'Chats' });
     t.step('Back to the list, reload: the list, not the chat');
     await a.page.locator('.convo .icon-btn[aria-label="Back"]').click();

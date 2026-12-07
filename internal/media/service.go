@@ -24,6 +24,8 @@ type Service struct {
 	// decode reserves what its header says it needs, so two large uploads
 	// wait for each other while small ones run side by side.
 	decodes *semaphore.Weighted
+	// budget is the decodes' total; a decode needing more runs alone.
+	budget int64
 	// minCost is the least a decode reserves, which caps how many run at
 	// once, so a burst of small uploads cannot take every CPU from chat.
 	minCost int64
@@ -35,6 +37,8 @@ const (
 	// upload Process accepts takes about 300 MB (a 160 MB decode plus the
 	// resize), so it fits with room for small ones beside it.
 	decodeBudget = 384 << 20
+	// minDecodeBudget keeps one ordinary photo decoding on the smallest box.
+	minDecodeBudget = 64 << 20
 	// markCost is the memory marking one served image takes: a 1280 px
 	// JPEG decoded, redrawn as RGBA and encoded again.
 	markCost = 16 << 20
@@ -43,14 +47,14 @@ const (
 // NewService wires the image service. Faces are blurred in the browser
 // (web/media/blur.js); the server only stores the copy (AttachBlurred).
 func NewService(repo Repository, storage *Storage, tickets *mediaticket.Signer) *Service {
-	return &Service{
+	s := &Service{
 		repo:    repo,
 		storage: storage,
 		tickets: tickets,
-		decodes: semaphore.NewWeighted(decodeBudget),
-		minCost: decodeBudget / int64(min(4, runtime.NumCPU())),
 		uploads: ratelimit.New(ratelimit.Config{Rate: 20, Window: 10 * time.Minute}),
 	}
+	s.setBudget(decodeBudget)
+	return s
 }
 
 // Admit spends one of owner's uploads; call it before reading the body, so
@@ -150,11 +154,32 @@ func (s *Service) process(ctx context.Context, raw []byte) (Processed, error) {
 	return withMemory(ctx, s, u.cost(), u.process)
 }
 
+// FitDecodes shrinks the decode budget to half of limit, the process's
+// memory limit in bytes (0: none set). decodeBudget was sized for a 2 GB
+// server; on a 512 MB one (Render's free plan) two large uploads at once
+// would pass the limit. Call it before serving.
+func (s *Service) FitDecodes(limit int64) {
+	if limit <= 0 {
+		return
+	}
+	s.setBudget(min(decodeBudget, max(minDecodeBudget, limit/2)))
+}
+
+// setBudget lets decodes share budget bytes, at most one per CPU the
+// process may use (and four at most). GOMAXPROCS, not NumCPU: a container
+// limited to 0.1 CPU can still see all of the host's cores, and parallel
+// decodes would only take turns on the same tenth of a core.
+func (s *Service) setBudget(budget int64) {
+	s.budget = budget
+	s.decodes = semaphore.NewWeighted(budget)
+	s.minCost = budget / int64(min(4, runtime.GOMAXPROCS(0)))
+}
+
 // withMemory runs fn once cost bytes of the decode budget are free, so
 // every image decode, whether for an upload or a viewer's marked copy,
 // shares one bound on memory and CPU.
 func withMemory[T any](ctx context.Context, s *Service, cost int64, fn func() (T, error)) (T, error) {
-	cost = min(max(cost, s.minCost), decodeBudget)
+	cost = min(max(cost, s.minCost), s.budget)
 	if err := s.decodes.Acquire(ctx, cost); err != nil {
 		var zero T
 		return zero, err

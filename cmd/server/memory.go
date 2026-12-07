@@ -22,7 +22,9 @@ const memoryShare = 0.7
 // capped memory at 1.43 GB where it had reached 2.2 GB: more than a 2 GB box
 // has. limitMB 0 means 70% of the machine's (or the container's) memory, or
 // no limit where that cannot be found (macOS).
-func tuneGC(gcPercent, limitMB int) {
+// It returns the limit in bytes, 0 for none, so other budgets can follow
+// the box (media decodes).
+func tuneGC(gcPercent, limitMB int) int64 {
 	debug.SetGCPercent(gcPercent)
 	limit := int64(limitMB) << 20
 	if limit == 0 {
@@ -34,6 +36,7 @@ func tuneGC(gcPercent, limitMB int) {
 		debug.SetMemoryLimit(limit)
 	}
 	slog.Info("garbage collector", "gc_percent", gcPercent, "memory_limit_mb", limit>>20)
+	return limit
 }
 
 // machineMemory is the memory this process may use, in bytes: the cgroup

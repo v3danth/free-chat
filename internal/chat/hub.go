@@ -142,11 +142,13 @@ type Deps struct {
 	KarmaTimeUnit time.Duration
 }
 
-// defaultRejoinGrace covers a reload (a second or two) and a dropped
-// phone connection: the client retries after 0.5, 1, 2, 4, 8 and 15
-// seconds, about 30 seconds in all, so 45 seconds leaves room for a slow
-// last try. Longer would keep a chat open with someone who has really gone.
-const defaultRejoinGrace = 45 * time.Second
+// defaultRejoinGrace is how long a chat waits for someone who dropped off.
+// 45 seconds covered a reload or a lost signal, but not switching apps or
+// a phone locked in a pocket (iOS freezes the tab and its socket dies), so
+// people came back to an ended chat and had to knock again. Ten minutes
+// covers those; the other person sees they stepped away and can still
+// Leave at any time.
+const defaultRejoinGrace = 10 * time.Minute
 
 // Hub is the only mutable shared state for live connections. Everything
 // below mu, including each Client's guarded fields, is accessed with it held.

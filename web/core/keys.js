@@ -14,7 +14,9 @@ export const DEVICE_KEY = 'drift.device';
 export const chatsKey = (userId) => `drift.chats.${userId}`;
 // Notes and "pick this up tomorrow" promises were cut with the Tonight
 // design; their keys stay so Leave still wipes what older visits kept.
-const notesKey = (userId) => `drift.notes.${userId}`;
+// nicknamesKey holds the nicknames this account gave people, on this
+// device only (core/nicknames.js).
+export const nicknamesKey = (userId) => `drift.nicknames.${userId}`;
 const promisesKey = (userId) => `drift.tomorrow.${userId}`;
 export const lettersKey = (userId) => `drift.letters.${userId}`;
 // spentKey holds the view-once messages this account has opened, so a
@@ -24,9 +26,7 @@ export const spentKey = (userId) => `drift.spent.${userId}`;
 export const blockedKey = (userId) => `drift.blocked.${userId}`;
 
 // ACCOUNT_KEYS is every per-account key; pressing Leave wipes them all.
-export const ACCOUNT_KEYS = [chatsKey, notesKey, promisesKey, lettersKey, spentKey, blockedKey];
+export const ACCOUNT_KEYS = [chatsKey, nicknamesKey, promisesKey, lettersKey, spentKey, blockedKey];
 
 // SEND_PREFS_KEY remembers the blur and view-once switches on this device.
 export const SEND_PREFS_KEY = 'drift.sendPrefs';
-// LOOK_KEY remembers which UI version (v1 or v2) this device picked.
-export const LOOK_KEY = 'drift.look';

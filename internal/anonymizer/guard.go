@@ -112,6 +112,7 @@ func (g *Guard) Refresh(ctx context.Context, client *http.Client) error {
 	if err := os.MkdirAll(g.dir, 0o755); err != nil {
 		return err
 	}
+	removeStaleDownloads(g.dir, time.Now().Add(-downloadTimeout))
 	var errs []error
 	for _, s := range g.sources {
 		if err := download(ctx, client, s.URL, g.path(s)); err != nil {
@@ -141,10 +142,29 @@ func (g *Guard) Run(ctx context.Context, client *http.Client, interval time.Dura
 	}
 }
 
+// downloadTimeout bounds one list's download.
+const downloadTimeout = 2 * time.Minute
+
+// tempPattern names a list while it downloads.
+const tempPattern = ".list-*"
+
+// removeStaleDownloads deletes temporary files left by a process killed
+// mid-download (a deploy, a crash); nothing else ever removes them, and
+// each is up to a list's size. Only files older than before are touched,
+// so another process's download in flight is safe.
+func removeStaleDownloads(dir string, before time.Time) {
+	names, _ := filepath.Glob(filepath.Join(dir, tempPattern)) // the pattern is fixed and valid
+	for _, name := range names {
+		if info, err := os.Stat(name); err == nil && info.ModTime().Before(before) {
+			_ = os.Remove(name) // best effort: the next refresh tries again
+		}
+	}
+}
+
 // download writes url to path through a temporary file, so a reader never
 // sees half a list.
 func download(ctx context.Context, client *http.Client, url, path string) error {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -158,7 +178,7 @@ func download(ctx context.Context, client *http.Client, url, path string) error 
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("GET %s: %s", url, res.Status)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".list-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), tempPattern)
 	if err != nil {
 		return err
 	}

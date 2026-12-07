@@ -99,7 +99,7 @@ const TOAST_MS = 4200;
 // key replace each other, so a burst of knocks is one toast that keeps count.
 // action ({ label, run }) adds one button, such as Undo, and keeps the note
 // up longer so there is time to press it.
-export function toast(text, bad = false, key = null, action = null) {
+export function toast(text, bad = false, key = null, action = null, ms = 0) {
   let el = key && $(`#toasts [data-key="${CSS.escape(key)}"]`);
   const body = action
     ? [h('span', {}, text), h('button', { class: 'toast-act', type: 'button', onclick: () => { action.run(); el.remove(); } }, action.label)]
@@ -111,5 +111,5 @@ export function toast(text, bad = false, key = null, action = null) {
     el = h('div', { class: `toast${bad ? ' bad' : ''}`, role: bad ? 'alert' : 'status', 'data-key': key }, ...body);
     $('#toasts').append(el);
   }
-  el.timer = setTimeout(() => el.remove(), action ? 2 * TOAST_MS : TOAST_MS);
+  el.timer = setTimeout(() => el.remove(), ms || (action ? 2 * TOAST_MS : TOAST_MS));
 }

@@ -20,8 +20,9 @@
 <meta name="twitter:card" content="summary">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Drift","applicationCategory":"SocialNetworkingApplication","operatingSystem":"Any","browserRequirements":"Requires a modern web browser","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"A free chat room for meeting strangers. Make a card, walk in and talk. Adults 18+."}</script>
 <link rel="stylesheet" href="/style.css">
-<!-- UI v2 (black and white), switched on by web/ui/look.js. -->
-<link rel="stylesheet" href="/v2.css" id="ui-v2" disabled>
+<!-- The black and white design, on from the first paint. It was switched on
+     by script, so every load showed the old design for a moment. -->
+<link rel="stylesheet" href="/v2.css">
 <!-- Every module app.js loads at startup, so the browser fetches them all
      at once. With BUNDLE_WEB on, the server removes these lines and serves
      one bundled app.js instead. -->
@@ -39,7 +40,6 @@
 <link rel="modulepreload" href="/core/dom.js">
 <link rel="modulepreload" href="/core/words.js">
 <link rel="modulepreload" href="/ui/controls.js">
-<link rel="modulepreload" href="/ui/look.js">
 <link rel="modulepreload" href="/core/redraw.js">
 <link rel="modulepreload" href="/ui/person.js">
 <link rel="modulepreload" href="/session/pow.js">
@@ -73,6 +73,18 @@
 <link rel="modulepreload" href="/session/screens.js">
 <link rel="modulepreload" href="/session/entrycheck.js">
 <link rel="modulepreload" href="/session/enter.js">
+<link rel="modulepreload" href="/core/cards.js">
+<link rel="modulepreload" href="/core/device.js">
+<link rel="modulepreload" href="/core/face.js">
+<link rel="modulepreload" href="/core/lines.js">
+<link rel="modulepreload" href="/core/nicknames.js">
+<link rel="modulepreload" href="/media/attachment.js">
+<link rel="modulepreload" href="/media/blur-core.js">
+<link rel="modulepreload" href="/media/blur.js">
+<link rel="modulepreload" href="/media/voice.js">
+<link rel="modulepreload" href="/room/rooms.js">
+<link rel="modulepreload" href="/room/sendguard.js">
+<link rel="modulepreload" href="/room/swipe.js">
 </head>
 <body>
 <div id="app"></div>

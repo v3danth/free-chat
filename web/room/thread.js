@@ -17,11 +17,12 @@ import { clock } from '../core/time.js';
 import { genderAge, t } from '../core/words.js';
 import { isEnded, isMessage, pastConvo, takeFreshMarker } from './convos.js';
 import { GROUP_SECONDS } from './feed.js';
-import { declineKnock } from './knocks.js';
+import { passKnock } from './knocks.js';
 import { openChat, savePlace } from './layout.js';
 import { canLetterAfter, composeLetter } from './letters.js';
 import { blockPerson, leaveAndBlock, openPerson } from './people.js';
 import { guarded } from './sendguard.js';
+import { swipeToClose } from './swipe.js';
 
 // markerText is what a marker says, in the thread and in the chat list.
 // Chats kept from before may hold "pick this up tomorrow" markers, which
@@ -29,7 +30,23 @@ import { guarded } from './sendguard.js';
 export function markerText(m) {
   if (m.door) return t('doorOpen');
   if (m.ladder) return t('closeBanner');
+  if (m.restart) return t('chatRestarted');
   return '';
+}
+
+// earlierChat is the part of c's messages from before it started again,
+// up to and including the divider; empty for a first chat.
+function earlierChat(c) {
+  const divider = c.msgs.findLastIndex((m) => m.restart);
+  return divider < 0 ? [] : c.msgs.slice(0, divider + 1);
+}
+
+// closeChat goes back from a chat to the list: the Back button and the
+// swipe right (swipe.js).
+function closeChat() {
+  state.active = null;
+  savePlace();
+  renderSide();
 }
 
 export function convoView(peerId, c) {
@@ -40,7 +57,7 @@ export function convoView(peerId, c) {
   // Leave is a word, always in the header: the way out is never hidden
   // behind an icon or a menu.
   const head = h('div', { class: `convo-head${gone ? ' gone' : ''}` },
-    h('button', { class: 'icon-btn bare', type: 'button', 'aria-label': t('back'), onclick: () => { state.active = null; savePlace(); renderSide(); } }, icon('back')),
+    h('button', { class: 'icon-btn bare', type: 'button', 'aria-label': t('back'), onclick: closeChat }, icon('back')),
     h('button', { class: 'who-btn', type: 'button', onclick: () => openPerson(peerId, peer.name), 'aria-label': `${t('viewCard')}: ${peer.name}` },
       avatar(peer, 44),
       h('span', { class: 'who' }, h('b', {}, whoName(peer)), h('small', {}, c.phase === 'past' ? t('pastChat') : gone ? t('ended', { name: peer.name }) : meta))),
@@ -48,6 +65,13 @@ export function convoView(peerId, c) {
 
   const bubbles = h('div', { class: 'bubbles', id: 'bubbles' });
   const myId = state.me.id;
+  const drawMessages = (msgs) => msgs.forEach((m, i) => append(bubbles, [isMessage(m)
+    ? bubbleRow(m, msgs[i - 1], msgs[i + 1], m.from === myId)
+    : markerBanner(m, peer)]));
+
+  // A chat started again with the same person keeps the earlier one above
+  // its divider (markRestart), shown while the new knock waits too.
+  if (['incoming', 'outgoing', 'none'].includes(c.phase)) drawMessages(earlierChat(c));
 
   if (c.phase === 'incoming' || c.phase === 'outgoing') {
     bubbles.append(knockPanel(peerId, peer, c));
@@ -63,9 +87,7 @@ export function convoView(peerId, c) {
       peer.about ? h('div', { class: 'knock-quote' }, peer.about) : null,
       h('p', {}, t('knockHelp'))));
   } else {
-    c.msgs.forEach((m, i) => append(bubbles, [isMessage(m)
-      ? bubbleRow(m, c.msgs[i - 1], c.msgs[i + 1], m.from === myId)
-      : markerBanner(m, peer)]));
+    drawMessages(c.msgs);
   }
 
   const footer = c.phase === 'past' ? pastBar(peerId)
@@ -75,6 +97,7 @@ export function convoView(peerId, c) {
     head, c.phase === 'open' ? closerBar(peerId, c) : null,
     h('div', { class: 'bubbles-wrap', 'data-curtain': t('curtain') }, bubbles), footer);
   setTimeout(() => { bubbles.scrollTop = bubbles.scrollHeight; });
+  swipeToClose(view, closeChat);
   return view;
 }
 
@@ -87,7 +110,8 @@ export function convoView(peerId, c) {
 // it: who sent it and when above, one line of help and the way out below.
 function knockPanel(peerId, peer, c) {
   const incoming = c.phase === 'incoming';
-  const knock = c.msgs[0];
+  // The knock is the first message after an earlier chat's divider, if any.
+  const knock = c.msgs.slice(c.msgs.findLastIndex((m) => m.restart) + 1).find(isMessage);
   return h('div', { class: 'knock-panel waiting' },
     h('div', { class: 'knock-from' },
       avatar(peer, 56),
@@ -97,7 +121,7 @@ function knockPanel(peerId, peer, c) {
     knock ? h('div', { class: `knock-msg${incoming ? '' : ' mine'}` }, knock.content) : null,
     h('p', { class: 'knock-hint' }, incoming ? t('knockInHelp') : t('knockWait', { name: peer.name })),
     incoming ? h('div', { class: 'actions' },
-      h('button', { class: 'btn sm', type: 'button', onclick: () => declineKnock(peerId) }, t('decline')),
+      h('button', { class: 'btn sm', type: 'button', onclick: () => passKnock(peerId) }, t('decline')),
       h('button', { class: 'btn sm ghost', type: 'button', onclick: () => blockPerson(peerId) }, t('blockName', { name: peer.name }))) : null);
 }
 
@@ -120,7 +144,7 @@ function markerBanner(m, peer) {
   const text = markerText(m);
   if (!text) return null;
   const fresh = takeFreshMarker(m);
-  return h('div', { class: `door-banner${fresh ? ' fresh' : ''}` }, m.door ? avatar(peer, 56) : icon('photo', 22), h('span', {}, text));
+  return h('div', { class: `door-banner${fresh ? ' fresh' : ''}` }, m.door ? avatar(peer, 56) : icon(m.restart ? 'door' : 'photo', 22), h('span', {}, text));
 }
 
 // closerBar is getting closer in an open chat: one sentence and at most

@@ -89,6 +89,16 @@ export function addMarker(c, fields) {
   redrawChatsSoon();
 }
 
+// markRestart keeps an ended chat's messages when a new one starts with
+// the same person (they came back, or a new knock), with one divider
+// saying so. Before, the old messages were cleared, which read as lost
+// (seen in use). Closeness still starts over: the caller resets it.
+export function markRestart(c) {
+  const last = c.msgs[c.msgs.length - 1];
+  if (!c.msgs.some(isMessage) || last?.restart) return;
+  addMarker(c, { restart: true });
+}
+
 // takeFreshMarker is true the first time a marker from this visit is
 // drawn, so its reveal animation plays once.
 export const takeFreshMarker = (m) => undrawnMarkers.delete(m);

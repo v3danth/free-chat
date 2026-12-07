@@ -170,9 +170,12 @@ function credentialForm(title, help, fields, submitLabel, onSubmit, danger = fal
     oninput: () => { if (machine.is('refused')) machine.send('edit'); },
   }, h('h3', {}, title), help ? h('p', { class: 'fine' }, help) : null, ...fields, err,
   h('div', { class: 'actions' }, closeButton('btn ghost', t('cancel')), submit));
+  // The first field takes focus inside showModal, at once. A focus() in a
+  // timer ran late on a busy device, after the next field was tapped, and
+  // the password went into the email box ("a valid email is required").
+  fields[0]?.querySelector('input')?.setAttribute('autofocus', '');
   const { machine } = createFormMachine(title, form);
   const d = sheet(form);
-  setTimeout(() => fields[0]?.querySelector('input')?.focus());
 }
 
 const field = (label, attrs) => h('label', { class: 'field' }, h('span', {}, label), h('input', { class: 'input', required: true, ...attrs }));

@@ -492,6 +492,7 @@ in a private chat is view once.
 | UPLOAD-15 | uploading | an iPhone HEIC photo | idle | toast: "HEIC photos are not supported yet. Choose a JPEG or PNG." |
 | UPLOAD-16 | preview | the send sheet opens, then Blur faces | blurring | the detector loads and runs in a worker (/blur-worker.js): the page keeps drawing frames (a 12 MP photo froze it 83 ms on a laptop, 2-3 s on an iPhone 12); the status pulses; turning blur off or on again redraws from memory, no download |
 | UPLOAD-17 | idle | pick a photo | uploading | the sheet opens at once with the photo drawn from the file and a pulsing "Uploading..."; Send waits; the photo is shrunk to 1280 px on the phone first (a 3-5 MB camera photo uploads as a few hundred KB); a refused upload closes the sheet with the server's words |
+| UPLOAD-18 | preview | Blur by hand, paint, Done | blurred | the photo blurs only where painted (a pixel far from the stroke is unchanged), on top of any face blur; the copy is stored; Send waits while painting; Undo stroke and Cancel |
 
 ```mermaid
 stateDiagram-v2
@@ -517,6 +518,8 @@ One word button beside a close chat's message box (web/media/media.js).
 | SHARE-2 | open | Cancel | closed | nothing sent |
 | SHARE-3 | open | Voice note | recorder | VOICE-1 |
 | SHARE-4 | open | Photo, pick a file | uploading | UPLOAD-1; a failed upload keeps the sheet |
+| SHARE-5 | close chat | look at the message box | close chat | Share is drawn, inside the window and not covered, on a laptop and a phone, and after a reload (a laptop once showed a close chat without it) |
+| SHARE-6 | close chat, they leave and come back | knock again, reply, both Get closer | close chat | no Share until both get closer again; then Share is visible on both sides |
 
 ```mermaid
 stateDiagram-v2
@@ -611,6 +614,7 @@ Someone's card in a sheet: one white Knock, Block and Report quiet below.
 | PERSON-8 | open (staff) | Kick, Mute, Ban | closed | Ban asks first |
 | PERSON-9 | open | they turn me away | open | Knock is off and says why, as on the card |
 | PERSON-10 | open, close | Report photo | report sheet | target: their profile photo |
+| PERSON-11 | card sheet | Add nickname, type, Save | list | the nickname shows first with the real name quieter beside it, on Tonight, Chats and the chat header; only this browser keeps it (never sent to the server or the person); a reload keeps it; Remove brings back the real name alone |
 
 ```mermaid
 stateDiagram-v2
@@ -633,6 +637,7 @@ Tonight design.)
 | KNOCK-3 | any | knock in | any | the Chats tab counts it; the list shows it first |
 | KNOCK-4 | incoming | Pass | removed | the knocker's chat says they passed |
 | KNOCK-5 | incoming | the knocker leaves | gone | the row says they left |
+| KNOCK-6 | incoming knock | Pass, then Undo within 30 s | incoming | the knock leaves Chats at once with "You passed on X. 30s to undo.", counting down; Undo brings it back and the knocker never sees a pass; without Undo the pass is sent after 30 s (or at once if the page closes) |
 
 ```mermaid
 stateDiagram-v2
@@ -662,6 +667,8 @@ table is what each phase lets the user do.
 | CHATS-11 | any | Back | list | |
 | CHATS-12 | past | reload | past | the kept chat reads back, read-only |
 | CHATS-13 | open chat on screen | reload | the same chat | the page comes back on Chats with that chat open; after Back, a reload shows the list (sessionStorage, this browser tab only) |
+| CHATS-14 | ended chat, they came back | knock again | outgoing | the first chat's messages stay, under a "New chat. Your earlier messages are above." divider; before, they were cleared |
+| CHATS-15 | open chat on a phone | swipe right across a third of the screen (not from the very edge) | list | the chat follows the finger and closes; a short swipe springs back; up-down drags still scroll; the very left edge is left to the browser's own Back |
 
 ```mermaid
 stateDiagram-v2
@@ -737,6 +744,7 @@ Me. Five choices; a tap saves at once.
 | REACH-5 | open | Close | closed | nothing changes |
 | REACH-6 | Me | Who can knock | panel | the same five choices |
 | REACH-7 | Only women | a man knocks (raw frame) | refused | FORBIDDEN "they only take knocks from women" |
+| REACH-8 | open | the Tonight pane is built again (a reconnect, the last card leaving a section, the first one arriving) | open | the choices stay open, so a tap still lands. Found 2026-12-07: a test's tap on "Only members" waited 8 s while people from other tests came and went |
 
 ```mermaid
 stateDiagram-v2
@@ -744,6 +752,7 @@ stateDiagram-v2
     closed --> open: Change
     open --> closed: pick (saved) / close
     open --> open: save fails
+    open --> open: pane built again
 ```
 
 ## 20. ACCOUNT (doc only)
@@ -761,6 +770,7 @@ Drift.
 | ACCOUNT-6 | member or guest | Delete my account, the name typed | enter | "Your account is deleted."; the name is free again |
 | ACCOUNT-7 | open | Leave Drift | asking | one question: Cancel or Leave Drift |
 | ACCOUNT-8 | asking | Cancel | room | nothing changes |
+| ACCOUNT-9 | Save my card open, a slow device | tap the password box before the sheet finished opening, type | open | the typing stays in the password box. The first box is focused inside showModal (autofocus), never by a late timer. Found 2026-12-07: under load a late focus() moved the password into the email box, "a valid email is required" |
 
 ```mermaid
 stateDiagram-v2

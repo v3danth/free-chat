@@ -40,3 +40,17 @@ func TestChoicesSurviveARestart(t *testing.T) {
 		t.Fatal("choices outlived the account")
 	}
 }
+
+// BenchmarkChoicesOfSomeoneWhoNeverChose is the read every connect makes
+// for a person with no saved choices, which is nearly everyone.
+func BenchmarkChoicesOfSomeoneWhoNeverChose(b *testing.B) {
+	db := dbtest.Open(b)
+	s := NewChoiceStore(db)
+	ctx := context.Background()
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, _, err := s.Choices(ctx, 7); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

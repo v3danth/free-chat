@@ -96,8 +96,12 @@ type ChoiceStore interface {
 const choiceWrite = 2 * time.Second
 
 // loadChoices reads uid's saved choices into memory before they connect,
-// once per server run: after that, memory is current. A failed read
-// starts them with no choices, the same as before they chose.
+// once per server run for someone who chose: after that, memory is
+// current. Someone who never chose (nearly everyone) has no entry and is
+// read again on each connect; that read costs 4 us
+// (BenchmarkChoicesOfSomeoneWhoNeverChose), less than keeping an entry for
+// every visitor. A failed read starts them with no choices, the same as
+// before they chose.
 func (h *Hub) loadChoices(ctx context.Context, uid uint64) {
 	if h.Choices == nil {
 		return

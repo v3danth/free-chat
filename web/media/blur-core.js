@@ -112,23 +112,80 @@ async function findFaces(bitmap) {
   return mergeDetections(found).map((b) => faceBox(b, bitmap.width, bitmap.height));
 }
 
-// BLOCKS is how many blocks a face becomes across. Shrinking a region to a
-// few pixels and stretching it back destroys its detail for good; the blur
-// on top only hides the block edges.
+// BLOCKS is how many blocks a face becomes across, and WHOLE_BLOCKS the
+// whole photo. Shrinking a region to a few pixels and stretching it back
+// destroys its detail for good. The whole photo keeps more (40 across, was
+// 24 plus a strong blur on top, which read as mush): the scene and its
+// colours stay, nobody in it can be told apart.
 const BLOCKS = 6;
+const WHOLE_BLOCKS = 40;
 
-// destroy replaces region r of ctx's canvas with its blocks, blurred.
+// smoothCanvas is a canvas whose drawImage stretches smoothly.
+function smoothCanvas(w, h) {
+  const c = new OffscreenCanvas(Math.max(1, w), Math.max(1, h));
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  return { c, ctx };
+}
+
+// softened is region r of source shrunk to blocks across and stretched back
+// in two smooth steps, so the blocks melt into soft blobs. It uses no
+// ctx.filter: WebKit (every iPhone browser) ignores canvas filters, so the
+// same photo came out as hard blocks on a phone and as mush on a laptop.
+function softened(source, r, blocks) {
+  const across = Math.max(1, Math.round(blocks));
+  const down = Math.max(1, Math.round(across * r.h / r.w));
+  const tiny = smoothCanvas(across, down);
+  tiny.ctx.drawImage(source, r.x, r.y, r.w, r.h, 0, 0, across, down);
+  const mid = smoothCanvas(across * 4, down * 4);
+  mid.ctx.drawImage(tiny.c, 0, 0, mid.c.width, mid.c.height);
+  return mid.c;
+}
+
+// destroy replaces region r of ctx's canvas with its softened copy.
 function destroy(ctx, r, blocks) {
-  const tiny = new OffscreenCanvas(blocks, Math.max(1, Math.round(blocks * r.h / r.w)));
-  tiny.getContext('2d').drawImage(ctx.canvas, r.x, r.y, r.w, r.h, 0, 0, tiny.width, tiny.height);
+  const soft = softened(ctx.canvas, r, blocks);
   ctx.save();
   ctx.beginPath();
   ctx.rect(r.x, r.y, r.w, r.h);
   ctx.clip();
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(tiny, r.x, r.y, r.w, r.h);
-  ctx.filter = `blur(${Math.max(4, Math.round(r.w / blocks / 2))}px)`;
-  ctx.drawImage(ctx.canvas, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(soft, r.x, r.y, r.w, r.h);
+  ctx.restore();
+}
+
+// paintBlur destroys where strokes were drawn: each stroke is a list of
+// points in the image's pixels, painted with a round brush of width brush.
+// The blocks are about half a brush wide, so a stroke over a face hides it
+// like the face blur does. It changes ctx's canvas in place.
+export function paintBlur(ctx, strokes, brush) {
+  const { width, height } = ctx.canvas;
+  const soft = softened(ctx.canvas, { x: 0, y: 0, w: width, h: height }, width / Math.max(4, brush / 2));
+  ctx.save();
+  ctx.beginPath();
+  for (const stroke of strokes) {
+    if (!stroke.length) continue;
+    for (const [i, [x, y]] of stroke.entries()) {
+      // A round brush: a circle at each point, and the gaps between them.
+      if (i > 0) {
+        const [px, py] = stroke[i - 1];
+        const steps = Math.ceil(Math.hypot(x - px, y - py) / (brush / 4));
+        for (let k = 1; k < steps; k++) {
+          const cx = px + (x - px) * k / steps, cy = py + (y - py) * k / steps;
+          ctx.moveTo(cx + brush / 2, cy);
+          ctx.arc(cx, cy, brush / 2, 0, Math.PI * 2);
+        }
+      }
+      ctx.moveTo(x + brush / 2, y);
+      ctx.arc(x, y, brush / 2, 0, Math.PI * 2);
+    }
+  }
+  ctx.clip();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(soft, 0, 0, width, height);
   ctx.restore();
 }
 
@@ -142,7 +199,7 @@ export async function blurBitmap(bitmap, whole) {
   ctx.drawImage(bitmap, 0, 0);
   let faces = 0;
   if (whole) {
-    destroy(ctx, { x: 0, y: 0, w: bitmap.width, h: bitmap.height }, 24);
+    destroy(ctx, { x: 0, y: 0, w: bitmap.width, h: bitmap.height }, WHOLE_BLOCKS);
   } else {
     const boxes = await findFaces(bitmap);
     for (const b of boxes) destroy(ctx, b, BLOCKS);

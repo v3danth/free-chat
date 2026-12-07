@@ -4,7 +4,7 @@
 // and Open once switches. Showing images in chat is shots.js.
 
 import { IMAGE_TYPES, uploadPhoto } from '../core/api.js';
-import { BlurUnavailable, blurInBrowser, warmBlur } from './blur.js';
+import { BlurUnavailable, blurByHand, blurInBrowser, warmBlur } from './blur.js';
 import { fetchImage, paintBlob } from './private-image.js';
 import { state } from '../core/state.js';
 import { closeButton, closeIconButton, labelledSwitch, sheet } from '../ui/controls.js';
@@ -25,8 +25,11 @@ const UPLOAD_MAX_SIDE = 1280;
 // shareButton is the word button beside a close chat's message box.
 // onSend gets an uploaded image ({ id, url }) or a voice note to post, and
 // the send options ({ once }).
+// Its class is attach-btn, never share-btn: ad blockers' social lists hide
+// "share" buttons by class, and a laptop with one showed close chats with
+// no way to send a photo (tools/e2e/unit/blockers.test.mjs).
 export function shareButton(onSend, title) {
-  return h('button', { class: 'btn sm share-btn', type: 'button', onclick: () => openShare(onSend, title) }, t('share'));
+  return h('button', { class: 'btn sm attach-btn', type: 'button', onclick: () => openShare(onSend, title) }, t('share'));
 }
 
 // openShare is the Share sheet: Photo, Voice note (where the browser can
@@ -75,6 +78,7 @@ function openSendSheet(file, title, deliver) {
   blockSaving(canvas);
   const status = h('p', { class: 'send-status', role: 'status' });
   const wholeBtn = h('button', { class: 'btn sm', type: 'button', hidden: true, onclick: () => blur(true) }, t('blurWhole'));
+  const pen = penTool(canvas, () => current, (v, words) => show(v, words, false), (on) => { sendBtn.disabled = on || !upload; }, () => upload);
   const sendBtn = h('button', { class: 'btn primary', type: 'button', disabled: true, onclick: () => { d.close(); deliver(current, { once: onceBox.checked }); } }, t('sendPhotoBtn'));
   const savePrefs = () => writeJSON(SEND_PREFS_KEY, { blur: blurBox.checked, once: onceBox.checked });
   const blurBox = h('input', {
@@ -130,7 +134,8 @@ function openSendSheet(file, title, deliver) {
   const d = sheet(h('div', { class: 'send-sheet' },
     h('div', { class: 'sheet-head' }, h('b', {}, title), closeIconButton()),
     canvas,
-    h('div', { class: 'send-status-row' }, status, wholeBtn),
+    h('div', { class: 'send-status-row' }, status, wholeBtn, pen.button),
+    pen.bar,
     labelledSwitch(t('blurFaces'), gif ? 'GIFs can\'t be blurred' : '', blurBox),
     labelledSwitch(t('openOnce'), '', onceBox),
     onceHelp,
@@ -145,6 +150,7 @@ function openSendSheet(file, title, deliver) {
     upload = m;
     blobs.set(m.url, file);
     blurBox.disabled = Boolean(m.animated);
+    pen.button.hidden = Boolean(m.animated);
     if (blurBox.checked && !m.animated) blur(false);
     else show(m, '');
   }).catch((ex) => {
@@ -154,6 +160,96 @@ function openSendSheet(file, title, deliver) {
     toast(ex.message, true);
   });
 }
+
+// penTool is "Blur by hand": paint over anything on the photo, then Done
+// blurs exactly there (on top of any face blur) and stores the copy. While
+// painting, strokes show as a light overlay drawn straight on the canvas;
+// the real blur runs once, on Done, never per move. Pointer events cover
+// touch, pen and mouse; touch-action: none (style.css) stops the page
+// scrolling under the finger. The canvas is measured once per stroke, not
+// per move, so painting causes no layout.
+function penTool(canvas, getCurrent, onDone, onBusy, getUpload) {
+  let strokes = [];
+  let stroke = null;
+  let box = null; // the canvas on screen, measured when a stroke starts
+  let listening = null;
+  const brush = () => Math.max(12, Math.round(canvas.width * 0.06));
+  const toImage = (e) => [(e.clientX - box.left) * canvas.width / box.width, (e.clientY - box.top) * canvas.height / box.height];
+  const dot = ([x, y]) => {
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.beginPath();
+    ctx.arc(x, y, brush() / 2, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const redraw = async () => paintBlob(canvas, await blobOfVersion(getCurrent()), PREVIEW_MAX_SIDE);
+  const stop = () => {
+    listening?.abort();
+    listening = null;
+    canvas.classList.remove('drawing');
+    bar.hidden = true;
+    button.hidden = false;
+    onBusy(false);
+  };
+  const start = () => {
+    strokes = [];
+    canvas.classList.add('drawing');
+    bar.hidden = false;
+    button.hidden = true;
+    onBusy(true);
+    listening = new AbortController();
+    const { signal } = listening;
+    canvas.addEventListener('pointerdown', (e) => {
+      box = canvas.getBoundingClientRect();
+      canvas.setPointerCapture(e.pointerId);
+      stroke = [toImage(e)];
+      strokes.push(stroke);
+      dot(stroke[0]);
+    }, { signal });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!stroke) return;
+      const p = toImage(e);
+      stroke.push(p);
+      dot(p);
+    }, { signal });
+    for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, () => { stroke = null; }, { signal });
+  };
+  const undoStroke = async () => {
+    strokes.pop();
+    await redraw();
+    for (const s of strokes) s.forEach(dot);
+  };
+  const done = async () => {
+    const painted = strokes.filter((s) => s.length);
+    if (!painted.length) { stop(); return; }
+    doneBtn.disabled = true;
+    try {
+      const base = await blobOfVersion(getCurrent());
+      const v = await blurByHand(getUpload(), base, painted, brush());
+      stop();
+      onDone(v, t('penDone'));
+    } catch (ex) {
+      stop();
+      await redraw();
+      toast(ex.message, true);
+    } finally {
+      doneBtn.disabled = false;
+    }
+  };
+  const cancel = async () => { stop(); await redraw(); };
+  const button = h('button', { class: 'btn sm', type: 'button', hidden: true, 'data-key': 'pen', onclick: start }, t('penStart'));
+  const doneBtn = h('button', { class: 'btn sm primary', type: 'button', onclick: done }, t('done'));
+  const bar = h('div', { class: 'pen-bar', hidden: true },
+    h('span', { class: 'fine' }, t('penHelp')),
+    h('button', { class: 'btn sm ghost', type: 'button', onclick: undoStroke }, t('penUndo')),
+    h('button', { class: 'btn sm ghost', type: 'button', onclick: cancel }, t('penDiscard')),
+    doneBtn);
+  return { button, bar };
+}
+
+// blobOfVersion is a version's image: a blurred copy carries its blob; the
+// original is fetched as the server keeps it, the size its copy must be.
+const blobOfVersion = async (v) => v.blob ?? fetchImage(v.url, state.token);
 
 // shrinkPhoto is file at most UPLOAD_MAX_SIDE on its long side, re-encoded
 // (which also drops the camera's location data before upload), or file

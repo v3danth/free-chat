@@ -439,3 +439,4 @@ Checked and not changed:
 - [browser-research-2026-12.md](browser-research-2026-12.md): Chrome, Firefox and Safari guidance checked against Drift; prerender on hover, stale-while-revalidate, dvh on iPhone.
 - [database-indexes.md](database-indexes.md): nine unindexed foreign keys; deleting 2,000 guests 12 s -> 47 ms, 2,000 photos 46 s -> 8 ms.
 - [ui-tonight.md](ui-tonight.md): the Tonight screens measured; a chat burst 137 ms -> 32 ms.
+- [audit-2026-12-07.md](audit-2026-12-07.md): the 2026-12-06 work checked; private message spam checks 2,856 ns -> 1,243 ns, photo decodes sized to the box, INP unchanged in all three engines.

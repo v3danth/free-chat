@@ -1,7 +1,7 @@
 /* Drift UI v2, "Drift mono" (docs/design/README.md): black, white and
    grey, 1px lines, no halos, glows, shadows or gradients. It loads after
-   style.css and only overrides it, so v1 stays whole and either look can
-   be picked (web/ui/look.js). Meaning is never carried by colour: gender
+   style.css and only overrides it, on every page, from the first paint
+   (the old look and its switch are gone). Meaning is never carried by colour: gender
    and states are already words on cards and lines; here they get shapes
    and line styles (solid = real or done, dashed = not yet or not
    possible). Colour is kept for people: their masks, photos and GIFs.

@@ -38,6 +38,15 @@ services:
         value: /var/data/anonymizer
       - key: STAFF_TWO_STEP
         value: "true"
+      # Starter is 0.5 CPU and 512 MB: one Go thread, and a heap kept under
+      # 350 MB. About 90 KB a person (load test), so memory, not CPU, ends
+      # first near 3,900 people; warn well before that.
+      - key: GOMAXPROCS
+        value: "1"
+      - key: MEMORY_LIMIT_MB
+        value: "350"
+      - key: CAPACITY_USERS
+        value: "2500"
       # Set these in the dashboard; they are not kept in the repo.
       - key: PUBLIC_URL
         sync: false

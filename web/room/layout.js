@@ -75,14 +75,29 @@ export function savePlace() {
   try { sessionStorage.setItem(PLACE_KEY, JSON.stringify({ view: state.view, active: state.active })); } catch { /* no storage */ }
 }
 
+// savedPlace is what savePlace kept for this tab, or null.
+function savedPlace() {
+  try { return JSON.parse(sessionStorage.getItem(PLACE_KEY)); } catch { return null; }
+}
+
+// restoreTab puts a reloaded page on its saved tab before the first draw,
+// so it does not show Tonight for the second until hello arrives (seen on
+// a laptop). The open chat itself waits for hello (restorePlace), since
+// the chats come from the server.
+export function restoreTab() {
+  const saved = savedPlace();
+  if (!VIEWS.includes(saved?.view)) return;
+  state.view = saved.view;
+  if (saved.view !== 'room') state.side = saved.view;
+}
+
 // restorePlace puts a reloaded page back on its tab and its open chat,
 // once per page load: a reconnect's hello later must not move anyone. A
 // chat that ended while the page was away opens on the Chats list instead.
 export function restorePlace() {
   if (placeRestored) return;
   placeRestored = true;
-  let saved = null;
-  try { saved = JSON.parse(sessionStorage.getItem(PLACE_KEY)); } catch { /* none */ }
+  const saved = savedPlace();
   if (saved?.active != null && state.convos.has(saved.active)) showChat(saved.active);
   else if (VIEWS.includes(saved?.view) && saved.view !== state.view) showView(saved.view);
 }

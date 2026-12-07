@@ -45,17 +45,29 @@ export function reachChoices(onSaved) {
   return list;
 }
 
+// barOpen outlives the bar: Tonight is built again when the last card
+// leaves a section, the first arrives in an empty one, or the socket
+// reconnects, and a bar built closed then took the choices away mid-tap.
+let barOpen = false;
+
 // reachBar is the top of Tonight: the setting as a sentence and Change,
 // which opens the choices in place.
 export function reachBar(onChanged) {
   const bar = h('div', { class: 'reach', id: 'reach' });
-  const showClosed = () => bar.replaceChildren(
-    h('p', {}, REACH[knocksFrom()] ?? REACH.anyone),
-    h('button', { class: 'btn sm', type: 'button', onclick: showOpen }, t('change')));
-  const showOpen = () => bar.replaceChildren(
-    h('p', {}, h('b', {}, t('whoCanKnock'))),
-    reachChoices(() => { showClosed(); onChanged?.(); }),
-    h('button', { class: 'btn sm ghost', type: 'button', onclick: showClosed }, t('close')));
-  showClosed();
+  const showClosed = () => {
+    barOpen = false;
+    bar.replaceChildren(
+      h('p', {}, REACH[knocksFrom()] ?? REACH.anyone),
+      h('button', { class: 'btn sm', type: 'button', onclick: showOpen }, t('change')));
+  };
+  const showOpen = () => {
+    barOpen = true;
+    bar.replaceChildren(
+      h('p', {}, h('b', {}, t('whoCanKnock'))),
+      reachChoices(() => { showClosed(); onChanged?.(); }),
+      h('button', { class: 'btn sm ghost', type: 'button', onclick: showClosed }, t('close')));
+  };
+  if (barOpen) showOpen();
+  else showClosed();
   return bar;
 }

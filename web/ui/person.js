@@ -8,6 +8,7 @@ import { redrawChatsSoon, refreshPerson } from '../core/redraw.js';
 import { FEATURES } from '../core/features.js';
 import { photos, state } from '../core/state.js';
 import { GENDERS, STAFF_ROLES } from '../core/words.js';
+import { nicknameOf } from '../core/nicknames.js';
 
 // faceOf is someone's masked face; everyone has one. The mask takes the
 // gender's colour, so it is built from the gender this viewer knows right
@@ -101,6 +102,9 @@ export function staffBadge(role, cls = 'tag staff') {
 // the badge elsewhere passes badge: false.
 export function whoName(person, tag = 'span', props = {}, { badge = true } = {}) {
   const role = staffRole(person);
+  const nick = person.id != null ? nicknameOf(person.id) : '';
+  // A nickname is the user's own label; the real name stays beside it.
+  const name = nick ? [nick, ' ', h('span', { class: 'real-name' }, person.name)] : [person.name];
   return h(tag, { class: 'who-name', 'data-gender': role ? null : shownGender(person), 'data-role': role, ...props },
-    person.name, badge && role && staffBadge(role));
+    ...name, badge && role && staffBadge(role));
 }

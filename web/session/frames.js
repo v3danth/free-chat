@@ -18,7 +18,7 @@ import { clock } from '../core/time.js';
 import { t } from '../core/words.js';
 import { redrawChatsSoon, showNewMessage } from '../room/chats.js';
 import {
-  addMarker, convo, hasDoor, keepMessage, ladderOf, moveChat, revealedPhoto, saveArchive, saveArchiveSoon, syncChat,
+  addMarker, convo, hasDoor, keepMessage, ladderOf, markRestart, moveChat, revealedPhoto, saveArchive, saveArchiveSoon, syncChat,
 } from '../room/convos.js';
 import { addFeed, redrawFeed } from '../room/feed.js';
 import { announceKnock } from '../room/knocks.js';
@@ -147,9 +147,10 @@ const HANDLERS = {
         // A hidden gender stays known to someone you are talking to.
         const known = c.phase === 'open' ? c.peer.gender : undefined;
         c.peer = { ...f.user, gender: f.user.gender || known, ...revealedPhoto(c.peer, f.user.has_photo) };
-        // The door closed when they left; a new knock starts over.
+        // The door closed when they left: a new knock starts a new chat,
+        // below the old one's messages, and closeness starts over.
         if (c.phase === 'gone' && moveChat(f.user_id, c, 'returned') === 'moved') {
-          c.msgs = [];
+          markRestart(c);
           c.ladder = 'face';
           Object.assign(c.peer, revealedPhoto(c.peer, false));
           moved = true;
@@ -175,7 +176,7 @@ const HANDLERS = {
     if (f.knock) {
       c.ladder = 'face';
       c.knockSeen = false;
-      c.msgs = []; // a knock opens a new conversation; the old one ended with its door
+      markRestart(c); // a new conversation, below the old one's messages
     }
     keepMessage(c, f);
     if (!mine) {
@@ -215,7 +216,11 @@ const HANDLERS = {
     }
     if (!c || moveChat(f.with, c, f.by_me ? 'decline' : 'declined') === 'refused') return;
     if (f.by_me) {
+      // A passed knock is gone, from the kept chats too: during Pass's undo
+      // time the device may have saved it.
       state.convos.delete(f.with);
+      state.archive.delete(f.with);
+      saveArchive();
       if (state.active === f.with) state.active = null;
     }
     refreshPerson(f.with);

@@ -6,6 +6,7 @@
 // Long Animation Frames, which only Chromium has.
 //
 // Usage: node tools/uibench/inp.mjs [--online 1000] [--rounds 5] [--out file]
+//        [--engine webkit]  (one engine, to rerun a number quickly)
 //
 // Numbers are this machine's, without CPU throttling (only Chromium can
 // throttle), so compare engines with each other and runs with each other,
@@ -25,14 +26,16 @@ const INP_GOOD = 200;
 const INP_POOR = 500;
 
 function parseArgs(argv) {
-  const opts = { online: 1000, rounds: 5, out: '' };
+  const opts = { online: 1000, rounds: 5, out: '', engines: Object.keys(ENGINES) };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--online') opts.online = Number(argv[++i]);
     else if (a === '--rounds') opts.rounds = Number(argv[++i]);
     else if (a === '--out') opts.out = argv[++i];
+    else if (a === '--engine') opts.engines = [argv[++i]];
     else throw new Error(`unknown argument ${a}`);
   }
+  for (const name of opts.engines) if (!ENGINES[name]) throw new Error(`unknown engine ${name}`);
   return opts;
 }
 
@@ -164,7 +167,7 @@ async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const webFile = createFileReader(WEB_DIR);
   const results = [];
-  for (const name of Object.keys(ENGINES)) {
+  for (const name of opts.engines) {
     process.stderr.write(`${name}...\n`);
     results.push(await runEngine(name, opts, webFile));
   }

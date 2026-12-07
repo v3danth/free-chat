@@ -61,7 +61,7 @@ export default [
     const b = await t.person({ label: 'Yon' });
     await openDoor(a, b, a.user, b.user);
     t.step('no Share (and so no voice notes) before both get closer');
-    assert(!(await a.page.locator('.convo .composer .share-btn').count()), 'Share shown before getting closer');
+    assert(!(await a.page.locator('.convo .composer .attach-btn').count()), 'Share shown before getting closer');
     t.step('the server refuses a note sent too early by a client without that rule');
     await sendRaw(a.page, { type: 'dm', to: b.user.id, media_id: 1 });
     await toastSeen(a.page, 'voice notes open up once you both choose to get closer');

@@ -44,6 +44,28 @@ passed all 84 browser tests with only a generated `JWT_SECRET`. That run
 found two things now fixed: the server could not create its database
 folder on a first start, and one failing test could end the whole run.
 
+## When a browser test fails now and then
+
+A failure prints the last lines of Playwright's call log under the error
+(`tools/e2e/run.mjs`, `failureText`), which say why an action waited:
+covered by something, not stable, or gone from the page. To catch a rare
+one, run its file several times at once (load makes races show), for
+example four `node tools/e2e/run.mjs --only '07-card'` at a time.
+
+Two causes found this way on 2026-12-07, both real bugs, not test bugs:
+
+- **A late `focus()`.** Sheets focused their first box in a `setTimeout`.
+  On a busy device the timer ran after the next box was tapped, and the
+  password went into the email box ("a valid email is required"). Chrome
+  runs input before timers when it is busy. Now the first box has
+  `autofocus`, which `showModal()` focuses at once. Test ACCOUNT-9 holds
+  timers back to show it.
+- **A pane built again closes what was open in it.** The Tonight pane is
+  rebuilt when someone arrives in an empty section, the last one leaves a
+  section, or the socket reconnects. The "who can knock" choices were open
+  inside it and came back closed, so a tap missed. Open state now lives
+  outside the pane. Test REACH-8 forces a rebuild with a reconnect.
+
 ## Deploying
 
 There is no deploy job yet: there is no server to deploy to. When there is,

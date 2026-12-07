@@ -139,6 +139,7 @@ export function errorState(message, onRetry) {
 export function formSheet({ title, help, field, submitLabel, onSubmit }) {
   const err = h('div', { class: 'error-text', role: 'alert' });
   const submit = h('button', { class: 'btn primary', type: 'submit' }, submitLabel);
+  field.setAttribute('autofocus', ''); // focused inside showModal, never late
   const d = sheet(h('form', {
     class: 'dlg',
     onsubmit: withBusyForm(err, submit, async () => {
@@ -155,7 +156,6 @@ export function formSheet({ title, help, field, submitLabel, onSubmit }) {
     h('div', { class: 'actions' },
       closeButton(),
       submit)));
-  setTimeout(() => field.focus());
 }
 
 // tabButton is one tab of a tab list, with an optional count badge.

@@ -13,7 +13,7 @@
 import { api } from '../core/api.js';
 import { state } from '../core/state.js';
 import { fetchImage } from './private-image.js';
-import { BlurUnavailable, blurBitmap, loadDetector } from './blur-core.js';
+import { BlurUnavailable, blurBitmap, loadDetector, paintBlur } from './blur-core.js';
 
 export { BlurUnavailable };
 
@@ -81,8 +81,30 @@ export async function blurInBrowser(upload, whole) {
       bitmap.close();
     }
   }
+  return { ...(await storeBlurred(upload, result.blob)), faces: result.faces };
+}
+
+// storeBlurred stores blob as upload's blurred copy and answers with the
+// copy's view plus the blob, so the preview need not download it again.
+async function storeBlurred(upload, blob) {
   const form = new FormData();
-  form.append('image', result.blob, 'blurred.jpg');
+  form.append('image', blob, 'blurred.jpg');
   const copy = await api('POST', `/media/${upload.id}/blurred`, form);
-  return { ...copy, faces: result.faces, blob: result.blob };
+  return { ...copy, blob };
+}
+
+// blurByHand blurs where strokes were painted on base (the version on
+// screen: the original or a copy whose faces are already blurred) and
+// stores the result as upload's blurred copy. strokes are in base's pixels.
+export async function blurByHand(upload, base, strokes, brush) {
+  const bitmap = await createImageBitmap(base);
+  try {
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(bitmap, 0, 0);
+    paintBlur(ctx, strokes, brush);
+    return storeBlurred(upload, await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 }));
+  } finally {
+    bitmap.close();
+  }
 }

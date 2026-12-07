@@ -269,6 +269,33 @@ func TestDecodesShareOneMemoryBudget(t *testing.T) {
 	}
 }
 
+// The decode budget follows the memory limit: half of it, never more than
+// decodeBudget, never so little that one ordinary photo cannot decode.
+func TestFitDecodesFollowsMemoryLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		limit int64
+		want  int64
+	}{
+		{"no limit set", 0, decodeBudget},
+		{"render free plan, 350 MB", 350 << 20, 175 << 20},
+		{"tiny box", 64 << 20, minDecodeBudget},
+		{"big box", 4 << 30, decodeBudget},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := newTestService(t)
+			s.FitDecodes(tc.limit)
+			if s.budget != tc.want {
+				t.Fatalf("budget = %d MB, want %d MB", s.budget>>20, tc.want>>20)
+			}
+			// A decode bigger than the budget still runs, alone.
+			if _, err := withMemory(context.Background(), s, s.budget*2, func() (int, error) { return 0, nil }); err != nil {
+				t.Fatalf("decode over the budget: %v", err)
+			}
+		})
+	}
+}
+
 // A moderator removing a message must take its image with it: the ticket
 // in the message outlives the removal. Nobody opens it by ticket after
 // that, its sender included; the sender still has it at /media/own.

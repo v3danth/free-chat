@@ -185,11 +185,12 @@ func (h *Hub) prepare(c *Client, content string, mediaID uint64, confirm bool, t
 	case !confirm && slices.Contains(res.Violations, filter.ViolationProhibited):
 		return prepared{}, errReconsider
 	}
-	if h.isRepeatSpam(c, content, to) {
+	shape := lineShape(content)
+	if h.isRepeatSpam(c, shape, to) {
 		h.muteForSpam(c, "You sent the same message over and over")
 		return prepared{}, errMuted
 	}
-	if h.isPitchSpam(c, content, to) {
+	if h.isPitchSpam(c, shape, to) {
 		h.muteForSpam(c, "You sent the same message to many people")
 		return prepared{}, errMuted
 	}
@@ -210,11 +211,10 @@ func (h *Hub) prepare(c *Client, content string, mediaID uint64, confirm bool, t
 	return out, nil
 }
 
-// isRepeatSpam adds content to c's recent lines to one destination and
-// reports whether it is a copy past repeatLimit. A run that is muted is
+// isRepeatSpam adds a line of shape (lineShape) to c's recent lines to one
+// destination and reports whether it is a copy past repeatLimit. A run that is muted is
 // reset, so the next spell of repeats after the mute is counted afresh.
-func (h *Hub) isRepeatSpam(c *Client, content string, to destination) bool {
-	shape := lineShape(content)
+func (h *Hub) isRepeatSpam(c *Client, shape string, to destination) bool {
 	if shape == "" {
 		return false // a photo, a GIF or only numbers
 	}

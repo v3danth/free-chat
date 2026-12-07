@@ -12,7 +12,7 @@ import { forgetMentionNames } from '../ui/mentions.js';
 import { banUser, kickUser, muteUser } from '../desk/moderation.js';
 import { pictureStyle, staffBadge, staffRole, whoName } from '../ui/person.js';
 import { reachBar } from '../ui/reach.js';
-import { renderSide } from '../core/redraw.js';
+import { redrawChatsSoon, renderSide } from '../core/redraw.js';
 import { openReport } from '../ui/report.js';
 import { isStaff, screen, state } from '../core/state.js';
 import { STAFF_ROLES, genderAge, genderLabel, t } from '../core/words.js';
@@ -20,6 +20,7 @@ import { isStarted, saveArchive } from './convos.js';
 import { isPeopleShowing, openChat, refreshCounts } from './layout.js';
 import { QUIET, busyHours, hereCount, tonightList, whereIAm } from './tonight.js';
 import { countTap } from '../core/events.js';
+import { NICKNAME_MAX, nicknameOf, setNickname } from '../core/nicknames.js';
 
 // peopleCards maps id -> card element in the pane on screen; peopleStale
 // marks changes made while the pane was hidden.
@@ -328,12 +329,33 @@ export function openPerson(id, fallbackName) {
     card.tags?.length ? h('p', { class: 'fine' }, card.tags.join(', ')) : null,
     knockButton(card, c, 'btn primary wide', closing(() => openChat(id))),
     h('div', { class: 'quiet-actions' },
+      h('button', { class: 'btn ghost sm', type: 'button', 'data-key': `nickname-${id}`, onclick: closing(() => openNickname(card)) }, nicknameOf(id) ? t('nicknameChange') : t('nicknameAdd')),
       h('button', { class: 'btn ghost sm', type: 'button', onclick: closing(() => blockPerson(id)) }, t('blockName', { name: card.name })),
       h('button', { class: 'btn ghost sm', type: 'button', onclick: closing(() => openReport('user', id)) }, t('reportName', { name: card.name })),
       c?.peer.photo_url && c.peer.photo_id
         ? h('button', { class: 'btn ghost sm', type: 'button', 'data-key': `report-photo-${id}`, onclick: closing(() => openReport('media', c.peer.photo_id)) }, t('reportPhoto'))
         : null),
     modBox));
+}
+
+// openNickname gives someone a nickname only this browser knows (see
+// core/nicknames.js). Their real name stays beside it everywhere.
+function openNickname(card) {
+  const input = h('input', { class: 'input', name: 'nickname', maxlength: NICKNAME_MAX, value: nicknameOf(card.id), placeholder: card.name, autocomplete: 'off', autofocus: true });
+  const save = (value) => {
+    setNickname(card.id, value);
+    d.close();
+    renderSide();
+    redrawChatsSoon();
+  };
+  const d = dialog(h('form', { class: 'dlg', onsubmit: (e) => { e.preventDefault(); save(input.value); } },
+    h('h3', {}, t('nicknameTitle', { name: card.name })),
+    h('p', { class: 'fine' }, t('nicknameHelp')),
+    h('label', { class: 'field' }, h('span', {}, t('nickname')), input),
+    h('div', { class: 'actions' },
+      nicknameOf(card.id) ? h('button', { class: 'btn ghost', type: 'button', onclick: () => save('') }, t('nicknameRemove')) : null,
+      h('button', { class: 'btn ghost', type: 'button', onclick: () => d.close() }, t('cancel')),
+      h('button', { class: 'btn primary', type: 'submit' }, t('save')))));
 }
 
 // blockPerson blocks from a menu or a card, where the choice was made

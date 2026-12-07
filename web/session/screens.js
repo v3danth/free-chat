@@ -13,6 +13,7 @@ import { brand } from '../ui/topbar.js';
 import { t } from '../core/words.js';
 import { storedArchive } from '../room/convos.js';
 import { renderRoom } from '../room/shell.js';
+import { restoreTab } from '../room/layout.js';
 
 // startRoom loads what this device kept for the account, takes the
 // connection from any other tab, and joins.
@@ -21,6 +22,7 @@ export function startRoom() {
   state.letters = readJSON(lettersKey(state.me.id)) || [];
   state.blocked = readJSON(blockedKey(state.me.id)) || [];
   tabChannel?.postMessage('connected');
+  restoreTab(); // the saved tab from the first draw, not a second later
   renderSignedIn();
   connect(handleFrame, endSession);
 }

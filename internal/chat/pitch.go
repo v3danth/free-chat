@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"slices"
 	"time"
 
 	"github.com/v3danth/free-chat/internal/karma"
@@ -33,52 +34,59 @@ type pitchRun struct {
 	flagged bool
 }
 
-// next is the run after sending a pitch with shape to user at now, and
-// how many different people got that pitch within pitchWindow.
-func (r pitchRun) next(shape, to uint64, now time.Time) (pitchRun, int) {
+// add records a pitch with shape sent to user at now, and returns how
+// many different people got that pitch within pitchWindow, counted up to
+// pitchMute. It works in place: it runs for every long private message
+// under the hub's lock, where a new slice and map each time cost 640 ns
+// and 4.9 KB (BenchmarkPitchAdd, now 112 ns and none); people fit in an
+// array on the stack.
+func (r *pitchRun) add(shape, to uint64, now time.Time) int {
 	nowMS := now.UnixMilli()
-	kept := make([]pitchSend, 0, min(len(r.sends)+1, pitchMemory))
+	since := nowMS - pitchWindow.Milliseconds()
+	kept := r.sends[:0]
 	for _, s := range r.sends {
-		if nowMS-s.atMS < pitchWindow.Milliseconds() {
+		if s.atMS > since {
 			kept = append(kept, s)
 		}
 	}
 	if len(kept) == pitchMemory {
-		kept = kept[1:]
+		kept = append(kept[:0], kept[1:]...)
 	}
-	kept = append(kept, pitchSend{shape: shape, to: to, atMS: nowMS})
-	people := make(map[uint64]struct{}, pitchMute)
-	for _, s := range kept {
-		if s.shape == shape {
-			people[s.to] = struct{}{}
+	r.sends = append(kept, pitchSend{shape: shape, to: to, atMS: nowMS})
+	var people [pitchMute]uint64
+	n := 0
+	for _, s := range r.sends {
+		if s.shape != shape || slices.Contains(people[:n], s.to) {
+			continue
+		}
+		people[n] = s.to
+		if n++; n == pitchMute {
+			break
 		}
 	}
-	return pitchRun{sends: kept, flagged: r.flagged}, len(people)
+	return n
 }
 
-// isPitchSpam records a private message from c and reports whether its
-// words reached pitchMute people; at pitchFlag it costs karma once. Short
-// lines ("hi", "hey there") never count.
-func (h *Hub) isPitchSpam(c *Client, content string, to destination) bool {
-	if to.user == 0 {
-		return false
-	}
-	shape := lineShape(content)
-	if len(shape) < pitchLen {
+// isPitchSpam records a private message from c, whose words have shape
+// (lineShape), and reports whether they reached pitchMute people; at
+// pitchFlag it costs karma once. Short lines ("hi", "hey there") never
+// count.
+func (h *Hub) isPitchSpam(c *Client, shape string, to destination) bool {
+	if to.user == 0 || len(shape) < pitchLen {
 		return false
 	}
 	words := lineHash(destination{}, shape)
 	h.mu.Lock()
-	run, people := c.spam.pitches.next(words, to.user, time.Now())
+	run := &c.spam.pitches
+	people := run.add(words, to.user, time.Now())
 	flag := people >= pitchFlag && !run.flagged
 	if flag {
 		run.flagged = true
 	}
 	mute := people >= pitchMute
 	if mute {
-		run = pitchRun{}
+		*run = pitchRun{}
 	}
-	c.spam.pitches = run
 	h.mu.Unlock()
 	if flag {
 		h.karma(c.id(), karma.PitchSpread)

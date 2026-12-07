@@ -50,6 +50,15 @@ function withTimeout(promise, ms, what) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+// failureText is the first line of an error, plus the last lines of a
+// Playwright call log when there is one: they say why an action waited
+// (covered, not stable, detached), which a flaky failure needs.
+function failureText(message) {
+  const [first, ...rest] = message.split('\n');
+  const log = rest.map((l) => l.trim()).filter((l) => l.startsWith('- '));
+  return [first, ...log.slice(-4)].join('\n        ');
+}
+
 // runOne runs a test and returns its result. Console and page errors fail
 // it even when every check passed.
 async function runOne(tc, env) {
@@ -59,7 +68,7 @@ async function runOne(tc, env) {
   try {
     await withTimeout(tc.run(t), tc.timeout, tc.name);
   } catch (ex) {
-    failure = ex.message.split('\n')[0];
+    failure = failureText(ex.message);
   }
   const errors = t.errors();
   await t.closeAll();

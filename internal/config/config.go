@@ -226,7 +226,7 @@ func Load() (Config, error) {
 		KnockRateLimit:  get(e, "KNOCK_RATE_LIMIT", 6, strconv.Atoi),
 		KnockRateWindow: get(e, "KNOCK_RATE_WINDOW", 10*time.Minute, seconds),
 		LetterDelay:     get(e, "LETTER_DELAY", 6*time.Hour, seconds),
-		RejoinGrace:     get(e, "REJOIN_GRACE", 45*time.Second, seconds),
+		RejoinGrace:     get(e, "REJOIN_GRACE", 10*time.Minute, seconds),
 		SendMode:        get(e, "SEND_MODE", "writes", text),
 
 		MediaStoragePath:   get(e, "MEDIA_STORAGE_PATH", "./uploads", text),

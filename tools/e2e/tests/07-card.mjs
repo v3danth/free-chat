@@ -5,7 +5,7 @@
 
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, dialogOpen, helloCount, openChatWith, openDoor, openMe, signUpGuest, showSide, waitLive, waitPhase, writeInChat,
+  cardOf, dialogOpen, dropSocket, helloCount, openChatWith, openDoor, openMe, signUpGuest, showSide, waitLive, waitPhase, writeInChat,
 } from '../lib/drift.mjs';
 import { notAnImage, photoFile } from '../lib/images.mjs';
 import { test } from '../lib/suite.mjs';
@@ -156,6 +156,19 @@ export default [
     await until(async () => (await a.api('GET', '/me')).data.knocks_from === 'anyone', 'anyone saved');
   }),
 
+  test('reach: the choices stay open when Tonight is built again', ['REACH-8'], async (t) => {
+    const a = await t.person({ label: 'Rena', tab: 'Tonight' });
+    await a.page.locator(`${reach} button`, { hasText: 'Change' }).click();
+    t.step('a reconnect builds the pane again');
+    const hellos = await helloCount(a.page);
+    await dropSocket(a.page);
+    await waitLive(a.page, hellos);
+    await seen(a.page, '.people.tonight');
+    assert(await a.page.locator(`${reach} .choice`).count() === 5, 'the choices closed when the pane was built again');
+    await a.page.locator(`${reach} .choice`, { hasText: 'Only members' }).click();
+    await seen(a.page, reach, { text: 'Only members can knock on you.' });
+  }),
+
   test('account: a guest saves the card and keeps the chat; Leave Drift asks once', [
     'ACCOUNT-2', 'ACCOUNT-7', 'ACCOUNT-8',
   ], async (t) => {
@@ -163,10 +176,14 @@ export default [
     const b = await t.person({ label: 'Uri' });
     await openDoor(a, b, a.user, b.user);
     await openMe(a.page, 'Save my card');
+    // What the page sent, for the message if the save is refused (it was,
+    // now and then, under load: "A valid email is required").
+    const sent = [];
+    a.page.on('request', (r) => { if (r.url().endsWith('/auth/upgrade')) sent.push(r.postData()); });
     await a.page.fill(`${sheet} input[type=email]`, `${a.name}@e2e.example.test`);
     await a.page.fill(`${sheet} input[type=password]`, 'long enough pw');
     await a.page.locator(`${sheet} button[type=submit]`).click();
-    await toastSeen(a.page, 'Your card is saved');
+    await toastSeen(a.page, 'Your card is saved').catch((ex) => { throw new Error(`${ex.message}; sent ${JSON.stringify(sent)}; name ${a.name}`); });
     await showSide(a.page, 'Chats');
     await waitPhase(a.page, b.user.id, 'open');
     await writeInChat(a.page, 'still here, now a member');
@@ -177,6 +194,31 @@ export default [
     await a.page.locator('dialog[open] button', { hasText: 'Cancel' }).click();
     await unseen(a.page, 'dialog[open]');
     await never(async () => (await b.page.locator(`.convo[data-peer="${a.user.id}"][data-phase="gone"]`).count()) > 0, 'the chat ended on Cancel');
+  }),
+
+  test('account: a sheet focuses its first box at once, so a late timer never moves typing', ['ACCOUNT-9'], async (t) => {
+    const a = await t.person({ label: 'Fay' });
+    // Hold back zero-delay timers, as a busy phone or test machine does, so
+    // a focus() left in one would run after the password box is tapped.
+    await a.page.evaluate(() => {
+      const realTimeout = window.setTimeout;
+      window.heldTimers = [];
+      window.setTimeout = (fn, ms, ...args) => {
+        if (ms) return realTimeout(fn, ms, ...args);
+        window.heldTimers.push(() => fn(...args));
+        return 0;
+      };
+    });
+    await openMe(a.page, 'Save my card');
+    assert(await a.page.evaluate(() => document.activeElement?.type) === 'email', 'the email box is not focused at once');
+    await a.page.focus(`${sheet} input[type=password]`);
+    await a.page.evaluate(() => { for (const run of window.heldTimers.splice(0)) run(); });
+    await a.page.keyboard.type('long enough pw');
+    const [email, password] = await Promise.all([
+      a.page.inputValue(`${sheet} input[type=email]`),
+      a.page.inputValue(`${sheet} input[type=password]`),
+    ]);
+    assert(email === '' && password === 'long enough pw', `typing moved: email "${email}", password "${password}"`);
   }),
 
   test('account: a new password logs in again; a wrong one is refused', ['ACCOUNT-3', 'ACCOUNT-4'], async (t) => {
@@ -246,5 +288,36 @@ export default [
     await waitLive(a.page);
     await openMe(a.page, 'Sounds');
     assert(!(await toggle('Notification sounds').isChecked()), 'sounds came back on after a reload');
+  }),
+
+  test('nickname: only this browser knows it, and the real name stays beside it', ['PERSON-11'], async (t) => {
+    const a = await t.person({ label: 'Nia' });
+    const b = await t.person({ label: 'Nib' });
+    const sent = [];
+    a.page.on('request', (r) => { if (r.postData()?.includes('Gym friend')) sent.push(r.url()); });
+    await a.page.evaluate(() => { const ws = window.__e2e.sockets.at(-1); const s = ws.send.bind(ws); ws.send = (d) => { if (String(d).includes('Gym friend')) window.__leak = true; return s(d); }; });
+    await openDoor(a, b, a.user, b.user);
+    await showSide(a.page, 'Tonight');
+    await a.page.click(`[data-key="card-${b.user.id}"]`);
+    await a.page.click(`[data-key="nickname-${b.user.id}"]`);
+    await a.page.fill('dialog[open] input[name=nickname]', 'Gym friend');
+    await a.page.locator('dialog[open] button[type=submit]').click();
+    await seen(a.page, `[data-person="${b.user.id}"] .who-name`, { text: 'Gym friend' });
+    await seen(a.page, `[data-person="${b.user.id}"] .who-name .real-name`, { text: b.name });
+    await showSide(a.page, 'Chats');
+    await seen(a.page, `.convo .who-name`, { text: 'Gym friend' });
+    assert(!sent.length && !(await a.page.evaluate(() => window.__leak)), 'the nickname left the browser');
+    t.step('the other person never sees it');
+    await showSide(b.page, 'Chats');
+    await never(() => b.page.locator('text=Gym friend').count(), 'the nickname reached the other person', 1000);
+    t.step('a reload keeps it; Remove brings back the real name alone');
+    await a.page.reload();
+    await waitLive(a.page);
+    await showSide(a.page, 'Tonight');
+    await seen(a.page, `[data-person="${b.user.id}"] .who-name`, { text: 'Gym friend' });
+    await a.page.click(`[data-key="card-${b.user.id}"]`);
+    await a.page.click(`[data-key="nickname-${b.user.id}"]`);
+    await a.page.locator('dialog[open] button', { hasText: 'Remove' }).click();
+    await until(async () => !(await a.page.locator(`[data-person="${b.user.id}"] .real-name`).count()), 'the nickname gone');
   }),
 ];
