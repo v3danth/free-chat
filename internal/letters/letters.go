@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -39,30 +40,62 @@ type SQLiteStore struct {
 func NewStore(db *sql.DB) *SQLiteStore { return &SQLiteStore{db: db} }
 
 // Send stores l unless the sender already has one on its way to the same
-// person. The check and the insert are one statement, so two quick sends
-// cannot both get through.
+// person, or is banned. The checks and the insert are one statement, so
+// two quick sends cannot both get through, and a letter sent while a ban
+// lands is either stored before the ban, where the ban's DropPendingFrom
+// deletes it, or refused. A banned sender gets ErrPending too, but they
+// are being disconnected and never see it.
 func (s *SQLiteStore) Send(ctx context.Context, l Letter) error {
 	return database.ExecOne(ctx, s.db, ErrPending, `
 		INSERT INTO letters (id, sender_id, recipient_id, sender_name, body, deliver_at)
 		SELECT ?, ?, ?, ?, ?, ?
 		WHERE NOT EXISTS (
-			SELECT 1 FROM letters WHERE sender_id = ? AND recipient_id = ? AND delivered_at IS NULL)`,
-		l.ID, l.SenderID, l.RecipientID, l.SenderName, l.Body, database.Time(l.DeliverAt), l.SenderID, l.RecipientID)
+			SELECT 1 FROM letters WHERE sender_id = ? AND recipient_id = ? AND delivered_at IS NULL)
+		AND NOT EXISTS (
+			SELECT 1 FROM users WHERE id = ? AND banned_until > CURRENT_TIMESTAMP)`,
+		l.ID, l.SenderID, l.RecipientID, l.SenderName, l.Body, database.Time(l.DeliverAt),
+		l.SenderID, l.RecipientID, l.SenderID)
+}
+
+// DropPendingFrom deletes the letters sender wrote that have not arrived.
+// A ban calls it: a letter lands hours after it is written, so without it
+// a person banned for harassing someone would still reach them.
+func (s *SQLiteStore) DropPendingFrom(ctx context.Context, sender uint64) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM letters WHERE sender_id = ? AND delivered_at IS NULL`, sender); err != nil {
+		return fmt.Errorf("drop letters from %d: %w", sender, err)
+	}
+	return nil
+}
+
+// DropPendingFromBanned deletes the letters on their way from anyone
+// banned at now, and says how many. It is the retry for DropPendingFrom:
+// a ban stands even if that delete fails, and Due holds the letters back
+// only while the ban runs, so they would arrive once a timed ban ends.
+// The janitor runs it on every sweep.
+func (s *SQLiteStore) DropPendingFromBanned(ctx context.Context, now time.Time) (int64, error) {
+	return database.Affected(s.db.ExecContext(ctx, `
+		DELETE FROM letters WHERE delivered_at IS NULL
+		AND sender_id IN (SELECT id FROM users WHERE banned_until > ?)`, database.Time(now)))
 }
 
 // Due returns up to limit letters whose time has come for the given
 // recipients, oldest first. Asking only for people online means letters to
 // the offline are not read every pass, and cannot fill the batch and hold
-// back letters for people who are here.
+// back letters for people who are here. A letter whose writer is banned
+// at now is held back: a ban deletes them (DropPendingFrom), and if that
+// failed, they must still not arrive before the janitor's next sweep
+// deletes them (DropPendingFromBanned).
 func (s *SQLiteStore) Due(ctx context.Context, now time.Time, recipients []uint64, limit int) ([]Letter, error) {
 	if len(recipients) == 0 {
 		return nil, nil
 	}
+	at := database.Time(now)
 	in, args := database.In(recipients)
-	args = append(args, database.Time(now), limit)
+	args = append(args, at, at, limit)
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, sender_id, recipient_id, sender_name, body, deliver_at
 		FROM letters WHERE recipient_id IN `+in+` AND delivered_at IS NULL AND deliver_at <= ?
+		AND NOT EXISTS (SELECT 1 FROM users WHERE id = letters.sender_id AND banned_until > ?)
 		ORDER BY deliver_at LIMIT ?`, args...)
 	if err != nil {
 		return nil, err

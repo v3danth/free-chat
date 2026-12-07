@@ -72,7 +72,7 @@ func (r *pitchRun) add(shape, to uint64, now time.Time) int {
 // pitchFlag it costs karma once. Short lines ("hi", "hey there") never
 // count.
 func (h *Hub) isPitchSpam(c *Client, shape string, to destination) bool {
-	if to.user == 0 || len(shape) < pitchLen {
+	if to.user == 0 || !isPitch(shape) {
 		return false
 	}
 	words := lineHash(destination{}, shape)

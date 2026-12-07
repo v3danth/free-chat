@@ -171,8 +171,22 @@ func read(conn *websocket.Conn, out chan<- frame, stop <-chan struct{}) {
 	}
 }
 
+// leave logs the bot out when its run ends, as a person pressing Leave
+// does. A bot that only closed its socket after a visit of NAME_HOLD_AFTER
+// or more would have its name held for REJOIN_GRACE, and a run started
+// within it could not sign up that persona. The run's ctx is over by now,
+// so the request gets its own.
+func (b *bot) leave(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := botclient.Logout(ctx, b.cfg.server, b.token); err != nil {
+		slog.Warn("bot could not log out", "bot", b.name, "err", err)
+	}
+}
+
 func (b *bot) run(ctx context.Context) {
 	defer b.retire()
+	defer b.leave(ctx) // runs before retire: the server sees a Leave, not a drop
 	next := time.NewTimer(b.gap())
 	defer next.Stop()
 	for {

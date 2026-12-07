@@ -11,12 +11,25 @@ a guest, when someone else takes their name (see 1). A request with a revoked gu
 "someone took your name while you were away, pick another". Any other
 revoked token gets "session ended, please join again".
 
-The web client saves three things in `localStorage`: the token, the card
-and past private chats. So if you close the tab and come back within 24
-hours, you are still logged in. After that, the page offers "Continue as
-<name>". Leave deletes all three from the device and calls
+The web client keeps the token and the card in `localStorage`. So if you
+close the tab and come back within 24 hours, you are still logged in.
+After that, the page offers "Continue as <name>". For each account it
+also keeps past private chats (up to 30, with the last 100 messages of
+each, shown for 7 days), received letters (30), nicknames, blocked people
+and opened view-once photos. It keeps the device id and the sound and
+photo settings too, and in `sessionStorage` the tab and the open chat,
+for a reload. `web/core/keys.js` lists every key. Leave, and deleting the
+account, remove all of it from the browser, for every account kept
+there, except the device id and the settings, and call
 `POST /auth/logout`. Leave does not wait for that call; if it fails, the
-token still runs out within 24 hours.
+token still runs out within 24 hours. The browser's cache also keeps a
+face for everyone the page drew, with the name in its address
+(`/avatar/v3/...`), so every answer to `POST /auth/logout`, even a
+refusal (the page leaves anyway), and the `204` of `DELETE /me` carry
+`Clear-Site-Data: "cache"`. A refused delete does not, since the person
+is still signed in. The browser then empties Drift's cache, where it
+supports the header.
+Only the cache: `localStorage` keeps the device id.
 
 Every answer to a signed-in call, and every sign-in answer, has
 `Cache-Control: no-store`, so no cache keeps a token or an email.
@@ -66,7 +79,7 @@ Each failure returns `400` with a message to show to the user.
 
 | Field | Rule |
 |---|---|
-| name | 2–32 of `A-Z a-z 0-9 . _ -`. No spaces and no other letters or signs: a name is easy to @mention and cannot copy someone with look-alike letters. Spaces around it are dropped. Staff words (admin, moderator, ...) are reserved. If someone online already uses the name (ignoring case), the server returns `409`. A guest name becomes free once its owner leaves. The next guest or member who takes it revokes the old owner's token |
+| name | 2–32 of `A-Z a-z 0-9 . _ -`. No spaces and no other letters or signs: a name is easy to @mention and cannot copy someone with look-alike letters. Spaces around it are dropped. Staff words (admin, moderator, ...) are reserved. If someone here already uses the name (ignoring case and accents), the server returns `409` "someone here is using that name". That is anyone online, and anyone whose connection dropped less than `REJOIN_GRACE` ago (10 minutes) after a visit of at least `NAME_HOLD_AFTER` (1 minute), since they may still come back. A shorter visit holds no name of its own: if it began while the name was held, its drop keeps that hold only until it would have ended anyway. So a reload keeps the name, but connecting for a moment again and again cannot keep it. Leave, a new password, a deleted account, a kick or a ban free the name at once. A guest name becomes free once its owner is gone. The next guest or member who takes it revokes the old owner's token |
 | gender | male, female, non-binary, femboy, other, couple |
 | age | 18–99 |
 | tags | "Here to": up to 3 tags of your own choice. Each is 1-20 letters, numbers, spaces, `_` or `-`, in any script. Duplicates (ignoring case) are removed. Optional |
@@ -151,13 +164,15 @@ the retention job deletes old guests: the user row and everything that
 hangs off it (messages, letters, blocks, images and their files, karma,
 devices), and their lines in the rooms' recent history. Reports and the
 moderation log keep their rows with the person's id cleared. The name and
-email are free again at once. Everyone online sees a `leave`.
+email are free again at once. Everyone online sees a `leave`. The `204`
+has `Clear-Site-Data: "cache"` (see the top); an error does not.
 
 Errors: `400` "type your name exactly to delete your account".
 
 ### POST /auth/logout → 204
 Needs a login. Cancels every token the account has, on every device, and
 closes its live connection. A second call with the same token gets `401`.
+Every answer has `Clear-Site-Data: "cache"` (see the top).
 
 ### GET /me → 200, PATCH /me → 200
 PATCH can change only these fields: `tags`, `about`, `location`, `photo_id`
@@ -440,9 +455,18 @@ deleted.
 
 Before the upgrade, a strong match against a running ban bans the account
 at once and answers `403` ("you are banned"): the same `device`, or the same
-`print` from the banned account's network. The new ban ends with the old
-one, the audit log records it as automatic (no actor), and the account's
-own devices join the list, so the next account is caught too. Staff are
+`print` from the banned account's network. The same `device` gets a ban
+that ends with the old one. The same `print` from that network gets at
+most 7 days, like a network ban, since two people with the same phone
+model can share one address; it is listed in `GET /admin/evasion` so a
+moderator can make it longer. The audit log records it as automatic (no
+actor), and the account's own devices join the list, so the next account
+is caught too. As with any
+ban, its letters that have not arrived are deleted. If that delete
+fails, the ban still stands, and the retention job deletes them on its
+next run (every `JANITOR_INTERVAL`, 10 minutes). Until then they are
+held back while the ban runs; a ban that ends or is lifted before that
+run lets them through (review note 41). Staff are
 never banned this way. A `print` match from another network bans no one; it
 is listed for moderators (`GET /admin/evasion`).
 
@@ -506,7 +530,7 @@ sends that `join` first.
 | `tomorrow` | `user_id` | Tell them you want to continue the chat later. Needs an open chat |
 | `decline` | `user_id` | Say no to their knock. Only the person who was knocked on can do this, and only before the door opens (`NOT_FOUND`) |
 | `letter` | `to`, `content`, `confirm?` | Members only, to a member you have an open chat with, or had one with (the door opened) that ended less than 24 hours ago, even if they are offline now (they are in your `letter_to`). It arrives `LETTER_DELAY` later (default 6 hours). One waiting letter per person (`CONFLICT`). Otherwise `FORBIDDEN`: no open or recent chat, a guest on either side, a block between you (a block also ends the 24 hours), or they stepped away from an open chat for a moment |
-| `block` / `unblock` | `user_id` | Works both ways. The other person is not told |
+| `block` / `unblock` | `user_id`, `undo?` | Works both ways. The other person is not told. `undo` is for Leave and block: the block works at once, but an open chat or a waiting knock is kept for 15 seconds instead of ending. An `unblock` with `undo` from the same connection in that time brings the chat back as it was. If it cannot (a page on either side reconnected, the other person left or blocked back, or the time ran out), you get `door_closed` (`left`), then their `join` only if they are online and neither of you blocks the other. A kept chat that does not come back ends for the other person with `door_closed` (`left`): when the 15 seconds run out, or at once on any other `unblock` or block between the two |
 | `hidden` | `hidden` (bool) | The tab is hidden (true) or back (false). Send it on every connect. `hidden: false` is answered at once with `{"type": "awake"}`: a page coming back into view that gets no `awake` within 5 seconds treats the socket as dead (it can die without closing while a phone sleeps), closes it and reconnects. While hidden, the server writes to this socket at most once a second, so frames wait and arrive together; coming back sends what waited at once. Nobody is reading a hidden tab, and it would otherwise cost one write per write window |
 
 If a message has a masked word, the server refuses it once with
@@ -531,8 +555,8 @@ The server still refuses blocked words outright.
 5. **A short absence does not end a chat.** When someone's connection
    closes (a reload, a phone changing networks), everyone gets their
    `presence` `leave` at once. But their chats, waiting knocks, declines
-   and repeat-spam count wait for them for `REJOIN_GRACE` (default 45
-   seconds):
+   and repeat-spam count wait for them for `REJOIN_GRACE` (default 10
+   minutes):
    - If they come back in time, their `hello` has the same `doors`, and
      both sides carry on.
    - While they are away, anything you send them in the chat (a message,
@@ -544,7 +568,12 @@ The server still refuses blocked words outright.
    You get `NOT_FOUND` when you message someone who is offline with no
    chat waiting, or someone on either side of a block. Blocking ends the
    chat at once: the blocked person gets `door_closed` (`left`), then a
-   `leave`, the same as if the blocker had gone.
+   `leave`, the same as if the blocker had gone. Leave and block (`undo`)
+   sends only the `leave` and keeps the chat for 15 seconds, so Undo can
+   bring it back; the `door_closed` (`left`) comes when that time is over.
+   Meanwhile the blocked person sees the blocker as stepped away, and a
+   message to them is refused (`NOT_FOUND`), as after any block. The page
+   offers Undo for 10 seconds; the extra 5 cover a slow network.
 6. **A letter after the chat.** When an open chat between two members
    ends because one did not come back, each may still write the other
    one `letter` for 24 hours, even while the other is offline. The
@@ -585,11 +614,16 @@ Every message, card and letter goes through the word filter:
 If a moderator adds a rule for a word, it replaces the built-in rule.
 
 ### Repeat spam
-Sending the same line (ignoring case, punctuation and numbers) to the same
-room or person more than 3 times within 2 minutes counts as spam. A line
-of 16 letters or more counts as a copy of any of the sender's lines in
-those 2 minutes, so rotating a few pitches does not get past. A shorter
-line ("lol") counts only when it is said again in a row. The server does not send it. The sender gets a `muted` notice and is
+Sending the same line (ignoring case, punctuation, numbers and emoji) to
+the same room or person more than 3 times within 2 minutes counts as spam.
+A line of 16 letters or more counts as a copy of any of the sender's lines
+in those 2 minutes, so rotating a few pitches does not get past. A shorter
+line ("lol") counts only when it is said again in a row. A message with no
+letters at all (a photo, a voice note, or only emoji, numbers or
+punctuation) is compared by its exact text and its photo or voice note,
+and it too counts only when it is sent again in a row. Rooms are text
+only, so the same photo again can only happen in a close private chat.
+The server does not send the copy past 3. The sender gets a `muted` notice and is
 muted for 10 minutes. The server saves the mute, so reconnecting does not
 remove it. The count of repeats also survives a reconnect within
 `REJOIN_GRACE`.
@@ -648,7 +682,7 @@ instead (internal/chat/pitch.go).
 | POST /admin/users/{id}/kick | | Disconnect them now |
 | POST /admin/users/{id}/mute | `{"minutes": 30}` | `minutes` (1 to 525600) is required |
 | POST /admin/users/{id}/unmute | | Ends a mute now, also for someone online. Written to the audit log |
-| POST /admin/users/{id}/ban | `{"minutes": 1440, "ip": true, "reason": "..."}` | Send `minutes` (1 to 525600) or `"permanent": true`, never both and never neither: an empty body is `400`. IP bans last at most 7 days |
+| POST /admin/users/{id}/ban | `{"minutes": 1440, "ip": true, "reason": "..."}` | Send `minutes` (1 to 525600) or `"permanent": true`, never both and never neither: an empty body is `400`. IP bans last at most 7 days. Letters they wrote that have not arrived are deleted, and stay deleted after an unban. If that delete fails, the ban still goes through and the answer is still `204`, since sending it again would count the ban twice in karma and the audit log. The retention job then deletes those letters on its next run (every `JANITOR_INTERVAL`, 10 minutes), and none is delivered while the ban runs. A ban that ends or is lifted before that run lets them through (review note 41) |
 | POST /admin/users/{id}/unban | | |
 | PUT /admin/users/{id}/role | `{"role": "moderator"}` | **Admin only**. Works on members only |
 | GET /admin/words | | Banned words |
@@ -667,9 +701,9 @@ lists open reports oldest first, and closed reports newest first.
 | Method and path | Who | Returns |
 |---|---|---|
 | GET /admin/overview | moderator, admin | Live counts (online, guests, members, staff, open chats, knocks waiting, by country and top tags), sign-ups for 24h and 7 days, messages per hour for 24h, open reports, report reasons for 7 days, bans, mutes, device bans |
-| GET /admin/mutes | moderator, admin | Everyone muted now: `[{"user_id": 7, "until": "..."}]`. Only staff see mutes; Cards never show them |
+| GET /admin/mutes | moderator, admin | Everyone muted now: `[{"user_id": 7, "until": "..."}]`. Only staff see mutes, on the desk's people list and on a person's card sheet, which asks each time it opens; Cards never carry them |
 | GET /admin/karma?ids=1,2,3 | moderator, admin | Trust scores for up to 200 users: `[{"user_id", "points", "band": "low"\|"normal"\|"trusted", "reasons": [{"event", "why", "count", "points"}]}]`, reasons largest first. A score is the last 30 days' karma events, each capped per day, worth what `internal/karma` Rules say now |
-| GET /admin/evasion | moderator, admin | Possible ban evasion: accounts seen in the last 7 days, not banned, on a device an account with a running ban used. `[{"user_id", "name", "last_seen", "banned_user_id", "banned_name", "signal": "id"\|"print"}]`, newest first, at most 200. `id` is the same browser (strong); `print` a similar device (weak: two people with the same phone model can match). Strong matches are banned on arrival and never listed here; this is the weak ones, a hint for a moderator, never acted on by itself |
+| GET /admin/evasion | moderator, admin | Possible ban evasion: accounts seen in the last 7 days on a device an account with a running ban used. Banned accounts are left out, except the short automatic bans below. `[{"user_id", "name", "last_seen", "banned_user_id", "banned_name", "banned_until", "signal": "id"\|"print", "until"}]`, newest first, at most 200. `id` is the same browser (strong); `print` a similar device (weak: two people with the same phone model can match). `banned_until` is when the banned account's ban ends. The same browser is banned on arrival until then and never listed here. A similar device on the banned account's network is banned on arrival for at most 7 days and listed here against that account, with `until`, its own ban's end, until a moderator bans it themselves; the desk offers "Same ban as X" when `banned_until` is later. The rest are the weak ones, a hint for a moderator, never acted on by itself |
 | GET /admin/staff | admin | Every moderator and admin, with email |
 | POST /admin/staff | admin | Creates a staff account. Body: the member sign-up fields plus `"role": "moderator"` or `"admin"`. Written to the audit log |
 | GET /admin/rooms | admin | Open rooms: `[{"id": 1, "slug": "main", "name": "Main Room", "people": 12}]`. `people` is how many are in it now |

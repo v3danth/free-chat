@@ -5,6 +5,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { assert, seen, until } from './check.mjs';
 import { photoFile } from './images.mjs';
+import { NAME_HOLD_AFTER_MS } from './server.mjs';
 
 // solveProof finds the sign-up proof of work the way web/pow-worker.js
 // does: SHA-256(challenge + ":" + nonce) starting with difficulty zero bits.
@@ -57,12 +58,23 @@ async function entryProof(api) {
   return solveProof(data) || {};
 }
 
+// guestProof solves a sign-up proof for ip ahead of time, for a test that
+// must sign up within a few seconds of something else happening.
+export const guestProof = (base, ip) => entryProof(apiFor(base, ip));
+
+// tryGuestSignUp sends POST /auth/guest from ip and returns the answer as
+// { status, data } without judging it, for tests that expect a refusal.
+// proof is one from guestProof; without it, one is solved first.
+export async function tryGuestSignUp(base, ip, over, proof) {
+  const api = apiFor(base, ip);
+  const body = { ...card(over), accept_terms: true, website: '', proof: proof ?? await entryProof(api) };
+  return api('POST', '/auth/guest', body);
+}
+
 // signUpGuest makes a guest card through POST /auth/guest.
 export async function signUpGuest(base, ip, over) {
-  const api = apiFor(base, ip);
-  const body = { ...card(over), accept_terms: true, website: '', proof: await entryProof(api) };
-  const res = await api('POST', '/auth/guest', body);
-  assert(res.status === 201, `guest sign-up for ${body.name} got ${res.status} ${JSON.stringify(res.data)}`);
+  const res = await tryGuestSignUp(base, ip, over);
+  assert(res.status === 201, `guest sign-up for ${over.name} got ${res.status} ${JSON.stringify(res.data)}`);
   return res.data;
 }
 
@@ -87,6 +99,14 @@ export async function waitLive(page, after = 0) {
   await seen(page, '#stage');
 }
 
+// stayForNameHold waits until page's visit, counted from its last hello,
+// has lasted NAME_HOLD_AFTER. A drop after that holds the name, so a test
+// that a name waits for its owner, or that Leave or a kick frees it, means
+// what it says.
+export async function stayForNameHold(page) {
+  await page.waitForFunction((ms) => Date.now() - window.__e2e.helloAt > ms, NAME_HOLD_AFTER_MS, { polling: 50 });
+}
+
 // enterWithToken resumes a saved login, the way a returning visitor does:
 // the token is in localStorage when the page boots.
 export async function enterWithToken(page, token) {
@@ -94,6 +114,25 @@ export async function enterWithToken(page, token) {
   await page.evaluate((tok) => localStorage.setItem('drift.token', tok), token);
   await page.goto('/');
   await waitLive(page);
+}
+
+// enterForm is the enter screen's one card, with its Guest, Sign in and
+// Create account tabs.
+const enterForm = 'form.make-card';
+
+export async function openEnterTab(page, mode) {
+  await page.click(`${enterForm} .enter-tabs [data-mode=${mode}]`);
+  await seen(page, `${enterForm}[data-mode=${mode}]`);
+}
+
+// signIn sends Sign in on the enter screen without reloading the page, so
+// whatever the last session left in it is still there. It does not wait
+// for the room: a wrong password stays on the card.
+export async function signIn(page, email, password) {
+  await openEnterTab(page, 'signin');
+  await page.fill(`${enterForm} input[name=email]`, email);
+  await page.fill(`${enterForm} input[name=password]`, password);
+  await page.click(`${enterForm} button[type=submit]`);
 }
 
 // deliverFrame hands the page a server frame on its live socket, for
@@ -201,14 +240,21 @@ export const dialogOpen = (page, text) => seen(page, 'dialog[open]', text == nul
 // every frame it gets.
 export async function createBot(base, ip, name) {
   const made = await signUpGuest(base, ip, { name, gender: 'male', age: 30 });
-  const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/ws?token=${encodeURIComponent(made.token)}`);
   const frames = [];
-  ws.addEventListener('message', (e) => {
-    for (const line of String(e.data).split('\n')) {
-      try { frames.push(JSON.parse(line)); } catch { /* not a frame */ }
-    }
-  });
-  await until(() => frames.some((f) => f.type === 'hello'), `${name}'s hello`);
+  const hellos = () => frames.filter((f) => f.type === 'hello').length;
+  // connect opens a socket with the bot's login and waits for its hello.
+  const connect = async () => {
+    const before = hellos();
+    const socket = new WebSocket(`${base.replace(/^http/, 'ws')}/ws?token=${encodeURIComponent(made.token)}`);
+    socket.addEventListener('message', (e) => {
+      for (const line of String(e.data).split('\n')) {
+        try { frames.push(JSON.parse(line)); } catch { /* not a frame */ }
+      }
+    });
+    await until(() => hellos() > before, `${name}'s hello`);
+    return socket;
+  };
+  let ws = await connect();
   return {
     user: made.user,
     token: made.token,
@@ -218,6 +264,9 @@ export async function createBot(base, ip, name) {
     // waitFrame resolves with the first frame of type that matches.
     waitFrame: (type, match = () => true) => until(() => frames.find((f) => f.type === type && match(f)), `a ${type} frame for ${name}`),
     close: () => ws.close(),
+    // rejoin comes back after close with the same login, as a phone does
+    // once its connection returns.
+    rejoin: async () => { ws = await connect(); },
   };
 }
 

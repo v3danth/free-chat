@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/v3danth/free-chat/internal/filter"
 	"github.com/v3danth/free-chat/internal/karma"
@@ -21,7 +22,10 @@ import (
 // repeatMemory lines with the same words, numbers aside, so rewording it
 // a little or rotating a few pitches does not get past (cmd/spambot sent
 // 30 a minute that way). A short line ("lol", "haha") only counts while
-// it is said again in a row, as people say those often.
+// it is said again in a row, as people say those often. A line with no
+// words (a photo, a voice note, or only emoji, numbers or punctuation) is
+// compared by its exact text and attachment, and, like a short line,
+// counts only in a row.
 const (
 	repeatLimit  = 3
 	repeatWindow = 2 * time.Minute
@@ -34,8 +38,8 @@ const (
 // mutes the sender.
 const linkStrikes = 3
 
-// sentLine is one recent line: a 64-bit hash of where it went and its
-// shape (lineHash), and when, in Unix milliseconds. Sixteen bytes rather
+// sentLine is one recent line: a 64-bit hash of where it went and what it
+// said (repeatHash), and when, in Unix milliseconds. Sixteen bytes rather
 // than the shape string and a time.Time (about 90), so the 60 lines kept
 // for someone chatting fast cost about 1 KB. Two different lines share a
 // hash about once in 2^64.
@@ -86,16 +90,35 @@ func (r repeatRun) isRecent(now time.Time) bool {
 	return len(r.recent) > 0 && now.UnixMilli()-r.recent[len(r.recent)-1].atMS < repeatWindow.Milliseconds()
 }
 
-// lineShape is what makes two lines the same pitch: their words, in
-// lower case without punctuation or digits.
+// lineShape is what makes two lines the same: their words, in lower case.
+// A word needs a letter. The word filter's words also hold marks and
+// joiners, and emoji are built from those (a red heart is U+2764 and the
+// mark U+FE0F): kept, they would make every heart, victory hand and keycap
+// the same line, and six hearts a pitch. So numbers, punctuation, emoji and
+// what is left of them are no words, and a line of only those has no
+// shape (repeatHash compares it by its exact text).
 func lineShape(content string) string {
-	return text.SingleSpaced(strings.Map(func(r rune) rune {
-		if r >= '0' && r <= '9' {
-			return ' '
-		}
-		return r
-	}, filter.Normalize(content)))
+	words := strings.Fields(strings.Map(digitToSpace, filter.Normalize(content)))
+	return strings.Join(slices.DeleteFunc(words, hasNoLetter), " ")
 }
+
+// digitToSpace splits words at digits, so a pitch with a changing number
+// ("message me now 12", "message me now 7") is still the same line.
+func digitToSpace(r rune) rune {
+	if r >= '0' && r <= '9' {
+		return ' '
+	}
+	return r
+}
+
+// hasNoLetter reports whether word is no word to lineShape: a number, or
+// what is left of an emoji.
+func hasNoLetter(word string) bool { return !strings.ContainsFunc(word, unicode.IsLetter) }
+
+// isPitch reports whether a line of shape is long enough to be a sales
+// pitch, which counts against all the sender's recent lines and across
+// private chats (isPitchSpam), not only when said again in a row.
+func isPitch(shape string) bool { return len(shape) >= pitchLen }
 
 // lineSeed keys lineHash; random per process, so nobody can craft
 // colliding lines in advance.
@@ -109,6 +132,20 @@ func lineHash(to destination, shape string) uint64 {
 	h ^= to.room * 0x9E3779B97F4A7C15
 	h ^= bits.RotateLeft64(to.user*0xC2B2AE3D27D4EB4F, 31)
 	return h
+}
+
+// repeatHash is the line the repeat rule counts for a message to to. Words
+// decide (shape, from lineShape), so a pitch is the same line whatever
+// picture comes with it. A message with no words (a photo, a voice note,
+// or only emoji, numbers or punctuation) is its exact text and attachment,
+// so one picture or a row of emoji cannot be sent over and over either.
+// The attachment is folded in like the destination: the same text with
+// another picture is another line.
+func repeatHash(to destination, shape, content string, mediaID uint64) uint64 {
+	if shape != "" {
+		return lineHash(to, shape)
+	}
+	return lineHash(to, text.SingleSpaced(content)) ^ bits.RotateLeft64(mediaID*0x165667B19E3779F9, 17)
 }
 
 // linkRun counts one sender's refused links within spamMute.
@@ -186,7 +223,7 @@ func (h *Hub) prepare(c *Client, content string, mediaID uint64, confirm bool, t
 		return prepared{}, errReconsider
 	}
 	shape := lineShape(content)
-	if h.isRepeatSpam(c, shape, to) {
+	if h.isRepeatSpam(c, repeatHash(to, shape, content, mediaID), isPitch(shape)) {
 		h.muteForSpam(c, "You sent the same message over and over")
 		return prepared{}, errMuted
 	}
@@ -211,18 +248,15 @@ func (h *Hub) prepare(c *Client, content string, mediaID uint64, confirm bool, t
 	return out, nil
 }
 
-// isRepeatSpam adds a line of shape (lineShape) to c's recent lines to one
-// destination and reports whether it is a copy past repeatLimit. A run that is muted is
-// reset, so the next spell of repeats after the mute is counted afresh.
-func (h *Hub) isRepeatSpam(c *Client, shape string, to destination) bool {
-	if shape == "" {
-		return false // a photo, a GIF or only numbers
-	}
-	hash := lineHash(to, shape)
+// isRepeatSpam adds a line with hash (repeatHash) to c's recent lines and
+// reports whether it is a copy past repeatLimit; long says it is a pitch
+// (repeatRun.next). A run that is muted is reset, so the next spell of
+// repeats after the mute is counted afresh.
+func (h *Hub) isRepeatSpam(c *Client, hash uint64, long bool) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	var copies int
-	c.spam.lines, copies = c.spam.lines.next(hash, len(shape) >= pitchLen, time.Now())
+	c.spam.lines, copies = c.spam.lines.next(hash, long, time.Now())
 	if copies <= repeatLimit {
 		return false
 	}

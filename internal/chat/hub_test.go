@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -144,7 +143,9 @@ func newHarness(t *testing.T) *harness {
 }
 
 // newHarnessWithGrace sets RejoinGrace, so a test can watch a grace period
-// end without waiting the default.
+// end without waiting the default. Every visit is long enough to hold its
+// name (NameHoldAfter), so the name tests need not wait a minute first;
+// the tests of that minimum set their own (setNameHoldAfter).
 func newHarnessWithGrace(t *testing.T, grace time.Duration) *harness {
 	users := usertest.NewMemory()
 	words := filter.NewLive(filter.New(100, []filter.Rule{{Word: "darn", Action: filter.Mask}, {Word: "scam", Action: filter.Block}}))
@@ -158,7 +159,7 @@ func newHarnessWithGrace(t *testing.T, grace time.Duration) *harness {
 		KnockLimiter: ratelimit.New(ratelimit.Config{Rate: 3, Window: time.Minute}),
 		Filter:       words, HistoryLimit: 20,
 		Letters: box, LetterDelay: time.Hour,
-		Tickets: testTickets, RejoinGrace: grace,
+		Tickets: testTickets, RejoinGrace: grace, NameHoldAfter: time.Nanosecond,
 		Fanout: os.Getenv("DRIFT_TEST_SEND") != "", FanoutMode: testSendModes[os.Getenv("DRIFT_TEST_SEND")],
 		EpollReads: os.Getenv("DRIFT_TEST_SEND") != "", // on Linux the shared-sender runs read through epoll
 	}, []rooms.Room{{ID: rooms.Main, Slug: "main", Name: "Main Room"}},
@@ -308,34 +309,6 @@ func (p *peer) expectError(code string) {
 }
 
 // --- tests ---
-
-func TestGuestNameIsHeldOnlyWhileOnline(t *testing.T) {
-	h := newHarness(t)
-	asha := h.join("asha")
-	if !h.hub.IsNameOnline("ASHA") {
-		t.Fatal("a connected guest's name must read as online, ignoring case")
-	}
-	if _, err := h.auth.CreateGuest(context.Background(), auth.GuestSignup{
-		Profile: user.Profile{Name: "asha", Gender: user.GenderOther, Age: 22}, Entry: auth.Entry{AcceptTerms: true},
-	}); !errors.Is(err, auth.ErrNameInUse) {
-		t.Fatalf("joining as someone online: want ErrNameInUse, got %v", err)
-	}
-
-	if err := asha.conn.Close(); err != nil {
-		t.Fatal(err)
-	}
-	deadline := time.Now().Add(3 * time.Second)
-	for h.hub.IsNameOnline("asha") {
-		if time.Now().After(deadline) {
-			t.Fatal("name still held after the guest left")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	h.join("asha")
-	if _, err := h.auth.Resume(context.Background(), asha.token, auth.Origin{}); !errors.Is(err, auth.ErrNameClaimed) {
-		t.Fatalf("old owner after the name moved on: want ErrNameClaimed, got %v", err)
-	}
-}
 
 func TestRoomPresenceAndHistory(t *testing.T) {
 	h := newHarness(t)
@@ -492,6 +465,19 @@ func openDoor(from, to *peer) {
 	to.send(map[string]any{"type": "dm", "to": from.id, "content": "hey"})
 	from.expect("door")
 	to.expect("door")
+}
+
+// getCloser has a and b, whose door is open, both ask to get closer, so
+// photos and other apps' names may pass between them, and drains the
+// frames it causes.
+func getCloser(a, b *peer) {
+	a.t.Helper()
+	a.send(map[string]any{"type": "closer", "user_id": b.id})
+	a.expect("closer")
+	b.expect("closer")
+	b.send(map[string]any{"type": "closer", "user_id": a.id})
+	a.expect("closer")
+	b.expect("closer")
 }
 
 func TestKnockPolicyIsTheRecipientsChoice(t *testing.T) {
@@ -834,7 +820,7 @@ func TestRepeatRun(t *testing.T) {
 	t0 := time.Unix(1_800_000_000, 0)
 	at := func(d time.Duration) time.Time { return t0.Add(d) }
 	room := destination{room: 1}
-	line := func(s string) (uint64, bool) { return lineHash(room, s), len(s) >= pitchLen }
+	line := func(s string) (uint64, bool) { return lineHash(room, s), isPitch(s) }
 	next := func(r repeatRun, s string, when time.Time) (repeatRun, int) {
 		h, long := line(s)
 		return r.next(h, long, when)
@@ -866,6 +852,110 @@ func TestLineShapeIgnoresNumbers(t *testing.T) {
 	if a, b := lineShape("Lonely tonight? message me now 12"), lineShape("lonely TONIGHT, message me now 7!"); a != b {
 		t.Fatalf("%q != %q", a, b)
 	}
+}
+
+const (
+	redHeart    = "\u2764\ufe0f" // the red heart: U+2764 and the mark U+FE0F
+	victoryHand = "\u270c\ufe0f" // the victory hand, with the same mark
+)
+
+// A word needs a letter. Emoji, the marks and joiners inside them, numbers
+// and punctuation are no words: they neither make a line nor tell two
+// lines apart.
+func TestLineShapeNeedsALetter(t *testing.T) {
+	for _, s := range []string{
+		"\U0001F525\U0001F525\U0001F525", "1234567", "!!!", redHeart, strings.Repeat(redHeart, 6),
+		"\U0001F468\u200d\U0001F469\u200d\U0001F467", // a family: three faces joined by U+200D
+		"1\ufe0f\u20e3", // the keycap 1
+	} {
+		if got := lineShape(s); got != "" {
+			t.Errorf("lineShape(%+q) = %+q, want no shape", s, got)
+		}
+	}
+	for _, s := range []string{"lol \U0001F602", "LOL " + redHeart, "lol " + victoryHand} {
+		if got := lineShape(s); got != "lol" {
+			t.Errorf("lineShape(%+q) = %+q, want \"lol\"", s, got)
+		}
+	}
+}
+
+// A line with words is its words, whatever picture comes with it; a line
+// without words is its exact text and attachment.
+func TestRepeatHash(t *testing.T) {
+	room := destination{room: 1}
+	line := func(s string, mediaID uint64) uint64 { return repeatHash(room, lineShape(s), s, mediaID) }
+	const fire = "\U0001F525"
+	if line(fire+" "+fire, 0) != line(fire+"  "+fire+" ", 0) {
+		t.Error("spacing made a new line")
+	}
+	for _, other := range []string{fire + fire, "\U0001F602", "1234567", "!!!"} {
+		if line(fire, 0) == line(other, 0) {
+			t.Errorf("%+q and %+q are one line", fire, other)
+		}
+	}
+	if line(redHeart, 0) == line(victoryHand, 0) {
+		t.Error("a heart and a victory hand are one line")
+	}
+	photo := line("", 7)
+	if again := line("", 7); again != photo {
+		t.Error("the same photo twice must be the same line")
+	}
+	if line("", 8) == photo || line(fire, 7) == photo || line(fire, 7) == line(fire, 0) {
+		t.Error("another picture, or the same one with other text, must be another line")
+	}
+	if line("nice", 7) != line("nice", 8) || line("nice", 7) != line("nice", 0) {
+		t.Error("words decide, whatever picture comes with them")
+	}
+	if repeatHash(room, "", fire, 0) == repeatHash(destination{user: 1}, "", fire, 0) {
+		t.Error("the same emoji to a room and to a person must be different lines")
+	}
+}
+
+// Lines without words count as repeats by their exact text: different ones
+// always go out (a heart and a victory hand too), and the same one a
+// fourth time in a row mutes.
+func TestWordlessRepeatsMute(t *testing.T) {
+	h := newHarness(t)
+	ravi := h.join("ravi")
+	joinRoom(ravi)
+	say := func(content string) { ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": content}) }
+	for _, s := range []string{"\U0001F602", "\U0001F525", redHeart, victoryHand, redHeart, victoryHand, "1234567", "!!!"} {
+		say(s)
+		ravi.expect("chat")
+	}
+	fire := strings.Repeat("\U0001F525", 3)
+	for range repeatLimit {
+		say(fire)
+		ravi.expect("chat")
+	}
+	say(fire)
+	if n := ravi.expect("notice"); n["code"] != "muted" {
+		t.Fatalf("notice = %v", n)
+	}
+	ravi.expectError("FORBIDDEN")
+}
+
+// One picture sent over and over is spam, as one line is: a client that
+// sends one upload's id again and again is muted at the fourth in a row.
+// Rooms are text only, so this can happen only in a close private chat.
+func TestSamePhotoOverAndOverMutes(t *testing.T) {
+	h := newHarness(t)
+	ravi := h.join("ravi")
+	asha := h.join("asha")
+	ravi.expect("presence")
+	openDoor(ravi, asha)
+	getCloser(ravi, asha)
+	photo := map[string]any{"type": "dm", "to": asha.id, "media_id": ravi.id} // ownImages: ravi owns this id
+	for range repeatLimit {
+		ravi.send(photo)
+		asha.expect("dm")
+		ravi.expect("dm")
+	}
+	ravi.send(photo)
+	if n := ravi.expect("notice"); n["code"] != "muted" {
+		t.Fatalf("notice = %v", n)
+	}
+	ravi.expectError("FORBIDDEN")
 }
 
 // A spammer rotating a few pitches with a changing number is muted, as a
@@ -917,12 +1007,7 @@ func TestAppNamesHiddenUntilClose(t *testing.T) {
 		t.Fatalf("before close: %v", got)
 	}
 	ravi.expect("dm")
-	ravi.send(map[string]any{"type": "closer", "user_id": asha.id})
-	asha.expect("closer")
-	ravi.expect("closer")
-	asha.send(map[string]any{"type": "closer", "user_id": ravi.id})
-	asha.expect("closer")
-	ravi.expect("closer")
+	getCloser(ravi, asha)
 
 	ravi.send(map[string]any{"type": "dm", "to": asha.id, "content": "add my insta"})
 	if got := asha.expect("dm")["content"]; got != "add my insta" {
@@ -1079,7 +1164,7 @@ func (r removeFromMemory) Remove(_ context.Context, id uint64) error {
 }
 
 // Deleting an account ends the live session: everyone sees them leave and
-// the name is free.
+// the name is free at once, not after the rejoin grace (10 minutes here).
 func TestDeletedAccountLeaves(t *testing.T) {
 	h := newHarness(t)
 	asha := h.join("asha")
@@ -1094,7 +1179,5 @@ func TestDeletedAccountLeaves(t *testing.T) {
 			break
 		}
 	}
-	for h.hub.IsNameOnline("ravi") {
-		time.Sleep(time.Millisecond)
-	}
+	h.waitNameFree("ravi")
 }

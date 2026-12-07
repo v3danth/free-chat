@@ -38,17 +38,19 @@ export function freshDesk(role) {
     staff: [{ ...me }, { id: 90, kind: 'member', role: 'moderator', name: 'mod_dana', gender: 'non-binary', age: 41, tags: [], email: 'dana@example.test' }],
     audit: [{ id: 3, actor_id: 1, action: 'ban', target_user_id: 30, target_name: 'troll', detail: 'until tomorrow; spam', created_at: iso(NOW - 4000) }],
     mutes: [], // { user_id, until }
-    // GET /admin/evasion: kit is on troll's browser; a stranger offline
-    // only has a similar device.
+    bans: [], // the body of each ban sent, with its user_id
     // GET /admin/karma: one score per person online.
     karma: [
       { user_id: 10, points: 12, band: 'normal', reasons: [{ event: 'time_online', why: 'time in the room', count: 12, points: 12 }] },
       { user_id: 11, points: 60, band: 'trusted', reasons: [{ event: 'long_chat', why: 'a long conversation', count: 12, points: 60 }] },
       { user_id: 12, points: -35, band: 'low', reasons: [{ event: 'spam_muted', why: 'muted for spam', count: 2, points: -30 }, { event: 'blocked_by', why: 'someone blocked them', count: 2, points: -6 }, { event: 'time_online', why: 'time in the room', count: 1, points: 1 }] },
     ],
+    // GET /admin/evasion: kit is on troll's browser; a stranger offline
+    // only has a similar device. banned_until is when troll's ban ends; a
+    // row Drift banned by itself also has until, its own ban's end.
     evasion: [
-      { user_id: 12, name: 'kit', last_seen: iso(NOW - 60), banned_user_id: 30, banned_name: 'troll', signal: 'id' },
-      { user_id: 44, name: 'lookalike', last_seen: iso(NOW - 7200), banned_user_id: 30, banned_name: 'troll', signal: 'print' },
+      { user_id: 12, name: 'kit', last_seen: iso(NOW - 60), banned_user_id: 30, banned_name: 'troll', banned_until: iso(NOW + 86400), signal: 'id' },
+      { user_id: 44, name: 'lookalike', last_seen: iso(NOW - 7200), banned_user_id: 30, banned_name: 'troll', banned_until: iso(NOW + 86400), signal: 'print' },
     ],
     rooms: [{ id: 1, slug: 'the-room', name: 'The Room', people: 3 }],
     nextId: 1000,
@@ -104,6 +106,11 @@ function answerAdmin(d, route, method, path, body, deliver) {
     const id = Number(m[1]);
     if (m[2] === 'mute') d.mutes.push({ user_id: id, until: iso(NOW + body.minutes * 60) });
     if (m[2] === 'unmute') d.mutes = d.mutes.filter((x) => x.user_id !== id);
+    if (m[2] === 'ban') {
+      d.bans.push({ user_id: id, ...body });
+      // A moderator has decided, so the server lists the account no more.
+      d.evasion = d.evasion.filter((s) => s.user_id !== id);
+    }
     if (m[2] === 'kick' || m[2] === 'ban') {
       d.online = d.online.filter((p) => p.id !== id);
       d.reports = d.reports.filter((r) => r.target_user_id !== id);

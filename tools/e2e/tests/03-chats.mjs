@@ -4,7 +4,8 @@
 
 import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  enterWithToken, knock, openChatFromList, openChatWith, openDoor, phaseOf, sendRaw, showSide, waitLive, waitPhase, writeInChat,
+  dropSocket, enterWithToken, helloCount, knock, openChatFromList, openChatWith, openDoor, openMe, phaseOf, sendRaw, showSide, waitLive,
+  waitPhase, writeInChat,
 } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
@@ -183,6 +184,63 @@ export default [
     await seen(a.page, `${pickyKnock}:not([disabled])`, { text: 'Knock' });
   }),
 
+  test('card sheet: Knock follows their setting, their leaving and coming back, and their knock', ['PERSON-13'], async (t) => {
+    const a = await t.person({ label: 'Sol', tab: 'Tonight' });
+    const picky = await t.bot('picky');
+    const knockOn = `dialog[open] [data-key="sheet-knock-${picky.user.id}"]`;
+    await a.page.click(`[data-key="card-${picky.user.id}"]`);
+    await seen(a.page, `${knockOn}:not([disabled])`, { text: 'Knock' });
+    t.step('they take knocks from members only: Knock turns off with the reason, the sheet stays');
+    await setKnocks(t, picky, 'members');
+    await seen(a.page, `${knockOn}[disabled][aria-disabled="true"]`, { text: 'Takes knocks from members' });
+    t.step('they take anyone again: Knock is back');
+    await setKnocks(t, picky, 'anyone');
+    await seen(a.page, `${knockOn}:not([disabled])`, { text: 'Knock' });
+    t.step('they leave: Knock is off and says so; Report stays');
+    picky.close();
+    await seen(a.page, `${knockOn}[disabled]`, { text: 'Not here now' });
+    await seen(a.page, 'dialog[open] .quiet-actions button', { text: `Report ${picky.name}` });
+    t.step('they come back: Knock is back');
+    await picky.rejoin();
+    await seen(a.page, `${knockOn}:not([disabled])`, { text: 'Knock' });
+    t.step('they knock on me: Open chat, and it opens their knock');
+    picky.send({ type: 'dm', to: a.user.id, content: 'knock from picky' });
+    await seen(a.page, `${knockOn}:not([disabled])`, { text: 'Open chat' });
+    await a.page.click(knockOn);
+    await unseen(a.page, 'dialog[open]');
+    await waitPhase(a.page, picky.user.id, 'incoming');
+  }),
+
+  test('card sheet: Knock is right after my connection drops and comes back, and Block keeps their name', ['PERSON-14', 'PERSON-4'], async (t) => {
+    const a = await t.person({ label: 'Tam', tab: 'Tonight' });
+    a.expectHttpError('/ws');
+    a.expectHttpError('/me');
+    a.expectHttpError('/avatar/');
+    const quiet = await t.bot('quiet');
+    const watcher = await t.bot('watcher');
+    const knockOn = `dialog[open] [data-key="sheet-knock-${quiet.user.id}"]`;
+    await a.page.click(`[data-key="card-${quiet.user.id}"]`);
+    await seen(a.page, `${knockOn}:not([disabled])`, { text: 'Knock' });
+    t.step('my connection drops, and they leave while I am away');
+    const hellos = await helloCount(a.page);
+    await a.ctx.setOffline(true);
+    await dropSocket(a.page);
+    quiet.close();
+    // The watcher sees their leave go out, so the hello after I come back
+    // is the only way left for me to learn it.
+    await watcher.waitFrame('presence', (f) => f.event === 'leave' && f.user_id === quiet.user.id);
+    t.step('back online: after the hello, Knock says they are not here');
+    await a.ctx.setOffline(false);
+    // Try now is behind the open sheet, so this waits for the next retry.
+    await until(async () => (await helloCount(a.page)) > hellos, 'the hello after the drop', 25000);
+    await seen(a.page, `${knockOn}[disabled]`, { text: 'Not here now' });
+    t.step('Block from the sheet: Blocked people names them, though they left and we had no chat');
+    await a.page.locator('dialog[open] .quiet-actions button', { hasText: `Block ${quiet.name}` }).click();
+    await toastSeen(a.page, 'Blocked. You will not see each other.');
+    await openMe(a.page, 'Blocked people');
+    await seen(a.page, `dialog[open] .blocked-row[data-blocked="${quiet.user.id}"]`, { text: quiet.name });
+  }, { timeout: 60000 }),
+
   test('chats: a reload comes back to the chat that was open, on the Chats tab', ['CHATS-13'], async (t) => {
     const a = await t.person({ label: 'Rem' });
     const b = await t.person({ label: 'Ren' });
@@ -233,7 +291,7 @@ export default [
   }),
 
   test('chats: they leave, the chat ends and stays readable; they come back', [
-    'CHAT-14', 'CHAT-17', 'CHATS-10', 'CHATS-12', 'CONN-1', 'SCREEN-2',
+    'CHAT-14', 'CHATS-10', 'CHATS-12', 'CONN-1', 'SCREEN-2',
   ], async (t) => {
     const a = await t.person({ label: 'Ned' });
     const b = await t.person({ label: 'Ora' });

@@ -16,7 +16,10 @@ import (
 )
 
 const (
-	listLimit   = 100
+	listLimit = 100
+	// maxDuration is the longest timed ban or mute. The desk's "Same ban
+	// as" copies it (MAX_BAN_MINUTES in web/desk/moderation.js) and sends
+	// a ban that ends later as permanent, since only a permanent ban does.
 	maxDuration = 365 * 24 * time.Hour
 )
 

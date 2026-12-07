@@ -4,10 +4,12 @@ import "time"
 
 // SignOut ends a live session after logout (see auth.Presence). The live
 // row's token version moves with the table's, so Resume refuses the old
-// token at once, before the closed socket unregisters.
+// token at once, before the closed socket unregisters. The name is free
+// at once too (dismissLocked): Leave, a new password and a deleted
+// account all end the visit on purpose.
 func (h *Hub) SignOut(userID uint64) {
 	h.mu.Lock()
-	c := h.clients[userID]
+	c := h.dismissLocked(userID)
 	if c != nil {
 		c.user.TokenVersion++
 	}

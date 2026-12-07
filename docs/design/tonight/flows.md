@@ -105,8 +105,8 @@ stateDiagram-v2
   AskedByMe --> Away
   AskedByThem --> Away
   Close --> Away
-  Away --> Talk: back within 45 s (step kept)
-  Away --> Ended: not back in 45 s
+  Away --> Talk: back within 10 min (step kept)
+  Away --> Ended: not back in 10 min
   Talk --> Ended: either taps Leave
   AskedByMe --> Ended
   AskedByThem --> Ended
@@ -123,7 +123,7 @@ What the closer bar says in each state:
 | Asked by me | Waiting for amara to get closer too. | none |
 | Asked by them | amara wants to get closer. Yes opens photos and voice notes for you both. | Get closer (primary) |
 | Close | Close. Photos and voice notes are open. | none; Share appears by the message box |
-| Away | amara lost her connection. The chat waits 45 seconds. | message box locked |
+| Away | amara lost her connection. The chat waits 10 minutes. | message box locked |
 | Ended | amara left. This chat has ended. | Write a letter (members) |
 
 ## 6. Send and open a view-once photo
@@ -159,7 +159,7 @@ flowchart TD
   H -->|OK| I["Done: 'Thank you', blocked if the switch was on (report-sent)"]
   H -->|Failed| J["Stopped: 'Not sent', choice kept, Try again (report-failed)"]
   J -->|Tap Try again| H
-  C -->|Tap Undo| K[Unblocked. The chat stays closed.]
+  C -->|Tap Undo| K[Unblocked. The chat is back as it was.]
 ```
 
 ## 8. Leaving
@@ -185,7 +185,7 @@ fails (as today).
 ```mermaid
 flowchart TD
   A[Connected] -->|Socket closes| B["Banner: 'No connection. Trying again...' (offline)"]
-  B -->|Back by itself, with backoff| C{Within 45 s?}
+  B -->|Back by itself, with backoff| C{Within 10 min?}
   B -->|Tap Try now| C
   C -->|Yes| D["Done: same chats and knocks, from hello.doors"]
   C -->|No| E["Done: chats ended; Tonight reloads"]

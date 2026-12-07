@@ -1,9 +1,10 @@
 // The phone layout (375 px): the Tonight, Lounge and Chats tabs along the
-// bottom, their badges, the knock toast clear of the composer, and no
-// sideways scroll on any main screen.
+// bottom, their badges, the knock toast clear of the composer, no
+// sideways scroll on any main screen, and a long staff name cut short
+// with its badge kept whole.
 
 import { assert, seen, toastSeen, unseen } from '../lib/check.mjs';
-import { dialogOpen, knock, openMe, said, sayInRoom, showSide, waitPhase } from '../lib/drift.mjs';
+import { cardOf, deliverFrame, dialogOpen, knock, openMe, said, sayInRoom, showSide, uniqueName, waitPhase } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
 const tab = (page, label) => page.locator('.phone-tabs .tab', { hasText: label });
@@ -18,6 +19,25 @@ async function fits(page, where) {
 }
 
 const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+// staffNameRow measures the staff name inside root: whether its badge
+// sits on the same row as the name's first letter, whether the badge ends
+// inside box (root itself when no box is given), so nothing cuts it off,
+// and whether the name is cut short.
+const staffNameRow = (root, box = null) => root.evaluate((el, boxSelector) => {
+  const name = el.querySelector('.who-name');
+  const badge = name.querySelector('.tag.staff').getBoundingClientRect();
+  const range = document.createRange();
+  range.setStart(document.createTreeWalker(name, NodeFilter.SHOW_TEXT).nextNode(), 0);
+  range.setEnd(range.startContainer, 1);
+  const letter = range.getBoundingClientRect();
+  const text = name.querySelector('.name-text');
+  return {
+    sameRow: Math.abs(letter.top + letter.height / 2 - (badge.top + badge.height / 2)) < letter.height / 2,
+    whole: badge.right <= (boxSelector ? el.querySelector(boxSelector) : el).getBoundingClientRect().right + 0.5,
+    cut: Boolean(text) && text.scrollWidth > text.clientWidth,
+  };
+}, box);
 
 export default [
   test('phone: the enter screen fits', ['PHONE-9'], async (t) => {
@@ -114,5 +134,46 @@ export default [
     await seen(a.page, '#room-input');
     under = await small(a.page);
     assert(!under.length, `room fields under 16 px: ${JSON.stringify(under)}`);
+  }),
+
+  test('phone: a long staff name is cut, never its badge', ['PHONE-14 (fake frame)'], async (t) => {
+    const a = await t.person({ label: 'Uma', phone: true });
+    // 23 letters, then _ and 8 digits: 32, the longest name the server takes.
+    const b = await t.person({ label: 'Vic', phone: true, card: { name: uniqueName('the_longest_name_anyone') } });
+    t.step('Vic shows as a moderator: no staff account in the suite has a name this long');
+    // Vic's real join has arrived once the card shows, so it cannot undo the fake one.
+    await cardOf(a.page, b.user.id);
+    await deliverFrame(a.page, { type: 'presence', event: 'join', user_id: b.user.id, user: [b.user.id, b.name, 'female', 25, Math.floor(Date.now() / 1000), 4] });
+    await showSide(a.page, 'Lounge');
+    t.step('the line: the name is cut, the badge stays whole beside it');
+    const text = said('a line from staff');
+    await sayInRoom(b.page, text);
+    const line = await seen(a.page, '#feed .line', { text });
+    const onLine = await staffNameRow(line, '.body');
+    assert(onLine.sameRow && onLine.whole && onLine.cut, `the line: ${JSON.stringify(onLine)}`);
+    await fits(a.page, 'the Lounge with a long staff name');
+    t.step('the @ list: the same, on one row');
+    await a.page.fill('#room-input', `@${b.name.slice(0, 16)}`);
+    const option = await seen(a.page, '.mention-pop .mention-opt', { text: b.name });
+    const inPicker = await staffNameRow(option);
+    assert(inPicker.sameRow && inPicker.whole && inPicker.cut, `the @ list: ${JSON.stringify(inPicker)}`);
+    await a.page.fill('#room-input', '');
+    t.step('the person sheet shows the whole name');
+    await line.locator('.meta button.who-name').click();
+    const heading = await seen(a.page, 'dialog[open] .person-sheet h3', { text: b.name });
+    const over = await heading.evaluate((el) => el.scrollWidth - el.clientWidth);
+    assert(over <= 0, `the name in the sheet is ${over} px wider than its box`);
+    await a.page.keyboard.press('Escape');
+    t.step('the chat header, with the chat as wide as the screen, and the chat list');
+    await knock(a.page, b.user.id, said('knock on staff'));
+    const head = await staffNameRow(a.page.locator(`.convo[data-peer="${b.user.id}"] .convo-head`), '.who b');
+    assert(head.sameRow && head.whole && head.cut, `the chat header: ${JSON.stringify(head)}`);
+    const leave = await a.page.locator(`[data-key="leave-${b.user.id}"]`).boundingBox();
+    assert(leave.x + leave.width <= a.page.viewportSize().width, `Leave ends at ${Math.round(leave.x + leave.width)} px, off the screen`);
+    await fits(a.page, 'a chat with a long staff name');
+    await a.page.locator('.convo-head button[aria-label="Back"]').click();
+    const row = await seen(a.page, `.chats[data-open="false"] .convo-item[data-peer="${b.user.id}"]`);
+    const inList = await staffNameRow(row, '.t b');
+    assert(inList.sameRow && inList.whole && inList.cut, `the chat list: ${JSON.stringify(inList)}`);
   }),
 ];

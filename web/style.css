@@ -81,9 +81,15 @@ a:hover { color: var(--amber-hi); }
 .who-name[data-gender="femboy"] { color: var(--g-femboy); }
 .who-name[data-gender="couple"] { color: var(--g-couple); }
 .who-name[data-role] { color: var(--staff); }
-/* The badge sits inside the name, so it is compact and never wraps apart. */
-.who-name .tag.staff { margin-left: 6px; padding: 0 6px; font-size: 11px; font-weight: 600; line-height: 16px; vertical-align: 1px; white-space: nowrap; }
+/* The badge sits inside the name, so it is compact. Where a name has one
+   row (a feed line, a chat row, the chat header, the @ list) a long name
+   is cut with "..." and the badge stays whole beside it: in the mono
+   theme the badge is the only mark of staff. The person sheet shows the
+   whole name. */
+.who-name .tag.staff { margin-left: 6px; padding: 0 6px; font-size: 11px; font-weight: 600; line-height: 16px; vertical-align: 1px; white-space: nowrap; flex: none; }
 .line .meta .who-name .tag.staff { margin-left: 4px; padding: 0 5px; font-size: 10px; line-height: 14px; }
+.line .meta .who-name, .convo-item .t .who-name, .convo-head .who .who-name, .mention-opt .who-name { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
+.line .meta .name-text, .convo-item .t .name-text, .convo-head .who .name-text, .mention-opt .name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- Buttons and fields ---------- */
 .btn {
@@ -221,6 +227,9 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 /* Errors are red with an icon and words, so they never rest on colour
    alone, and sit right under the field they are about. */
 .field-error { display: flex; align-items: flex-start; gap: 6px; color: var(--error); font-size: 13px; line-height: 1.35; }
+/* The tag hint waits with the hidden attribute, which display: flex
+   above would beat, leaving an old hint on screen. */
+.field-error[hidden] { display: none; }
 .card-face .field-error { flex-basis: 100%; }
 .field-error > span { margin-top: 1px; flex: none; }
 .make-card .input[aria-invalid="true"] { border-color: var(--error); box-shadow: 0 0 0 1px var(--error); }
@@ -305,7 +314,7 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 .line .body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
 .line .meta { font-size: 13px; color: var(--muted); }
 .line .meta button { background: none; border: none; padding: 0; font-weight: 600; font-size: 13px; text-align: start; }
-.line .meta button:hover { text-decoration: underline; }
+.line .meta button:hover .name-text { text-decoration: underline; }
 .line .text { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
 .you-tag { color: var(--muted); font-weight: 400; }
 /* Actions sit in their own column at the end of the line, so they never
@@ -329,7 +338,7 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 .mention-pop { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); background: var(--panel); border: 1px solid var(--line-2); border-radius: 14px; padding: 6px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 12px 32px rgba(0,0,0,0.45); z-index: 5; }
 .mention-pop[hidden] { display: none; }
 .mention-opt { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: none; border-radius: 10px; background: transparent; text-align: left; font-weight: 600; }
-.mention-opt small { margin-left: auto; color: var(--muted); font-weight: 400; font-size: 12px; }
+.mention-opt small { margin-left: auto; color: var(--muted); font-weight: 400; font-size: 12px; flex: none; }
 .mention-opt[aria-selected="true"], .mention-opt:hover { background: var(--card); }
 
 .pane.main { position: relative; }
@@ -465,6 +474,8 @@ dialog::backdrop { background: rgba(5,6,8,0.7); }
 .fact { padding: 4px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line-2); font-size: 13px; color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; }
 .mod-box { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
 .mod-box b { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+/* Unmute keeps its "Muted until" beside it when the row wraps. */
+.mod-box .mute-action { display: inline-flex; align-items: center; gap: 8px; }
 /* Action sheet: rises from the bottom on phones, centred on larger screens. */
 .sheet-list { display: flex; flex-direction: column; padding: 8px; }
 .sheet-head { display: flex; align-items: center; gap: 12px; padding: 12px 12px 14px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
@@ -602,7 +613,9 @@ dialog::backdrop { background: rgba(5,6,8,0.7); }
   .phone-tabs { display: flex; border-top: 1px solid var(--line); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); gap: 4px; }
   .phone-tabs .tab { flex: 1; justify-content: center; }
   .feed, .people, .composer, .pane-head { padding-left: 16px; padding-right: 16px; }
-  .chats { grid-template-columns: 1fr; }
+  /* minmax(0, ...): a plain 1fr grows to fit a long name that cannot
+     wrap, and the chat ran off the screen with Leave on it. */
+  .chats { grid-template-columns: minmax(0, 1fr); }
   .chats[data-open="true"] .convo-list, .chats[data-open="false"] .convo { display: none; }
   /* The nav row keeps its own height; only the page grows into the rest. */
   .desk { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
@@ -909,7 +922,7 @@ body[data-away] .bubbles-wrap::after { content: attr(data-curtain); position: ab
 .line .text, .bubble, .knock-msg, .knock-quote, .person-sheet .about, .person-sheet .fine, .pcard .about, .letter p {
   unicode-bidi: plaintext; text-align: start;
 }
-.person-sheet .about, .person-sheet .fine, .letter p { overflow-wrap: anywhere; }
+.person-sheet h3, .person-sheet .about, .person-sheet .fine, .letter p { overflow-wrap: anywhere; }
 
 /* A report past the one-hour target for a first look. */
 .report .overdue { display: inline-flex; align-items: center; gap: 4px; color: var(--error); font-weight: 600; font-size: 13px; }

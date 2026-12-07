@@ -67,6 +67,80 @@ func TestLegalPagesShowMissingDetails(t *testing.T) {
 	}
 }
 
+// The privacy page once said the browser keeps "your session and a few
+// settings", while it kept up to 30 past chats there (review note 12).
+// The numbers come from web/room/convos.js and web/room/letters.js, not
+// from DATA_RETENTION, so the test sets retention to 1 day: "7 days" can
+// then only come from the browser section.
+func TestPrivacyNamesWhatTheBrowserKeeps(t *testing.T) {
+	body := serve(t, Config{Retention: 24 * time.Hour})("/privacy").Body.String()
+	start := strings.Index(body, "<h2>Stored in your browser</h2>")
+	if start < 0 {
+		t.Fatal("the privacy page has no Stored in your browser section")
+	}
+	section, _, _ := strings.Cut(body[start:], "</section>")
+	for _, want := range []string{
+		"private chats", "up to 30", "last 100 messages", "7 days", "letters you received",
+		"nicknames", "people you blocked", "view-once photos you opened", "sound settings",
+		"blur and view-once switches", "chat you had open", "random number", "Leave Drift", "earlier visits",
+		// The browser's own cache keeps a face for everyone the person saw,
+		// named in its address (internal/avatar caches faces for a year).
+		"faces of the people you saw", "name in the web address", "where your browser can",
+	} {
+		if !strings.Contains(section, want) {
+			t.Errorf("Stored in your browser does not say %q", want)
+		}
+	}
+}
+
+// The privacy page promised that a similar device on a banned network is
+// banned until the first ban ends, which can be forever (review note 9).
+// Only the same browser gets that now; a similar device gets at most 7
+// days (moderation autoBanTerms), and the page must say so.
+func TestPrivacySaysASimilarDeviceBanIsShort(t *testing.T) {
+	body := serve(t, Config{Retention: 24 * time.Hour})("/privacy").Body.String()
+	start := strings.Index(body, "Two device signals")
+	if start < 0 {
+		t.Fatal("the privacy page does not name the device signals")
+	}
+	item, _, _ := strings.Cut(body[start:], "</li>")
+	for _, want := range []string{
+		"On the same browser, the new account is banned automatically until the first ban ends",
+		"On a similar device from the same network, it is banned automatically for at most 7 days",
+		"a moderator sees that ban",
+	} {
+		if !strings.Contains(item, want) {
+			t.Errorf("the device signals item does not say %q", want)
+		}
+	}
+}
+
+// The privacy page said face blurring runs on our server and fonts come
+// from Google. Both stopped being true: faces are blurred in the browser
+// with a detector Drift serves (web/media/blur.js), and the fonts are
+// Drift's own (web/style.css; the CSP allows fonts only from Drift).
+func TestPrivacyNamesOnlyTheOtherServicesUsed(t *testing.T) {
+	body := serve(t, Config{Retention: 24 * time.Hour})("/privacy").Body.String()
+	start := strings.Index(body, "<h2>Other services involved</h2>")
+	if start < 0 {
+		t.Fatal("the privacy page has no Other services involved section")
+	}
+	section, _, _ := strings.Cut(body[start:], "</section>")
+	if want := "Face blurring runs in your browser, on your device"; !strings.Contains(section, want) {
+		t.Errorf("Other services involved does not say %q", want)
+	}
+	// The old sentences exactly, so a true sentence that shares a few
+	// words with them can still be written.
+	for _, stale := range []string{
+		"Face blurring runs on our own server; photos are never sent elsewhere to be blurred.",
+		"Fonts are loaded from Google Fonts, so your browser contacts Google to download them.",
+	} {
+		if strings.Contains(body, stale) {
+			t.Errorf("the privacy page still says %q", stale)
+		}
+	}
+}
+
 func TestRobotsAndSitemap(t *testing.T) {
 	get := serve(t, Config{PublicURL: "https://drift.example"})
 	robots := get("/robots.txt").Body.String()

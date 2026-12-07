@@ -15,8 +15,10 @@ func (h *Hub) register(c *Client) {
 		h.creditTimeLocked(old) // it will not count as current when it unregisters
 		h.detachLocked(old)     // a reconnect replaces the old socket; doors survive
 		c.spam = old.spam
+		c.visitFrom, c.heldUntil = old.visitFrom, old.heldUntil // they never left: the same visit goes on
 	}
 	h.welcomeBackLocked(c)
+	h.takeBackNameLocked(c)
 	h.clients[c.id()] = c
 	h.stats.online.Store(int64(len(h.clients)))
 
@@ -86,6 +88,7 @@ func (h *Hub) unregister(c *Client) {
 		h.peopleChangedLocked()
 		h.stats.online.Store(int64(len(h.clients)))
 		h.holdChatsLocked(c)
+		h.holdNameLocked(c)
 	}
 	h.mu.Unlock()
 
@@ -160,6 +163,81 @@ func (h *Hub) endAbsence(uid uint64, a *absence) {
 	}
 }
 
+// holdNameLocked keeps c's name for RejoinGrace after their last socket
+// closes. A reload, a lost signal or a locked phone must not let a
+// stranger sign up as them meanwhile: the sign-up would end their session
+// (auth's claimName), and the stranger would wear their face, which comes
+// from the name. A hold is unseen, so only a visit of NameHoldAfter earns
+// one; a shorter visit that began during a hold brings that hold back
+// until its old end, never later. So a reload keeps the name safe, but
+// connecting for a moment again and again cannot keep it for good. The
+// caller holds h.mu.
+func (h *Hub) holdNameLocked(c *Client) {
+	if h.closed || c.sentAway {
+		return
+	}
+	now := time.Now()
+	until := c.heldUntil
+	if now.Sub(c.visitFrom) >= h.NameHoldAfter {
+		until = now.Add(h.RejoinGrace)
+	}
+	if !until.After(now) {
+		return
+	}
+	uid := c.id()
+	h.releaseNameLocked(uid)
+	hold := &nameHold{name: c.user.Profile.Name, until: until}
+	hold.timer = time.AfterFunc(until.Sub(now), func() { h.endNameHold(uid, hold) })
+	h.heldNames[uid] = hold
+}
+
+// takeBackNameLocked ends the hold on c's name now that c is back, and
+// keeps on c when it would have ended, for holdNameLocked: if this visit
+// is too short to earn a hold of its own, its end brings that one back.
+// The caller holds h.mu.
+func (h *Hub) takeBackNameLocked(c *Client) {
+	if hold, ok := h.heldNames[c.id()]; ok {
+		c.heldUntil = hold.until
+		h.releaseNameLocked(c.id())
+	}
+}
+
+// releaseNameLocked frees uid's name hold, if there is one: they came
+// back, or the server sent them away. The caller holds h.mu.
+func (h *Hub) releaseNameLocked(uid uint64) {
+	hold, ok := h.heldNames[uid]
+	if !ok {
+		return
+	}
+	hold.timer.Stop()
+	delete(h.heldNames, uid)
+}
+
+// endNameHold runs when hold's grace period is over: the person did not
+// come back, so their name may go to someone new. A timer that fires as
+// they reconnect finds hold gone and does nothing.
+func (h *Hub) endNameHold(uid uint64, hold *nameHold) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.heldNames[uid] == hold {
+		delete(h.heldNames, uid)
+	}
+}
+
+// dismissLocked marks uid's visit as ended by the server on purpose, so
+// their name does not wait for a return that will not come, and returns
+// their live connection (nil when offline) for the caller to close. It
+// frees a hold left by an earlier drop too: the browser's Leave can close
+// its socket before its logout request arrives. The caller holds h.mu.
+func (h *Hub) dismissLocked(uid uint64) *Client {
+	c := h.clients[uid]
+	if c != nil {
+		c.sentAway = true
+	}
+	h.releaseNameLocked(uid)
+	return c
+}
+
 // closedDoor is a peer to tell that their chat with someone who left has
 // ended, and until when they may still write them a letter (0: no letter).
 type closedDoor struct {
@@ -225,6 +303,12 @@ func (h *Hub) Close() {
 	for uid, a := range h.absent {
 		a.timer.Stop()
 		delete(h.absent, uid)
+	}
+	for k := range h.held {
+		h.takeHoldLocked(k)
+	}
+	for uid := range h.heldNames {
+		h.releaseNameLocked(uid)
 	}
 }
 

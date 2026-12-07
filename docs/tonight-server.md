@@ -97,13 +97,17 @@ format.
   until we raised `PRAGMA schema_version`. Every upgrade now raises it.
   A test with a single connection checks this.
 - Tokens do not hold the account kind, so an upgrade needs no new token.
-- A guest can pick the name of a member who is offline. Such a guest
-  cannot upgrade with that name (409 "that name belongs to a member").
+- A guest can pick the name of a member who is offline. If the member's
+  visit lasted at least `NAME_HOLD_AFTER` (1 minute), the name first
+  waits for them for the rejoin grace (10 minutes). Such a guest cannot
+  upgrade with that name (409 "that name belongs to a member").
 - Upgrade shares the sign-up limit, because it says when an email is
   taken, just like register.
 - A password change also closes the socket of the tab that asked. That
-  tab reconnects with the new token within the 45-second grace, so its
-  chats survive.
+  tab reconnects with the new token within the rejoin grace (now 10
+  minutes), so its chats survive. Its name is not held meanwhile, since
+  the server ended that session on purpose; the tab is back within a
+  second.
 - The `media` frame type was only ever used for room images, so it is
   now always refused.
 - The bot simulator (`cmd/simulate`) no longer posts pictures to the
@@ -195,6 +199,9 @@ done in the second round below.
   members at the moment the chat ends.
 - Kick and ban close the socket like a dropped connection, so a member's
   chats end after the grace period and the other side gets the 24-hour
-  letter chance. A banned person cannot connect, so cannot write.
+  letter chance. A banned person cannot connect, so cannot write. A ban
+  also deletes the letters they wrote that have not arrived, and the
+  server refuses a letter from anyone banned. A ban shorter than the 24
+  hours still leaves them the letter chance once it ends (review note 22).
 - A person who stepped away from an open chat (in the grace period) is
   still refused with "they stepped away for a moment", as before.

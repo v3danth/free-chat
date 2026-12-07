@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"slices"
@@ -97,6 +98,14 @@ func guest(name string) botclient.Guest {
 	return botclient.Guest{Name: name, Gender: "other", Age: 30, Tags: []string{"just talk"}}
 }
 
+// runTag marks the guest names of one run. The server holds a name for
+// REJOIN_GRACE after its owner's socket closes, once the visit lasted
+// NAME_HOLD_AFTER, so a run started soon after another must not ask for
+// the same names.
+func runTag() string {
+	return strconv.Itoa(rand.IntN(9000) + 1000)
+}
+
 type target struct {
 	name  string
 	path  func(i int) string
@@ -167,10 +176,11 @@ func chatRoundTrips(ctx context.Context, server string, users int, d time.Durati
 	var connects, trips []time.Duration
 	failed := 0
 	start := time.Now()
+	run := runTag()
 	var wg sync.WaitGroup
 	for u := range users {
 		wg.Go(func() {
-			c, rt, err := chatter(ctx, server, u, d)
+			c, rt, err := chatter(ctx, server, run, u, d)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -190,8 +200,8 @@ func chatRoundTrips(ctx context.Context, server string, users int, d time.Durati
 	}
 }
 
-func chatter(ctx context.Context, server string, n int, d time.Duration) (time.Duration, []time.Duration, error) {
-	token, err := botclient.SignUp(ctx, server, guest("load_"+strconv.Itoa(n)))
+func chatter(ctx context.Context, server, run string, n int, d time.Duration) (time.Duration, []time.Duration, error) {
+	token, err := botclient.SignUp(ctx, server, guest("load"+run+"_"+strconv.Itoa(n)))
 	if err != nil {
 		return 0, nil, err
 	}

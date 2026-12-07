@@ -9,6 +9,12 @@ export function writeStore(key, value, store = localStorage) {
   try { value == null ? store.removeItem(key) : store.setItem(key, value); } catch { /* private mode */ }
 }
 
+// storedKeys is every key in localStorage, or none where storage is off.
+// It is a copy, so a caller may remove keys while walking it.
+export function storedKeys() {
+  try { return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)); } catch { return []; }
+}
+
 export function readJSON(key) {
   try { return JSON.parse(readStore(key)); } catch { return null; }
 }

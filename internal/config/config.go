@@ -109,9 +109,12 @@ type Config struct {
 	KnockRateWindow time.Duration
 	// LetterDelay is how long a letter takes to arrive.
 	LetterDelay time.Duration
-	// RejoinGrace is how long private chats wait for someone who dropped
-	// off (see websocket.Deps).
+	// RejoinGrace is how long private chats, and the name, wait for
+	// someone who dropped off (see chat.Deps).
 	RejoinGrace time.Duration
+	// NameHoldAfter is how long a visit must last before the name waits
+	// for its owner when they drop off (see chat.Deps).
+	NameHoldAfter time.Duration
 	// SendMode is how sockets are written: one shared sender using "writes"
 	// (plain non-blocking writes, the default and the best measured), "auto"
 	// (the recommended backend, writes today) or "ring" (io_uring, Linux
@@ -227,6 +230,7 @@ func Load() (Config, error) {
 		KnockRateWindow: get(e, "KNOCK_RATE_WINDOW", 10*time.Minute, seconds),
 		LetterDelay:     get(e, "LETTER_DELAY", 6*time.Hour, seconds),
 		RejoinGrace:     get(e, "REJOIN_GRACE", 10*time.Minute, seconds),
+		NameHoldAfter:   get(e, "NAME_HOLD_AFTER", time.Minute, seconds),
 		SendMode:        get(e, "SEND_MODE", "writes", text),
 
 		MediaStoragePath:   get(e, "MEDIA_STORAGE_PATH", "./uploads", text),
@@ -267,6 +271,7 @@ func Load() (Config, error) {
 	e.check(cfg.MemoryLimitMB >= 0, "MEMORY_LIMIT_MB must be 0 (automatic) or more")
 	e.check(slices.Contains([]string{"goroutines", "auto", "ring", "writes"}, cfg.SendMode), "SEND_MODE must be goroutines, auto, ring or writes")
 	e.check(cfg.RejoinGrace >= time.Second && cfg.RejoinGrace <= 10*time.Minute, "REJOIN_GRACE must be 1-600 seconds")
+	e.check(cfg.NameHoldAfter >= time.Second && cfg.NameHoldAfter <= 10*time.Minute, "NAME_HOLD_AFTER must be 1-600 seconds")
 	e.check(cfg.Retention >= time.Hour, "DATA_RETENTION must be at least 3600 seconds")
 	e.check(cfg.JanitorInterval > 0, "JANITOR_INTERVAL must be positive")
 	e.check(cfg.ReportAutoHideThreshold > 0, "REPORT_AUTOHIDE_THRESHOLD must be positive")

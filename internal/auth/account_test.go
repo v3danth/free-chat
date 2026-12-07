@@ -46,15 +46,22 @@ func newAccountServer(t *testing.T) *accountServer {
 	return &accountServer{t: t, svc: svc, users: users, remover: remover, mux: mux}
 }
 
-// call sends body to method path as the holder of token and decodes the
-// answer into a map (nil for an empty answer).
-func (a *accountServer) call(method, path, token, body string) (int, map[string]any) {
-	a.t.Helper()
+// send sends body to method path as the holder of token and returns the
+// whole answer, headers included.
+func (a *accountServer) send(method, path, token, body string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.RemoteAddr = "203.0.113.9:5555"
 	a.mux.ServeHTTP(rec, req)
+	return rec
+}
+
+// call is send, with the answer decoded into a map (nil for an empty
+// answer).
+func (a *accountServer) call(method, path, token, body string) (int, map[string]any) {
+	a.t.Helper()
+	rec := a.send(method, path, token, body)
 	var out map[string]any
 	if rec.Body.Len() > 0 {
 		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
@@ -170,15 +177,26 @@ func TestChangePassword(t *testing.T) {
 }
 
 // Deleting needs the account's own name typed (case does not matter), and
-// ends the session.
+// ends the session. Like Leave, it empties the browser's cache, which
+// keeps a face, named in its address, for everyone the person saw; but
+// only once the account is gone, since after a refusal they are still
+// signed in.
 func TestDeleteAccount(t *testing.T) {
 	a := newAccountServer(t)
 	g := a.guest("Ravi")
-	if code, _ := a.call(http.MethodDelete, "/me", g.Token, `{"name":"rav"}`); code != http.StatusBadRequest || len(a.remover.removed) != 0 {
-		t.Fatalf("a wrong name = %d, removed %v", code, a.remover.removed)
+	rec := a.send(http.MethodDelete, "/me", g.Token, `{"name":"rav"}`)
+	if rec.Code != http.StatusBadRequest || len(a.remover.removed) != 0 {
+		t.Fatalf("a wrong name = %d, removed %v", rec.Code, a.remover.removed)
 	}
-	if code, _ := a.call(http.MethodDelete, "/me", g.Token, `{"name":"rAVI"}`); code != http.StatusNoContent {
-		t.Fatalf("delete = %d", code)
+	if csd := rec.Result().Header.Get("Clear-Site-Data"); csd != "" {
+		t.Errorf("a refused delete: Clear-Site-Data = %q, want none: they are still signed in", csd)
+	}
+	rec = a.send(http.MethodDelete, "/me", g.Token, `{"name":"rAVI"}`)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
+	}
+	if csd := rec.Result().Header.Get("Clear-Site-Data"); csd != `"cache"` {
+		t.Errorf(`Clear-Site-Data = %q, want "cache"`, csd)
 	}
 	if len(a.remover.removed) != 1 || a.remover.removed[0] != g.User.ID {
 		t.Fatalf("removed %v", a.remover.removed)

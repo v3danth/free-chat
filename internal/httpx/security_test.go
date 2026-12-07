@@ -62,6 +62,17 @@ func TestNoStore(t *testing.T) {
 	}
 }
 
+// Only the cache: "storage" would also wipe the device number that
+// recognises a banned browser. The wrapper sends it on a refusal too.
+func TestClearSiteCache(t *testing.T) {
+	rec := httptest.NewRecorder()
+	refuse := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }
+	AlwaysClearSiteCache(refuse)(rec, httptest.NewRequest(http.MethodPost, "/auth/logout", nil))
+	if got := rec.Result().Header.Get("Clear-Site-Data"); got != `"cache"` {
+		t.Errorf(`Clear-Site-Data = %q, want "cache"`, got)
+	}
+}
+
 // HSTS goes out only when the site is served over HTTPS.
 func TestStrictTransportSecurity(t *testing.T) {
 	for _, https := range []bool{true, false} {

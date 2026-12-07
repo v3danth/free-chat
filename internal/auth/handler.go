@@ -43,10 +43,11 @@ func Routes(mux *http.ServeMux, svc *Service, ipOf httpx.IPResolver) {
 		},
 		svc.Login, toSessionView)))
 
-	// Leave ends every session the account has, not only this tab's.
-	mux.Handle("POST /auth/logout", svc.RequireBearer(ipOf, func(w http.ResponseWriter, r *http.Request, id Identity) {
+	// Leave ends every session the account has, not only this tab's, and
+	// empties the browser's cache of the faces it drew.
+	mux.Handle("POST /auth/logout", httpx.AlwaysClearSiteCache(svc.RequireBearer(ipOf, func(w http.ResponseWriter, r *http.Request, id Identity) {
 		httpx.NoContent(w, svc.Logout(r.Context(), id.UserID))
-	}))
+	})))
 }
 
 // AuthedHandler is a handler that only runs for a resumed, live identity.

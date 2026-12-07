@@ -6,21 +6,22 @@
 // from a person and removes them from every pane.
 
 import { sendBlock, sendUnblock } from '../ui/blocks.js';
-import { dialog } from '../ui/controls.js';
-import { $, h, toast, whenIdle } from '../core/dom.js';
+import { closeOwnDialog, dialog } from '../ui/controls.js';
+import { $, focusedKey, h, refocus, toast, whenIdle } from '../core/dom.js';
 import { forgetMentionNames } from '../ui/mentions.js';
-import { banUser, kickUser, muteUser } from '../desk/moderation.js';
+import { banUser, fetchMutes, kickUser, muteEnd, muteUser, unmuteUser } from '../desk/moderation.js';
 import { pictureStyle, staffBadge, staffRole, whoName } from '../ui/person.js';
 import { reachBar } from '../ui/reach.js';
 import { redrawChatsSoon, renderSide } from '../core/redraw.js';
 import { openReport } from '../ui/report.js';
 import { isStaff, screen, state } from '../core/state.js';
 import { STAFF_ROLES, genderAge, genderLabel, t } from '../core/words.js';
-import { isStarted, saveArchive } from './convos.js';
-import { isPeopleShowing, openChat, refreshCounts } from './layout.js';
+import { hasDoor, isStarted, saveArchive } from './convos.js';
+import { isPeopleShowing, openChat, refreshCounts, showChat } from './layout.js';
 import { QUIET, busyHours, hereCount, tonightList, whereIAm } from './tonight.js';
 import { countTap } from '../core/events.js';
 import { NICKNAME_MAX, nicknameOf, setNickname } from '../core/nicknames.js';
+import { clock } from '../core/time.js';
 
 // peopleCards maps id -> card element in the pane on screen; peopleStale
 // marks changes made while the pane was hidden.
@@ -185,16 +186,24 @@ function sectionFor(card) {
   return shown('all');
 }
 
-// refreshPerson brings one person's card in line with state: a join adds
-// it on top of its section (newest first; people who turn me away go to
-// the end), a leave or a move out of the section removes it, any other
+// refreshPerson brings what shows one person in line with state: their
+// card on Tonight, and the Knock on their card sheet when it is open. The
+// sheet can be open over any tab, also where Tonight is not built.
+export function refreshPerson(id) {
+  if (sheetPersonId() === id) refreshSheetKnock();
+  refreshPersonCard(id);
+}
+
+// refreshPersonCard brings one person's card in line with state: a join
+// adds it on top of its section (newest first; people who turn me away go
+// to the end), a leave or a move out of the section removes it, any other
 // change redraws just that card. A change the pane has no place for (the
 // first card in an empty section) rebuilds the pane. A Tonight pane that
 // is built but hidden (on the Lounge tab) is kept current the same way:
 // its DOM changes cost nothing until it shows, and switching back then
 // needs no rebuild. Only a pane that is not built at all (Chats on screen,
 // or the room not open) is marked for a rebuild.
-export function refreshPerson(id) {
+function refreshPersonCard(id) {
   if (!isPeoplePaneBuilt()) {
     peopleStale = true;
     return;
@@ -244,12 +253,15 @@ const cardPicture = (card, c) => pictureStyle({ ...card, photo_url: c?.peer.phot
 // knockLabel names the button that leads to a chat with someone.
 const knockLabel = (c) => (c && isStarted(c) ? t('open') : t('knock'));
 
-// knockRefusal is why their knock setting turns me away, or '' when I may
-// knock. It mirrors the server's check, so nobody writes a knock that
-// bounces. A chat already started needs no knock. "Only women" and "Only
-// men" go by the gender I signed up with, which the server checks too.
+// knockRefusal is why I may not knock on them now, or '' when I may: they
+// left (card is missing; the server delivers only to people online), or
+// their knock setting turns me away. It mirrors the server's check, so
+// nobody writes a knock that bounces. A chat already started needs no
+// knock: it opens even after they leave. "Only women" and "Only men" go by
+// the gender I signed up with, which the server checks too.
 function knockRefusal(card, c) {
   if (c && isStarted(c)) return '';
+  if (!card) return t('notHere');
   const mine = state.me?.gender;
   switch (card.knocks_from) {
     case 'nobody': return t('noKnocks');
@@ -303,7 +315,8 @@ function personCard(card) {
 
 // openPerson shows someone's card in a sheet: one white Knock, and Block
 // and Report quiet below it, never beside it. Staff also get the
-// moderation buttons.
+// moderation buttons, with Unmute in place of Mute for someone muted. The
+// Knock follows state while the sheet is open (refreshSheetKnock).
 export function openPerson(id, fallbackName) {
   countTap('card_open');
   const card = state.online.get(id);
@@ -313,29 +326,84 @@ export function openPerson(id, fallbackName) {
   // closing runs an action once the sheet is out of the way.
   const closing = (run) => () => { d.close(); run(); };
 
-  const modBox = isStaff() && card.role === 'user' && h('div', { class: 'mod-box' },
+  const canModerate = isStaff() && card.role === 'user';
+  // Mute waits, off, until the server says who is muted (showMuteAction).
+  const muteSlot = canModerate && h('button', { class: 'btn sm', type: 'button', disabled: true, 'aria-busy': 'true' }, t('mute30'));
+  const modBox = canModerate && h('div', { class: 'mod-box' },
     h('b', {}, t('desk')),
     h('div', { class: 'actions', style: { justifyContent: 'flex-start' } },
       h('button', { class: 'btn sm', type: 'button', onclick: closing(() => kickUser(card)) }, t('kick')),
-      h('button', { class: 'btn sm', type: 'button', onclick: closing(() => muteUser(card)) }, t('mute30')),
+      muteSlot,
       h('button', { class: 'btn sm danger', type: 'button', onclick: closing(() => banUser(card, { ip: false, reason: 'from card' })) }, t('ban24')),
       h('button', { class: 'btn sm danger', type: 'button', onclick: closing(() => banUser(card, { ip: true, reason: 'from card' })) }, t('banIP'))));
 
-  const d = dialog(h('div', { class: 'dlg person-sheet' },
+  const d = dialog(h('div', { class: 'dlg person-sheet', id: 'person-sheet', 'data-person': id },
     h('div', { class: 'sheet-photo', style: cardPicture(card, c) }),
     h('h3', {}, whoName(card)),
     h('p', { class: 'facts-line' }, facts.join(' · ')),
     card.about ? h('p', { class: 'about' }, card.about) : null,
     card.tags?.length ? h('p', { class: 'fine' }, card.tags.join(', ')) : null,
-    knockButton(card, c, 'btn primary wide', closing(() => openChat(id))),
+    sheetKnock(id),
     h('div', { class: 'quiet-actions' },
       h('button', { class: 'btn ghost sm', type: 'button', 'data-key': `nickname-${id}`, onclick: closing(() => openNickname(card)) }, nicknameOf(id) ? t('nicknameChange') : t('nicknameAdd')),
-      h('button', { class: 'btn ghost sm', type: 'button', onclick: closing(() => blockPerson(id)) }, t('blockName', { name: card.name })),
+      h('button', { class: 'btn ghost sm', type: 'button', onclick: closing(() => blockPerson(id, card.name)) }, t('blockName', { name: card.name })),
       h('button', { class: 'btn ghost sm', type: 'button', onclick: closing(() => openReport('user', id)) }, t('reportName', { name: card.name })),
       c?.peer.photo_url && c.peer.photo_id
         ? h('button', { class: 'btn ghost sm', type: 'button', 'data-key': `report-photo-${id}`, onclick: closing(() => openReport('media', c.peer.photo_id)) }, t('reportPhoto'))
         : null),
     modBox));
+  if (muteSlot) showMuteAction(muteSlot, card, closing);
+}
+
+// sheetKnock is the Knock on id's card sheet, drawn from state as it is
+// now, so the first draw and every redraw go one way. Like a close button,
+// it finds its dialog when pressed, so a redrawn one needs nothing from
+// openPerson.
+function sheetKnock(id) {
+  const knockFromSheet = (e) => { closeOwnDialog(e); openChat(id); };
+  return knockButton(state.online.get(id), state.convos.get(id), 'btn primary wide', knockFromSheet, `sheet-knock-${id}`);
+}
+
+// sheetPersonId is whose card sheet is open, or null. The sheet has an
+// element id, so asking costs one lookup per presence event, not a pass
+// over thousands of cards.
+function sheetPersonId() {
+  const sheet = $('#person-sheet');
+  return sheet ? Number(sheet.dataset.person) : null;
+}
+
+// refreshSheetKnock draws the Knock on the open card sheet again from
+// state. The sheet stays open while they change who can knock, knock on
+// me, leave or come back, and while my connection drops and returns; a
+// stale Knock would offer a knock the server refuses, or stay off after
+// they open up.
+export function refreshSheetKnock() {
+  const id = sheetPersonId();
+  if (id == null) return;
+  const sheet = $('#person-sheet');
+  const focus = focusedKey(sheet);
+  sheet.querySelector(`[data-key="sheet-knock-${id}"]`)?.replaceWith(sheetKnock(id));
+  refocus(sheet, focus);
+}
+
+// muteAction is the staff Mute on a card sheet or, for someone muted,
+// Unmute with until when, as on the desk's people list. Only the muted get
+// Unmute: the server would tell anyone else that a mute was lifted.
+function muteAction(card, end, closing) {
+  if (!end) return h('button', { class: 'btn sm', type: 'button', 'data-key': `mute-${card.id}`, onclick: closing(() => muteUser(card)) }, t('mute30'));
+  return h('span', { class: 'mute-action' },
+    h('button', { class: 'btn sm', type: 'button', 'data-key': `unmute-${card.id}`, onclick: closing(() => unmuteUser(card)) }, t('unmute')),
+    h('span', { class: 'tag muted-until' }, t('mutedUntil', { time: clock(end / 1000) })));
+}
+
+// showMuteAction puts Mute or Unmute in the waiting slot once the server
+// says who is muted. It asks each time a sheet opens, and Mute waits for
+// the answer: another moderator or the spam guard can mute at any time,
+// and Mute on someone muted for 24 hours would cut the mute to 30 minutes.
+// When the list cannot load, a toast says so and Mute shows.
+async function showMuteAction(slot, card, closing) {
+  const mutes = await fetchMutes();
+  slot.replaceWith(muteAction(card, muteEnd(mutes, card), closing));
 }
 
 // openNickname gives someone a nickname only this browser knows (see
@@ -359,27 +427,66 @@ function openNickname(card) {
 }
 
 // blockPerson blocks from a menu or a card, where the choice was made
-// on purpose.
-export function blockPerson(peerId) {
-  if (blockAndForget(peerId)) toast(t('blocked'));
+// on purpose. fallbackName is the name the caller shows; a card sheet
+// stays open after they leave, and then only the sheet still knows it.
+export function blockPerson(peerId, fallbackName) {
+  if (blockAndForget(peerId, {}, fallbackName)) toast(t('blocked'));
 }
 
+// LEAVE_UNDO_MS is how long Undo can bring back a chat left with Leave and
+// block: the design's 10 seconds. The server keeps the chat 15 seconds
+// (defaultBlockUndo in internal/chat/blocks.go), so this must stay below
+// that.
+const LEAVE_UNDO_MS = 10000;
+
+// leftChats maps each person just left with Leave and block to { chat,
+// kept, me, timer }: their live chat and its kept copy, held in memory
+// only while Undo can bring them back, and who left them. The copy on the
+// device is removed at once, so a page closed meanwhile keeps nothing.
+const leftChats = new Map();
+
 // leaveAndBlock is the way out of a chat: Leave in the header, then one
-// tap on "Leave and block". It is done at once, with Undo on the note for
-// a slip; the chat stays gone either way.
+// tap on "Leave and block". It is done at once, but for LEAVE_UNDO_MS the
+// toast's Undo brings the chat back as it was, so a slip costs nothing.
+// (Before, Undo lifted only the block, and the chat was gone.)
 export function leaveAndBlock(peerId) {
-  const person = blockAndForget(peerId);
-  if (person) toast(t('panicDone', { name: person.name }), false, 'panic', { label: t('undo'), run: () => sendUnblock(person) });
+  const chat = state.convos.get(peerId);
+  const kept = state.archive.get(peerId);
+  const person = blockAndForget(peerId, { undo: true });
+  if (!person) return;
+  // The toast goes first, so it is gone before the chat it would bring back.
+  toast(t('panicDone', { name: person.name }), false, `panic-${peerId}`, { label: t('undo'), run: () => undoLeave(person) }, LEAVE_UNDO_MS);
+  clearTimeout(leftChats.get(peerId)?.timer);
+  leftChats.set(peerId, { chat, kept, me: state.me.id, timer: setTimeout(() => leftChats.delete(peerId), LEAVE_UNDO_MS) });
+}
+
+// undoLeave takes a Leave and block back: the block is lifted and the chat
+// is put back as it was. When the server can no longer keep it (either
+// page reloaded, they left, or the time ran out), its door_closed then
+// ends the chat that came back, with its messages kept. Toasts outlive a
+// session, so a toast from someone who has since left Drift does nothing
+// for the next person to sign in here.
+function undoLeave(person) {
+  const left = leftChats.get(person.id);
+  if (!left || left.me !== state.me?.id || !sendUnblock(person, { undo: Boolean(left.chat && hasDoor(left.chat)) })) return;
+  clearTimeout(left.timer);
+  leftChats.delete(person.id);
+  if (left.chat) state.convos.set(person.id, left.chat);
+  if (left.kept) state.archive.set(person.id, left.kept);
+  saveArchive();
+  showChat(person.id);
 }
 
 // blockAndForget tells the server and forgets them here: their chat, its
 // kept copy, and their card. Their name stays in the blocked list, the
 // way back if it was a mistake. It returns who, or null when the socket
-// was down and nothing changed.
-function blockAndForget(peerId) {
-  const name = state.online.get(peerId)?.name ?? state.convos.get(peerId)?.peer.name ?? state.archive.get(peerId)?.peer.name ?? '?';
+// was down and nothing changed. opts goes to sendBlock. fallbackName is
+// the name to keep when no list here has them any more (they left, and
+// there was no chat): the blocked list must say whom to unblock.
+function blockAndForget(peerId, opts = {}, fallbackName = '?') {
+  const name = state.online.get(peerId)?.name ?? state.convos.get(peerId)?.peer.name ?? state.archive.get(peerId)?.peer.name ?? fallbackName;
   const person = { id: peerId, name };
-  if (!sendBlock(person)) return null;
+  if (!sendBlock(person, opts)) return null;
   state.convos.delete(peerId);
   state.archive.delete(peerId);
   saveArchive();

@@ -1,5 +1,6 @@
 // Package janitor enforces retention: old messages and letters, guests who
-// left long ago (with their image files), and expired IP bans.
+// left long ago (with their image files), and expired IP bans. It also
+// deletes the letters a ban failed to delete.
 package janitor
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/v3danth/free-chat/internal/device"
 	"github.com/v3danth/free-chat/internal/id"
 	"github.com/v3danth/free-chat/internal/karma"
+	"github.com/v3danth/free-chat/internal/letters"
 )
 
 const purgeBatch = 5000
@@ -31,6 +33,9 @@ type Store interface {
 	PurgeKarma(ctx context.Context) error
 	// PurgeLetters deletes letters written before cutoff, delivered or not.
 	PurgeLetters(ctx context.Context, cutoff uint64) (int64, error)
+	// DropLettersFromBanned deletes the letters on their way from anyone
+	// banned at now, which a ban failed to delete (internal/letters).
+	DropLettersFromBanned(ctx context.Context, now time.Time) (int64, error)
 	// PurgeViews forgets who opened view-once images in messages before cutoff.
 	PurgeViews(ctx context.Context, cutoff uint64) (int64, error)
 	// PurgeOriginals deletes unblurred originals made before cutoff, with
@@ -110,6 +115,10 @@ func Sweep(ctx context.Context, store Store, files Files, online Live, retention
 	if _, err := store.PurgeLetters(ctx, id.Floor(cutoff)); err != nil {
 		slog.Error("janitor purge letters", "err", err)
 	}
+	bannedLetters, err := store.DropLettersFromBanned(ctx, now)
+	if err != nil {
+		slog.Error("janitor drop letters from the banned", "err", err)
+	}
 	if _, err := store.PurgeViews(ctx, id.Floor(cutoff)); err != nil {
 		slog.Error("janitor purge views", "err", err)
 	}
@@ -122,8 +131,9 @@ func Sweep(ctx context.Context, store Store, files Files, online Live, retention
 	for _, k := range originals {
 		files.DeleteFiles(k)
 	}
-	if purged > 0 || len(keys) > 0 || len(originals) > 0 {
-		slog.Info("janitor purged", "messages", purged, "guest_images", len(keys), "blurred_originals", len(originals))
+	if purged > 0 || len(keys) > 0 || len(originals) > 0 || bannedLetters > 0 {
+		slog.Info("janitor purged", "messages", purged, "guest_images", len(keys), "blurred_originals", len(originals),
+			"letters_from_banned", bannedLetters)
 	}
 }
 
@@ -225,6 +235,10 @@ func deleteUsers(ctx context.Context, tx *sql.Tx, users []uint64) ([]string, err
 
 func (s *SQLiteStore) PurgeLetters(ctx context.Context, cutoff uint64) (int64, error) {
 	return database.Affected(s.db.ExecContext(ctx, `DELETE FROM letters WHERE id < ?`, cutoff))
+}
+
+func (s *SQLiteStore) DropLettersFromBanned(ctx context.Context, now time.Time) (int64, error) {
+	return letters.NewStore(s.db).DropPendingFromBanned(ctx, now)
 }
 
 func (s *SQLiteStore) PurgeViews(ctx context.Context, cutoff uint64) (int64, error) {

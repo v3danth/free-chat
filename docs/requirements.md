@@ -110,10 +110,15 @@ needed.
   device hashes and network hash until the ban ends, even after the account
   is deleted; an unban drops them.
 - **Automatic ban:** the same browser id, or the same traits from the
-  banned account's network, bans the new account before it gets in, until
-  the first ban ends. Its own devices join the list, so a chain of new
-  accounts is caught too. The audit log marks it automatic. Staff are
-  never banned this way.
+  banned account's network, bans the new account before it gets in. The
+  same browser is banned until the first ban ends. The same traits on
+  that network are banned for at most 7 days, like a network ban,
+  because two people with the same phone model can share one address.
+  The desk's People page lists that short ban with "Same ban as X", so a
+  moderator who sees it is the same person can make it as long as the
+  first ban. Its own devices join the list, so a chain of new accounts is
+  caught too. The audit log marks it automatic. Staff are never banned
+  this way.
 - **Hint only:** the same traits from another network ban no one (it could
   be another person with the same phone). The desk's People page lists
   these as "Similar device to banned X".

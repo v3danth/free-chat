@@ -20,7 +20,7 @@ func TestSchemaAndSettings(t *testing.T) {
 	ctx := context.Background()
 	for pragma, want := range map[string]string{
 		"journal_mode": "wal", "synchronous": "1", "foreign_keys": "1", "temp_store": "2",
-		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "13", "cache_size": "-65536",
+		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "14", "cache_size": "-65536",
 	} {
 		var got string
 		if err := db.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
@@ -93,7 +93,7 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	}
 	defer db.Close()
 	var version, users, durations int
-	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 13 {
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 14 {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil || users != 1 {
@@ -122,6 +122,7 @@ func TestUpgradeWidensKnocksFrom(t *testing.T) {
 		`DROP TABLE place_hours`,
 		`DROP TABLE staff_two_step`,
 		`DROP TABLE switches`,
+		`ALTER TABLE banned_devices DROP COLUMN matched_user_id`,
 		`PRAGMA user_version = 8`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
@@ -163,6 +164,7 @@ func TestUpgradeAddsPlaceHours(t *testing.T) {
 		`DROP TABLE place_hours`,
 		`DROP TABLE staff_two_step`,
 		`DROP TABLE switches`,
+		`ALTER TABLE banned_devices DROP COLUMN matched_user_id`,
 		`PRAGMA user_version = 9`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
@@ -228,6 +230,7 @@ func TestUpgradeAddsTwoStepAndSwitches(t *testing.T) {
 		`PRAGMA writable_schema = ON`,
 		`UPDATE sqlite_schema SET sql = replace(sql, ', ''set_switch'', ''reset_two_step''', '') WHERE name = 'mod_actions'`,
 		`PRAGMA writable_schema = OFF`,
+		`ALTER TABLE banned_devices DROP COLUMN matched_user_id`,
 		`PRAGMA user_version = 10`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
@@ -250,6 +253,42 @@ func TestUpgradeAddsTwoStepAndSwitches(t *testing.T) {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatalf("%s after the upgrade: %v", q, err)
 		}
+	}
+}
+
+// A version 13 database gets the column that names the account an
+// automatic ban on a similar device matched, and keeps its device bans.
+func TestUpgradeAddsMatchedUser(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "drift.db")
+	db, err := database.Open(ctx, database.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`ALTER TABLE banned_devices DROP COLUMN matched_user_id`,
+		`INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, expires_at) VALUES ('id', x'01', 30, 'troll', '9999-12-31 00:00:00')`,
+		`PRAGMA user_version = 13`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+
+	db, err = database.Open(ctx, database.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var kept, named int
+	err = db.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(matched_user_id) FROM banned_devices`).Scan(&kept, &named)
+	if err != nil || kept != 1 || named != 0 {
+		t.Fatalf("after the upgrade: %d bans kept, %d naming a match, %v; want 1 and 0", kept, named, err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, matched_user_id, expires_at)
+		VALUES ('print', x'02', 45, 'twin', 30, '2026-12-14 00:00:00')`); err != nil {
+		t.Fatalf("matched_user_id after the upgrade: %v", err)
 	}
 }
 

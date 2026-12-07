@@ -30,9 +30,16 @@ const DEFAULT_PACE = { lines: 5, seconds: 5 };
 const sentAt = []; // when recent lines went out, oldest first
 let lastLine = { key: '', count: 0, at: 0 };
 
-// lineKey is what makes two lines the same: words in lower case, without
-// punctuation or digits (the server's lineShape).
-const lineKey = (to, text) => `${to}:${text.toLowerCase().replace(/[^\p{L}\s]+/gu, ' ').split(/\s+/).filter(Boolean).join(' ')}`;
+// lineKey is what makes two lines the same, as the server counts them
+// (repeatHash in internal/chat/safety.go): their words in lower case,
+// without punctuation, digits or emoji. A line with no letters at all is
+// its exact text, without the invisible characters the server drops first
+// (text.Clean). So a row of different emoji goes out, and the same one a
+// fourth time is held back before the server mutes for it.
+const lineKey = (to, text) => {
+  const words = text.toLowerCase().replace(/[^\p{L}\s]+/gu, ' ').split(/\s+/).filter(Boolean).join(' ');
+  return `${to}:${words || text.replace(/[\p{Cc}\p{Cf}]+/gu, '').trim().split(/\s+/).join(' ')}`;
+};
 
 // refusalFor is why text to destination `to` must not go out now, or null.
 function refusalFor(to, text, now) {

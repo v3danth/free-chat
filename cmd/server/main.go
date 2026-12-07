@@ -219,7 +219,7 @@ func run() error {
 	modSvc := moderation.NewService(moderation.Deps{
 		Store: ipBans, Users: users, Messages: messages, Writer: writer, Images: mediaSvc,
 		Live: hub, Filter: words, MaxLength: cfg.MessageMaxLength, AutoHide: cfg.ReportAutoHideThreshold,
-		Devices: devices, Karma: karmaRec, Scores: karmaStore,
+		Devices: devices, Letters: letterStore, Karma: karmaRec, Scores: karmaStore,
 	})
 	// Set before the server starts, so before any socket connects.
 	deviceLog := device.NewRecorder(devices)
@@ -341,18 +341,19 @@ func newHub(ctx context.Context, cfg config.Config, roomStore *rooms.SQLiteStore
 	}
 	return chat.NewHub(chat.Deps{
 		Writer: writer, IDs: &id.Generator{}, Media: mediaSvc, Users: lastSeen, Mutes: users, Blocks: blocks,
-		Limiter:      ratelimit.New(ratelimit.Config{Rate: cfg.MessageRateLimit, Window: cfg.MessageRateWindow}),
-		BurstLimiter: ratelimit.New(ratelimit.Config{Rate: cfg.MessageBurstLimit, Window: cfg.MessageBurstWindow}),
-		KnockLimiter: ratelimit.New(ratelimit.Config{Rate: cfg.KnockRateLimit, Window: cfg.KnockRateWindow}),
-		Filter:       words,
-		HistoryLimit: cfg.MessageHistoryLimit,
-		Letters:      letterStore,
-		LetterDelay:  cfg.LetterDelay,
-		RejoinGrace:  cfg.RejoinGrace,
-		Fanout:       cfg.SendMode != "goroutines",
-		FanoutMode:   fanoutModes[cfg.SendMode],
-		EpollReads:   cfg.EpollReads,
-		Tickets:      tickets,
+		Limiter:       ratelimit.New(ratelimit.Config{Rate: cfg.MessageRateLimit, Window: cfg.MessageRateWindow}),
+		BurstLimiter:  ratelimit.New(ratelimit.Config{Rate: cfg.MessageBurstLimit, Window: cfg.MessageBurstWindow}),
+		KnockLimiter:  ratelimit.New(ratelimit.Config{Rate: cfg.KnockRateLimit, Window: cfg.KnockRateWindow}),
+		Filter:        words,
+		HistoryLimit:  cfg.MessageHistoryLimit,
+		Letters:       letterStore,
+		LetterDelay:   cfg.LetterDelay,
+		RejoinGrace:   cfg.RejoinGrace,
+		NameHoldAfter: cfg.NameHoldAfter,
+		Fanout:        cfg.SendMode != "goroutines",
+		FanoutMode:    fanoutModes[cfg.SendMode],
+		EpollReads:    cfg.EpollReads,
+		Tickets:       tickets,
 		// A second is quick enough to see someone arrive, and long enough
 		// that a crowd joining at once costs each listener one write.
 		PresenceEvery: time.Second,

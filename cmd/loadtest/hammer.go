@@ -48,7 +48,7 @@ func hammer(ctx context.Context, server, token string, levels, rooms []int, talk
 
 // signUpCrowd makes n guests, each from its own made-up address.
 func signUpCrowd(ctx context.Context, server string, n int) ([]string, error) {
-	run := strconv.Itoa(rand.IntN(9000) + 1000)
+	run := runTag()
 	tokens := make([]string, n)
 	errs := make(chan error, n)
 	sem := make(chan struct{}, 32)

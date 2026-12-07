@@ -10,8 +10,8 @@
 const MEDIAPIPE = '/vendor/mediapipe/1.3.0';
 
 // BlurUnavailable means the detector could not load here (not downloaded on
-// the server, an old browser, offline); the caller can use the server's face
-// service instead.
+// the server, an old browser, offline). Blurring runs only in the browser,
+// so the caller turns the blur switch off and says why.
 export class BlurUnavailable extends Error {
   // The name survives a trip from the worker, where the class does not.
   name = 'BlurUnavailable';

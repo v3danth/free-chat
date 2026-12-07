@@ -210,7 +210,8 @@ function openPassword() {
   const next = field(t('newPassword'), { type: 'password', minlength: 8, autocomplete: 'new-password' });
   credentialForm(t('changePassword'), null, [old, next], t('changePassword'), async () => {
     // A new password signs out every session, this one too: keep the
-    // fresh login, and the socket reconnects with it (chats wait 45 s).
+    // fresh login, and the socket reconnects with it (chats wait for the
+    // rejoin grace, 10 minutes).
     const res = await api('POST', '/me/password', { old_password: valueOf(old), new_password: valueOf(next) });
     setSession(res.token, res.user);
     toast(t('passwordChanged'));

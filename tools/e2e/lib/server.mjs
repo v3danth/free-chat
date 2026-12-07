@@ -33,7 +33,11 @@ export function freePort() {
 // METRICS_ADDR and PPROF_ADDR are emptied so a dev server already on those
 // ports is left alone. LETTER_DELAY is the shortest the server allows.
 // REJOIN_GRACE is short so a chat with someone who left ends within the
-// tests' 8 second wait, not after the default 45 seconds.
+// tests' 8 second wait, not after the default 10 minutes. The name of
+// someone whose connection dropped is held as long, then freed.
+// NAME_HOLD_AFTER is the shortest the server allows: a visit must last
+// that long before a drop holds its name, so a name test first waits for
+// it (stayForNameHold in drift.mjs).
 // EXTRA_EMAIL_DOMAINS lets test accounts use @e2e.example.test.
 // CALM_SIGNUPS is high: the suite's own burst of sign-ups is no surge.
 // ADMIN_* make a fresh admin for this run (the server creates it at start),
@@ -46,8 +50,10 @@ export const SUITE_ADMIN = {
   password: `pw-admin-${adminDigits}-${Math.random().toString(36).slice(2, 10)}`,
   name: `e2e_admin_${adminDigits}`,
 };
+export const NAME_HOLD_AFTER_MS = 1000;
 const SUITE_ENV = {
   BEHIND_PROXY: 'true', METRICS_ADDR: '', PPROF_ADDR: '', LETTER_DELAY: '60', REJOIN_GRACE: '4',
+  NAME_HOLD_AFTER: String(NAME_HOLD_AFTER_MS / 1000),
   EXTRA_EMAIL_DOMAINS: 'e2e.example.test', CALM_SIGNUPS: '100000',
   ADMIN_EMAIL: SUITE_ADMIN.email, ADMIN_PASSWORD: SUITE_ADMIN.password, ADMIN_NAME: SUITE_ADMIN.name, STAFF_TWO_STEP: 'true',
 };

@@ -171,9 +171,11 @@ function cardFields(d, form, machine, message, resume, draw) {
 }
 
 // showProblems puts each message under its field and moves the cursor to
-// the first one. It reports whether there was anything to show.
+// the first one. It reports whether there was anything to show. It clears
+// only the messages it made: the tag hint looks like one, but the tag box
+// owns it and needs it for the next refused tag.
 function showProblems(form, problems) {
-  form.querySelectorAll('.field-error').forEach((el) => el.remove());
+  form.querySelectorAll('[data-error]').forEach((el) => el.remove());
   form.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
   let first = null;
   for (const [field, message] of Object.entries(problems)) {

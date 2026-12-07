@@ -7,6 +7,7 @@
 import { pushLayer } from '../core/back.js';
 import { tabButton } from '../ui/controls.js';
 import { $ } from '../core/dom.js';
+import { PLACE_KEY } from '../core/keys.js';
 import { refreshHereCount, renderSide } from '../core/redraw.js';
 import { screen, state } from '../core/state.js';
 import { t } from '../core/words.js';
@@ -64,9 +65,8 @@ function mainTabs() {
   return [tab('people', t('tonight')), tab('room', t('lounge'), state.mentions ? `@${state.mentions}` : null), tab('chats', t('chats'), unseenCount())];
 }
 
-// PLACE_KEY keeps the tab and the open chat for a reload of this browser
-// tab (sessionStorage: another tab starts fresh). Only ids, nothing said.
-const PLACE_KEY = 'drift.place';
+// The tab and the open chat are kept for a reload of this browser tab
+// (sessionStorage: another tab starts fresh). Only ids, nothing said.
 const VIEWS = ['people', 'room', 'chats'];
 let placeRestored = false;
 

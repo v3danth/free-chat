@@ -1,7 +1,8 @@
 // Package device recognises a browser that comes back after its account
 // was banned (docs/requirements.md item 4). Moderation is hands-off: a
 // strong match bans the new account automatically (Match), and a weak one
-// is listed for moderators (Suspects).
+// is listed for moderators (Suspects). So is the short automatic ban on a
+// similar device (moderation AutoBan), so a moderator can make it longer.
 //
 // The browser sends two values when its socket connects:
 //
@@ -83,9 +84,15 @@ type Suspect struct {
 	LastSeen   time.Time `json:"last_seen"`
 	BannedID   uint64    `json:"banned_user_id"`
 	BannedName string    `json:"banned_name"`
+	// BannedUntil is when the banned account's ban ends.
+	BannedUntil time.Time `json:"banned_until"`
 	// Kind is the strongest signal that matched: "id" (the same browser)
 	// or "print" (a similar device).
 	Kind Kind `json:"signal"`
+	// Until is when this account's own ban ends. It is set only while an
+	// automatic ban on a similar device to the banned account runs: that
+	// ban is short, so a moderator may make it last until BannedUntil.
+	Until *time.Time `json:"until,omitempty"`
 }
 
 // Repository stores device hashes in SQLite.
@@ -113,15 +120,36 @@ func (r *Repository) Seen(ctx context.Context, user uint64, s Signals) error {
 
 // Ban copies user's device hashes, with their network (ipHash, may be
 // nil), to the banned list until until, so the signal outlives the
-// account (guests are deleted after the retention).
-func (r *Repository) Ban(ctx context.Context, user uint64, name string, ipHash []byte, until time.Time) error {
-	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, ip_hash, expires_at)
-		SELECT kind, hash, user_id, ?, ?, ? FROM devices WHERE user_id = ?
-		ON CONFLICT (kind, hash, banned_user_id) DO UPDATE SET expires_at = excluded.expires_at,
-			banned_name = excluded.banned_name, ip_hash = excluded.ip_hash`,
-		name, ipHash, database.Time(until), user)
+// account (guests are deleted after the retention). matched is the banned
+// account an automatic ban on a similar device matched: that ban is short,
+// so Suspects keeps listing it for a moderator. Any other ban passes 0,
+// which also clears an earlier match.
+//
+// The new terms reach every row the account already has on the list, not
+// only the devices still recorded: an earlier ban copied browsers seen up
+// to a week before it, which Purge may have forgotten since. Otherwise
+// such a row would keep naming a match after a moderator's ban, and
+// outlive a shorter one.
+func (r *Repository) Ban(ctx context.Context, user uint64, name string, ipHash []byte, until time.Time, matched uint64) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
+		return fmt.Errorf("ban devices of %d: %w", user, err)
+	}
+	defer func() { _ = tx.Rollback() }() // a no-op once committed
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE banned_devices SET banned_name = ?, ip_hash = ?, matched_user_id = NULLIF(?, 0), expires_at = ?
+		WHERE banned_user_id = ?`,
+		name, ipHash, matched, database.Time(until), user); err != nil {
+		return fmt.Errorf("ban listed devices of %d: %w", user, err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, ip_hash, matched_user_id, expires_at)
+		SELECT kind, hash, user_id, ?, ?, NULLIF(?, 0), ? FROM devices WHERE user_id = ?
+		ON CONFLICT (kind, hash, banned_user_id) DO NOTHING`,
+		name, ipHash, matched, database.Time(until), user); err != nil {
+		return fmt.Errorf("ban devices of %d: %w", user, err)
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("ban devices of %d: %w", user, err)
 	}
 	return nil
@@ -176,44 +204,68 @@ func (r *Repository) Unban(ctx context.Context, user uint64) error {
 	return nil
 }
 
-// Suspects lists accounts seen in the last week, not banned themselves,
-// on a device of an account whose ban is still running: one row per pair,
-// with the strongest signal that matched, newest first.
+// Suspects lists accounts seen in the last week on a device of an account
+// whose ban is still running: one row per pair, with the strongest signal
+// that matched, newest first. An account that is banned itself is left
+// out, unless it is an automatic ban on a similar device to that very
+// account (Ban's matched) that still runs: that ban is short, so a
+// moderator should see it. Pairing such a ban only with the account it
+// matched keeps the banned account off the list against its alts' copied
+// devices, and the alts off each other's.
 func (r *Repository) Suspects(ctx context.Context) ([]Suspect, error) {
+	now := time.Now()
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT d.user_id, u.name, MAX(d.last_seen), b.banned_user_id, b.banned_name,
-		       MIN(CASE d.kind WHEN 'id' THEN 0 ELSE 1 END)
+		SELECT d.user_id, u.name, MAX(d.last_seen), b.banned_user_id, b.banned_name, MAX(b.expires_at),
+		       MIN(CASE d.kind WHEN 'id' THEN 0 ELSE 1 END), u.banned_until
 		FROM devices d
 		JOIN banned_devices b ON b.kind = d.kind AND b.hash = d.hash
 		     AND b.banned_user_id != d.user_id AND b.expires_at > CURRENT_TIMESTAMP
 		JOIN users u ON u.id = d.user_id
-		     AND (u.banned_until IS NULL OR u.banned_until <= CURRENT_TIMESTAMP)
+		     AND (u.banned_until IS NULL OR u.banned_until <= CURRENT_TIMESTAMP OR EXISTS (
+		          SELECT 1 FROM banned_devices a
+		          WHERE a.banned_user_id = d.user_id AND a.matched_user_id = b.banned_user_id
+		                AND a.expires_at > CURRENT_TIMESTAMP))
 		WHERE d.last_seen > ?
 		GROUP BY d.user_id, b.banned_user_id
 		ORDER BY MAX(d.last_seen) DESC
-		LIMIT 200`, database.Time(time.Now().Add(-recentFor)))
+		LIMIT 200`, database.Time(now.Add(-recentFor)))
 	if err != nil {
 		return nil, fmt.Errorf("device suspects: %w", err)
 	}
 	defer rows.Close()
 	out := []Suspect{}
 	for rows.Next() {
-		var (
-			s      Suspect
-			seen   string // MAX() drops the column's type: UTC text (database.Time)
-			strong int
-		)
-		if err := rows.Scan(&s.UserID, &s.Name, &seen, &s.BannedID, &s.BannedName, &strong); err != nil {
+		s, err := scanSuspect(rows, now)
+		if err != nil {
 			return nil, err
 		}
-		s.Kind = KindPrint
-		if strong == 0 {
-			s.Kind = KindID
-		}
-		s.LastSeen, _ = time.Parse(time.DateTime, seen)
 		out = append(out, s)
 	}
 	return out, rows.Err()
+}
+
+// scanSuspect reads one row of Suspects. The account's own ban end is
+// kept only while that ban runs, so an ended ban reads as none.
+func scanSuspect(rows *sql.Rows, now time.Time) (Suspect, error) {
+	var (
+		s                 Suspect
+		seen, bannedUntil string // MAX() drops the column's type: UTC text (database.Time)
+		strong            int
+		until             sql.NullTime // a bare column keeps its DATETIME type
+	)
+	if err := rows.Scan(&s.UserID, &s.Name, &seen, &s.BannedID, &s.BannedName, &bannedUntil, &strong, &until); err != nil {
+		return Suspect{}, fmt.Errorf("scan device suspect: %w", err)
+	}
+	s.Kind = KindPrint
+	if strong == 0 {
+		s.Kind = KindID
+	}
+	s.LastSeen, _ = time.Parse(time.DateTime, seen)
+	s.BannedUntil, _ = time.Parse(time.DateTime, bannedUntil)
+	if until.Valid && until.Time.After(now) {
+		s.Until = &until.Time
+	}
+	return s, nil
 }
 
 // Purge forgets devices not seen since cutoff and device bans that ended.

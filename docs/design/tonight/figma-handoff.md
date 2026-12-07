@@ -109,7 +109,7 @@ On page 06, connect frames with Figma prototype links that use the trigger
 written on each arrow in flows.html:
 
 - "Tap X" is On tap on the X button.
-- "They ..." and "Back within 45 s" are After delay links (use 1500 ms) and
+- "They ..." and "Back within 10 min" are After delay links (use 1500 ms) and
   stand for an event from the other person or the server.
 - "10 s" is After delay 10000 ms.
 - Sheets open as Overlay, bottom aligned, with color/scrim behind; on

@@ -3,7 +3,7 @@
 // the Terms of Service box, the proof of work wait, and coming back.
 
 import { assert, seen, toastSeen, unseen, until } from '../lib/check.mjs';
-import { deliverFrame, leaveDrift, meName, openMe, waitLive } from '../lib/drift.mjs';
+import { deliverFrame, leaveDrift, meName, openEnterTab, openMe, signIn, waitLive } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
 const form = 'form.make-card';
@@ -25,18 +25,6 @@ const expectFieldError = (page, field, text) => seen(page, `${form} [data-error=
 // meOnPage is /me as the page's own login sees it, for someone who came in
 // through the card (their test api has no token).
 const meOnPage = (page) => page.evaluate(() => fetch('/me', { headers: { Authorization: `Bearer ${localStorage.getItem('drift.token')}` } }).then((r) => r.json()));
-
-async function openTab(page, mode) {
-  await page.click(`${form} .enter-tabs [data-mode=${mode}]`);
-  await seen(page, `${form}[data-mode=${mode}]`);
-}
-
-async function signIn(page, email, password) {
-  await openTab(page, 'signin');
-  await page.fill(`${form} input[name=email]`, email);
-  await page.fill(`${form} input[name=password]`, password);
-  await page.click(submit);
-}
 
 // saveCard fills Save my card in Me and sends it.
 async function saveCard(page, email, password) {
@@ -97,13 +85,13 @@ export default [
     await expectFieldError(p.page, 'age', 'You must be 18 or older.');
     await expectFieldError(p.page, 'agree', 'Tick the box');
     t.step('Sign in and Create account are tabs; Guest goes back to the card');
-    await openTab(p.page, 'signin');
+    await openEnterTab(p.page, 'signin');
     await p.page.click(submit);
     await expectFieldError(p.page, 'email', 'Enter your email.');
     await expectFieldError(p.page, 'password', 'Enter your password.');
-    await openTab(p.page, 'join');
+    await openEnterTab(p.page, 'join');
     await seen(p.page, `${form} input[name=email]`);
-    await openTab(p.page, 'guest');
+    await openEnterTab(p.page, 'guest');
     assert(await p.page.inputValue(`${form} input[name=name]`) === p.name, 'switching tabs lost the name');
   }),
 
@@ -111,7 +99,7 @@ export default [
     const p = await t.person({ label: 'Hiro', kind: 'visitor' });
     p.expectHttpError('/auth/register');
     await p.page.goto('/');
-    await openTab(p.page, 'join');
+    await openEnterTab(p.page, 'join');
     await fillCard(p.page, { name: p.name });
     await p.page.fill(`${form} input[name=email]`, `${p.name}@mycompany.com`);
     await p.page.fill(`${form} input[name=password]`, 'long enough pw');
@@ -157,12 +145,12 @@ export default [
     for (const size of [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 1366, height: 657 }]) {
       await p.page.setViewportSize(size);
       for (const mode of ['guest', 'signin', 'join']) {
-        await openTab(p.page, mode);
+        await openEnterTab(p.page, mode);
         const bottom = await p.page.evaluate((sel) => document.querySelector(sel).getBoundingClientRect().bottom, submit);
         assert(bottom <= size.height, `${mode} at ${size.width}x${size.height}: the button ends at ${Math.round(bottom)}, below the screen`);
       }
     }
-    await openTab(p.page, 'guest');
+    await openEnterTab(p.page, 'guest');
     t.step('Age is a small box beside Name');
     const age = await p.page.locator(`${form} input[name=age]`).boundingBox();
     const name = await p.page.locator(`${form} input[name=name]`).boundingBox();
@@ -170,10 +158,10 @@ export default [
     assert(Math.abs(age.y - name.y) < 4, 'Age is not on the same line as Name');
     t.step('the Terms of Service show on every tab');
     for (const mode of ['guest', 'join', 'signin']) {
-      await openTab(p.page, mode);
+      await openEnterTab(p.page, mode);
       await seen(p.page, `${form} .agree a[href="/terms"]`, { text: 'Terms of Service' });
     }
-    await openTab(p.page, 'guest');
+    await openEnterTab(p.page, 'guest');
     t.step('an own tag, typed in, is saved on the card');
     await p.page.fill(`${form} input[name=name]`, p.name);
     await p.page.fill(`${form} .tag-input`, 'night owl');
@@ -226,7 +214,8 @@ export default [
   }),
 
   test('entry: a guest saves the card, leaves, and signs in', [
-    'ENTRY-5', 'ENTRY-9', 'ENTRY-11', 'ENTRY-12', 'ENTRY-17', 'ENTRY-32', 'CARD-12', 'CARD-14', 'SESSION-1', 'SCREEN-8', 'CONN-7',
+    'ENTRY-5', 'ENTRY-9', 'ENTRY-11', 'ENTRY-12', 'ENTRY-17', 'ENTRY-32', 'CARD-12', 'CARD-14', 'SESSION-1', 'SESSION-14', 'SCREEN-8',
+    'CONN-7',
   ], async (t) => {
     const p = await t.person({ label: 'Mara' });
     p.expectHttpError('/auth/');
@@ -250,10 +239,26 @@ export default [
     await openMe(p.page);
     await seen(p.page, 'dialog[open] .sheet-item', { text: 'Account' });
     await p.page.keyboard.press('Escape');
-    t.step('Leave Drift forgets the device');
+    t.step('Leave Drift forgets every account this browser kept, and the tab\'s place (SESSION-14)');
+    const device = await p.page.evaluate((me) => {
+      const earlier = me + 1000; // a guest visit before this one, so another account
+      localStorage.setItem(`drift.nicknames.${me}`, '{"1":"Sunny"}');
+      localStorage.setItem(`drift.notes.${me}`, '{}'); // written by builds before 2026-12-06
+      localStorage.setItem('drift.recents', '[]'); // the same: photos this browser sent
+      localStorage.setItem(`drift.chats.${earlier}`, '[]');
+      localStorage.setItem(`drift.blocked.${earlier}`, '[]');
+      localStorage.setItem('drift.sounds', '{"on":false}');
+      localStorage.setItem('drift.sendPrefs', '{"blur":true,"once":false}');
+      sessionStorage.setItem('drift.place', JSON.stringify({ view: 'chats', active: earlier }));
+      return localStorage.getItem('drift.device');
+    }, p.user.id);
+    assert(device, 'the browser had no device number before Leave');
     await leaveDrift(p.page);
     await seen(p.page, errorText, { text: 'You left the room.' });
     assert(await p.page.evaluate(() => localStorage.getItem('drift.token')) === null, 'the token is still saved after Leave');
+    const kept = await p.page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => k.startsWith('drift.')).sort());
+    assert(kept.join() === 'drift.device,drift.sendPrefs,drift.sounds', `Leave kept ${kept.join(', ')}`);
+    assert(await p.page.evaluate(() => localStorage.getItem('drift.device')) === device, 'Leave changed the device number');
     t.step('sign in: wrong password, then the right one');
     await signIn(p.page, email, 'wrong password');
     await expectError(p.page, 'Wrong email or password.');
@@ -320,17 +325,27 @@ export default [
   test('entry: hashtags are taken without the #, and a tag the server would refuse stays out', ['ENTRY-34'], async (t) => {
     const p = await t.person({ label: 'Hal', kind: 'visitor', phone: true });
     await p.page.goto('/');
-    await fillCard(p.page, { name: p.name });
     const tagBox = `${form} input.tag-input`;
+    const hint = `${form} .tag-hint`;
+    t.step('a card sent half filled in: its messages must leave the tag hint alone (finding F23)');
+    await p.page.click(submit);
+    await seen(p.page, `${form} [data-error="age"]`);
+    await fillCard(p.page, { name: p.name });
+    t.step('a hashtag goes in without the #');
     await p.page.fill(tagBox, '#drift_forever');
     await p.page.press(tagBox, 'Enter');
     await seen(p.page, `${form} .tag-chip`, { text: 'drift_forever' });
     assert(!(await p.page.locator(`${form} .tag-chip`, { hasText: '#' }).count()), 'a chip kept the #');
+    t.step('a tag the server would refuse stays in the box, with the hint');
     await p.page.fill(tagBox, 'bad!tag');
     await p.page.press(tagBox, 'Enter');
-    await seen(p.page, `${form} .tag-hint`, { text: 'Tags use letters, numbers, spaces, _ and -.' });
+    await seen(p.page, hint, { text: 'Tags use letters, numbers, spaces, _ and -.' });
     assert(await p.page.inputValue(tagBox) === 'bad!tag', 'the refused tag was cleared, not left to fix');
-    await p.page.fill(tagBox, '');
+    t.step('fixed: the tag goes in and the hint goes');
+    await p.page.fill(tagBox, 'night_owl');
+    await p.page.press(tagBox, 'Enter');
+    await seen(p.page, `${form} .tag-chip`, { text: 'night_owl' });
+    await unseen(p.page, hint);
     await p.page.click(submit);
     await seen(p.page, '#stage');
   }),

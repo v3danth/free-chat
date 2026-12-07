@@ -15,15 +15,20 @@ import { t } from '../core/words.js';
 const BLOCKED_KEEP = 200;
 
 // sendBlock tells the server and remembers whom. It returns whether the
-// block went out; a dropped socket leaves everything as it was.
-export function sendBlock(person) {
-  if (!send({ type: 'block', user_id: person.id })) return false;
+// block went out; a dropped socket leaves everything as it was. undo asks
+// the server to keep the chat a few seconds, so Undo can bring it back
+// (Leave and block); the block itself works at once either way.
+export function sendBlock(person, { undo = false } = {}) {
+  if (!send({ type: 'block', user_id: person.id, undo })) return false;
   saveBlocked([{ id: person.id, name: person.name }, ...state.blocked.filter((p) => p.id !== person.id)].slice(0, BLOCKED_KEEP));
   return true;
 }
 
-export function sendUnblock(person) {
-  if (!send({ type: 'unblock', user_id: person.id })) return false;
+// sendUnblock lifts a block. undo takes back a Leave and block: the
+// server brings the chat back if it still can, and otherwise says it
+// ended (door_closed).
+export function sendUnblock(person, { undo = false } = {}) {
+  if (!send({ type: 'unblock', user_id: person.id, undo })) return false;
   saveBlocked(state.blocked.filter((p) => p.id !== person.id));
   return true;
 }

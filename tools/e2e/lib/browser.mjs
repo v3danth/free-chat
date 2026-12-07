@@ -34,10 +34,11 @@ export async function launchBrowser({ headed = false } = {}) {
 // watchSockets runs in every page before the app. It keeps each WebSocket
 // the app opens and counts the frames by type, so a test can wait for the
 // server's hello, drop the socket from the page side, or hand the page a
-// frame. It does not change what the app sees.
+// frame. helloAt is when the last hello came, so a test can tell how long
+// the visit has lasted. It does not change what the app sees.
 function watchSockets() {
   const Native = window.WebSocket;
-  const e2e = { sockets: [], hellos: 0, frames: {} };
+  const e2e = { sockets: [], hellos: 0, helloAt: 0, frames: {} };
   window.__e2e = e2e;
   window.WebSocket = class extends Native {
     constructor(...args) {
@@ -48,7 +49,10 @@ function watchSockets() {
           let type;
           try { type = JSON.parse(line).type; } catch { continue; }
           e2e.frames[type] = (e2e.frames[type] || 0) + 1;
-          if (type === 'hello') e2e.hellos++;
+          if (type === 'hello') {
+            e2e.hellos++;
+            e2e.helloAt = Date.now();
+          }
         }
       });
     }

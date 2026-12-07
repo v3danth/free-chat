@@ -165,7 +165,7 @@ Empty: "No chats yet" with Go to Tonight.
 always visible. Under it the closer bar: one sentence and at most one
 button (see flows.md, flow 5). When close, a "Share" word button appears
 by the message box (photo or voice note). They step away: "The chat waits
-45 seconds", box locked. They leave: "amara left", and for members "Write
+10 minutes", box locked. They leave: "amara left", and for members "Write
 a letter".
 
 **Lounge.** "London lounge, 38 here, public" and a line saying everyone in
@@ -224,7 +224,8 @@ Walk-throughs:
    (4). View once is always on, so there is no switch to forget.
 6. **Leave and block.** Leave is always in the chat header (1); the sheet's
    white button is "Leave and block leo" (2). Undo for 10 seconds if it
-   was a slip. This is one tap more than today's panic button, on purpose:
+   was a slip: it brings the chat back as it was, and leo only saw you
+   step away. This is one tap more than today's panic button, on purpose:
    a mistaken one-tap block that also ends a good chat cannot be undone.
    **Open question 3.**
 7. **Report.** Leave (1), Report leo (2), pick a reason (3), Send report
@@ -286,7 +287,8 @@ Plainly: some of this design does not work on today's server.
 | Always view once in private chats | `view_once` is optional | Client only (the server could enforce it) |
 
 Not needed: knocks, passing (`decline`), get closer, view once, voice
-notes, block, report, `first_room` for the Lounge, the 45-second grace.
+notes, block, report, `first_room` for the Lounge, the 10-minute rejoin
+grace.
 
 ## Open questions for the owner
 

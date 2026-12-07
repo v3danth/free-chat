@@ -12,21 +12,21 @@
 // Bursts: a flood of messages plays one sound, then at most one more when
 // the burst window ends, always the most important kind that arrived.
 
+import { SOUNDS_KEY } from '../core/keys.js';
 import { readJSON, writeJSON } from '../core/store.js';
 
 const PRIORITY = { room: 1, tick: 2, dm: 3, door: 4, mention: 5, knock: 6 };
 const WINDOW_MS = 1200;
-const STORE_KEY = 'drift.sounds';
 
 // A kind set to false here is muted on its own; the rest follow `on`.
 const DEFAULTS = { on: true, room: false, knock: true, vibrate: true };
-let settings = { ...DEFAULTS, ...readJSON(STORE_KEY) };
+let settings = { ...DEFAULTS, ...readJSON(SOUNDS_KEY) };
 
 export const soundSettings = () => ({ ...settings });
 
 export function setSoundSettings(next) {
   settings = { ...settings, ...next };
-  writeJSON(STORE_KEY, settings);
+  writeJSON(SOUNDS_KEY, settings);
 }
 
 // Browsers only let audio start after a tap or key press: unlock on each

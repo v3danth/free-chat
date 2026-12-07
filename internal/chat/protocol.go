@@ -32,6 +32,9 @@ type inbound struct {
 	// Confirm sends a message the word filter flagged, after the sender
 	// was asked whether they meant it.
 	Confirm bool `json:"confirm"`
+	// Undo marks a block its sender may take back for a few seconds
+	// (Leave and block), and the unblock that takes it back.
+	Undo bool `json:"undo"`
 }
 
 // command is a closed set of validated client intents.
@@ -52,8 +55,14 @@ type (
 		once    bool
 		confirm bool
 	}
-	blockCmd   struct{ user uint64 }
-	unblockCmd struct{ user uint64 }
+	blockCmd struct {
+		user uint64
+		undo bool
+	}
+	unblockCmd struct {
+		user uint64
+		undo bool
+	}
 	// hiddenCmd says the tab is hidden (or back): nobody is reading, so
 	// its frames can wait and leave together (fanout BackgroundEvery).
 	hiddenCmd   struct{ hidden bool }
@@ -140,6 +149,14 @@ func parseCommand(raw []byte) (command, error) {
 			return nil, errNoText
 		}
 		return letterCmd{to: in.To, content: in.Content, confirm: in.Confirm}, nil
+	case "block", "unblock":
+		if in.UserID == 0 {
+			return nil, errTarget
+		}
+		if in.Type == "block" {
+			return blockCmd{user: in.UserID, undo: in.Undo}, nil
+		}
+		return unblockCmd{user: in.UserID, undo: in.Undo}, nil
 	}
 	if build, ok := personCommands[in.Type]; ok {
 		if in.UserID == 0 {
@@ -152,8 +169,6 @@ func parseCommand(raw []byte) (command, error) {
 
 // personCommands builds the commands whose only argument is another person.
 var personCommands = map[string]func(uint64) command{
-	"block":    func(id uint64) command { return blockCmd{user: id} },
-	"unblock":  func(id uint64) command { return unblockCmd{user: id} },
 	"closer":   func(id uint64) command { return closerCmd{user: id} },
 	"tomorrow": func(id uint64) command { return tomorrowCmd{user: id} },
 	"decline":  func(id uint64) command { return declineCmd{user: id} },

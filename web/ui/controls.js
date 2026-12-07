@@ -39,8 +39,8 @@ export function sheet(...children) {
 }
 
 // A close button finds its dialog when pressed, so it can be built before
-// the dialog that will hold it.
-const closeOwnDialog = (e) => e.currentTarget.closest('dialog').close();
+// the dialog that will hold it, or drawn again inside it later.
+export const closeOwnDialog = (e) => e.currentTarget.closest('dialog').close();
 
 export function closeButton(className = 'btn ghost', label = t('close')) {
   return h('button', { class: className, type: 'button', onclick: closeOwnDialog }, label);

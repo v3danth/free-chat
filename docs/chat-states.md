@@ -71,15 +71,32 @@ After a decline, the one who knocked cannot knock again (the server
 refuses it). Only the one who declined can knock, which moves the chat to
 `incoming`.
 
-Blocking removes the chat in any state. After a reconnect, `hello` sends
-the server's doors again as a `sync` event. `sync` is the one move allowed
-from any state.
+Blocking removes the chat in any state. After Leave and block, the page
+keeps the chat in memory for the 10 seconds its Undo shows, and the
+server keeps the door for 15. Undo puts the same chat back in the state
+it was in. If the server could not keep the door (a page on either side
+reconnected, they left, or they blocked back), it sends `door_closed`
+(`left`), so the chat that came back moves to `gone`. Their `join`
+follows at once only if they are still here and neither of the two
+blocks the other; the chat then moves on to `none`. Otherwise it stays
+`gone` until their `join` comes later: when they come back, or lift
+their block. On the other side the blocker only seems to step away
+(`away`) until Undo, or until the 15 seconds end with `door_closed`
+(`left`).
+
+After a reconnect, `hello` sends the server's doors again as a `sync`
+event. `sync` is the one move allowed from any state.
 
 "They leave" means they left for good. A short absence is not a leave:
 
 - When the other person's connection closes (a reload, a phone changing
-  networks), the server keeps the chat for `REJOIN_GRACE` (45 seconds by
-  default). A chat that is outgoing, incoming or open stays in its state.
+  networks), the server keeps the chat for `REJOIN_GRACE` (10 minutes by
+  default). Their name waits too, if they were here for at least
+  `NAME_HOLD_AFTER` (1 minute): nobody else can sign up with it until
+  they come back or the time is up. A shorter visit only keeps a wait
+  that was already running, until it would have ended anyway. Leave, a
+  kick or a ban free the name at once. A chat that is outgoing,
+  incoming or open stays in its state.
   The other side sees them leave the people list, and a small note says
   they stepped away. It is marked `away` in the client.
 - If they come back in time, nothing has changed: the knock still waits,

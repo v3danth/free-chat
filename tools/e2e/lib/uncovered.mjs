@@ -19,5 +19,6 @@ export const NOT_COVERED = {
   'LADDER-7': SAME_RUNG,
   'LADDER-9': SAME_RUNG,
   'LETTER-8': 'needs a masked word, and only staff can add one; the same sheet is walked for the room in COMPOSER-6 with a fake frame',
+  'LETTER-13': 'a letter takes LETTER_DELAY (60 s in the suite) to arrive, so the check is in Go: TestBannedWritersLetters and TestDueHoldsBackABannedWritersLetters (internal/letters), TestBanDropsLettersOnTheirWay (internal/moderation)',
   'PEOPLE-19': 'the server sends busy only after a week of hourly counts; the line is covered by the unit test in tools/e2e/unit (busyHours)',
 };

@@ -77,7 +77,7 @@ func terms() Page {
 
 func privacy() Page {
 	return Page{
-		Path: "/privacy", Nav: "Privacy policy", Legal: true, Updated: "2026-12-05",
+		Path: "/privacy", Nav: "Privacy policy", Legal: true, Updated: "2026-12-07",
 		Title:       "Privacy policy | Drift",
 		Description: "What Drift collects, why, how long it keeps it, who can see it, and how to ask for your data to be deleted.",
 		H1:          "Privacy policy",
@@ -90,7 +90,7 @@ func privacy() Page {
 				"Your IP address, used when you connect to check bans, refuse VPNs and proxies, and look up your country for the flag on your card. We store only a keyed hash of it, never the address itself.",
 				"Your country and city, worked out from your IP address each time you connect, to put you in your country's and your city's rooms. Others in those rooms can tell you are from there; nothing finer than a city is ever used. We do not store your city.",
 				"A record of what you do that says how trustworthy you are: time in the room, conversations, reports upheld, spam and blocks. It is kept for 30 days and seen only by moderators.",
-				"Two device signals, sent when you connect: a random number your browser keeps for Drift, and a summary of a few coarse settings (screen size, time zone, languages, processor count, platform). We store only keyed hashes of them. They recognise someone banned who comes back: on the same browser, or on a similar device from the same network, the new account is banned automatically until the first ban ends. A weaker match (only a similar device) is shown to a moderator and decides nothing by itself. They are deleted with the rest of your activity, on the schedule below.",
+				"Two device signals, sent when you connect: a random number your browser keeps for Drift, and a summary of a few coarse settings (screen size, time zone, languages, processor count, platform). We store only keyed hashes of them. They recognise someone banned who comes back. On the same browser, the new account is banned automatically until the first ban ends. On a similar device from the same network, it is banned automatically for at most 7 days, because two people with the same phone model can share one address; a moderator sees that ban and can make it as long as the first. A weaker match (only a similar device) is shown to a moderator and decides nothing by itself. They are deleted with the rest of your activity, on the schedule below.",
 				"Reports you make or that are made about you, and the actions moderators take.",
 				"We do not ask for your real name, phone number, date of birth or ID.",
 			}},
@@ -120,14 +120,29 @@ func privacy() Page {
 				"We share data with the police or courts only when the law requires it, or when we believe someone is in immediate danger. We share only what the request needs.",
 				"We report child sexual abuse material to the authorities, remove it, and keep the evidence they need.",
 			}},
+			// Fonts and the face detector are served by Drift itself
+			// (web/style.css, web/media/blur.js), so neither is listed.
 			{H2: "Other services involved", Items: []string{
-				"Fonts are loaded from Google Fonts, so your browser contacts Google to download them.",
 				"GIF search is sent from our server to GIPHY or Tenor. They receive the search words, not your IP address.",
 				"Lists of VPN, proxy and Tor addresses are downloaded from public sources. Nothing about you is sent to them.",
-				"Face blurring runs on our own server; photos are never sent elsewhere to be blurred.",
+				"Face blurring runs in your browser, on your device, with a face detector that Drift serves itself. Your photos are never sent anywhere else to be blurred. Our server does none of the blurring: it keeps the blurred copy your browser made next to your photo.",
 			}},
+			// What web/core/keys.js keeps, and the faces the browser's cache
+			// keeps (web/core/face.js; internal/avatar caches them for a
+			// year). The numbers are the caps in web/room/convos.js and
+			// web/room/letters.js, not {retention}.
 			{H2: "Stored in your browser", Body: []string{
-				"Drift keeps your session and a few settings (sounds, what you have opened) in your browser's local storage. There are no advertising or tracking cookies.",
+				"Drift keeps the things below in your browser, on this device, so that you stay signed in and can read your recent chats again after a reload. There are no advertising or tracking cookies.",
+				"Closing the tab does not remove them. Pressing Leave Drift, or deleting your account, removes them all from this browser (the faces where your browser can), also the ones left from earlier visits, except the random number and your sound and photo settings. Clearing this site's data in your browser removes everything, the random number too.",
+			}, Items: []string{
+				"Your login and your card (with your email, for members), so that coming back is one tap.",
+				"Copies of your recent private chats: up to 30, each with the other person's card and the last 100 messages. Only chats from the last 7 days are shown. Photos and voice notes are kept only as links, not the files themselves.",
+				"For members, the newest 30 letters you received.",
+				"The nicknames you gave people, the people you blocked (so you can unblock them), and which view-once photos you opened.",
+				"Your sound settings, and the blur and view-once switches for sending photos.",
+				"The tab you were on and the chat you had open, so that a reload brings you back. Only that browser tab keeps them, until it is closed or your session ends.",
+				"The random number described above, used to recognise someone banned who comes back.",
+				"The faces of the people you saw, which your browser keeps in its cache, with each person's name in the web address. Leave Drift and deleting your account empty that cache, where your browser can; clearing this site's data always does.",
 			}},
 			{H2: "Counting what gets used", Body: []string{
 				"To learn which parts of Drift people use, the page counts taps on some buttons and tabs by name only (for example \"opened the Rooms list\"), and reports errors in its own code. These counts say nothing about who you are: no account, no IP address, no cookie, and nothing you typed. They are kept for at most a day for taps, and until our server restarts for errors.",

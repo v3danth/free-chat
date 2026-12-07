@@ -43,6 +43,47 @@ export default [
     assert(!(await user.page.locator('.desk').count()), 'a non-staff user got the desk');
   }),
 
+  test('card sheet: staff see Unmute in place of Mute on someone muted', onFakeDesk(['PERSON-12']), async (t) => {
+    const { p, d } = await staff(t, 'Ari', 'moderator', '/');
+    p.expectHttpError('/admin/mutes');
+    await seen(p.page, '.tonight-head');
+    const openCard = (id) => p.page.click(`[data-key="card-${id}"]`);
+    const onSheet = (selector) => `dialog[open] .mod-box ${selector}`;
+    t.step('Mute waits, off, for the list of who is muted');
+    let answer;
+    const held = new Promise((resolve) => { answer = resolve; });
+    await p.page.route('**/admin/mutes', async (route) => { await held; await route.fallback(); });
+    await openCard(10);
+    await seen(p.page, onSheet('button[disabled][aria-busy="true"]'), { text: 'Mute 30 min' });
+    answer();
+    await p.page.click(onSheet('[data-key="mute-10"]'));
+    await toastSeen(p.page, 'maya is muted for 30 minutes.');
+    await p.page.unroute('**/admin/mutes');
+    t.step('the next open says until when, with Unmute in place of Mute');
+    await openCard(10);
+    await seen(p.page, onSheet('.muted-until'), { text: 'Muted until' });
+    assert(!(await p.page.locator(onSheet('[data-key="mute-10"]')).count()), 'Mute showed beside Unmute');
+    await p.page.click(onSheet('[data-key="unmute-10"]'));
+    await toastSeen(p.page, 'maya can write again.');
+    assert(d.requests.includes('POST /admin/users/10/unmute'), 'Unmute sent nothing');
+    t.step('unmuted: the card offers Mute again');
+    await openCard(10);
+    await seen(p.page, onSheet('[data-key="mute-10"]'));
+    await p.page.keyboard.press('Escape');
+    await unseen(p.page, 'dialog[open]');
+    t.step('a mute given somewhere else shows too');
+    d.mutes.push({ user_id: 11, until: new Date(Date.now() + 20 * 60_000).toISOString() });
+    await openCard(11);
+    await seen(p.page, onSheet('[data-key="unmute-11"]'));
+    await p.page.keyboard.press('Escape');
+    await unseen(p.page, 'dialog[open]');
+    t.step('the list fails to load: a toast says so, and Mute shows');
+    d.fail = { '/admin/mutes': 500 };
+    await openCard(12);
+    await toastSeen(p.page, 'Could not load who is muted.');
+    await seen(p.page, onSheet('[data-key="mute-12"]'));
+  }),
+
   test('desk: pages load, come up empty, fail and try again', onFakeDesk([
     'DESK-5', 'DESK-6', 'DESK-7', 'DESK-8',
   ]), async (t) => {
@@ -168,6 +209,56 @@ export default [
     await deskTab(p.page, 'Audit log');
     await row(p.page, 'troll').locator('button', { hasText: 'Unban' }).click();
     await toastSeen(p.page, 'troll is no longer banned.');
+  }),
+
+  test('desk: an automatic ban on a similar device is listed and can get the full ban', onFakeDesk(['DESK-48']), async (t) => {
+    const { p, d } = await staff(t, 'Vic', 'moderator');
+    const inMinutes = (n) => new Date(Date.now() + n * 60_000).toISOString();
+    // Drift banned these three by itself, for at most 7 days: twin matched
+    // a permanent ban, echo a 30-day one, shadow one that ends sooner.
+    const autoBanned = { last_seen: inMinutes(-10), signal: 'print', until: inMinutes(7 * 1440) };
+    d.evasion.push(
+      { ...autoBanned, user_id: 45, name: 'twin', banned_user_id: 30, banned_name: 'troll', banned_until: '9999-12-31T00:00:00Z' },
+      { ...autoBanned, user_id: 46, name: 'echo', banned_user_id: 31, banned_name: 'spammer', banned_until: inMinutes(30 * 1440) },
+      { ...autoBanned, user_id: 47, name: 'shadow', banned_user_id: 32, banned_name: 'flooder', until: inMinutes(180), banned_until: inMinutes(180) },
+    );
+    await deskTab(p.page, 'People online');
+    const item = (name) => p.page.locator(`${deskMain} .evasion li`, { hasText: name });
+    const banLikeButton = (name) => item(name).locator('button', { hasText: 'Same ban as' });
+    const bansSent = () => d.requests.filter((r) => /^POST \/admin\/users\/\d+\/ban$/.test(r)).length;
+    t.step('each automatic ban says until when; only a shorter one than the ban it matched offers more');
+    await seen(p.page, `${deskMain} .evasion`, { text: 'Possible ban evasion (5)' });
+    for (const name of ['twin', 'echo', 'shadow']) {
+      const text = await item(name).textContent();
+      assert(text.includes(`${name} · Similar device to banned`) && text.includes('banned automatically until'), `${name}: ${text}`);
+    }
+    await seen(item('twin'), 'button', { text: 'Same ban as troll' });
+    await seen(item('echo'), 'button', { text: 'Same ban as spammer' });
+    assert(!(await banLikeButton('shadow').count()), 'a ban as long as the one it matched offered more');
+    assert(!(await item('lookalike').locator('button').count()), 'a hint that is not a ban offered a ban');
+    assert(!(await item('lookalike').textContent()).includes('banned automatically'), 'a hint said it was banned');
+    t.step('it asks first; Cancel sends nothing');
+    await banLikeButton('twin').click();
+    await seen(p.page, 'dialog[open]', { text: 'Give twin the same ban as troll?' });
+    const before = bansSent();
+    await p.page.locator('dialog[open] button', { hasText: 'Cancel' }).click();
+    await unseen(p.page, 'dialog[open]');
+    assert(bansSent() === before, 'Cancel still sent the ban');
+    t.step('confirmed: a permanent ban stays permanent, and the row leaves the box');
+    await banLikeButton('twin').click();
+    await p.page.locator('dialog[open] button.danger', { hasText: 'Ban twin' }).click();
+    await toastSeen(p.page, 'twin now has the same ban as troll.');
+    const forTwin = d.bans.at(-1);
+    assert(forTwin.user_id === 45 && forTwin.permanent === true && forTwin.minutes === undefined && forTwin.ip === false, `ban sent: ${JSON.stringify(forTwin)}`);
+    await seen(p.page, `${deskMain} .evasion`, { text: 'Possible ban evasion (4)' });
+    assert(!(await item('twin').count()), 'twin is still in the box');
+    t.step('a timed ban is copied in minutes, to the end of the one it matched');
+    await banLikeButton('echo').click();
+    await p.page.locator('dialog[open] button.danger', { hasText: 'Ban echo' }).click();
+    await toastSeen(p.page, 'echo now has the same ban as spammer.');
+    const forEcho = d.bans.at(-1);
+    assert(forEcho.user_id === 46 && !forEcho.permanent && forEcho.minutes > 30 * 1440 - 10 && forEcho.minutes <= 30 * 1440, `ban sent: ${JSON.stringify(forEcho)}`);
+    await seen(p.page, `${deskMain} .evasion`, { text: 'Possible ban evasion (3)' });
   }),
 
   test('desk: a second tab takes over from the desk', onFakeDesk(['SESSION-8', 'SCREEN-16', 'SCREEN-17']), async (t) => {

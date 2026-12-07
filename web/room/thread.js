@@ -199,8 +199,8 @@ function dmComposer(peerId, c) {
 }
 
 // openLeave is the sheet behind Leave: the way out spelled out. The white
-// button blocks and ends the chat at once, with Undo for a slip; report
-// sits apart below it.
+// button blocks and closes the chat at once, and its toast's Undo brings
+// the chat back for a slip (leaveAndBlock); report sits apart below it.
 function openLeave(peerId) {
   const peer = (state.convos.get(peerId) ?? pastConvo(peerId)).peer;
   const item = (label, onPick, cls = '') => h('button', { class: `sheet-item ${cls}`, type: 'button', onclick: () => { d.close(); onPick(); } }, label);

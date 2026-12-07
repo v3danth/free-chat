@@ -100,3 +100,24 @@ func NoStore(next http.HandlerFunc) http.HandlerFunc {
 		next(w, r)
 	}
 }
+
+// ClearSiteCache asks the browser to empty this site's HTTP cache when
+// this answer arrives (Clear-Site-Data). Leave and deleting an account
+// need it: the cache keeps a face for everyone the person saw, with their
+// name in its address, which the next person on a shared computer could
+// read. Only the cache: local storage keeps the device number that
+// recognises a banned browser. A browser that does not know the header
+// ignores it. Call it before the status is written.
+func ClearSiteCache(w http.ResponseWriter) {
+	w.Header().Set("Clear-Site-Data", `"cache"`)
+}
+
+// AlwaysClearSiteCache is ClearSiteCache on every answer of next, a
+// refusal too. Leave uses it, since the page leaves whatever the server
+// says.
+func AlwaysClearSiteCache(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ClearSiteCache(w)
+		next(w, r)
+	}
+}

@@ -24,7 +24,7 @@ import { addFeed, redrawFeed } from '../room/feed.js';
 import { announceKnock } from '../room/knocks.js';
 import { isRoomVisible, isViewing, refreshCounts, renderTabs, restorePlace } from '../room/layout.js';
 import { keepLetter } from '../room/letters.js';
-import { markPeopleStale, refreshPerson } from '../room/people.js';
+import { markPeopleStale, refreshPerson, refreshSheetKnock } from '../room/people.js';
 import { openReconsider } from '../room/reconsider.js';
 import { enterRooms, followRooms, forgetLine, keepHistory, keepLine } from '../room/rooms.js';
 
@@ -81,6 +81,9 @@ const HANDLERS = {
     // The desk is not redrawn on hello: only its people list and the count
     // in its top bar follow the room.
     else refreshCounts();
+    // A card sheet is not part of the room, so a redraw keeps it open; the
+    // server does not send again what changed while I was away.
+    refreshSheetKnock();
     refreshDeskPeople();
   },
 

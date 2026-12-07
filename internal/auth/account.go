@@ -69,7 +69,14 @@ func AccountRoutes(mux *http.ServeMux, svc *Service, accounts AccountRemover, ip
 			httpx.Error(w, err)
 			return
 		}
-		httpx.NoContent(w, svc.DeleteAccount(r.Context(), id, in.Name, accounts))
+		if err := svc.DeleteAccount(r.Context(), id, in.Name, accounts); err != nil {
+			httpx.Error(w, err)
+			return
+		}
+		// Only once the account is gone: after a refusal, such as a
+		// mistyped name, the person is still signed in and using the cache.
+		httpx.ClearSiteCache(w)
+		w.WriteHeader(http.StatusNoContent)
 	}))
 }
 

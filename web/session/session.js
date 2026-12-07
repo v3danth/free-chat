@@ -4,12 +4,12 @@
 // session without importing the screens.
 
 import { api } from '../core/api.js';
-import { ACCOUNT_KEYS, TOKEN_KEY } from '../core/keys.js';
-import { draftFromProfile, forgetProfile, rememberProfile } from './profile.js';
+import { PLACE_KEY, TOKEN_KEY, isAccountKey } from '../core/keys.js';
+import { draftFromProfile, rememberProfile } from './profile.js';
 import { renderEnter } from '../core/redraw.js';
 import { closeSocket } from '../core/socket.js';
 import { enterDraft, photos, state } from '../core/state.js';
-import { writeJSON, writeStore } from '../core/store.js';
+import { storedKeys, writeStore } from '../core/store.js';
 
 // Tabs share one login, and the server keeps one socket per person, so two
 // live tabs would keep replacing each other. The tab used last takes the
@@ -35,7 +35,7 @@ export function dropToken() {
 export function endSession(message, { forget = false } = {}) {
   if (forget && state.me) {
     signOut();
-    forgetDevice(state.me.id);
+    forgetDevice();
     tabChannel?.postMessage('left');
   }
   closeSocket();
@@ -52,7 +52,15 @@ export function endSession(message, { forget = false } = {}) {
   state.openedByThem.clear();
   photos.clear();
   location.hash = '';
+  forgetPlace();
   renderEnter(message);
+}
+
+// forgetPlace drops the tab and open chat this tab saved for a reload
+// (room/layout.js). They belong to the session that ended, and the next
+// sign-in here, maybe by someone else, must not open its chat.
+function forgetPlace() {
+  try { sessionStorage.removeItem(PLACE_KEY); } catch { /* no storage */ }
 }
 
 // signOut asks the server to cancel every token this account holds, so a
@@ -64,10 +72,11 @@ function signOut() {
   api('POST', '/auth/logout').catch(() => { /* offline or already ended: nothing to do */ });
 }
 
-// forgetDevice removes everything this device kept for the account, for
-// people on a shared computer.
-function forgetDevice(userId) {
-  for (const key of ACCOUNT_KEYS) writeJSON(key(userId), null);
-  forgetProfile();
+// forgetDevice removes what this browser kept about everyone who used it
+// here, for people on a shared computer: the card, and every account's
+// chats, letters, nicknames, blocked people and opened view-once photos.
+// The device id and the settings stay (keys.js, isAccountKey).
+function forgetDevice() {
+  for (const key of storedKeys()) if (isAccountKey(key)) writeStore(key, null);
   Object.assign(enterDraft, draftFromProfile(null, null));
 }

@@ -9,7 +9,7 @@ import { chipGroup, closeButton, confirmDialog, dialog, errorState, formSheet, w
 import { $, debounce, focusedKey, h, icon, refocus, toast } from '../core/dom.js';
 import { deskOverview } from './overview.js';
 import { isOverdue, oldest, queueOrder } from './queue.js';
-import { banUser, dismissReports, kickUser, muteUser, removeMedia, removeMessage, unbanUser, unmuteUser } from './moderation.js';
+import { banLike, banUser, dismissReports, fetchMutes, kickUser, muteEnd, muteUser, removeMedia, removeMessage, unbanUser, unmuteUser } from './moderation.js';
 import { avatar, flag, keepPictures, staffBadge, staffRole } from '../ui/person.js';
 import { fetchImage } from '../media/private-image.js';
 import { MAIN_ROOM, conn, isAdmin, onlineByArrival, screen, state } from '../core/state.js';
@@ -26,8 +26,8 @@ let deskTab = 'overview';
 const PEOPLE_SHOWN = 200;
 const PEOPLE_REDRAW_MS = 250;
 let peopleQuery = '';
-// mutedUntil maps the id of everyone muted now to when the mute ends (ms).
-// Mutes are staff-only, so they come from /admin/mutes, not from the cards.
+// mutedUntil maps the id of everyone muted now to when the mute ends (ms),
+// as fetchMutes last loaded it.
 let mutedUntil = new Map();
 // evasion maps an account to the banned account it may be (GET
 // /admin/evasion): a hint for a moderator to look at, never a ban.
@@ -165,8 +165,27 @@ const evasionWords = (s) => (s.signal === 'id'
   ? `Same browser as banned ${s.banned_name}`
   : `Similar device to banned ${s.banned_name}`);
 
-// refreshEvasion loads accounts that may be banned people back, marks
-// them in the list, and lists them all (online or not) above it.
+// hasShorterBan reports whether Drift banned s by itself for less time
+// than the ban s matched: a similar device gets at most 7 days.
+const hasShorterBan = (s) => Boolean(s.until) && Date.parse(s.banned_until) > Date.parse(s.until);
+
+// evasionItem is one account in the evasion box. An account Drift banned
+// by itself on a similar device says until when, as that ban is short;
+// when the ban it matched lasts longer, "Same ban as X" lets a moderator
+// who sees it is the same person make it as long.
+function evasionItem(s) {
+  const banEnd = s.until ? ` · banned automatically until ${new Date(s.until).toLocaleString()}` : '';
+  const label = t('banLike', { banned: s.banned_name });
+  return h('li', {}, h('b', {}, s.name), ` · ${evasionWords(s)} · seen ${clock(Date.parse(s.last_seen) / 1000)}${banEnd}`,
+    hasShorterBan(s) ? [' ', h('button', {
+      class: 'btn sm danger', type: 'button', 'data-key': `ban-like-${s.user_id}`, 'aria-label': `${label}: ${s.name}`,
+      onclick: withEvasionReload(() => banLike({ id: s.user_id, name: s.name }, s)),
+    }, label)] : null);
+}
+
+// refreshEvasion loads accounts that may be banned people back, and the
+// short bans Drift gave similar devices by itself, marks them in the
+// list, and lists them all (online or not) above it.
 async function refreshEvasion(root = document) {
   let suspects;
   try {
@@ -181,26 +200,23 @@ async function refreshEvasion(root = document) {
     box.replaceChildren(suspects.length ? h('div', { class: 'evasion' },
       h('b', {}, `Possible ban evasion (${suspects.length})`),
       h('small', { class: 'muted' }, ' A hint to look at, not proof: a similar device can be someone else.'),
-      h('ul', {}, suspects.map((s) => h('li', {}, h('b', {}, s.name), ` · ${evasionWords(s)} · seen ${clock(Date.parse(s.last_seen) / 1000)}`)))) : '');
+      h('ul', {}, suspects.map(evasionItem))) : '');
   }
   refreshDeskPeople();
 }
+
+// withEvasionReload runs a ban from the evasion box, then reloads the box,
+// so an account a moderator banned leaves it.
+const withEvasionReload = (action) => withBusyButton(async () => { if (await action()) await refreshEvasion(); });
 
 // refreshMutes reloads who is muted and redraws the list. The list works
 // without it, so a failure only says the mute times may be missing.
 async function refreshMutes() {
-  try {
-    const mutes = await api('GET', '/admin/mutes');
-    mutedUntil = new Map(mutes.map((m) => [m.user_id, Date.parse(m.until)]));
-  } catch (ex) {
-    toast(t('loadFailed', { what: 'who is muted', why: asSentence(ex.message) }), true, 'mutes');
-    return;
-  }
+  const mutes = await fetchMutes();
+  if (!mutes) return;
+  mutedUntil = mutes;
   refreshDeskPeople();
 }
-
-// isMutedNow reports whether a mute on person is still running.
-const isMutedNow = (person) => (mutedUntil.get(person.id) ?? 0) > Date.now();
 
 // withMutesReload runs a mute or unmute, then reloads who is muted, so the
 // row shows the new state.
@@ -254,12 +270,12 @@ function personRow(p) {
   const more = [hereFor(p.online_since), ...(p.tags || []), p.location].filter(Boolean).join(' · ');
   const button = (key, label, onclick, cls = 'btn sm') => h('button', { class: cls, type: 'button', 'data-key': `${key}-${p.id}`, 'aria-label': `${label}: ${p.name}`, onclick }, label);
   const role = staffRole(p);
-  const muted = isMutedNow(p);
+  const muteEnds = muteEnd(mutedUntil, p);
   return h('div', {},
     avatar(p, 36),
     h('span', { class: 'grow' },
       h('b', { class: 'who-name', 'data-gender': role ? null : p.gender || null, 'data-role': role }, p.name), ' ', flag(p.country),
-      muted ? [' ', h('span', { class: 'tag muted-until' }, t('mutedUntil', { time: clock(mutedUntil.get(p.id) / 1000) }))] : null,
+      muteEnds ? [' ', h('span', { class: 'tag muted-until' }, t('mutedUntil', { time: clock(muteEnds / 1000) }))] : null,
       evasion.has(p.id) ? [' ', h('span', { class: `tag evasion-tag ${evasion.get(p.id).signal}` }, evasionWords(evasion.get(p.id)))] : null,
       karmaScores.has(p.id) ? [' ', karmaTag(karmaScores.get(p.id))] : null,
       h('br'), h('span', { class: 'muted' }, facts),
@@ -268,7 +284,7 @@ function personRow(p) {
       ? staffBadge(role)
       : h('span', { class: 'row-actions' },
         button('messages', 'See messages', withBusyButton(() => openUserMessages(p))),
-        muted
+        muteEnds
           ? button('unmute', t('unmute'), withMutesReload(() => unmuteUser(p)))
           : button('mute', t('mute30'), withMutesReload(() => muteUser(p))),
         button('kick', t('kick'), withBusyButton(() => kickUser(p))),

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -23,7 +24,9 @@ import (
 const (
 	contextMessages = 10
 	// IP bans are capped: Indian mobile carriers share one IP across many
-	// people (CGNAT), so a long IP ban punishes strangers.
+	// people (CGNAT), so a long IP ban punishes strangers. An automatic ban
+	// on a similar device from a banned network (AutoBan) is capped the
+	// same way, for the same reason.
 	maxIPBan = 7 * 24 * time.Hour
 	maxNote  = 500
 	maxWord  = 64
@@ -116,6 +119,9 @@ type Deps struct {
 	// Devices keeps banned accounts' device signals for moderators
 	// (internal/device); nil keeps none.
 	Devices Devices
+	// Letters drops a banned account's letters still on their way
+	// (internal/letters); nil drops none.
+	Letters Letters
 	// Karma records moderation outcomes for trust scores; nil records
 	// nothing. Scores reads them for the desk.
 	Karma  KarmaRecorder
@@ -134,6 +140,24 @@ func (s *Service) karma(user uint64, e karma.Event) {
 	}
 }
 
+// dropPendingLetters deletes the letters userID wrote that have not
+// arrived. A letter lands hours after it is written, so without this a
+// person banned for harassing someone would still reach them. Call it
+// after SetBan: letters.Send refuses a banned writer, so no letter can
+// slip in after the drop. A failed drop is logged, not returned: the ban
+// already stands, letters.Due holds the letters back while it runs, and
+// the janitor's next sweep deletes them (letters.DropPendingFromBanned).
+// An error would only make a moderator send the ban again, which counts
+// it twice in karma and the audit log.
+func (s *Service) dropPendingLetters(ctx context.Context, userID uint64) {
+	if s.Letters == nil {
+		return
+	}
+	if err := s.Letters.DropPendingFrom(ctx, userID); err != nil {
+		slog.Warn("drop banned writer's letters", "user", userID, "err", err)
+	}
+}
+
 // KarmaScores reads trust scores for the desk.
 type KarmaScores interface {
 	Scores(ctx context.Context, users []uint64) (map[uint64]karma.Score, error)
@@ -142,10 +166,17 @@ type KarmaScores interface {
 // Devices is the device-signal store moderation needs.
 type Devices interface {
 	Seen(ctx context.Context, user uint64, s device.Signals) error
-	Ban(ctx context.Context, user uint64, name string, ipHash []byte, until time.Time) error
+	// Ban lists user's devices until until. matched is the banned account
+	// an automatic ban on a similar device matched, or 0.
+	Ban(ctx context.Context, user uint64, name string, ipHash []byte, until time.Time, matched uint64) error
 	Unban(ctx context.Context, user uint64) error
 	Suspects(ctx context.Context) ([]device.Suspect, error)
 	Match(ctx context.Context, s device.Signals, ipHash []byte) (device.Match, bool, error)
+}
+
+// Letters is the letter store moderation needs.
+type Letters interface {
+	DropPendingFrom(ctx context.Context, sender uint64) error
 }
 
 // trustedReporterAge is how old a guest account must be before its reports
@@ -390,8 +421,9 @@ func (s *Service) Unmute(ctx context.Context, actor auth.Identity, userID uint64
 	return s.log(ctx, actor, Action{Action: ActUnmute, TargetUserID: u.ID, TargetName: u.Profile.Name})
 }
 
-// Ban blocks the account (d == 0 is permanent), revokes its sessions, and
-// with ipToo also bans its network for at most maxIPBan.
+// Ban blocks the account (d == 0 is permanent), revokes its sessions,
+// drops the letters it has on their way, and with ipToo also bans its
+// network for at most maxIPBan.
 func (s *Service) Ban(ctx context.Context, actor auth.Identity, userID uint64, d time.Duration, ipToo bool, reason string) error {
 	u, err := s.target(ctx, actor, userID)
 	if err != nil {
@@ -417,12 +449,15 @@ func (s *Service) Ban(ctx context.Context, actor auth.Identity, userID uint64, d
 	}
 	if s.Devices != nil {
 		// The signal outlives the account: a banned guest is deleted after
-		// the retention, but their device stays on the list until the ban ends.
-		if err := s.Devices.Ban(ctx, u.ID, u.Profile.Name, u.IPHash, until); err != nil {
+		// the retention, but their device stays on the list until the ban
+		// ends. A moderator has now decided, so the ban names no match and
+		// leaves the evasion list (AutoBan).
+		if err := s.Devices.Ban(ctx, u.ID, u.Profile.Name, u.IPHash, until, 0); err != nil {
 			return err
 		}
 	}
 	s.Live.Kick(u.ID, "banned", "You have been banned.", until)
+	s.dropPendingLetters(ctx, u.ID)
 	s.karma(u.ID, karma.Banned)
 	if reason != "" {
 		detail += "; " + reason
@@ -450,11 +485,11 @@ func (s *Service) Unban(ctx context.Context, actor auth.Identity, userID uint64)
 // AutoBan bans u at once, with no moderator, when its browser strongly
 // matches a running ban (device.Repository.Match): the same browser, or a
 // similar device on the banned account's network. Moderation is meant to
-// be hands-off, and a banned person back on the same browser is the same
-// person. The new ban ends with the old one, its devices join the list,
-// so the next account is caught too, and the audit log says it was
-// automatic. It reports whether u is now banned. A weak match (a similar
-// device elsewhere) bans no one; EvasionSuspects lists it.
+// be hands-off; autoBanTerms says how long each kind of match is banned.
+// Its devices join the list, so the next account is caught too, its
+// letters on their way are dropped, as Ban drops them, and the audit log
+// says it was automatic. It reports whether u is now banned. A weak match
+// (a similar device elsewhere) bans no one; EvasionSuspects lists it.
 func (s *Service) AutoBan(ctx context.Context, u user.User, signals device.Signals) (bool, error) {
 	if s.Devices == nil || len(signals) == 0 {
 		return false, nil
@@ -463,7 +498,8 @@ func (s *Service) AutoBan(ctx context.Context, u user.User, signals device.Signa
 	if err != nil || !found || u.Role.AtLeast(user.RoleModerator) {
 		return false, err
 	}
-	if err := s.Users.SetBan(ctx, u.ID, &m.Until); err != nil {
+	until, matched, why := autoBanTerms(m, time.Now())
+	if err := s.Users.SetBan(ctx, u.ID, &until); err != nil {
 		return false, err
 	}
 	// Record this browser first: Ban copies the account's recorded
@@ -471,21 +507,39 @@ func (s *Service) AutoBan(ctx context.Context, u user.User, signals device.Signa
 	if err := s.Devices.Seen(ctx, u.ID, signals); err != nil {
 		return true, err
 	}
-	if err := s.Devices.Ban(ctx, u.ID, u.Profile.Name, u.IPHash, m.Until); err != nil {
+	if err := s.Devices.Ban(ctx, u.ID, u.Profile.Name, u.IPHash, until, matched); err != nil {
 		return true, err
 	}
-	why := "same browser as banned " + m.BannedName
-	if m.Kind == device.KindPrint {
-		why = "similar device on the same network as banned " + m.BannedName
-	}
-	s.Live.Kick(u.ID, "banned", "You have been banned.", m.Until)
+	s.Live.Kick(u.ID, "banned", "You have been banned.", until)
+	s.dropPendingLetters(ctx, u.ID)
 	s.karma(u.ID, karma.Banned)
 	return true, s.log(ctx, auth.Identity{}, Action{Action: ActBan, TargetUserID: u.ID, TargetName: u.Profile.Name,
-		Detail: "automatic: " + why + "; until " + m.Until.Format(time.DateTime)})
+		Detail: "automatic: " + why + "; until " + until.UTC().Format(time.DateTime)})
+}
+
+// autoBanTerms is how an automatic ban on m goes: when it ends, the banned
+// account it names for the desk (0 for none), and why, for the audit log.
+// The same browser is the same person, so its ban ends with the old one.
+// A similar device on the banned network may be a stranger with the same
+// phone behind the same shared address, so, like a network ban, its ban
+// lasts at most maxIPBan, and it names the account it matched, so
+// EvasionSuspects lists it for a moderator to make longer. Any kind other
+// than the same browser gets the short ban, so a new kind fails safe.
+func autoBanTerms(m device.Match, now time.Time) (until time.Time, matched uint64, why string) {
+	if m.Kind == device.KindID {
+		return m.Until, 0, "same browser as banned " + m.BannedName
+	}
+	until = m.Until
+	if capped := now.Add(maxIPBan); capped.Before(until) {
+		until = capped
+	}
+	return until, m.BannedID, "similar device on the same network as banned " + m.BannedName
 }
 
 // EvasionSuspects lists recent accounts on a device a banned account used:
-// a signal for a moderator to look at, never acted on by itself.
+// a signal for a moderator to look at, never acted on by itself. It also
+// lists the short automatic bans on a similar device (autoBanTerms), so a
+// moderator can make one as long as the ban it matched.
 func (s *Service) EvasionSuspects(ctx context.Context) ([]device.Suspect, error) {
 	if s.Devices == nil {
 		return []device.Suspect{}, nil

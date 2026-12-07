@@ -76,20 +76,32 @@ type Client struct {
 	rooms   map[uint64]struct{}
 	blocked map[uint64]struct{}
 	spam    spamRecord
+	// sentAway is set when the server ends the session on purpose (Leave,
+	// a new password, a deleted account, a kick or a ban), so the name is
+	// not held for a return that will not come (holdNameLocked).
+	sentAway bool
+	// visitFrom is when this visit began: when this socket connected, or
+	// the socket it took over from while that one was still connected.
+	// heldUntil is when the name hold that was running as the visit began
+	// would have ended (zero: none). holdNameLocked reads both.
+	visitFrom time.Time
+	heldUntil time.Time
 }
 
 func newClient(u user.User, blocked map[uint64]struct{}, conn *websocket.Conn, stats *hubStats, city string) *Client {
+	now := time.Now()
 	c := &Client{
-		uid:     u.ID,
-		city:    city,
-		stats:   stats,
-		conn:    conn,
-		send:    make(chan []byte, sendBuffer),
-		hurry:   make(chan struct{}, 1),
-		user:    u,
-		since:   time.Now(),
-		rooms:   make(map[uint64]struct{}),
-		blocked: blocked,
+		uid:       u.ID,
+		city:      city,
+		stats:     stats,
+		conn:      conn,
+		send:      make(chan []byte, sendBuffer),
+		hurry:     make(chan struct{}, 1),
+		user:      u,
+		since:     now,
+		rooms:     make(map[uint64]struct{}),
+		blocked:   blocked,
+		visitFrom: now,
 	}
 	c.refreshCardLocked()
 	return c

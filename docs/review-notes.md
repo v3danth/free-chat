@@ -4,6 +4,193 @@ A review of what Drift does today. Every item below was checked against
 the code, or seen in the running app; nothing here is a guess. Each says
 what is wrong, why it matters, and the fix.
 
+## Fixed (2026-12-07)
+
+Items keep their numbers from the lists below.
+
+6. **"Enter the room" was below the fold** on the desktop enter screen.
+   The login page redesign took Location and About off the card. The
+   button, now "Enter", shows without scrolling on every tab, on a phone
+   and on a 1366x657 laptop (test ENTRY-28). While checking, a small bug
+   turned up and is fixed: the tag hint ("Tags use letters, numbers...")
+   stayed on screen after the tag was fixed, and sending a half-filled
+   card removed it for good (finding F23, test ENTRY-34).
+
+7. **Undo after Leave and block brought back only the block.** The block
+   still works at once, but now the server keeps the chat for 15 seconds
+   and the page keeps it for the 10 seconds its Undo shows, so Undo
+   brings the chat back as it was on both sides; to the other person it
+   mostly looks like a step away (item 37 lists how they can still
+   tell). Without Undo, their chat ends 15 seconds after the
+   block; if it cannot come back (a page reloaded, or they left), Undo
+   brings it back ended, with Knock again. Blocks from a card or a knock
+   stay final at once. Each Leave and block now has its own toast
+   (finding F31), and an old toast does nothing for the next person to
+   sign in on that page (finding F32). Tests:
+   `TestUndoneLeaveAndBlockKeepsTheChat` and six more in
+   internal/chat/blocks_test.go, and five browser tests in
+   tools/e2e/tests/04-closeness.mjs, from `closeness: Leave and block;
+   Undo brings the chat back as it was` (BLOCK-9) to `closeness: an Undo
+   left by someone who left Drift does nothing for the next person`
+   (BLOCK-13).
+
+8. **A stranger could take the name of someone whose connection
+   dropped.** The server now holds a person's name for the rejoin grace
+   (10 minutes) after their connection drops, as it holds their chats,
+   so nobody else can sign up with it, whatever the case or accents.
+   Leave, a new password, a deleted account, a kick or a ban free the
+   name at once, so "Continue as" after a kick still works, and the load
+   tester and the bot simulator no longer ask for names an earlier run
+   left held. Tests: `TestNameWaitsForItsOwnerThroughTheGrace`,
+   `TestNameIsFreeOnceTheGraceEnds` and `TestLeavingOnPurposeHoldsNoName`
+   (internal/chat), `TestBotLogsOutWhenItsRunEnds` (cmd/simulate), and
+   the browser tests `room: a name waits for its owner while they are
+   away` (SESSION-12), `room: Leave frees the name at once` (SESSION-13)
+   and `staff: a kicked guest comes straight back with Continue as`
+   (SESSION-2).
+   A name is held only after a visit of at least a minute
+   (`NAME_HOLD_AFTER`). At first every drop held it for 10 minutes, so a
+   script that connected for a moment every few minutes could keep any
+   name for good without ever being seen in the room (finding F35). A
+   shorter visit keeps only a hold that was already running, until its
+   old end, so a reload stays safe. Tests: `TestOnlyARealVisitHoldsTheName`
+   (internal/chat) and `TestNameHoldAfter` (internal/config); the
+   trade-off is in item 24.
+
+9. **A similar phone on the same network could be banned for good,
+   automatically.** Now only the same browser copies the first ban's
+   end; a similar device on the banned network is banned for at most 7
+   days, like a network ban. The desk's evasion box lists that short ban
+   with "banned automatically until", and "Same ban as X" lets a
+   moderator give the whole ban, permanent when X's is (the database,
+   now version 14, keeps which ban it matched). Tests:
+   `TestAutoBanCopiesTheWholeBanOnlyForTheSameBrowser`
+   (internal/moderation), `TestSuspectsListsAnAutomaticBanOnASimilarDevice`
+   (internal/device), `TestUpgradeAddsMatchedUser` (internal/database),
+   `TestPrivacySaysASimilarDeviceBanIsShort` (internal/site) and the
+   browser test `desk: an automatic ban on a similar device is listed and
+   can get the full ban` (DESK-48, finding F30). The match itself still
+   works for the whole first ban; that is item 31. A moderator's ban now
+   also reaches the rows of browsers the janitor forgot after the
+   automatic ban, so the box drops the account once a moderator has
+   decided, and no row outlives the new ban (finding F33, tests
+   `TestModeratorBanReachesBrowsersNoLongerRecorded` and
+   `TestSuspectsIgnoresTheMarkOfAnEndedAutomaticBan`).
+
+10. **Letters from a banned person still arrived.** A ban, by staff or
+    automatic, now deletes the letters the person wrote that have not
+    arrived yet, and they stay deleted even if the ban is lifted. The
+    server also refuses a letter from anyone banned, so none slips in
+    while their connection closes; only a letter being handed over at
+    that very moment still arrives. Tests: `TestBannedWritersLetters`
+    (internal/letters) and `TestBanDropsLettersOnTheirWay`
+    (internal/moderation). If deleting the letters fails, the ban still
+    counts in karma, closes the reports and writes its audit row, where
+    before it stopped after the kick; and no letter from someone banned
+    is delivered while the ban runs (finding F34, tests
+    `TestBanKicksEvenWhenLettersFail`, `TestAutoBanIsLoggedEvenWhenLettersFail`
+    and `TestDueHoldsBackABannedWritersLetters`). Item 41 deletes the
+    letters such a failure leaves behind.
+
+11. **The repeat rule skipped anything without words.** Now a message
+    with no letters (a photo, a voice note, or only emoji, numbers or
+    punctuation) is compared by its exact text and photo, and, like
+    "lol", counts only when it is sent again in a row; rooms have been
+    text only since 2026-12-06, so the same photo again can only happen
+    in a close private chat. Emoji are no longer part of a line's words
+    either: a heart and a victory hand were one line (four in turn muted
+    the sender) and six hearts were a pitch, and the app held back a
+    fourth different emoji with "You already sent that" (finding F28).
+    Tests: `TestLineShapeNeedsALetter`, `TestRepeatHash`,
+    `TestWordlessRepeatsMute` and `TestSamePhotoOverAndOverMutes`
+    (internal/chat), and the browser tests `room: lines without words
+    count by their exact text` (COMPOSER-14) and `images: the same photo
+    over and over mutes the sender` (PHOTO-18).
+    `BenchmarkPrivateSpamChecks` went from 1,222 to 1,271 ns a message
+    (median of 6 runs; 824 B and 6 allocations both times).
+
+12. **The privacy page left out past chats kept on the device.** "Stored
+    in your browser" now lists what Drift keeps in the browser: up to 30
+    past chats with their last 100 messages, letters, nicknames, blocked
+    people, opened view-once photos, the settings, the tab's place and
+    the device number. It says Leave removes all of it, earlier visits
+    too, except the device number and the settings, and now Leave really
+    does: it had missed the old notes key since nicknames came, the tab's
+    place, and earlier guest visits, which are other accounts (finding
+    F29). Tests: `TestPrivacyNamesWhatTheBrowserKeeps` (internal/site),
+    the browser test `entry: a guest saves the card, leaves, and signs
+    in` (SESSION-14) and tools/e2e/unit/keys.test.mjs.
+    The list first said it was all the browser keeps, but the browser's
+    own cache also keeps a face for everyone the person saw, for up to a
+    year, with the name in its web address, and Leave did not touch it.
+    Now Leave, and a delete that worked, ask the browser to empty Drift's
+    cache (`Clear-Site-Data: "cache"`; a delete refused for a mistyped
+    name does not, since the person is still signed in), and the page
+    lists the faces (finding F36, tests `TestLogoutRevokesEveryToken`
+    and `TestDeleteAccount` in internal/auth, `TestClearSiteCache` in
+    internal/httpx). A browser that does not support the header keeps
+    them until this site's data is cleared, and the page says so. The
+    page also said face blurring runs on our server and fonts come from
+    Google Fonts; faces are blurred in the browser and the fonts are
+    Drift's own, and the page now says so (finding F37, test
+    `TestPrivacyNamesOnlyTheOtherServicesUsed` in internal/site).
+
+14. **Long staff names broke apart on a phone.** The staff badge fell to
+    a row of its own under a long name, the chat list and chat header
+    hid it, and the person sheet's name ran off the sheet. Now a long
+    name is cut with "..." and the badge always shows whole beside it,
+    on room lines, in the @ list, the chat list and the chat header; the
+    person sheet shows the whole name. A long name also no longer makes
+    a chat wider than a phone screen, which pushed Leave off it (finding
+    F24, test PHONE-14 `phone: a long staff name is cut, never its
+    badge`).
+
+15. **Staff could not unmute from a person's card.** The card sheet now
+    asks the server who is muted each time it opens, and for someone
+    muted it shows "Muted until" with Unmute in place of Mute, as the
+    desk's people list does (the two share one loader). Mute stays off
+    until the answer comes, so it can no longer cut a 24-hour spam mute
+    to 30 minutes by mistake (finding F25, test PERSON-12 `card sheet:
+    staff see Unmute in place of Mute on someone muted`).
+
+16. **An open card sheet kept an old Knock.** The Knock on a card sheet
+    is now drawn again from what the app knows whenever that person
+    changes who can knock, leaves, comes back or knocks on me, on any
+    tab, and again when a dropped connection comes back. Once they leave
+    it reads "Not here now", and the sheet stays open with Block and
+    Report (finding F26, tests PERSON-13 `card sheet: Knock follows
+    their setting, their leaving and coming back, and their knock` and
+    PERSON-14 `card sheet: Knock is right after my connection drops and
+    comes back, and Block keeps their name`). Block on that open sheet
+    saved them as "?" in Blocked people when we had no chat, because the
+    app no longer knew their name. Now the sheet passes on the name it
+    shows (finding F38, checked at the end of the PERSON-14 test).
+
+25. **The Tonight design notes said a chat waits 45 seconds.** The
+    rejoin grace is 10 minutes. flows.md, README.md and figma-handoff.md
+    in docs/design/tonight now say 10 minutes, and so do the mockup pages
+    flows.html and states.html (rebuilt with `node build.mjs`). Their
+    .png pictures still show 45 seconds until someone runs
+    `node shot.mjs`; it was not run now, because it changes every picture
+    in the folder, not only these. SPEC.md gave 45 seconds as the default
+    of `REJOIN_GRACE` too; it now says 10 minutes.
+
+41. **Letters a failed delete left behind arrived once the ban ended.**
+    When deleting a banned person's letters failed, the ban still ran
+    (item 10), and `Due` held their letters back, but only while the ban
+    ran. So when a shorter ban ended, or staff lifted it, the letters
+    arrived after all. The moderator also got an error, and sending the
+    ban again counted it twice in karma and the audit log. Now a failed
+    delete does not fail the ban: the server logs it, and the moderator
+    sees the ban go through. Every janitor sweep (every 10 minutes) now
+    deletes the letters not yet delivered from anyone banned, so a failed
+    delete is tried again (finding F34, tests
+    `TestBanKicksEvenWhenLettersFail` and
+    `TestAutoBanIsLoggedEvenWhenLettersFail` in internal/moderation,
+    `TestDropPendingFromBanned` in internal/letters, `TestSweep` in
+    internal/janitor). Only a ban that ends, or is lifted, before the
+    next sweep still lets them through.
+
 ## Fixed (2026-12-05)
 
 1. **Repeated blocks lowered karma each time.** A block now counts only
@@ -36,64 +223,94 @@ what is wrong, why it matters, and the fix.
 
 ## Fix (deeper review)
 
-8. **A stranger can take the name of someone whose connection dropped**
-   (`internal/chat/online.go:36`). Sign-up refuses a name only while its
-   owner is connected. For the 45 seconds after a connection drops (a
-   reload, a phone changing networks) the name is free. Anyone who signs
-   up with it ends the owner's session (they come back to "pick a new
-   name"), and appears with the same name and the same face, because
-   faces come from the name. The owner's chats end when the 45 seconds
-   are up. Seen in a test: while asha was away, a new guest named asha
-   was accepted, and asha's own reconnect was refused (401). Fix: hold a
-   name for the grace period after its owner leaves, as their chats are.
+20. **Mute from a report can cut a longer mute short**
+    (`internal/moderation/service.go` Mute, `web/desk/desk.js`
+    reportCard). Mute always sets the end to 30 minutes from now, even
+    when a longer mute is running. The spam guard mutes for 10 minutes,
+    1 hour or 24 hours, so "Mute 30 min" on a report about someone muted
+    for 24 hours lets them write again in 30 minutes. The card sheet and
+    the desk's people list now show Unmute instead of Mute for someone
+    muted, but the report queue still offers Mute without knowing. Fix:
+    the server keeps the later end, so a Mute never shortens a mute;
+    Unmute is the way to end one early.
 
-9. **A similar phone on the same network can be banned for good,
-   automatically** (`internal/moderation/service.go:458`,
-   `internal/device/device.go:145`). The automatic ban on a "similar
-   device" match (same screen, time zone, languages, cores and platform,
-   from the same IP address) copies the old ban's end, which can be
-   forever. Phones of the same model in one city share those traits, and
-   mobile carriers and campus Wi-Fi put many people behind one address.
-   So an innocent person can be banned for good with no human ever
-   looking, and their own browser then joins the banned list. Bans by
-   network are capped at 7 days for exactly this reason (the privacy page
-   says so). Fix: a ban from a similar-device match lasts at most 7 days,
-   like a network ban, and shows in the desk's evasion box so a moderator
-   can make it longer; only the same browser copies the full ban.
+21. **A kicked or banned person can still send for a moment**
+    (`internal/chat/moderation.go:11`, `internal/chat/client.go:185`). A
+    kick or ban stops what the server sends them, but the server keeps
+    running their commands until the socket really closes, after the last
+    frames are written. A normal app closes at once, but one built to stop
+    reading can keep it open for about 10 seconds (the write time limit)
+    and still post to the room and send private messages meanwhile.
+    Letters are safe: the server refuses a letter from anyone banned.
+    Fix: once a client is closed, drop its commands (check `c.closed` at
+    the top of `handle`).
 
-10. **Letters from a banned person still arrive**
-    (`internal/letters/letters.go:68`). A letter arrives 6 hours after it
-    is written, and banning the writer does not stop it. Someone banned
-    for harassing a person can still reach them hours later. Fix: delete
-    the writer's undelivered letters when they are banned.
+22. **A ban leaves the banned person's chats and letter offers in place**
+    (`internal/chat/lifecycle.go:102`, `internal/chat/ended.go:64`). A ban
+    only disconnects the person, so their private chats wait for them as
+    after a dropped connection (`REJOIN_GRACE`, 10 minutes by default).
+    When the chats end, both sides get the usual 24 hours to write each
+    other one letter. So a member banned for an hour for harassing someone
+    can write them a letter once the ban ends, and a member banned for
+    less than 10 minutes who signs back in gets their chats back. Fix: when
+    a ban lands, end the person's chats at once with no letter offer (a
+    new call on the moderation `Live` interface).
 
-11. **The repeat rule skips anything without words**
-    (`internal/chat/safety.go:214`). Photos, GIFs, voice notes, and lines
-    of only emoji, numbers or punctuation have no "shape", so they never
-    count as repeats. One uploaded picture (an advert, or something nasty)
-    can be posted to the room 30 times a minute without a mute, and so
-    can a line of three fire emoji. Seen in a test: three fire emoji,
-    "1234567" and "!!!" all have an empty shape. Fix: when a message has no words, compare its exact
-    text and its picture instead, with the short-line rule (only copies
-    in a row count).
+23. **Leave and a kick keep the person's chats waiting for 10 minutes**
+    (`internal/chat/lifecycle.go` holdChatsLocked). When someone presses
+    Leave or is kicked, their private chats still wait the rejoin grace,
+    as if their connection had only dropped. For up to 10 minutes the
+    other side sees them "stepped away", and every message to them is
+    refused with "they stepped away for a moment", though they are gone.
+    Seen in a test: after a logout and after a kick, the hub still held
+    the chats. A ban is item 22. Fix: end the chats at once after Leave
+    and a kick, with the usual letter offer. A new password must keep
+    them, because that tab comes straight back, and it ends the session
+    through the same hook as Leave (`SignOut`), so the hook needs to know
+    which one it is.
 
-12. **The privacy page leaves out past chats kept on the device**
-    (`internal/site/legal.go:129`). It says the browser keeps "your
-    session and a few settings". In fact Drift keeps up to 30 past private
-    chats there (100 messages each, for 7 days), with notes, letters and
-    the block list, until Leave is pressed. Fix: say so, and say that
-    Leave wipes them.
+28. **A browser that blocks site data gets a blank page**
+    (`web/core/store.js` readStore and writeStore). They read
+    `localStorage` in a default parameter, which runs before their `try`.
+    Chrome and Firefox throw on that read when someone blocks site data
+    for Drift, so the first read as the page loads (the saved login, in
+    `web/core/state.js`) throws and nothing is drawn. Seen on 2026-12-07
+    in a test browser where reading `localStorage` throws: no enter card,
+    only the error. Fix: read `localStorage` inside the `try` and drop
+    the `store` parameter, which no caller passes. Drift then works with
+    nothing saved, and the person signs in on each visit.
+
+29. **Earlier guest visits stay in the browser until Leave**
+    (`web/core/keys.js`, `web/room/convos.js`). A guest who comes back
+    after the 24-hour login is a new account, and nothing removes the old
+    account's chats, nicknames, blocked list and opened photos unless
+    Leave is pressed (found with item 12). So a guest who comes every day
+    leaves one more account behind each day, and each can hold 30 chats
+    of 100 messages. A browser keeps about 5 MB for a site; once that is
+    full, `writeStore` drops new writes without a word, so new chats stop
+    being kept. Fix idea: keep the account id with the saved card, and
+    when another account signs in after a guest, remove that guest's
+    keys. Nobody can sign in as that guest again, since its login is
+    gone from this browser.
+
+31. **A stranger with the same phone on a shared address is still banned
+    again and again** (`AutoBan` in `internal/moderation/service.go`,
+    `Match` in `internal/device/device.go`). Item 9 made each automatic
+    ban on a similar device last at most 7 days and put it in front of a
+    moderator. But the match itself works for as long as the first ban
+    runs, and it checks the address the account signed up from, not the
+    one it connects from (`users.ip_hash` is set only at sign-up). So on
+    a shared fixed address, such as campus Wi-Fi or an office, every new
+    guest account with that phone model is banned on arrival while the
+    first ban runs. A member who signed up there is banned for 7 more
+    days each time they come back after a ban ends, from any network.
+    And a moderator's Unban is undone at their next connect. Fix, for the
+    owner to choose: (a) let a similar device on a banned network match
+    only in the first 7 days of the ban, like a network ban, and be only
+    a hint after that; or (b) let a moderator's Unban keep that account
+    from being matched on a similar device again.
 
 ## Improve
-
-6. **"Enter the room" is below the fold** on the desktop enter screen,
-   after the optional fields. Fold tags, location and about under "More
-   about you (optional)", so the button is in view on the screen where
-   people decide to join.
-
-7. **Undo after the panic exit brings back only the block**, not the
-   chat. Keep the chat for the few seconds the Undo is shown, so a mis-tap
-   costs nothing.
 
 13. **Karma can be farmed, or turned on someone, with extra accounts.**
     Nothing acts on karma yet, so this matters once something does. With
@@ -107,6 +324,192 @@ what is wrong, why it matters, and the fix.
     time online far fewer points than what other people do for you; and
     let blocks from brand-new guests count less, as auto-hide already does
     for reports (it ignores guests younger than 30 minutes).
+
+17. **A waiting knock cuts off a long name on a phone**
+    (`web/room/thread.js` knockPanel, `.knock-from b` in style.css). Its
+    first line ("You knocked on {name}", or "{name} knocked") cannot
+    wrap, because names have no spaces, so the end of a long name is
+    hidden at the edge of the screen. Seen with a 32-character name at
+    375 px. Fix: let that line break anywhere (`overflow-wrap: anywhere`),
+    as the person sheet's name now does.
+
+18. **A second room line from the same person starts 4 px to the right
+    of the first** (`web/v2.css:238-239`). v2.css makes both the face
+    (`.line .avatar`) and the space that stands in for it on later lines
+    (`.avatar-gap`) 36 px. But feed.js draws the face with an inline size
+    of 32 px (`avatar(person, 32)`), which wins, and the space stays 36
+    px. Measured with the app's CSS: the text starts at 60 px on the first
+    line and 64 px on the next. Fix: one size for both.
+
+19. **Unmute on someone who is not muted still tells them a mute was
+    lifted** (`internal/moderation/service.go` Unmute,
+    `internal/chat/staff_hooks.go` Hub.Unmute). The server does not
+    check that a mute is running: the person gets "A moderator lifted
+    your mute. You can write again." and the audit log gets an Unmute
+    row. The card sheet and the desk now offer Unmute only while a mute
+    runs, so this happens only when a mute ends between loading the list
+    and the tap. Fix: when no mute is running, send no notice and write
+    no audit row.
+
+24. **Someone can be kept from their own name for up to 10 minutes.**
+    The server now holds a name while its owner may come back (item 8),
+    and it cannot tell the owner from a stranger. So a guest who starts
+    again as a new card with the same name is refused with "someone here
+    is using that name" until the rejoin grace ends: after their 24-hour
+    login ran out and their connection then dropped, on a second device,
+    or after clearing the browser. Before, they got the name at once and
+    their old session ended. Fix idea: let "Continue as" send the old
+    login, even one that has run out, as proof that this is the person
+    the name waits for, and give the name to them.
+    The other side of `NAME_HOLD_AFTER` (item 8, finding F35): a first
+    visit shorter than a minute holds no name, so if that first
+    connection drops, a stranger can take the name before its owner is
+    back. A reload later in the visit stays safe: a new tab or socket
+    that takes over goes on with the same visit, and a short return
+    after a drop keeps the hold that was running. Staff cannot see which
+    names are held; a count on the desk's overview page would help.
+
+26. **Finding a line's words is most of the cost of the spam checks**
+    (`lineShape` in `internal/chat/safety.go`). Every room line, private
+    message and letter runs it. For a 14-word pitch it takes about 890 ns
+    of the 1,271 ns that `BenchmarkPrivateSpamChecks` measures, and 5 of
+    its 6 allocations: `filter.Normalize` lowers the case and splits the
+    words, then `strings.Map`, `strings.Fields` and `strings.Join` go
+    over the line again. Fix idea: one pass that writes the words
+    straight into one buffer, checked with that benchmark.
+
+27. **The repeat rule can still be dodged by a client that is not the
+    app.** It can change a line a little (two fire emoji, then three),
+    take turns between two lines, or upload the same picture again to
+    get a new id (uploads are limited to 20 per 10 minutes). Lines with
+    words have the same weak spot ("lol", "loll"), and the rate limit
+    still holds everyone to 30 lines a minute. Fix idea, only if this is
+    seen: compare pictures by a hash of the file; that needs the
+    picture's row before the rate limit, so one more database read for
+    every photo sent. And if a "send again" photo button ever comes
+    back, it needs the same check as the message box, or people will be
+    muted with no warning.
+
+30. **The Leave Drift sheet does not say what this browser forgets**
+    (`leaveDriftHelp` in `web/core/words.js`). It says "Your chats end
+    for everyone. A guest card is gone for good." But Leave also removes
+    past chats, nicknames, the blocked list and the letters a member
+    received, which the server never sends again. Since item 12 it does
+    so for every card kept in this browser, so someone who shares a
+    computer can lose letters when another person presses Leave. Fix: add
+    one plain line, such as "This browser forgets your past chats,
+    letters, nicknames and blocked list."
+
+32. **Lifting a ban leaves the automatic bans it caused** (`Unban` in
+    `internal/moderation/service.go`). Unban drops only that account's
+    devices. Accounts Drift banned by itself for matching it stay banned:
+    a similar device for up to 7 days, the same browser until the old
+    end, which can be forever. The similar-device ones also leave the
+    desk's evasion box, which lists them only next to a running ban. So a
+    ban lifted as a mistake still keeps the same person, or a stranger
+    with the same phone, out, and only the audit log shows it. Fix idea:
+    keep which ban every automatic ban came from, and when a ban is
+    lifted, offer to lift those too.
+
+33. **A ban through an alt's browser does not show in the evasion box**
+    (`Match` in `internal/device/device.go`). A browser that matches the
+    copied browser id of an alt Drift banned for at most 7 days gets
+    that alt's short ban, with nothing to say which first ban it came
+    from. Match prefers a browser id over a similar device, so this
+    happens even on the first account's own network. The ban shows only
+    in the audit log, so "Same ban as" cannot reach it. Fix idea: when
+    the matched row names a first ban, the new ban names the same one,
+    so the box lists it too.
+
+34. **"Same ban as" counts a second karma ban** (`Ban` in
+    `internal/moderation/service.go`). An account Drift banned by itself
+    gets karma "banned" (-100). When a moderator then gives it the whole
+    ban, it gets a second one: -200 for one ban. Nothing acts on karma
+    yet, but the desk shows the score. Fix idea: do not count "banned"
+    again for an account that is banned already.
+
+35. **"Same ban as" works out the length on the moderator's clock**
+    (`banLike` in `web/desk/moderation.js`). The desk turns the first
+    ban's end into minutes with the browser's clock, and sends anything
+    longer than the server's longest timed ban (a year) as permanent. A
+    clock that is off by some minutes moves the end by that much, and a
+    ban of almost exactly a year can become permanent. If the first ban
+    ends while the confirm is open, the server's raw "send minutes (1 to
+    525600)" message shows. Fix idea: a server route that copies the
+    matched ban itself, from `banned_devices`.
+
+36. **A moderator's ban writes its end in the server's local time**
+    (`Ban` in `internal/moderation/service.go`). The audit log says
+    "until 2026-12-14 14:22:48" with no time zone. A timed ban and the
+    network ban use the server's own zone, while a permanent ban and an
+    automatic ban use UTC, as the database does. On a server set to UTC
+    they agree; on any other they are hours apart. Fix: write every end
+    in UTC.
+
+37. **While Leave and block can be undone, the person blocked can still
+    tell it was a block** (`internal/chat/blocks.go`,
+    `internal/chat/private.go` and `register` in
+    `internal/chat/lifecycle.go`). For those 15 seconds their page says
+    the blocker stepped away, but four things are not like a real step
+    away. This is not new: before item 7, the chat ended at once. Each
+    needs its own fix:
+    - A message gets "this person is not available", and Get closer gets
+      "you need an open chat with them first". After a real step away,
+      both get "they stepped away for a moment". Fix: give the
+      stepped-away refusal (`errAway`) in `reachableLocked` and
+      `openPeerLocked` while `Hub.held` has their chat.
+    - A reload shows the chat ended, because `register` lists only the
+      chats in `h.doors`. After a real step away, the chat is listed as
+      away with their card. Fix: list a kept chat to the person blocked
+      the same way, from `Hub.held`. Then Undo could also take the
+      person blocked back on a new connection, which item 39 rules out
+      today.
+    - If they block back, `settleHold` sends them `door_closed` (`left`)
+      at once. A block on someone who really stepped away sends only a
+      leave. Fix: do not send it when their own block took the kept
+      chat; their page has already ended it.
+    - The chat ends exactly 15 seconds later and, between members, with
+      no letter offer. A real step away ends 10 minutes after the drop,
+      and between members it offers a letter. This one cannot be hidden
+      without keeping the chat for the whole rejoin grace and, between
+      members, offering a letter.
+
+38. **Undo after Leave and block does not bring back a letter from an
+    earlier chat** (`block` in `internal/chat/blocks.go`). A block drops
+    the notes that let two members write one letter after a chat ended
+    (`forgetEndedLocked`), and Undo does not put them back. This only
+    matters when the same two members had another chat that ended less
+    than a day before. Fix: drop the notes only when the kept chat really
+    ends (`settleHold`). Also, if the server stops during the 15 seconds,
+    that block is never counted in karma. Counting it at shutdown first
+    needs a new shutdown order. `run` in cmd/server/main.go does not wait
+    for `Hub.Close`: net/http starts it in a goroutine and moves on, and
+    the database closes when `run` returns. The karma recorder also stops
+    on the signal, before the hub closes. So the recorder needs its own
+    context, stopped and drained after the hub has closed and before the
+    database closes, like `message.Writer` and `user.LastSeen`, and `run`
+    must wait for `Hub.Close`. Only then can `Hub.Close` count each kept
+    block that was new (`takeHoldLocked` and `karmaBy`; not
+    `settleHold`, which takes `h.mu`, and `Close` already holds it). The
+    same order already loses the time-online karma of everyone still
+    connected when the server stops: their sockets close, and the time is
+    counted after the recorder has stopped.
+
+39. **Undo after the blocker's own connection came back brings the chat
+    back ended** (`unblock` in `internal/chat/blocks.go`). The server
+    gives the chat back only to the same two connections. If the
+    blocker's phone loses its connection and gets it back within the 10
+    seconds, the page still has the chat, but Undo brings it back ended
+    and they must knock again. Fix idea: match the blocker by user, not
+    by connection. The other side must stay the same connection, since a
+    reload there has already drawn the chat as ended.
+
+40. **A block from a card or a knock still has no Undo on its toast**
+    (`blockPerson` in `web/room/people.js`). The design says "Blocking
+    always has Undo for 10 seconds" (docs/design/tonight/README.md, rule
+    6, and "Undo toast (block-card)" in flows.md), but that toast says
+    "Undo it in Me, Blocked people." Fix: give the card block the same
+    kept chat and Undo as Leave and block (`undo` on `block`).
 
 ## Checked and fine
 

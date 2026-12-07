@@ -63,9 +63,9 @@ async function blurredCopy(upload, whole) {
 // openSendSheet shows a picked photo at once, drawn from the file, while
 // it shrinks and uploads behind ("Uploading..."), so nobody stares at
 // nothing for the 1-3 seconds an upload takes on a phone. Send waits for
-// the upload. The blur switch makes a blurred copy (in the browser, or by
-// the server's face service), stored next to the original, which only the
-// sender and staff can open; the preview shows exactly what will be sent.
+// the upload. The blur switch makes a blurred copy in the browser, stored
+// next to the original, which only the sender and staff can open; the
+// preview shows exactly what will be sent.
 // Blur fails closed: if it cannot run, the switch turns off and says so.
 // Open once is on by default: the sender chooses to let a photo stay.
 function openSendSheet(file, title, deliver) {

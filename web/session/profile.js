@@ -13,10 +13,6 @@ export function rememberProfile(me) {
   });
 }
 
-export function forgetProfile() {
-  writeJSON(PROFILE_KEY, null);
-}
-
 export const savedProfile = () => readJSON(PROFILE_KEY);
 
 // draftFromProfile prefills the enter card from the last visit on this

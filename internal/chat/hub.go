@@ -112,9 +112,18 @@ type Deps struct {
 	// PresenceEvery batches join, card and leave notices (see presence.go);
 	// zero sends each at once. RunPresence must run when it is set.
 	PresenceEvery time.Duration
-	// RejoinGrace is how long a person's private chats wait for them after
-	// their last socket closes. Zero uses defaultRejoinGrace.
+	// RejoinGrace is how long a person's private chats, and their name,
+	// wait for them after their last socket closes. Zero uses
+	// defaultRejoinGrace.
 	RejoinGrace time.Duration
+	// NameHoldAfter is how long a visit must last before its name waits
+	// for them when it ends (holdNameLocked). Zero uses
+	// defaultNameHoldAfter.
+	NameHoldAfter time.Duration
+	// BlockUndo is how long a chat ended by Leave and block waits for Undo
+	// before the person blocked is told it ended. Zero uses
+	// defaultBlockUndo.
+	BlockUndo time.Duration
 	// Fanout writes every socket from one shared goroutine (fanout.go)
 	// instead of a writer goroutine each; FanoutMode picks io_uring or plain
 	// writes. If the sender cannot start, the hub logs why and uses a
@@ -149,6 +158,14 @@ type Deps struct {
 // covers those; the other person sees they stepped away and can still
 // Leave at any time.
 const defaultRejoinGrace = 10 * time.Minute
+
+// defaultNameHoldAfter is how long someone must be here before their name
+// waits for them. A held name is unseen: it is in no list, so nobody can
+// report it and staff cannot find it. With no minimum, a script that
+// connected for a moment every few minutes kept a name from everyone for
+// as long as it liked. Now it must spend a minute in every ten in the
+// room, where people see it.
+const defaultNameHoldAfter = time.Minute
 
 // Hub is the only mutable shared state for live connections. Everything
 // below mu, including each Client's guarded fields, is accessed with it held.
@@ -189,6 +206,15 @@ type Hub struct {
 	// ago and who still have chats, keyed by user id. Every door's two
 	// people are each in clients or in absent.
 	absent map[uint64]*absence
+	// held keeps the doors Leave and block ended less than BlockUndo ago,
+	// which Undo may still bring back (blocks.go). A held door is not in
+	// doors, so no hello lists it and nothing reaches it.
+	held map[pair]*heldDoor
+	// heldNames keeps, by user id, the name of everyone whose last socket
+	// closed less than RejoinGrace ago after a visit of NameHoldAfter,
+	// unless the server sent them away, so nobody else can sign up with it
+	// meanwhile (IsNameInUse, holdNameLocked).
+	heldNames map[uint64]*nameHold
 	// spamMuted counts each person's spam mutes in a row, keyed by user
 	// id, so a reconnect does not reset it and the next mute is longer.
 	spamMuted map[uint64]spamStrikes
@@ -214,6 +240,18 @@ type absence struct {
 	timer *time.Timer
 }
 
+// nameHold keeps a name for someone who dropped off. It has only the
+// name, not their *Client as absence does: most people who leave get
+// one, so it must cost almost nothing.
+type nameHold struct {
+	name string
+	// until is when the hold ends. A short visit in between may bring the
+	// hold back, but only until then (holdNameLocked).
+	until time.Time
+	// timer frees the name at until.
+	timer *time.Timer
+}
+
 // NewHub starts with the live rooms and their recent messages (newest
 // first, as the repository returns them), so joining never reads the database.
 func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
@@ -229,11 +267,19 @@ func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
 		doors:      make(map[pair]*door),
 		declined:   make(map[pair]uint64),
 		absent:     make(map[uint64]*absence),
+		held:       make(map[pair]*heldDoor),
+		heldNames:  make(map[uint64]*nameHold),
 		spamMuted:  make(map[uint64]spamStrikes),
 		ended:      make(map[uint64][]endedChat),
 	}
 	if h.RejoinGrace <= 0 {
 		h.RejoinGrace = defaultRejoinGrace
+	}
+	if h.NameHoldAfter <= 0 {
+		h.NameHoldAfter = defaultNameHoldAfter
+	}
+	if h.BlockUndo <= 0 {
+		h.BlockUndo = defaultBlockUndo
 	}
 	if d.Fanout {
 		if h.sender = newFanout(&h.stats, d.FanoutMode); h.sender != nil {
@@ -313,9 +359,9 @@ func (h *Hub) run(c *Client, cmd command) error {
 	case dmCmd:
 		return h.sendDM(c, cmd)
 	case blockCmd:
-		return h.block(c, cmd.user)
+		return h.block(c, cmd)
 	case unblockCmd:
-		return h.unblock(c, cmd.user)
+		return h.unblock(c, cmd)
 	case closerCmd:
 		return h.askCloser(c, cmd.user)
 	case tomorrowCmd:

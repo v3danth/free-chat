@@ -7,10 +7,12 @@ import (
 	"github.com/v3danth/free-chat/internal/message"
 )
 
-// Kick shows a notice and disconnects the user if online.
+// Kick shows a notice and disconnects the user if online. Their name is
+// not held (dismissLocked): a kicked person may come straight back with
+// it ("Continue as"), and a banned one cannot come back on this session.
 func (h *Hub) Kick(userID uint64, code, text string, until time.Time) {
 	h.mu.Lock()
-	c := h.clients[userID]
+	c := h.dismissLocked(userID)
 	h.mu.Unlock()
 	if c != nil {
 		c.deliver(noticeFrame(code, text, until))

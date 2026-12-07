@@ -99,12 +99,14 @@ export function staffBadge(role, cls = 'tag staff') {
 // whoName is a person's name. Staff names take the staff colour and badge
 // everywhere, so people can tell who speaks for Drift; anyone else's is
 // coloured by gender only where shownGender allows it. A caller that shows
-// the badge elsewhere passes badge: false.
+// the badge elsewhere passes badge: false. The name has a span of its own
+// (name-text), so a place with one row for it can cut a long name short
+// while the badge after it stays whole (style.css).
 export function whoName(person, tag = 'span', props = {}, { badge = true } = {}) {
   const role = staffRole(person);
   const nick = person.id != null ? nicknameOf(person.id) : '';
   // A nickname is the user's own label; the real name stays beside it.
   const name = nick ? [nick, ' ', h('span', { class: 'real-name' }, person.name)] : [person.name];
   return h(tag, { class: 'who-name', 'data-gender': role ? null : shownGender(person), 'data-role': role, ...props },
-    ...name, badge && role && staffBadge(role));
+    h('span', { class: 'name-text' }, ...name), badge && role && staffBadge(role));
 }

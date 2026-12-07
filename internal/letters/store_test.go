@@ -2,10 +2,13 @@ package letters
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/v3danth/free-chat/internal/database"
 	"github.com/v3danth/free-chat/internal/database/dbtest"
 	"github.com/v3danth/free-chat/internal/id"
 )
@@ -40,5 +43,142 @@ func TestStoreSQL(t *testing.T) {
 	}
 	if due, _ := s.Due(ctx, at.Add(time.Second), []uint64{bo}, 10); len(due) != 0 {
 		t.Fatalf("delivered letter still due: %v", due)
+	}
+}
+
+// TestBannedWritersLetters checks that a ban stops a writer's letters: the
+// ones on their way are dropped and a new one is refused while the ban
+// lasts, but delivered letters and other people's letters stay.
+func TestBannedWritersLetters(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	s := NewStore(db)
+	ann, bo, cy := dbtest.Guest(t, db, "ann", 0), dbtest.Guest(t, db, "bo", 0), dbtest.Guest(t, db, "cy", 0)
+	ids := &id.Generator{}
+	at := time.Now().Add(time.Hour)
+	send := func(from, to uint64) error {
+		return s.Send(ctx, Letter{ID: ids.Next(), SenderID: from, RecipientID: to, SenderName: "x", Body: "hello", DeliverAt: at})
+	}
+	annLetters := func() int {
+		t.Helper()
+		var n int
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM letters WHERE sender_id = ?`, ann).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	if err := send(ann, cy); err != nil {
+		t.Fatal(err)
+	}
+	arrived, err := s.Due(ctx, at.Add(time.Second), []uint64{cy}, 10)
+	if err != nil || len(arrived) != 1 {
+		t.Fatalf("due = %+v, %v", arrived, err)
+	}
+	if err := s.MarkDelivered(ctx, []uint64{arrived[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := send(ann, bo); err != nil {
+		t.Fatal(err)
+	}
+	if err := send(cy, bo); err != nil {
+		t.Fatal(err)
+	}
+
+	banUntil(t, db, ann, time.Now().Add(time.Hour))
+	if err := s.DropPendingFrom(ctx, ann); err != nil {
+		t.Fatal(err)
+	}
+	due, err := s.Due(ctx, at.Add(time.Second), []uint64{bo, cy}, 10)
+	if err != nil || len(due) != 1 || due[0].SenderID != cy {
+		t.Fatalf("due after the ban = %+v, %v; want only cy's letter", due, err)
+	}
+	if n := annLetters(); n != 1 {
+		t.Fatalf("ann has %d letters; the delivered one stays for the janitor", n)
+	}
+
+	// Ann has no letter on its way to cy, so only the ban can refuse this.
+	if err := send(ann, cy); !errors.Is(err, ErrPending) {
+		t.Fatalf("letter from a banned writer: %v", err)
+	}
+	if n := annLetters(); n != 1 {
+		t.Fatalf("a refused letter was stored: ann has %d", n)
+	}
+	banUntil(t, db, ann, time.Now().Add(-time.Hour))
+	if err := send(ann, cy); err != nil {
+		t.Fatalf("a ban that has ended must not stop letters: %v", err)
+	}
+}
+
+// A ban deletes the writer's letters on their way (DropPendingFrom). If
+// that delete failed, Due must still hold the letters back while the ban
+// runs; a writer whose ban is over is not held back.
+func TestDueHoldsBackABannedWritersLetters(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	s := NewStore(db)
+	ann, bo, cy := dbtest.Guest(t, db, "ann", 0), dbtest.Guest(t, db, "bo", 0), dbtest.Guest(t, db, "cy", 0)
+	ids := &id.Generator{}
+	at := time.Now().Add(time.Hour)
+	for _, from := range []uint64{ann, cy} {
+		if err := s.Send(ctx, Letter{ID: ids.Next(), SenderID: from, RecipientID: bo, SenderName: "x", Body: "hello", DeliverAt: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	banUntil(t, db, ann, at.Add(24*time.Hour))      // banned, and the drop never happened
+	banUntil(t, db, cy, time.Now().Add(-time.Hour)) // a ban that is over
+
+	due, err := s.Due(ctx, at.Add(time.Second), []uint64{bo}, 10)
+	if err != nil || len(due) != 1 || due[0].SenderID != cy {
+		t.Fatalf("due = %+v, %v; want only cy's letter", due, err)
+	}
+}
+
+// A ban stands even when its own delete (DropPendingFrom) fails, so the
+// janitor's sweep deletes those letters, or they would arrive once a
+// timed ban ends. It takes only the letters on their way from someone
+// banned at now: delivered letters stay, and so do letters from anyone
+// else, even someone whose ban is over.
+func TestDropPendingFromBanned(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	s := NewStore(db)
+	ann, bo, cy := dbtest.Guest(t, db, "ann", 0), dbtest.Guest(t, db, "bo", 0), dbtest.Guest(t, db, "cy", 0)
+	ids := &id.Generator{}
+	now := time.Now()
+	send := func(from, to uint64) uint64 {
+		t.Helper()
+		l := Letter{ID: ids.Next(), SenderID: from, RecipientID: to, SenderName: "x", Body: "hello", DeliverAt: now.Add(time.Hour)}
+		if err := s.Send(ctx, l); err != nil {
+			t.Fatal(err)
+		}
+		return l.ID
+	}
+	arrived := send(ann, cy)
+	if err := s.MarkDelivered(ctx, []uint64{arrived}); err != nil {
+		t.Fatal(err)
+	}
+	onItsWay, fromCy, fromBo := send(ann, bo), send(cy, bo), send(bo, cy)
+	banUntil(t, db, ann, now.Add(time.Hour)) // banned, and the drop never happened
+	banUntil(t, db, bo, now.Add(-time.Hour)) // a ban that is over
+
+	if n, err := s.DropPendingFromBanned(ctx, now); err != nil || n != 1 {
+		t.Fatalf("dropped %d letters, %v; want 1, ann's letter on its way", n, err)
+	}
+	left, err := database.Collect[uint64](ctx, db, `SELECT id FROM letters ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []uint64{arrived, fromCy, fromBo}; !slices.Equal(left, want) {
+		t.Fatalf("letters left %v, want %v: only %d, ann's letter on its way, goes", left, want, onItsWay)
+	}
+}
+
+// banUntil sets when user's ban ends, as a ban does; a time in the past
+// is a ban that is over.
+func banUntil(t *testing.T, db *sql.DB, user uint64, until time.Time) {
+	t.Helper()
+	if _, err := db.ExecContext(context.Background(), `UPDATE users SET banned_until = ? WHERE id = ?`, database.Time(until), user); err != nil {
+		t.Fatal(err)
 	}
 }

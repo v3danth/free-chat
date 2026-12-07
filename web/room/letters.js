@@ -12,6 +12,8 @@ import { dayLabel } from '../core/time.js';
 import { asSentence, t } from '../core/words.js';
 import { countTap } from '../core/events.js';
 
+// LETTERS_KEEP caps the letters kept on this device; the privacy page
+// (internal/site/legal.go) states the number.
 const LETTERS_KEEP = 30;
 
 export function keepLetter(letter) {

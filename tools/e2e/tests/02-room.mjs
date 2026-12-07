@@ -3,8 +3,8 @@
 
 import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, deliverFrame, dialogOpen, dropSocket, fakeSocketDown, helloCount, leaveDrift, said, sayInRoom, sendRaw, showSide,
-  signUpGuest, waitLive,
+  cardOf, deliverFrame, dialogOpen, dropSocket, fakeSocketDown, guestProof, helloCount, leaveDrift, meName, said, sayInRoom,
+  sendRaw, showSide, signUpGuest, stayForNameHold, tryGuestSignUp, waitLive,
 } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
@@ -123,6 +123,31 @@ export default [
     await a.page.fill('#room-input', 'something new');
     await a.page.press('#room-input', 'Enter');
     await toastSeen(a.page, 'you are muted for now');
+  }),
+
+  test('room: lines without words count by their exact text', ['COMPOSER-14'], async (t) => {
+    const a = await t.person({ label: 'Ola' });
+    t.step('different lines without words all go out');
+    for (const line of ['\u{1F602}', '\u{1F525}', '\u{1F44D}', '!!!']) {
+      await sayInRoom(a.page, line);
+      assert((await a.page.inputValue('#room-input')) === '', `"${line}" stayed in the box`);
+    }
+    assert(!(await a.page.locator('#toasts .toast', { hasText: 'You already sent that' }).count()), 'a different line without words was held back');
+    t.step('the same one a fourth time stays in the box; sent anyway, the server mutes');
+    // A fresh person, so these lines stay under the pace of 5 lines in 5 seconds.
+    const b = await t.person({ label: 'Pia' });
+    const fire = '\u{1F525}\u{1F525}\u{1F525}';
+    for (let i = 0; i < 3; i++) await sayInRoom(b.page, fire);
+    // An invisible character does not make it new: the server drops it first.
+    for (const again of [fire, `${fire}\u{200B}`]) {
+      await b.page.fill('#room-input', again);
+      await b.page.press('#room-input', 'Enter');
+      await toastSeen(b.page, 'You already sent that');
+      assert((await b.page.inputValue('#room-input')) === again, `the held-back line ${JSON.stringify(again)} left the box`);
+      await clearToasts(b.page);
+    }
+    await sendRaw(b.page, { type: 'chat', room_id: 1, content: fire });
+    await toastSeen(b.page, 'you are muted for 10 minutes');
   }),
 
   test('room: links are refused with a warning, the third mutes; numbers are hidden', [
@@ -311,15 +336,62 @@ export default [
     // Tonight is kept current while hidden: a newcomer's face may be asked
     // for while this page is offline on purpose.
     a.expectHttpError('/avatar/');
+    await stayForNameHold(a.page);
     t.step('offline: the reconnect fails while connecting');
     await a.ctx.setOffline(true);
     await dropSocket(a.page);
     await toastSeen(a.page, 'Reconnecting...');
-    t.step('someone takes the guest name while they are away');
-    await until(async () => (await signUpGuest(t.base, '10.250.1.7', { name: a.name }).catch(() => null)), 'the name to be free', 10000);
+    t.step('someone takes the guest name once its wait is over');
+    // The name waits REJOIN_GRACE (4 seconds in this suite) for its owner
+    // first, so the tries before that are refused.
+    await until(async () => (await signUpGuest(t.base, '10.250.1.7', { name: a.name }).catch(() => null)), 'the name to be free', 15000);
     await a.ctx.setOffline(false);
     await seen(a.page, 'form.make-card .error-text', { text: 'someone took your name while you were away, pick another', timeout: 20000 });
   }, { timeout: 60000 }),
+
+  test('room: a name waits for its owner while they are away', ['SESSION-12'], async (t) => {
+    const a = await t.person({ label: 'Kai' });
+    a.expectHttpError('/ws');
+    a.expectHttpError('/me');
+    a.expectHttpError('/avatar/');
+    const watcher = await t.bot('kaiw');
+    // Solved first: the name waits only 4 seconds in this suite, and the
+    // refusal must come inside them.
+    const ip = '10.250.2.7';
+    const proof = await guestProof(t.base, ip);
+    await stayForNameHold(a.page);
+    t.step('offline: the socket drops and stays down');
+    const hellos = await helloCount(a.page);
+    await a.ctx.setOffline(true);
+    await dropSocket(a.page);
+    // Once the room hears they left, the name is held, not online.
+    await watcher.waitFrame('presence', (f) => f.event === 'leave' && f.user_id === a.user.id);
+    t.step('someone asks for the name while they are away');
+    const taken = await tryGuestSignUp(t.base, ip, { name: a.name.toUpperCase() }, proof);
+    assert(taken.status === 409 && taken.data?.error === 'someone here is using that name',
+      `a name was handed out while its owner was away: ${taken.status} ${JSON.stringify(taken.data)}`);
+    assert((await a.api('GET', '/me')).status === 200, 'the session ended while they were away');
+    t.step('back online: the same session and name');
+    await a.ctx.setOffline(false);
+    await until(async () => (await helloCount(a.page)) > hellos, 'the hello after the drop', 20000);
+    assert(await meName(a.page) === a.name, 'came back as someone else');
+  }, { timeout: 60000 }),
+
+  test('room: Leave frees the name at once', ['SESSION-13'], async (t) => {
+    const a = await t.person({ label: 'Lev' });
+    // Solved first, so the sign-up comes well inside the 4 second wait a
+    // dropped connection gets: a name held after Leave would be refused.
+    const ip = '10.250.3.7';
+    const proof = await guestProof(t.base, ip);
+    await stayForNameHold(a.page);
+    const loggedOut = a.page.waitForResponse((r) => r.url().endsWith('/auth/logout'));
+    await leaveDrift(a.page);
+    await seen(a.page, 'form.make-card .error-text', { text: 'You left the room.' });
+    assert((await loggedOut).status() === 204, 'the logout was refused');
+    t.step('someone new takes the name at once');
+    const again = await tryGuestSignUp(t.base, ip, { name: a.name }, proof);
+    assert(again.status === 201, `the name was held after Leave: ${again.status} ${JSON.stringify(again.data)}`);
+  }),
 
   test('room: a second tab takes over, Use here takes it back, Leave ends both', [
     'SESSION-5', 'SESSION-6', 'SESSION-7', 'SCREEN-9', 'SCREEN-14', 'SCREEN-15', 'CONN-10', 'CONN-11',

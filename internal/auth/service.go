@@ -87,10 +87,12 @@ type IPBans interface {
 	IsIPBanned(ctx context.Context, ipHash []byte) (bool, error)
 }
 
-// Presence answers who is connected right now. A name belongs to whoever
-// is online with it; only a name nobody is using may change hands.
+// Presence answers who is here right now. A name belongs to whoever is
+// online with it, or dropped off after a real visit less than the rejoin
+// grace ago and may still come back; only a name nobody holds may change
+// hands.
 type Presence interface {
-	IsNameOnline(name string) bool
+	IsNameInUse(name string) bool
 	// OnlineUser is the live copy of a connected user's row. The hub keeps
 	// it as current as the table: profile, settings and role changes
 	// refresh it, mutes set it, bans disconnect.
@@ -292,21 +294,23 @@ func (s *Service) CreateGuest(ctx context.Context, g GuestSignup) (Session, erro
 }
 
 // screenedFreeName screens a new profile and refuses a name that someone
-// online answers to, so nobody can join as a person who is in the room.
+// here answers to, online or briefly away, so nobody can join as a person
+// who is in the room or about to come back to it.
 func (s *Service) screenedFreeName(p user.Profile) (user.Profile, error) {
 	profile, err := p.Screened(s.words.Load().Screen)
 	if err != nil {
 		return user.Profile{}, err
 	}
-	if s.presence.IsNameOnline(profile.Name) {
+	if s.presence.IsNameInUse(profile.Name) {
 		return user.Profile{}, ErrNameInUse
 	}
 	return profile, nil
 }
 
-// claimName gives u a name its old owner left behind: guests who held it
-// lose their sessions, so two people never answer to one name, and they
-// are told why when they come back (see sessionEndReason).
+// claimName gives u a name its old owner left behind past the rejoin
+// grace: guests who held it lose their sessions, so two people never
+// answer to one name, and they are told why when they come back (see
+// sessionEndReason).
 func (s *Service) claimName(ctx context.Context, u user.User) error {
 	if err := s.users.RevokeGuestsNamed(ctx, u.Profile.Name, u.ID); err != nil {
 		return fmt.Errorf("revoke guests named like user %d: %w", u.ID, err)

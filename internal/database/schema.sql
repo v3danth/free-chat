@@ -244,6 +244,10 @@ CREATE TABLE banned_devices (
     -- The banned account's network: a similar device on the same network
     -- counts as the same person (internal/device Match).
     ip_hash        BLOB NULL,
+    -- Set by an automatic ban on a similar device: the banned account it
+    -- matched. Such a ban is short, so the desk lists it until a moderator
+    -- decides (internal/device Suspects). No foreign key, like the rest.
+    matched_user_id INTEGER NULL,
     expires_at     DATETIME NOT NULL,
     PRIMARY KEY (kind, hash, banned_user_id)
 );

@@ -101,8 +101,9 @@ func BenchmarkPrivateSpamChecks(b *testing.B) {
 	for b.Loop() {
 		person++
 		to := destination{user: 10 + person%pitchFlag}
-		_ = h.isRepeatSpam(c, pitch, to)
-		_ = h.isPitchSpam(c, lineShape(pitch), to)
+		shape := lineShape(pitch)
+		_ = h.isRepeatSpam(c, repeatHash(to, shape, pitch, 0), isPitch(shape))
+		_ = h.isPitchSpam(c, shape, to)
 	}
 }
 

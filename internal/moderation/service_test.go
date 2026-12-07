@@ -11,6 +11,7 @@ import (
 	"github.com/v3danth/free-chat/internal/auth"
 	"github.com/v3danth/free-chat/internal/device"
 	"github.com/v3danth/free-chat/internal/filter"
+	"github.com/v3danth/free-chat/internal/karma"
 	"github.com/v3danth/free-chat/internal/media"
 	"github.com/v3danth/free-chat/internal/message"
 	"github.com/v3danth/free-chat/internal/user"
@@ -222,17 +223,57 @@ type fixture struct {
 	words  *filter.Live
 	// devices is who has device signals on the banned list, and until when.
 	devices *memDevices
+	letters *memLetters
+	karma   *memKarma
 }
 
-// memDevices is the banned-device list, by account.
+// memKarma keeps the karma events it was given, in order.
+type memKarma struct{ events []karmaEvent }
+
+type karmaEvent struct {
+	user  uint64
+	event karma.Event
+}
+
+func (k *memKarma) Add(user uint64, e karma.Event) { k.events = append(k.events, karmaEvent{user, e}) }
+
+// memLetters records whose letters on their way were dropped. It refuses
+// to drop the letters of someone not banned yet: letters.Send refuses only
+// a banned writer, so a drop before the ban is saved lets a letter in
+// after it.
+type memLetters struct {
+	users   *usertest.Memory
+	dropped []uint64
+	fail    error
+}
+
+func (l *memLetters) DropPendingFrom(ctx context.Context, sender uint64) error {
+	if l.fail != nil {
+		return l.fail
+	}
+	u, err := l.users.GetByID(ctx, sender)
+	if err != nil {
+		return err
+	}
+	if !u.BannedAt(time.Now()) {
+		return errors.New("letters dropped before the ban was saved")
+	}
+	l.dropped = append(l.dropped, sender)
+	return nil
+}
+
+// memDevices is the banned-device list, by account. matched is the banned
+// account each one's last ban named (device.Repository.Ban).
 type memDevices struct {
-	banned map[uint64]time.Time
-	match  *device.Match
-	seen   []uint64
+	banned  map[uint64]time.Time
+	matched map[uint64]uint64
+	match   *device.Match
+	seen    []uint64
 }
 
-func (d *memDevices) Ban(_ context.Context, user uint64, _ string, _ []byte, until time.Time) error {
+func (d *memDevices) Ban(_ context.Context, user uint64, _ string, _ []byte, until time.Time, matched uint64) error {
 	d.banned[user] = until
+	d.matched[user] = matched
 	return nil
 }
 
@@ -266,11 +307,28 @@ func newFixture(t *testing.T) *fixture {
 		live:    &liveLog{shared: map[[2]uint64]bool{}},
 		users:   users,
 		words:   filter.NewLive(filter.New(100, nil)),
-		devices: &memDevices{banned: map[uint64]time.Time{}},
+		devices: &memDevices{banned: map[uint64]time.Time{}, matched: map[uint64]uint64{}},
+		letters: &memLetters{users: users},
+		karma:   &memKarma{},
 	}
 	f.svc = NewService(Deps{Store: f.store, Users: users, Messages: f.msgs, Writer: noFlush{}, Images: f.images,
-		Live: f.live, Filter: f.words, MaxLength: 100, AutoHide: 2, Devices: f.devices})
+		Live: f.live, Filter: f.words, MaxLength: 100, AutoHide: 2, Devices: f.devices, Letters: f.letters, Karma: f.karma})
 	return f
+}
+
+// expectBanRecorded fails the test unless the last audit row is a ban of
+// target by actor (0 for an automatic ban) and karma counted the ban.
+func (f *fixture) expectBanRecorded(t *testing.T, target, actor uint64) {
+	t.Helper()
+	if len(f.store.actions) == 0 {
+		t.Fatal("no audit row")
+	}
+	if last := f.store.actions[len(f.store.actions)-1]; last.Action != ActBan || last.TargetUserID != target || last.ActorID != actor {
+		t.Fatalf("audit = %+v, want a ban of %d by %d", last, target, actor)
+	}
+	if !slices.Contains(f.karma.events, karmaEvent{target, karma.Banned}) {
+		t.Fatalf("karma = %v, want %d banned", f.karma.events, target)
+	}
 }
 
 func (f *fixture) person(t *testing.T, name string, kind user.Kind, role user.Role) auth.Identity {
@@ -642,5 +700,161 @@ func TestAutoBanOnABannedBrowser(t *testing.T) {
 	staff, _ := f.users.GetByID(ctx, mod.UserID)
 	if banned, _ := f.svc.AutoBan(ctx, staff, signals); banned {
 		t.Fatal("staff must never be banned automatically")
+	}
+}
+
+// Only the same browser copies the old ban whole. A similar device on the
+// banned network may be a stranger with the same phone, so its automatic
+// ban lasts at most maxIPBan, like a network ban, and names the account it
+// matched, so the desk lists it. The cap never makes a ban longer.
+func TestAutoBanCopiesTheWholeBanOnlyForTheSameBrowser(t *testing.T) {
+	soon := time.Now().Add(3 * time.Hour).Truncate(time.Second)
+	const similar = "automatic: similar device on the same network as banned troll"
+	for _, tc := range []struct {
+		name    string
+		kind    device.Kind
+		old     time.Time // when the matched ban ends
+		capped  bool      // the new ban ends maxIPBan from now instead
+		matched uint64
+		why     string
+	}{
+		{"the same browser copies a permanent ban", device.KindID, forever, false, 0, "automatic: same browser as banned troll"},
+		{"a similar device gets at most maxIPBan", device.KindPrint, forever, true, 30, similar},
+		{"a similar device keeps a shorter ban", device.KindPrint, soon, false, 30, similar},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			ctx := context.Background()
+			twin := f.person(t, "twin", user.KindGuest, user.RoleUser)
+			u, _ := f.users.GetByID(ctx, twin.UserID)
+			f.devices.match = &device.Match{BannedID: 30, BannedName: "troll", Until: tc.old, Kind: tc.kind}
+			start := time.Now()
+			if banned, err := f.svc.AutoBan(ctx, u, device.Signals{tc.kind: []byte("signal")}); err != nil || !banned {
+				t.Fatalf("banned=%v, %v", banned, err)
+			}
+			u, _ = f.users.GetByID(ctx, twin.UserID)
+			if u.BannedUntil == nil {
+				t.Fatal("not banned")
+			}
+			got := *u.BannedUntil
+			if tc.capped && (got.Before(start.Add(maxIPBan)) || got.After(time.Now().Add(maxIPBan))) {
+				t.Fatalf("banned until %v, want %v from now", got, maxIPBan)
+			}
+			if !tc.capped && !got.Equal(tc.old) {
+				t.Fatalf("banned until %v, want the old ban's %v", got, tc.old)
+			}
+			if !f.devices.banned[twin.UserID].Equal(got) || f.devices.matched[twin.UserID] != tc.matched {
+				t.Fatalf("devices listed until %v naming %d, want %v naming %d",
+					f.devices.banned[twin.UserID], f.devices.matched[twin.UserID], got, tc.matched)
+			}
+			if !slices.Equal(f.live.kicked, []uint64{twin.UserID}) {
+				t.Fatalf("kicked %v", f.live.kicked)
+			}
+			last := f.store.actions[len(f.store.actions)-1]
+			if want := tc.why + "; until " + got.UTC().Format(time.DateTime); last.ActorID != 0 || last.Detail != want {
+				t.Fatalf("audit = %+v, want detail %q", last, want)
+			}
+		})
+	}
+}
+
+// "Same ban as" on the desk is a moderator's ban. It names no match, so
+// the account leaves the desk's evasion list once a moderator decided.
+func TestModeratorBanAfterAutoBanNamesNoMatch(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	mod := f.person(t, "mod1", user.KindMember, user.RoleModerator)
+	twin := f.person(t, "twin", user.KindGuest, user.RoleUser)
+	u, _ := f.users.GetByID(ctx, twin.UserID)
+	f.devices.match = &device.Match{BannedID: 30, BannedName: "troll", Until: forever, Kind: device.KindPrint}
+	if banned, err := f.svc.AutoBan(ctx, u, device.Signals{device.KindPrint: []byte("phone")}); err != nil || !banned {
+		t.Fatalf("automatic ban: banned=%v, %v", banned, err)
+	}
+	if err := f.svc.Ban(ctx, mod, twin.UserID, 0, false, "same device as banned troll"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.devices.matched[twin.UserID]; got != 0 || !f.devices.banned[twin.UserID].Equal(forever) {
+		t.Fatalf("devices listed until %v naming %d, want forever naming no one", f.devices.banned[twin.UserID], got)
+	}
+}
+
+// A ban by a moderator, and an automatic one, drop the letters the banned
+// person has on their way, once the ban is saved (memLetters checks it).
+// A refused ban drops nothing.
+func TestBanDropsLettersOnTheirWay(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	mod := f.person(t, "mod1", user.KindMember, user.RoleModerator)
+	mod2 := f.person(t, "mod2", user.KindMember, user.RoleModerator)
+	troll := f.person(t, "troll", user.KindMember, user.RoleUser)
+	again := f.person(t, "again", user.KindMember, user.RoleUser)
+
+	if err := f.svc.Ban(ctx, mod, mod2.UserID, time.Hour, false, ""); !errors.Is(err, ErrOutranked) {
+		t.Fatalf("mod banning a mod: %v", err)
+	}
+	if len(f.letters.dropped) != 0 {
+		t.Fatalf("a refused ban dropped the letters of %v", f.letters.dropped)
+	}
+	if err := f.svc.Ban(ctx, mod, troll.UserID, time.Hour, false, "harassment"); err != nil {
+		t.Fatal(err)
+	}
+	f.devices.match = &device.Match{BannedID: troll.UserID, BannedName: "troll", Until: time.Now().Add(time.Hour), Kind: device.KindID}
+	u, _ := f.users.GetByID(ctx, again.UserID)
+	if banned, err := f.svc.AutoBan(ctx, u, device.Signals{device.KindID: []byte("browser")}); err != nil || !banned {
+		t.Fatalf("automatic ban: banned=%v, %v", banned, err)
+	}
+	if want := []uint64{troll.UserID, again.UserID}; !slices.Equal(f.letters.dropped, want) {
+		t.Fatalf("letters dropped for %v, want %v", f.letters.dropped, want)
+	}
+}
+
+// A failed letter delete does not fail the ban: the ban, the kick, karma,
+// the report close-out and the audit row all happen, and the moderator
+// sees success. An error would only get the ban sent again, counted
+// twice; the janitor's sweep deletes the letters instead.
+func TestBanKicksEvenWhenLettersFail(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	mod := f.person(t, "mod1", user.KindMember, user.RoleModerator)
+	troll := f.person(t, "troll", user.KindMember, user.RoleUser)
+	f.store.reports = append(f.store.reports, Report{ID: 1, TargetType: TargetUser, TargetID: troll.UserID, Status: StatusOpen})
+	f.letters.fail = errors.New("disk full")
+
+	if err := f.svc.Ban(ctx, mod, troll.UserID, time.Hour, false, ""); err != nil {
+		t.Fatalf("ban with letters failing: %v; want success", err)
+	}
+	u, _ := f.users.GetByID(ctx, troll.UserID)
+	if !u.BannedAt(time.Now()) || !slices.Equal(f.live.kicked, []uint64{troll.UserID}) {
+		t.Fatalf("banned=%v, kicked %v: a letters failure must not stop the ban or the kick",
+			u.BannedAt(time.Now()), f.live.kicked)
+	}
+	if f.store.reports[0].Status != StatusActioned {
+		t.Fatalf("report on the troll is %q, want %q", f.store.reports[0].Status, StatusActioned)
+	}
+	f.expectBanRecorded(t, troll.UserID, mod.UserID)
+}
+
+// Nothing runs AutoBan again for an account it banned, and for the same
+// browser its audit row is the only place a moderator can find the ban.
+// So a letters failure still bans, kicks, counts karma and logs, with no
+// error: the janitor's sweep deletes the letters.
+func TestAutoBanIsLoggedEvenWhenLettersFail(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	again := f.person(t, "again", user.KindMember, user.RoleUser)
+	u, _ := f.users.GetByID(ctx, again.UserID)
+	f.letters.fail = errors.New("database is locked")
+	f.devices.match = &device.Match{BannedID: 30, BannedName: "troll", Until: forever, Kind: device.KindID}
+
+	banned, err := f.svc.AutoBan(ctx, u, device.Signals{device.KindID: []byte("browser")})
+	if !banned || err != nil {
+		t.Fatalf("banned=%v, %v; want banned, with no error", banned, err)
+	}
+	if u, _ = f.users.GetByID(ctx, again.UserID); !u.BannedAt(time.Now()) || !slices.Equal(f.live.kicked, []uint64{again.UserID}) {
+		t.Fatalf("banned=%v, kicked %v", u.BannedAt(time.Now()), f.live.kicked)
+	}
+	f.expectBanRecorded(t, again.UserID, 0)
+	if want := "automatic: same browser as banned troll; until 9999-12-31 00:00:00"; f.store.actions[len(f.store.actions)-1].Detail != want {
+		t.Fatalf("audit detail %q, want %q", f.store.actions[len(f.store.actions)-1].Detail, want)
 	}
 }

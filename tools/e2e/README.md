@@ -37,7 +37,8 @@ It never touches a server you already run. It sets these on top of
 | `BEHIND_PROXY=true` | each test person comes from its own made-up address (`X-Forwarded-For: 10.x.y.7`), so sign-up limits do not get in the way. Private addresses are never checked for VPNs |
 | `METRICS_ADDR=`, `PPROF_ADDR=` | so a dev server already on those ports keeps them |
 | `LETTER_DELAY=60` | the shortest the server allows, so a letter arrives during the run |
-| `REJOIN_GRACE=4` | a chat with someone who left ends in 4 seconds, not 45, so the leave tests do not time out |
+| `REJOIN_GRACE=4` | a chat with someone who left ends in 4 seconds, not 10 minutes, so the leave tests do not time out. The name of someone whose connection dropped is held for the same 4 seconds, so a test that signs up with that name waits that long first |
+| `NAME_HOLD_AFTER=1` | a visit must last 1 second, not a minute, before a drop holds the name. The name tests wait for that second first (`stayForNameHold`), so a test that Leave or a kick frees the name has a held name to free |
 
 Options:
 
@@ -71,7 +72,8 @@ test('report: a room message', ['REPORT-1', 'REPORT-5'], async (t) => {
   made through the real API (with the real proof of work), then the page
   opens with their saved login. `phone: true` uses a 375 x 812 screen.
 - `t.bot(label)` is a guest with a socket and no browser: a cheap other
-  person to knock, or to be knocked on.
+  person to knock, or to be knocked on. `close()` makes them leave, and
+  `rejoin()` brings them back with the same login.
 - Any console error or page error fails the test. A refused state machine
   move logs one, so it fails the test too. A test that causes a failed
   request on purpose (a 409, a 500) says so with `p.expectHttpError(path)`.

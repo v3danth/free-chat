@@ -65,15 +65,7 @@ func TestKarmaEventsAreRecorded(t *testing.T) {
 		t.Error("knock answered not recorded for the knocker")
 	}
 
-	for _, p := range []*peer{asha, ravi} {
-		other := ravi
-		if p == ravi {
-			other = asha
-		}
-		p.send(map[string]any{"type": "closer", "user_id": other.id})
-		asha.expect("closer")
-		ravi.expect("closer")
-	}
+	getCloser(asha, ravi)
 	if !log.has(asha.id, karma.GotCloser) || !log.has(ravi.id, karma.GotCloser) {
 		t.Error("getting closer not recorded for both")
 	}

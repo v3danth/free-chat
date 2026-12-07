@@ -4,7 +4,9 @@
 // maths an authenticator app runs.
 
 import { assert, seen, toastSeen, until } from '../lib/check.mjs';
-import { RUN, apiFor, enterWithToken, openDoor, openMe, uniqueName, waitPhase } from '../lib/drift.mjs';
+import {
+  RUN, apiFor, enterWithToken, meName, openDoor, openMe, stayForNameHold, uniqueName, waitLive, waitPhase,
+} from '../lib/drift.mjs';
 import { SUITE_ADMIN } from '../lib/server.mjs';
 import { test } from '../lib/suite.mjs';
 import { createAuthenticator } from '../lib/totp.mjs';
@@ -150,6 +152,24 @@ export default [
     await seen(b.page, form);
     const again = await login(apiFor(t.base, b.ip), b);
     assert(again.status === 403, `a banned member signed in again: ${again.status}`);
+  }),
+
+  test('staff: a kicked guest comes straight back with Continue as', ['SESSION-2'], async (t) => {
+    const p = await t.person({ label: 'Kip' });
+    // A returning visitor's page: the card kept on the device fills the
+    // form, so the way back reads Continue as.
+    await p.page.reload();
+    await waitLive(p.page);
+    await stayForNameHold(p.page); // a visit that would hold the name, so the kick has one to free
+    const admin = await adminApi(t, '198.18.9.9');
+    const kick = await admin('POST', `/admin/users/${p.user.id}/kick`);
+    assert(kick.status === 204, `kick: ${kick.status} ${JSON.stringify(kick.data)}`);
+    await seen(p.page, `${form} .error-text`, { text: 'A moderator removed you from the chat.' });
+    t.step('Continue as: the same name at once, inside the rejoin grace (a kick holds no name)');
+    await p.page.check(`${form} input[name=agree]`);
+    await p.page.locator(submit, { hasText: `Continue as ${p.name}` }).click();
+    await waitLive(p.page);
+    assert(await meName(p.page) === p.name, 'came back with another name');
   }),
 
   test('staff: a page error reaches the control panel, without what anyone typed', ['DESK-45'], async (t) => {

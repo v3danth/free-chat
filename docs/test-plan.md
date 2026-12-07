@@ -42,37 +42,37 @@ All findings are listed together at the end.
 | # | Machine | Where | Kind | States | Moves |
 | --- | --- | --- | --- | --- | --- |
 | 1 | SCREEN | web/core/state.js | code | 5 | 17 |
-| 2 | CONN | web/core/state.js, web/session/offline.js | code | 7 | 17 |
+| 2 | CONN | web/core/state.js, web/session/offline.js | code | 7 | 19 |
 | 3 | CHAT | web/core/state.js | code | 7 | 20 |
 | 4 | LADDER | web/core/state.js | code | 4 | 10 |
-| 5 | ONCE | web/media/private-image.js | code | 4 | 9 |
-| 6 | ENTRY | web/session/enter.js, app.js | doc only | 5 | 23 |
-| 7 | COMPOSER | web/room/shell.js | doc only | 3 | 10 |
-| 8 | FEED | web/room/feed.js | doc only | 2 | 8 |
+| 5 | ONCE | web/media/private-image.js | code | 4 | 8 |
+| 6 | ENTRY | web/session/enter.js, app.js | doc only | 5 | 34 |
+| 7 | COMPOSER | web/room/shell.js | doc only | 3 | 14 |
+| 8 | FEED | web/room/feed.js | doc only | 2 | 9 |
 | 9 | MENTION | web/ui/mentions.js | doc only | 2 | 8 |
-| 10 | UPLOAD | web/media/media.js | doc only | 5 | 14 |
-| 11 | SHARE | web/media/media.js | doc only | 3 | 4 |
-| 12 | PHOTO | web/media/shots.js | doc only | 6 | 15 |
-| 13 | PEOPLE | web/room/people.js, tonight.js | doc only | 3 | 14 |
-| 14 | PERSON | web/room/people.js | doc only | 2 | 9 |
-| 15 | KNOCK | web/room/knocks.js, chats.js | doc only | 3 | 5 |
-| 16 | CHATS | web/room/chats.js, thread.js | doc only | 3 | 12 |
+| 10 | UPLOAD | web/media/media.js | doc only | 5 | 18 |
+| 11 | SHARE | web/media/media.js | doc only | 3 | 6 |
+| 12 | PHOTO | web/media/shots.js | doc only | 6 | 16 |
+| 13 | PEOPLE | web/room/people.js, tonight.js | doc only | 3 | 15 |
+| 14 | PERSON | web/room/people.js | doc only | 2 | 13 |
+| 15 | KNOCK | web/room/knocks.js, chats.js | doc only | 3 | 6 |
+| 16 | CHATS | web/room/chats.js, thread.js | doc only | 3 | 15 |
 | 17 | LEAVE | web/room/thread.js | doc only | 2 | 5 |
-| 18 | LETTER | web/room/letters.js, thread.js | doc only | 6 | 12 |
-| 19 | REACH | web/ui/reach.js | doc only | 2 | 7 |
-| 20 | ACCOUNT | web/ui/me.js | doc only | 4 | 8 |
+| 18 | LETTER | web/room/letters.js, thread.js | doc only | 6 | 13 |
+| 19 | REACH | web/ui/reach.js | doc only | 2 | 8 |
+| 20 | ACCOUNT | web/ui/me.js | doc only | 4 | 9 |
 | 21 | CARD | web/ui/me.js | doc only | 4 | 14 |
 | 22 | SOUNDS | web/ui/me.js, sounds.js | doc only | 2 | 6 |
-| 23 | REPORT | web/ui/report.js | doc only | 5 | 15 |
-| 24 | BLOCK | web/room/people.js, web/ui/blocks.js | doc only | 3 | 7 |
-| 25 | SESSION | web/session/session.js, app.js | doc only | 4 | 10 |
-| 26 | DESK | web/desk/desk.js, overview.js | doc only | 5 | 30 |
+| 23 | REPORT | web/ui/report.js | doc only | 5 | 17 |
+| 24 | BLOCK | web/room/people.js, web/ui/blocks.js | doc only | 3 | 13 |
+| 25 | SESSION | web/session/session.js, app.js | doc only | 4 | 14 |
+| 26 | DESK | web/desk/desk.js, overview.js | doc only | 5 | 48 |
 | 27 | PUBLIC | internal/site, web/faces.* | doc only | 2 | 14 |
-| 28 | PHONE | web/room/layout.js | doc only | 3 | 10 |
-| 29 | ROOM | web/room/rooms.js | doc only | 2 | 5 |
+| 28 | PHONE | web/room/layout.js | doc only | 3 | 14 |
+| 29 | ROOM | web/room/rooms.js | doc only | 2 | 12 |
 | 30 | VOICE | web/media/voice.js | doc only | 5 | 8 |
 
-30 machines, 356 moves. Each move has an id below. The PROMISE and NOTE
+30 machines, 423 moves. Each move has an id below. The PROMISE and NOTE
 machines, the knock tray and the chat menu were cut with the Tonight design
 (docs/design/tonight/README.md); REACH and ACCOUNT are new. The GIF picker
 was cut from chats too; SHARE (Photo, Voice note) took its place.
@@ -208,10 +208,10 @@ One private chat per person. The table is `CHAT` in `web/core/state.js`.
 | CHAT-14 | open | left | gone | "X left. This chat has ended." |
 | CHAT-15 | declined | knockIn | incoming | the one who declined knocks on me |
 | CHAT-16 | declined | left | gone | |
-| CHAT-17 | gone | returned | none | they came back; old messages cleared |
+| CHAT-17 | gone | returned | none | they came back; the old messages stay above a divider (markRestart), and Knock works again |
 | CHAT-18 | gone | left | gone | |
 | CHAT-19 | any | sync | from server | `hello` after a reload or reconnect |
-| CHAT-20 | any | block | removed | blocking deletes the chat |
+| CHAT-20 | any | block | removed | blocking deletes the chat; after Leave and block, Undo puts it back in the phase it was in (BLOCK-9) |
 
 `sync` and `block` are not table moves. `syncChat` sets the phase
 directly, and `blockPerson` deletes the chat. A kept chat from an earlier
@@ -367,7 +367,7 @@ docs/design/form-states.md) and shows it as `data-state`.
 | ENTRY-31 | room | look at the top bar | room | the mask and your own name, not "Me", also on a phone (cut with ... if long) |
 | ENTRY-32 | Save my card (Me) | submit, private email | refused | the same provider rule as Create account |
 | ENTRY-33 | any sheet open | phone back button | sheet closed | stays on Drift; an open chat closes back to the list the same way |
-| ENTRY-34 | guest tab | type `#drift_forever`, Enter; then `bad!tag`, Enter | editing | the chip is `drift_forever` (no #); `bad!tag` stays in the box with "Tags use letters, numbers, spaces, _ and -."; the card goes in (seen on a phone: hashtags failed the whole card) |
+| ENTRY-34 | guest tab | type `#drift_forever`, Enter; then `bad!tag`, Enter; then `night_owl`, Enter | editing | the chip is `drift_forever` (no #); `bad!tag` stays in the box with "Tags use letters, numbers, spaces, _ and -.", also after a card sent half filled in; once `night_owl` goes in, the hint goes (finding F23); the card goes in (seen on a phone: hashtags failed the whole card) |
 
 ```mermaid
 stateDiagram-v2
@@ -408,6 +408,7 @@ The room's message box.
 | COMPOSER-11 | typed | a link to another website | typed | the browser keeps it back with a toast; if it reaches the server, the server refuses it with a warning; nobody sees it |
 | COMPOSER-12 | sent | a third link within 10 minutes reaches the server | empty | `muted` notice; later sends say "you are muted" |
 | COMPOSER-13 | typed | the same line a 4th time in a row | typed | the browser keeps it back: toast "You already sent that" |
+| COMPOSER-14 | sent | a line with no words (only emoji, numbers or punctuation), again in a row | empty, or typed on the 4th same one | a different one always goes out; the same one a 4th time, even with an invisible character added, stays in the box with "You already sent that"; sent anyway by a client without that check, the server mutes (as COMPOSER-5) |
 
 ```mermaid
 stateDiagram-v2
@@ -483,8 +484,8 @@ in a private chat is view once.
 | UPLOAD-6 | preview | Send photo | idle | frame sent, view once |
 | UPLOAD-7 | preview | Cancel, x or outside | idle | nothing sent |
 | UPLOAD-8 | preview | Blur faces on | blurring | |
-| UPLOAD-9 | blurring | the detector is done (in the browser, or the face service) | blurred | "n faces blurred", or "No faces found." |
-| UPLOAD-10 | blurring | no detector in the browser, and the face service off or failing | preview | switch turns off, says why |
+| UPLOAD-9 | blurring | the detector is done (in the browser) | blurred | "n faces blurred", or "No faces found." |
+| UPLOAD-10 | blurring | the browser cannot run the detector, or it fails | preview | switch turns off, says why |
 | UPLOAD-11 | blurred | Blur the whole photo | blurring | |
 | UPLOAD-12 | blurred | Blur faces off | preview | the original again |
 | UPLOAD-13 | preview | look at the sheet | preview | an Open once switch, on by default (the choice is remembered); on, the line says it opens once for 10 seconds; off, that it stays blurred in the chat and shows while held |
@@ -553,6 +554,7 @@ it veiled until tapped, so that code stays, untested here.)
 | PHOTO-15 | viewer (hold) | press on the photo, slide off, release | viewer (hold) | must stay open: it was a hold, not a click outside |
 | PHOTO-16 | viewer (hold) | Enter on Close after a hold | closed | a keyboard click always counts |
 | PHOTO-17 | viewer | click on the photo | viewer | a click on the photo never closes it |
+| PHOTO-18 | mine | the same photo (one upload) sent a 4th time in a row by a client without the app's Share sheet | muted | notice "You sent the same message over and over"; the 4th never reaches them; the app uploads afresh for every photo, so it cannot trip this |
 
 ```mermaid
 stateDiagram-v2
@@ -608,13 +610,16 @@ Someone's card in a sheet: one white Knock, Block and Report quiet below.
 | PERSON-1 | closed | open, they are here | open | |
 | PERSON-2 | closed | open, they left | closed | toast "X left." |
 | PERSON-3 | open | Report X | report sheet | target: the person |
-| PERSON-4 | open | Block X | closed | BLOCK |
+| PERSON-4 | open | Block X | closed | BLOCK. Also after they left, when Knock reads "Not here now" and we had no chat: Me, Blocked people lists them by name, not "?" (finding F38) |
 | PERSON-6 | open | Knock or Open chat | closed | the chat |
 | PERSON-7 | open | Close or outside | closed | |
 | PERSON-8 | open (staff) | Kick, Mute, Ban | closed | Ban asks first |
 | PERSON-9 | open | they turn me away | open | Knock is off and says why, as on the card |
 | PERSON-10 | open, close | Report photo | report sheet | target: their profile photo |
 | PERSON-11 | card sheet | Add nickname, type, Save | list | the nickname shows first with the real name quieter beside it, on Tonight, Chats and the chat header; only this browser keeps it (never sent to the server or the person); a reload keeps it; Remove brings back the real name alone |
+| PERSON-12 | open (staff), they are muted | Unmute | closed | the sheet asks the server who is muted each time it opens (a mute given elsewhere shows too) and shows "Muted until" with Unmute in place of Mute; Mute stays off until the answer; toast "can write again"; the next open offers Mute; if the list fails, a toast says so and Mute shows (finding F25) |
+| PERSON-13 | open | they change who can knock, leave, come back, or knock on me | open | Knock changes in place, as on their Tonight card: off with the reason ("Not here now" once they leave), on again when they open up or come back, "Open chat" once they knock; the sheet stays open, with Block and Report (finding F26) |
+| PERSON-14 | open | my connection drops and comes back | open | after the hello, Knock follows who is here now: someone who left while I was away reads "Not here now" (finding F26) |
 
 ```mermaid
 stateDiagram-v2
@@ -622,6 +627,7 @@ stateDiagram-v2
     closed --> open: tap (here)
     closed --> closed: tap (left)
     open --> closed: report / block / knock / close
+    open --> open: they change, leave, come back or knock; a reconnect
 ```
 
 ## 15. KNOCK (doc only)
@@ -686,7 +692,7 @@ menu and the one-tap panic button were cut with the Tonight design.)
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
 | LEAVE-1 | closed | Leave | open | "Leave and block X", Report X, Cancel; Write a letter for two members in an open chat |
-| LEAVE-2 | open | Leave and block X | closed | blocked at once, the chat is gone; toast with Undo (BLOCK) |
+| LEAVE-2 | open | Leave and block X | closed | blocked at once, the chat is gone; toast with Undo, which brings the chat back for 10 seconds (BLOCK-9) |
 | LEAVE-3 | open | Report X | report sheet | target: the person |
 | LEAVE-4 | open | Write a letter | letter sheet | open chat, both members |
 | LEAVE-5 | open | Cancel or outside | closed | nothing changes |
@@ -716,6 +722,7 @@ Letters between members.
 | LETTER-10 | open chat between members | they do not come back (door_closed left, letter_until) | ended, may write | "Write a letter" in the ended bar |
 | LETTER-11 | ended, may write | reload | past, may write | hello.letter_to keeps the offer on the kept chat |
 | LETTER-12 | past, may write | Write a letter, Send | waiting | the server allows one letter within 24 hours |
+| LETTER-13 | waiting | the writer is banned (by staff, or automatically by device) | closed | the server deletes the letter, so it never arrives; a letter sent while the ban lands is refused. Go tests: TestBannedWritersLetters (internal/letters), TestBanDropsLettersOnTheirWay (internal/moderation) |
 
 ```mermaid
 stateDiagram-v2
@@ -726,6 +733,7 @@ stateDiagram-v2
     writing --> writing: refused (one already waiting)
     writing --> closed: close
     waiting --> arrived: delivered
+    waiting --> closed: writer banned (letter deleted)
     arrived --> read: open Letters
     ended --> writing: Write a letter (24 hours)
 ```
@@ -880,14 +888,18 @@ stateDiagram-v2
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
 | BLOCK-1 | visible | Block X (card sheet, knock) | blocked | chat and card removed, toast |
-| BLOCK-2 | blocked | other side | blocked | they see "X left"; the chat ends |
+| BLOCK-2 | blocked | other side | blocked | they see "X left"; the chat ends. After Leave and block they first see "X stepped away", and "X left" 15 seconds later |
 | BLOCK-3 | blocked | they write | blocked | their message is refused |
 | BLOCK-4 | blocked | they post in the room | blocked | I do not see it |
 | BLOCK-5 | blocked | Me, Blocked people | blocked | the name, kept on this device, with Unblock |
 | BLOCK-6 | blocked | Unblock | unblocked | at once, no confirm; the row says "name is unblocked." with Undo; their card is back |
 | BLOCK-7 | unblocked | Undo | blocked | the row has Unblock again; their card goes |
-| BLOCK-8 | visible, in their chat | Leave, then Leave and block X | blocked | blocked, the chat and its kept copy gone, toast with Undo |
-| BLOCK-9 | blocked from the Leave sheet | Undo in the toast | unblocked | their card is back; the chat stays gone |
+| BLOCK-8 | visible, in their chat | Leave, then Leave and block X | blocked | blocked at once; the chat and its kept copy gone from the screen and the device; toast with Undo for 10 seconds; they only see "X stepped away" |
+| BLOCK-9 | blocked from the Leave sheet | Undo in the toast | unblocked | the chat is back as it was on both sides: open, the same messages and closeness; their card is back |
+| BLOCK-10 | blocked from the Leave sheet | 10 seconds pass without Undo | blocked | the toast goes; nothing of the chat is kept on this device; their chat ends ("X left") 15 seconds after the block |
+| BLOCK-11 | blocked from the Leave sheet, then either page reloaded, or they left | Undo | unblocked | the chat comes back ended, with its messages; Knock again works once they are here. Their join comes at once only if they are online and neither blocks the other; after they left it comes when they are back, and after they blocked back it does not come. Go test: TestUndoThatCannotKeepTheChatSendsAJoinOnlyIfTheyAreHere (internal/chat) |
+| BLOCK-12 | two people blocked from the Leave sheet, within 10 seconds | Undo in the first toast | first unblocked | the first chat is back; the second toast stays, with its own Undo |
+| BLOCK-13 | blocked from the Leave sheet, then Leave Drift, and someone else signs in on that page within 10 seconds | Undo in the old toast | blocked | nothing happens: the toast goes, no chat comes back for the new person, and no block is lifted |
 
 The server never lists blocks, so this device keeps the names
 (`drift.blocked.<id>`). A block made on another device is not listed.
@@ -898,6 +910,7 @@ stateDiagram-v2
     visible --> blocked: block
     blocked --> unblocked: Unblock (Me, Blocked people)
     unblocked --> blocked: Undo
+    blocked --> unblocked: Undo after Leave and block, the chat back (10 s)
 ```
 
 ## 25. SESSION (doc only)
@@ -907,9 +920,9 @@ How a session in a tab ends, or moves to another tab.
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
 | SESSION-1 | room | Me, Leave Drift, confirm | enter | "You left the room."; the device forgets the card |
-| SESSION-2 | room | kicked or banned | enter | the server's words; the card stays ("Continue as") |
+| SESSION-2 | room | kicked or banned | enter | the server's words; the card stays ("Continue as"); after a kick, Continue as takes the same name back at once, because a kick holds no name (SESSION-13) |
 | SESSION-3 | room | muted | room | toast |
-| SESSION-4 | away | someone takes my guest name, I reload | enter | "someone took your name while you were away" |
+| SESSION-4 | away | REJOIN_GRACE ends, someone takes my guest name, I reload | enter | "someone took your name while you were away" |
 | SESSION-5 | room (tab A) | tab B opens | elsewhere | "Drift is open in another tab." |
 | SESSION-6 | elsewhere | Use here | room | the other tab steps aside |
 | SESSION-7 | elsewhere (tab A) | Leave Drift in tab B | enter | "You left the room." in both tabs |
@@ -917,14 +930,20 @@ How a session in a tab ends, or moves to another tab.
 | SESSION-9 | room | socket drops | room | reconnects; chats and the feed come back |
 | SESSION-10 | room | reload | room | open chats and a waiting knock come back |
 | SESSION-11 | room, an open chat | a moderator bans you | enter card | "You have been banned." on the card, never a blank page; the other side's chat ends; a reload and a new sign-in are refused |
+| SESSION-12 | away | someone asks for my name (any case) before REJOIN_GRACE ends, then I come back | room | they get "someone here is using that name"; my session and name are as I left them. The name waits only after a visit of `NAME_HOLD_AFTER` (a minute); a shorter one keeps only a wait already running, until its old end (finding F35). Go tests: TestNameWaitsForItsOwnerThroughTheGrace, TestNameIsFreeOnceTheGraceEnds, TestOnlyARealVisitHoldsTheName (internal/chat) |
+| SESSION-13 | room | Leave Drift, then someone enters with my name | enter | the name is free at once: only a dropped connection holds it, never Leave, a new password, a deleted account, a kick or a ban. Go test: TestLeavingOnPurposeHoldsNoName (internal/chat) |
+| SESSION-14 | room; this browser also keeps notes from an older build and the chats and blocked list of an earlier guest visit | Me, Leave Drift, confirm | enter | every account's chats, letters, nicknames, blocked people and opened view-once photos go, with the keys older builds left and the tab's saved place; only the device number and the sound and photo settings stay (finding F29) |
 
 ```mermaid
 stateDiagram-v2
     [*] --> room
-    room --> enter: leave / kicked / name taken
+    room --> enter: leave / kicked
     room --> elsewhere: other tab
     elsewhere --> room: use here
     room --> room: drop / reload
+    room --> away: connection stays down
+    away --> room: back within REJOIN_GRACE, name kept
+    away --> enter: back too late, name taken
 ```
 
 ## 26. DESK (doc only)
@@ -980,6 +999,7 @@ The control panel for staff. Every page loads the same way.
 | DESK-45 | any page | a JavaScript error | overview | the overview's "Page errors" lists it with its count and script path (no query string, no extension errors, nothing anyone typed); each kind once per page load, five at most |
 | DESK-46 | any page | taps on counted buttons, then the tab hides | overview | the page sends only `{events: {name: count}}` (no id, nothing typed); the overview's "Taps, last 24 hours" goes up |
 | DESK-47 | reports | the queue loads | reports | sorted by the most urgent reason (under 18, nudity, violence, hate, harassment, scam, spam, other), then the longest waiting; each card says how long it waited, in red with words past the 1 hour target |
+| DESK-48 | people | an account Drift banned by itself on a similar device | people | listed in the evasion box with "banned automatically until" its end (at most 7 days); when the ban it matched lasts longer, "Same ban as X" asks first, then gives X's ban (permanent when X's is, else to the minute) and the row leaves the box |
 
 ```mermaid
 stateDiagram-v2
@@ -1005,7 +1025,7 @@ Pages anyone can open without a card.
 | PUBLIC-4 | /talk-to-strangers | load | page | |
 | PUBLIC-5 | /random-chat | load | page | |
 | PUBLIC-6 | /terms | load | page | |
-| PUBLIC-7 | /privacy | load | page | |
+| PUBLIC-7 | /privacy | load | page | "Stored in your browser" names everything the browser keeps (past chats with their caps, letters, nicknames, blocked people, opened view-once photos, settings, the tab's place, the device number) and says Leave removes it, earlier visits too. Go test: TestPrivacyNamesWhatTheBrowserKeeps (internal/site) |
 | PUBLIC-8 | /robots.txt | load | text | keeps crawlers out of /admin, /media, /ws |
 | PUBLIC-9 | /sitemap.xml | load | xml | lists every page; with no `PUBLIC_URL` there is none (404) and robots.txt names none |
 | PUBLIC-10 | /faces | load | faces | a face for the default name |
@@ -1040,6 +1060,7 @@ the bottom; a wide screen has the same three in the top bar.
 | PHONE-11 | any screen | a 100-letter word in a message, About or tag | same | it wraps inside its box; nothing scrolls sideways at 375 px |
 | PHONE-12 | any screen | Arabic or Hebrew text in a message, About, letter or knock | same | it reads right to left from its own first letter, punctuation in place (CSS unicode-bidi: plaintext) |
 | PHONE-13 | any screen | tap a text box | same | no zoom: every text box is 16 px or more (iPhone Safari zooms in under 16 px; seen on an iPhone 12, iOS 27) |
+| PHONE-14 | lounge | a line from staff with a long name (32 characters) | same | the name is cut with "..." and the staff badge stays whole beside it: on the line, in the @ list, in the chat header and in the chat list; the chat stays as wide as the screen, with Leave on it; the person sheet shows the whole name (finding F24) |
 
 ```mermaid
 stateDiagram-v2
@@ -1166,6 +1187,23 @@ fix was small, and a test failed before it and passes after it.
 | F20 | A member sent back to the enter screen (kicked, or the login ran out) did not get the sign-in sheet: the check read a draft field set only at page load, so it was empty after signing in on that page. Now it reads the card kept on the device, and fills in its email. | session/enter.js | 2 | fixed; test `entry: a guest saves the card...` |
 | F21 | The sign-in, Save my card and account forms let the browser check the email field first, so a bad email showed the browser's own bubble and never the server's words ("a valid email is required"). The forms now leave checking to the server, like the enter card. | session/enter.js, ui/me.js | 1 | fixed |
 | F22 | On a Tonight that was built empty, people who joined later never appeared: the empty pane had no strip for them, and the join was dropped instead of rebuilding the pane. | room/people.js | 3 | fixed (before this plan update); test `room: Tonight fills and empties...` |
+| F23 | The tag hint on the enter card ("Tags use letters, numbers, spaces, _ and -.") stayed on screen after the refused tag was fixed: the red message style beat the `hidden` attribute. And sending a half-filled card removed the hint for good, so the next refused tag stayed in the box with no reason given. Now `hidden` hides it, and the card clears only its own field messages. | style.css, session/enter.js | 2 | fixed; test `entry: hashtags are taken...` (ENTRY-34) |
+| F24 | On a phone a long staff name broke apart: the staff badge fell to a row of its own under the name on a room line and in the @ list, and the chat list and chat header hid it. The person sheet's name ran off the sheet, and a long name in a waiting knock made the chat wider than the screen, with Leave off it. Now a long name is cut with "..." and the badge stays whole beside it, the sheet wraps the name, and the phone's chat column stays as wide as the screen. | ui/person.js, style.css | 2 | fixed; test `phone: a long staff name is cut, never its badge` (PHONE-14) |
+| F25 | Staff could mute someone from their card sheet but not unmute them; only the desk's people list had Unmute. The sheet knew nothing about mutes, so Mute on someone muted for 24 hours for spam would cut the mute to 30 minutes. Now the sheet asks the server who is muted each time it opens (one loader, shared with the desk) and shows "Muted until" with Unmute in place of Mute; Mute stays off until the answer comes. | room/people.js, desk/moderation.js | 2 | fixed; test `card sheet: staff see Unmute in place of Mute on someone muted` (PERSON-12). Still open: that test uses the fake desk, and the real `GET /admin/mutes` query (`admin.Service.Mutes`) has no Go test yet |
+| F26 | An open card sheet kept the Knock it was opened with. When they took knocks from members only, Knock stayed on and the knock bounced; when they opened up, it stayed off; when they left, it led to an empty Chats tab; when they knocked on me, it still said Knock. A sheet left open over a dropped connection stayed wrong too. Now the Knock is drawn again from state on every change to that person, on any tab, and after each hello; once they leave it reads "Not here now". | room/people.js, session/frames.js | 2 | fixed; tests `card sheet: Knock follows their setting...` (PERSON-13) and `card sheet: Knock is right after my connection drops...` (PERSON-14) |
+| F27 | The inventory at the top of this file is out of date. On Dec 7 the machine tables held 409 id rows, but the Moves column added up to 347 and the line under it said 357. 19 machines were off: DESK says 30 and has 47 rows, ENTRY says 23 and has 34, ROOM says 5 and has 12. Found while adding LETTER-13. Count the rows of each table again once the Dec 7 fixes are all in. | docs/test-plan.md | 1 | fixed: counted again on Dec 7 with every row of that batch in. Each machine's Moves is its number of id rows, 423 in all, as the line under the table now says. The States column was not changed |
+| F28 | The browser's repeat check gave every line without letters the same key, so four different emoji in a row got "You already sent that", while the server did not count such lines at all. Now a line with no letters is its exact text in the browser and on the server, so different emoji go out, and the same one a 4th time is held back, even with an invisible character added (the server drops those before it compares). | web/room/sendguard.js | 2 | fixed; test `room: lines without words count by their exact text` (COMPOSER-14) |
+| F29 | Leave left things in the browser. When nicknames came (d22ec9b), their key took the old notes key's place in the list of keys Leave removes, so notes from older builds stayed. The tab's saved place (the open chat) stayed after the session ended. And Leave removed only the account signed in, but a guest who comes back after the 24-hour login is a new account, so earlier visits' chats, nicknames and blocked lists stayed for good. Now Leave removes every Drift key except the device number and the sound and photo settings, so no key can be left out again, and every session end clears the place. | web/session/session.js, web/core/keys.js | 2 | fixed; test `entry: a guest saves the card, leaves, and signs in` (SESSION-14), unit test tools/e2e/unit/keys.test.mjs |
+| F30 | An automatic ban on a similar device (the same screen, time zone, languages, cores and platform, from the banned account's address) copied the first ban's end, which can be forever. Phones of one model share those traits and many people share one address, so a stranger could be banned for good with nobody looking: the desk's evasion box left out every banned account. Now only the same browser copies the whole ban. A similar device gets at most 7 days, like a network ban, and the box lists it with "banned automatically until" and "Same ban as X". | internal/moderation, internal/device, web/desk | 3 | fixed (review note 9); Go tests `TestAutoBanCopiesTheWholeBanOnlyForTheSameBrowser`, `TestSuspectsListsAnAutomaticBanOnASimilarDevice`, `TestUpgradeAddsMatchedUser`, and the browser test `desk: an automatic ban on a similar device is listed and can get the full ban` (DESK-48). Still open: review note 31 |
+| F31 | Two Leave and blocks within the Undo time shared one toast. The second took the first one's place, so the first block could no longer be undone, and the Undo left on screen unblocked only the second person. Now each Leave and block has its own toast, and its own chat kept for Undo. | web/room/people.js | 2 | fixed (review note 7); test `closeness: two Leave and blocks in a row each keep their own Undo` (BLOCK-12) |
+| F32 | Toasts stay on screen after Leave Drift. So after a Leave and block, Leave Drift, and someone else signing in on the same page within 10 seconds, the old toast's Undo unblocked that person for the new account, lifting a block of their own if they had one. Once Undo brings the chat back, it would also have shown the old account's chat, with its messages, to the new person. Now Undo works only for the account that left the chat. | web/room/people.js | 2 | fixed (review note 7); test `closeness: an Undo left by someone who left Drift does nothing for the next person` (BLOCK-13) |
+| F33 | A moderator's ban did not always take an automatic ban on a similar device off the desk's evasion box. The automatic ban copies every browser the account was seen on, one maybe 6 days before. Once the janitor forgot that browser (7 days after it was last seen), only the banned list still had it, and a later ban reached only the browsers still recorded. So that row kept naming the first ban: the box went on showing "banned automatically until" for a moderator's permanent ban, or offered "Same ban as" again after a shorter one, and the row could outlive a shorter ban. Now a ban gives its terms to every row the account has on the list, in one transaction, and the box counts an automatic ban's mark only while that ban runs. | internal/device | 2 | fixed (review note 9); Go tests `TestModeratorBanReachesBrowsersNoLongerRecorded`, `TestSuspectsIgnoresTheMarkOfAnEndedAutomaticBan` |
+| F34 | When deleting a banned person's letters failed (for example, the database stayed busy for 5 seconds), a ban stopped right after the kick: no karma, no reports closed, no audit row. An automatic ban on the same browser can last for good, is not in the evasion box, and nothing runs it again, so nobody could find it or lift it from the desk. The letters still arrived too. Now the ban finishes and answers as a success; the server logs the failed delete, since an error would only get the ban sent again and counted twice. No letter from someone banned is delivered while the ban runs, and the next janitor sweep (every 10 minutes) deletes the letters, so they do not arrive when the ban ends either. | internal/moderation, internal/letters, internal/janitor | 2 | fixed (review notes 10 and 41); Go tests `TestBanKicksEvenWhenLettersFail`, `TestAutoBanIsLoggedEvenWhenLettersFail` (internal/moderation), `TestDueHoldsBackABannedWritersLetters`, `TestDropPendingFromBanned` (internal/letters), `TestSweep` (internal/janitor). Only a ban that ends, or is lifted, before the next sweep still lets the letters through |
+| F35 | The name hold could keep names from everyone. Every closed socket held its name for 10 minutes, however short the visit, and each reconnect started the 10 minutes again. A script that connected for a moment every few minutes kept a name for as long as it liked, while never being seen in the room, so nobody could report it and staff could not find it. Now only a visit of a minute (`NAME_HOLD_AFTER`) holds the name. A shorter visit keeps only a hold that was already running, until its old end, and a new socket that takes over from a live one goes on with the same visit. | internal/chat | 3 | fixed (review notes 8 and 24); Go tests `TestOnlyARealVisitHoldsTheName` (internal/chat) and `TestNameHoldAfter` (internal/config). The browser name tests (SESSION-2, SESSION-4, SESSION-12, SESSION-13) first wait out the suite's 1 second (`stayForNameHold`), so they still test a held name |
+| F36 | Leave and deleting an account left a face for everyone the person saw in the browser's cache, for up to a year, with each person's name in its web address. On a shared computer the next person could read who the first one saw on Drift. The privacy page said Leave removes everything Drift keeps in the browser. Now every answer to Leave, and the answer to a delete that worked, carry `Clear-Site-Data: "cache"`, so the browser empties Drift's cache where it can, and the privacy page lists the faces. A delete refused for a mistyped name leaves the cache alone, since the person is still signed in. | internal/auth, internal/httpx, internal/site | 2 | fixed (review note 12); Go tests `TestLogoutRevokesEveryToken`, `TestDeleteAccount` (internal/auth), `TestClearSiteCache` (internal/httpx), `TestPrivacyNamesWhatTheBrowserKeeps` (internal/site) |
+| F37 | The privacy page, dated 2026-12-07, said face blurring runs on Drift's server and that fonts come from Google Fonts. Faces are blurred in the browser, with a face detector Drift serves itself, and the fonts are Drift's own. The page now says so and no longer names Google. | internal/site | 1 | fixed (review note 12); Go test `TestPrivacyNamesOnlyTheOtherServicesUsed` |
+| F38 | Block on a card sheet saved the person as "?" in Me, Blocked people when they had left while the sheet was open and there was no chat with them. Since F26 the sheet stays open after a leave, with Block and Report, but Block looked for the name only among the people online and the chats, and they were in neither. Blocked people is the only way back from a block, and a "?" row does not say whom it would unblock. Now the sheet passes on the name it shows. | web/room/people.js | 2 | fixed (review note 16); test `card sheet: Knock is right after my connection drops and comes back, and Block keeps their name` (PERSON-14, PERSON-4) |
+| F39 | CHAT-17 said the old messages are cleared when they come back. Since d22ec9b they stay, above a divider (markRestart), and BLOCK-11 said so, so the plan said two opposite things. The test that claimed CHAT-17 never walks it: after its reload the chat is `past`, and Knock again starts a new one. | docs/test-plan.md, tools/e2e | 1 | fixed; CHAT-17 now says what the code does, and `closeness: Undo after the other side reloaded brings the chat back ended` claims it: it sees the old message and the divider, then knocks again |
 
 Severity: 1 cosmetic or doc, 2 minor, 3 major, 4 blocker.
 

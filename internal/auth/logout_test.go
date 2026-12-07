@@ -39,11 +39,20 @@ func TestLogoutRevokesEveryToken(t *testing.T) {
 	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
 		t.Errorf("Cache-Control = %q, want no-store", cc)
 	}
+	// The browser's cache keeps a face, named in its address, for everyone
+	// the person saw; Leave empties it, and only it.
+	if csd := rec.Header().Get("Clear-Site-Data"); csd != `"cache"` {
+		t.Errorf(`Clear-Site-Data = %q, want "cache"`, csd)
+	}
 	if _, err := svc.Resume(ctx, s.Token, home); !errors.Is(err, auth.ErrSessionEnded) {
 		t.Fatalf("token after logout: %v, want session ended", err)
 	}
-	if rec := logout(s.Token); rec.Code != http.StatusUnauthorized {
+	rec = logout(s.Token)
+	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("second logout with the old token = %d, want 401", rec.Code)
+	}
+	if csd := rec.Header().Get("Clear-Site-Data"); csd != `"cache"` {
+		t.Errorf(`a refused logout: Clear-Site-Data = %q, want "cache": the page leaves anyway`, csd)
 	}
 }
 

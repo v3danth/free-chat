@@ -189,6 +189,17 @@ func SendReport(ctx context.Context, server, token string, r Report) error {
 	return nil
 }
 
+// Logout ends every session of token's account, as Leave in the web app
+// does. The server then frees the name at once; a socket that only closes,
+// after a visit of NAME_HOLD_AFTER or more, keeps it held for its owner's
+// return (REJOIN_GRACE).
+func Logout(ctx context.Context, server, token string) error {
+	if err := call(ctx, http.MethodPost, server+"/auth/logout", "", token, nil, http.StatusNoContent, nil); err != nil {
+		return fmt.Errorf("log out: %w", err)
+	}
+	return nil
+}
+
 // SocketURL is where a session's websocket connects.
 func SocketURL(server, token string) (string, error) {
 	u, err := url.Parse(server)

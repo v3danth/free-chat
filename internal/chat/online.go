@@ -49,29 +49,34 @@ func (h *Hub) selfOf(u user.User) user.Self {
 	return selfWithCity(u, city)
 }
 
-// IsNameOnline reports whether someone connected answers to name. Sign-up
+// IsNameInUse reports whether name belongs to someone here: connected, or
+// dropped off after a real visit (NameHoldAfter) less than RejoinGrace ago
+// and may still come back. Sign-up
 // asks before handing out a name, and then takes the name over in the
 // users table, so both must agree on when two names are the same: case
 // and accents ignored (user.NameKey). Otherwise "séc" could sign up
 // while "sec" is online and end their session.
-func (h *Hub) IsNameOnline(name string) bool {
+func (h *Hub) IsNameInUse(name string) bool {
 	key := user.NameKey(name)
-	for _, online := range h.onlineNames() {
-		if user.NameKey(online) == key {
+	for _, taken := range h.namesInUse() {
+		if user.NameKey(taken) == key {
 			return true
 		}
 	}
 	return false
 }
 
-// onlineNames copies the names of everyone connected, so they can be
-// folded without holding the lock.
-func (h *Hub) onlineNames() []string {
+// namesInUse copies the names of everyone connected and every held name,
+// so they can be folded without holding the lock.
+func (h *Hub) namesInUse() []string {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	names := make([]string, 0, len(h.clients))
+	names := make([]string, 0, len(h.clients)+len(h.heldNames))
 	for _, c := range h.clients {
 		names = append(names, c.user.Profile.Name)
+	}
+	for _, hold := range h.heldNames {
+		names = append(names, hold.name)
 	}
 	return names
 }

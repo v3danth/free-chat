@@ -84,6 +84,20 @@ export default [
     await toastSeen(a.page, 'rooms are text only; send photos in a private chat');
   }),
 
+  test('images: the same photo over and over mutes the sender', ['PHOTO-18'], async (t) => {
+    const { a, b } = await closeChat(t, 'Rae', 'Rio');
+    // The app uploads afresh for every photo it sends, so only a client
+    // that sends one upload's id again and again can do this.
+    const up = await sendPlainPhoto(t.base, a, b.user.id, photoFile(56));
+    for (let i = 0; i < 2; i++) await sendRaw(a.page, { type: 'dm', to: b.user.id, media_id: up.id });
+    const copies = () => b.page.locator('.bubbles .msg:not(.mine) .shot-btn').count();
+    await until(async () => (await copies()) >= 3, 'three copies of the photo');
+    t.step('the fourth copy mutes, and never reaches them');
+    await sendRaw(a.page, { type: 'dm', to: b.user.id, media_id: up.id });
+    await toastSeen(a.page, 'You sent the same message over and over');
+    await never(async () => (await copies()) > 3, 'the fourth copy reached them');
+  }),
+
   test('images: Share, failed uploads and Cancel send nothing', ['SHARE-1', 'SHARE-2', 'SHARE-4', 'UPLOAD-3', 'UPLOAD-4', 'UPLOAD-5', 'UPLOAD-7', 'UPLOAD-15'], async (t) => {
     const { a } = await closeChat(t, 'Oto', 'Oya');
     a.expectHttpError('/media/upload');

@@ -31,10 +31,10 @@ type fakeGeo map[string]string
 func (f fakeGeo) Country(ip string) string { return f[ip] }
 func (fakeGeo) Place(string) geo.Place     { return geo.Place{} }
 
-// fakePresence is the set of names connected right now, lower-cased.
+// fakePresence is the set of names in use right now, lower-cased.
 type fakePresence map[string]bool
 
-func (f fakePresence) IsNameOnline(name string) bool { return f[strings.ToLower(name)] }
+func (f fakePresence) IsNameInUse(name string) bool { return f[strings.ToLower(name)] }
 
 func (fakePresence) OnlineUser(uint64) (user.User, bool) { return user.User{}, false }
 func (fakePresence) SignOut(uint64)                      {}

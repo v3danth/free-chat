@@ -16,6 +16,8 @@ type fakeStore struct {
 	keys      []string
 	guests    []uint64
 	originals []string
+	// bannedAt is the time the sweep dropped the letters of the banned as of.
+	bannedAt time.Time
 }
 
 func (f *fakeStore) PurgeMessages(_ context.Context, cutoff uint64, batch int) (int64, error) {
@@ -34,7 +36,11 @@ func (f *fakeStore) PurgeExpiredIPBans(context.Context) (int64, error)   { retur
 func (f *fakeStore) PurgeDevices(context.Context, time.Time) error       { return nil }
 func (f *fakeStore) PurgeKarma(context.Context) error                    { return nil }
 func (f *fakeStore) PurgeLetters(context.Context, uint64) (int64, error) { return 0, nil }
-func (f *fakeStore) PurgeViews(context.Context, uint64) (int64, error)   { return 0, nil }
+func (f *fakeStore) DropLettersFromBanned(_ context.Context, now time.Time) (int64, error) {
+	f.bannedAt = now
+	return 0, nil
+}
+func (f *fakeStore) PurgeViews(context.Context, uint64) (int64, error) { return 0, nil }
 func (f *fakeStore) PurgeOriginals(context.Context, time.Time) ([]string, error) {
 	return f.originals, nil
 }
@@ -76,6 +82,11 @@ func TestSweep(t *testing.T) {
 	}
 	if live.forgotBefore != store.cutoffs[0] || !slices.Equal(live.forgotSenders, []uint64{40, 41}) {
 		t.Fatalf("the hub must forget what was deleted: before=%d senders=%v", live.forgotBefore, live.forgotSenders)
+	}
+	// A ban whose own letter delete failed still stands; the sweep is
+	// what deletes those letters, as of its own time.
+	if !store.bannedAt.Equal(now) {
+		t.Fatalf("letters from the banned dropped as of %v, want the sweep's time %v", store.bannedAt, now)
 	}
 }
 

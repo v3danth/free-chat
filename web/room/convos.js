@@ -17,7 +17,8 @@ const LIVE_MESSAGES = 300;
 
 // The server deletes messages and their photos after DATA_RETENTION (7 days
 // by default), so older chats would only show broken pictures. The caps
-// keep the store well under the browser's 5 MB localStorage quota.
+// keep the store well under the browser's 5 MB localStorage quota. The
+// privacy page (internal/site/legal.go) states all three numbers.
 const PAST_DAYS = 7;
 const PAST_CHATS = 30;
 const PAST_MESSAGES = 100;

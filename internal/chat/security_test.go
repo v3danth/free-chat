@@ -37,19 +37,24 @@ func TestKnockAnswerCannotCarryAPhoto(t *testing.T) {
 
 // The users table compares names by their folded key, which ignores
 // accents as well as case. A guest named "René" therefore claims the name
-// "rene" and revokes the session of the "rene" who is online, so the hub
-// must fold the same way (strings.EqualFold alone let the sign-up through).
-func TestAccentVariantOfAnOnlineNameIsTaken(t *testing.T) {
-	h := newHarness(t)
-	h.join("rene")
-	if !h.hub.IsNameOnline("Ren\u00e9") {
-		t.Fatal(`"René" must read as online while "rene" is connected`)
+// "rene" and revokes the session of the "rene" who is online or about to
+// come back, so the hub must fold the same way, held names included
+// (strings.EqualFold alone let the sign-up through).
+func TestAccentVariantOfANameInUseIsTaken(t *testing.T) {
+	h := newHarnessWithGrace(t, time.Minute)
+	rene := h.join("rene")
+	if !h.hub.IsNameInUse("Ren\u00e9") {
+		t.Fatal(`"René" must read as in use while "rene" is connected`)
+	}
+	h.drop(rene)
+	if !h.hub.IsNameInUse("Ren\u00e9") {
+		t.Fatal(`"René" must read as in use while "rene" may still come back`)
 	}
 }
 
 // Names count as the same when they match ignoring case and accents, the
 // rule the users table applies, and as different otherwise.
-func TestIsNameOnlineMatchesLikeTheUsersTable(t *testing.T) {
+func TestIsNameInUseMatchesLikeTheUsersTable(t *testing.T) {
 	h := newHarness(t)
 	h.join("sec2oju86")
 	h.join("Zo\u00eb")
@@ -70,8 +75,8 @@ func TestIsNameOnlineMatchesLikeTheUsersTable(t *testing.T) {
 		{"zoey", false},
 	}
 	for _, tt := range tests {
-		if got := h.hub.IsNameOnline(tt.name); got != tt.online {
-			t.Errorf("IsNameOnline(%q) = %v, want %v", tt.name, got, tt.online)
+		if got := h.hub.IsNameInUse(tt.name); got != tt.online {
+			t.Errorf("IsNameInUse(%q) = %v, want %v", tt.name, got, tt.online)
 		}
 	}
 }

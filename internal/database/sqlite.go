@@ -23,7 +23,7 @@ import (
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 13
+const schemaVersion = 14
 
 // upgrades bring a database from the version it is keyed by to the next,
 // so a dev database keeps its accounts across a small schema change.
@@ -130,6 +130,9 @@ var upgrades = map[int]string{
 		PRIMARY KEY (user_id, room_id)
 	) WITHOUT ROWID;
 	CREATE INDEX IF NOT EXISTS idx_room_choices_room ON room_choices (room_id);`,
+	// An automatic ban on a similar device names the banned account it
+	// matched, so the desk can list it for a moderator (internal/device).
+	13: `ALTER TABLE banned_devices ADD COLUMN matched_user_id INTEGER NULL`,
 }
 
 // DefaultMaxConns sizes the pool. WAL lets readers run beside the one

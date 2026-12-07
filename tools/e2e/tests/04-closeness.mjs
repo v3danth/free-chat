@@ -4,8 +4,8 @@
 
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, clickBesidePhoto, dialogOpen, enterWithToken, getCloser, givePhoto, openChatFromList, openDoor, openMe, pickSharePhoto, pressOnPhoto, sendPlainPhoto,
-  pressScreenshotKeys, said, sayInRoom, sendRaw, showSide, uploadAs, viewerPoint, waitLive, waitPhase, writeInChat,
+  cardOf, clickBesidePhoto, dialogOpen, enterWithToken, getCloser, givePhoto, helloCount, leaveDrift, openChatFromList, openDoor, openMe, pickSharePhoto, pressOnPhoto,
+  sendPlainPhoto, pressScreenshotKeys, said, sayInRoom, sendRaw, showSide, signIn, uploadAs, viewerPoint, waitLive, waitPhase, writeInChat,
 } from '../lib/drift.mjs';
 import { photoFile } from '../lib/images.mjs';
 import { test } from '../lib/suite.mjs';
@@ -204,21 +204,117 @@ export default [
     await waitPhase(a.page, b.user.id, 'open');
   }),
 
-  test('closeness: Leave and block; Undo in the note unblocks', ['LEAVE-2', 'BLOCK-8', 'BLOCK-9'], async (t) => {
+  test('closeness: Leave and block; Undo brings the chat back as it was', ['LEAVE-2', 'BLOCK-8', 'BLOCK-9'], async (t) => {
     const a = await t.person({ label: 'Pia' });
     const b = await t.person({ label: 'Rex' });
     await openDoor(a, b, a.user, b.user);
+    await getCloser(a, b, a.user, b.user);
     await writeInChat(b.page, 'something nobody wants to read');
+    await seen(a.page, `.convo[data-peer="${b.user.id}"] .bubble`, { text: 'something nobody wants to read' });
     t.step('Leave, then Leave and block: blocked, and the chat is gone');
     await openLeave(a.page);
     await a.page.locator('dialog[open] .btn.primary', { hasText: `Leave and block ${b.name}` }).click();
     await toastSeen(a.page, `${b.name} is blocked and this chat is gone.`);
     await unseen(a.page, `.convo[data-peer="${b.user.id}"]`);
-    await expectGoneFromLists(a.page, b.user.id);
-    await waitPhase(b.page, a.user.id, 'gone');
-    t.step('Undo in the note unblocks; the chat stays gone');
+    t.step('the other side only sees them step away');
+    await toastSeen(b.page, `${a.name} stepped away`);
+    await waitPhase(b.page, a.user.id, 'open');
+    t.step('Undo brings the chat back as it was, on both sides');
     await a.page.locator('#toasts .toast .toast-act', { hasText: 'Undo' }).click();
-    await seen(a.page, `[data-key="knock-${b.user.id}"]`);
+    await waitPhase(a.page, b.user.id, 'open');
+    await seen(a.page, `.convo[data-peer="${b.user.id}"] .bubble`, { text: 'something nobody wants to read' });
+    await seen(a.page, closerBar(b.user.id), { text: 'You are close' });
+    await writeInChat(a.page, 'sorry, wrong button');
+    await seen(b.page, `.convo[data-peer="${a.user.id}"][data-phase="open"] .bubble`, { text: 'sorry, wrong button' });
+    await cardOf(a.page, b.user.id);
+  }),
+
+  test('closeness: Leave and block without Undo ends the chat on both sides', ['BLOCK-10', 'BLOCK-2', 'BLOCK-3'], async (t) => {
+    const a = await t.person({ label: 'Tess' });
+    const b = await t.person({ label: 'Ugo' });
+    await openDoor(a, b, a.user, b.user);
+    t.step('Leave and block, and no Undo');
+    await openLeave(a.page);
+    await a.page.locator('dialog[open] .btn.primary', { hasText: `Leave and block ${b.name}` }).click();
+    await toastSeen(a.page, `${b.name} is blocked and this chat is gone.`);
+    await expectGoneFromLists(a.page, b.user.id);
+    t.step('they see them step away and cannot write; 15 seconds after the block the chat ends');
+    await toastSeen(b.page, `${a.name} stepped away`);
+    await sendRaw(b.page, { type: 'dm', to: a.user.id, content: 'hello?' });
+    await toastSeen(b.page, 'this person is not available');
+    await seen(b.page, `.convo[data-peer="${a.user.id}"][data-phase="gone"]`, { timeout: 25000 });
+    t.step('the Undo is gone, and nothing of the chat is kept on this device');
+    await unseen(a.page, '#toasts .toast', { text: 'is blocked and this chat is gone.' });
+    await a.page.reload();
+    await waitLive(a.page);
+    await showSide(a.page, 'Chats');
+    await unseen(a.page, `.convo-item[data-peer="${b.user.id}"]`);
+    await openBlocked(a.page);
+    await seen(a.page, `dialog[open] .blocked-row[data-blocked="${b.user.id}"]`, { text: b.name });
+  }, { background: true }), // it waits out the server's 15 seconds
+
+  test('closeness: Undo after the other side reloaded brings the chat back ended', ['BLOCK-11', 'CHAT-17'], async (t) => {
+    const a = await t.person({ label: 'Vera' });
+    const b = await t.person({ label: 'Wade' });
+    await openDoor(a, b, a.user, b.user);
+    await writeInChat(b.page, 'before the slip');
+    await seen(a.page, `.convo[data-peer="${b.user.id}"] .bubble`, { text: 'before the slip' });
+    t.step('Leave and block, then they reload within the Undo time');
+    await openLeave(a.page);
+    await a.page.locator('dialog[open] .btn.primary', { hasText: `Leave and block ${b.name}` }).click();
+    await toastSeen(a.page, `${b.name} is blocked and this chat is gone.`);
+    await b.page.reload();
+    await waitLive(b.page);
+    t.step('Undo: the chat comes back ended, with its messages above a divider, and Knock works again');
+    await a.page.locator('#toasts .toast .toast-act', { hasText: 'Undo' }).click();
+    await waitPhase(a.page, b.user.id, 'none');
+    await seen(a.page, `.convo[data-peer="${b.user.id}"] .bubble`, { text: 'before the slip' });
+    await seen(a.page, `.convo[data-peer="${b.user.id}"] .door-banner`, { text: 'New chat. Your earlier messages are above.' });
+    await cardOf(b.page, a.user.id);
+    await writeInChat(a.page, 'a new start');
+    await waitPhase(a.page, b.user.id, 'outgoing');
+    await toastSeen(b.page, `${a.name} knocked`);
+  }),
+
+  test('closeness: two Leave and blocks in a row each keep their own Undo', ['BLOCK-12'], async (t) => {
+    const a = await t.person({ label: 'Yara' });
+    const b = await t.person({ label: 'Zeke' });
+    const c = await t.person({ label: 'Abel' });
+    await openDoor(a, b, a.user, b.user);
+    await openDoor(a, c, a.user, c.user);
+    t.step('Leave and block one, then the other, within the Undo time');
+    for (const p of [b, c]) {
+      await openChatFromList(a.page, p.user.id);
+      await openLeave(a.page);
+      await a.page.locator('dialog[open] .btn.primary', { hasText: `Leave and block ${p.name}` }).click();
+      await toastSeen(a.page, `${p.name} is blocked and this chat is gone.`);
+    }
+    t.step('the first toast\'s Undo brings back the first chat; the second keeps its own');
+    await a.page.locator('#toasts .toast', { hasText: `${b.name} is blocked` }).locator('.toast-act', { hasText: 'Undo' }).click();
+    await waitPhase(a.page, b.user.id, 'open');
+    await a.page.locator('#toasts .toast', { hasText: `${c.name} is blocked` }).locator('.toast-act', { hasText: 'Undo' }).click();
+    await waitPhase(a.page, c.user.id, 'open');
+  }),
+
+  test('closeness: an Undo left by someone who left Drift does nothing for the next person', ['BLOCK-13'], async (t) => {
+    const a = await t.person({ label: 'Cleo' });
+    const b = await t.person({ label: 'Dov' });
+    const next = await t.person({ label: 'Edda', kind: 'member', enter: false });
+    await openDoor(a, b, a.user, b.user);
+    await writeInChat(b.page, 'only for the first person');
+    await seen(a.page, `.convo[data-peer="${b.user.id}"] .bubble`, { text: 'only for the first person' });
+    t.step('Leave and block, Leave Drift, and someone else signs in on this page within the Undo time');
+    await openLeave(a.page);
+    await a.page.locator('dialog[open] .btn.primary', { hasText: `Leave and block ${b.name}` }).click();
+    await toastSeen(a.page, `${b.name} is blocked and this chat is gone.`);
+    await leaveDrift(a.page);
+    const hellos = await helloCount(a.page);
+    await signIn(a.page, next.email, next.password);
+    await waitLive(a.page, hellos);
+    t.step('the old toast\'s Undo brings nothing back for them');
+    await a.page.locator('#toasts .toast', { hasText: `${b.name} is blocked` }).locator('.toast-act', { hasText: 'Undo' }).click();
+    await unseen(a.page, '#toasts .toast', { text: `${b.name} is blocked` });
+    await never(async () => (await a.page.locator(`.convo[data-peer="${b.user.id}"]`).count()) > 0, 'the chat of the person who left came back');
     await showSide(a.page, 'Chats');
     await unseen(a.page, `.convo-item[data-peer="${b.user.id}"]`);
   }),

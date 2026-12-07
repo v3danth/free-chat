@@ -3,6 +3,8 @@ package device
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +55,19 @@ func suspectsBy(t *testing.T, r *Repository) []string {
 	return out
 }
 
+// banUntil bans user until until as moderation does: the account, then its
+// devices, naming matched (0 for a moderator's ban).
+func banUntil(t *testing.T, db *sql.DB, r *Repository, user uint64, name string, until time.Time, matched uint64) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := db.ExecContext(ctx, `UPDATE users SET banned_until = ? WHERE id = ?`, database.Time(until), user); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Ban(ctx, user, name, nil, until, matched); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSuspects(t *testing.T) {
 	ctx := context.Background()
 	db := dbtest.Open(t)
@@ -74,16 +89,8 @@ func TestSuspects(t *testing.T) {
 		t.Fatalf("before any ban: %v", got)
 	}
 
-	ban := func(user uint64, name string) {
-		until := time.Now().Add(24 * time.Hour)
-		if _, err := db.ExecContext(ctx, `UPDATE users SET banned_until = ? WHERE id = ?`, database.Time(until), user); err != nil {
-			t.Fatal(err)
-		}
-		if err := r.Ban(ctx, user, name, nil, until); err != nil {
-			t.Fatal(err)
-		}
-	}
-	ban(troll, "troll")
+	day := time.Now().Add(24 * time.Hour)
+	banUntil(t, db, r, troll, "troll", day, 0)
 	got := strings.Join(suspectsBy(t, r), " ")
 	for _, want := range []string{"again:troll:id", "lookalike:troll:print"} {
 		if !strings.Contains(got, want) {
@@ -104,7 +111,7 @@ func TestSuspects(t *testing.T) {
 	})
 
 	t.Run("an account banned itself is not listed", func(t *testing.T) {
-		ban(again, "again")
+		banUntil(t, db, r, again, "again", day, 0)
 		if got := strings.Join(suspectsBy(t, r), " "); strings.Contains(got, "again:troll") {
 			t.Fatalf("%q", got)
 		}
@@ -120,6 +127,152 @@ func TestSuspects(t *testing.T) {
 	})
 }
 
+// An automatic ban on a similar device is short, so it is listed against
+// the account it matched, with both bans' ends, until a moderator bans the
+// account themselves. The banned account is never listed against its
+// alts' copied devices, nor the alts against each other.
+func TestSuspectsListsAnAutomaticBanOnASimilarDevice(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	r := NewRepository(db)
+	troll := dbtest.Guest(t, db, "troll", time.Hour)
+	twin := dbtest.Guest(t, db, "twin", 0)
+	twin2 := dbtest.Guest(t, db, "twin2", 0)
+	browserC := "5b0c6f3e-1d2a-4c8e-9f00-cccccccccccc"
+	for user, id := range map[uint64]string{troll: browserA, twin: browserB, twin2: browserC} {
+		if err := r.Seen(ctx, user, ParseSignals(testHash, id, phone)); err != nil { // all the same phone model
+			t.Fatal(err)
+		}
+	}
+	forever := time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
+	week := time.Now().Add(7 * 24 * time.Hour).Truncate(time.Second)
+	banUntil(t, db, r, troll, "troll", forever, 0)
+	banUntil(t, db, r, twin, "twin", week, troll)
+	banUntil(t, db, r, twin2, "twin2", week, troll)
+	twinRows := func(t *testing.T) []Suspect {
+		t.Helper()
+		list, err := r.Suspects(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.DeleteFunc(list, func(s Suspect) bool { return s.UserID != twin })
+	}
+
+	got := suspectsBy(t, r)
+	slices.Sort(got)
+	if want := []string{"twin2:troll:print", "twin:troll:print"}; !slices.Equal(got, want) {
+		t.Fatalf("suspects %q, want %q", got, want)
+	}
+	if s := twinRows(t)[0]; s.Until == nil || !s.Until.Equal(week) || !s.BannedUntil.Equal(forever) {
+		t.Fatalf("twin's ban ends %v and troll's %v, want %v and %v", s.Until, s.BannedUntil, week, forever)
+	}
+
+	t.Run("once its own ban ends, no end is shown", func(t *testing.T) {
+		if _, err := db.ExecContext(ctx, `UPDATE users SET banned_until = ? WHERE id = ?`, database.Time(time.Now().Add(-time.Minute)), twin); err != nil {
+			t.Fatal(err)
+		}
+		rows := twinRows(t)
+		if len(rows) == 0 {
+			t.Fatal("twin is no longer listed")
+		}
+		for _, s := range rows {
+			if s.Until != nil {
+				t.Fatalf("twin against %s: a ban that ended still shows its end %v", s.BannedName, s.Until)
+			}
+		}
+	})
+
+	t.Run("a moderator's ban takes it off the list", func(t *testing.T) {
+		banUntil(t, db, r, twin, "twin", time.Now().Add(30*24*time.Hour), 0)
+		if got := suspectsBy(t, r); !slices.Equal(got, []string{"twin2:troll:print"}) {
+			t.Fatalf("after a moderator's ban: %q", got)
+		}
+	})
+}
+
+// An automatic ban copies every browser the account was seen on, one of
+// them maybe days before. Once Purge has forgotten that browser, only the
+// banned list still has it, and a moderator's ban must reach that row too:
+// otherwise it keeps naming the match, so the desk lists a moderator's ban
+// as an automatic one, and it outlives a shorter ban.
+func TestModeratorBanReachesBrowsersNoLongerRecorded(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	r := NewRepository(db)
+	troll := dbtest.Guest(t, db, "troll", time.Hour)
+	twin := dbtest.Guest(t, db, "twin", time.Hour)
+	browserC := "5b0c6f3e-1d2a-4c8e-9f00-cccccccccccc"
+	seen := func(user uint64, id, print string) {
+		t.Helper()
+		if err := r.Seen(ctx, user, ParseSignals(testHash, id, print)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seen(troll, browserA, phone)
+	seen(twin, browserB, laptop)
+	if _, err := db.ExecContext(ctx, `UPDATE devices SET last_seen = ? WHERE user_id = ?`,
+		database.Time(time.Now().Add(-156*time.Hour)), twin); err != nil { // twin's old laptop, 6.5 days ago
+		t.Fatal(err)
+	}
+	seen(twin, browserC, phone) // today, on troll's phone model
+	forever := time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
+	week := time.Now().Add(7 * 24 * time.Hour).Truncate(time.Second)
+	banUntil(t, db, r, troll, "troll", forever, 0)
+	banUntil(t, db, r, twin, "twin", week, troll)
+	if err := r.Purge(ctx, time.Now().Add(-6*24*time.Hour)); err != nil { // forgets the laptop
+		t.Fatal(err)
+	}
+	if got := suspectsBy(t, r); !slices.Equal(got, []string{"twin:troll:print"}) {
+		t.Fatalf("before the moderator's ban: %q", got)
+	}
+
+	month := time.Now().Add(30 * 24 * time.Hour).Truncate(time.Second)
+	banUntil(t, db, r, twin, "twin", month, 0)
+	if got := suspectsBy(t, r); len(got) != 0 {
+		t.Fatalf("after a moderator's ban: %q", got)
+	}
+	var stale, rows int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FILTER (WHERE matched_user_id IS NOT NULL OR expires_at != ?), COUNT(*)
+		FROM banned_devices WHERE banned_user_id = ?`, database.Time(month), twin).Scan(&stale, &rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 4 || stale != 0 {
+		t.Fatalf("twin has %d rows on the list, %d still naming a match or ending at another time; want 4 and 0", rows, stale)
+	}
+}
+
+// The mark an automatic ban leaves counts only while that ban runs. Once
+// its rows have ended, an account banned again some other way is not
+// listed as an automatic ban, even before Purge removes them.
+func TestSuspectsIgnoresTheMarkOfAnEndedAutomaticBan(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	r := NewRepository(db)
+	troll := dbtest.Guest(t, db, "troll", time.Hour)
+	twin := dbtest.Guest(t, db, "twin", 0)
+	for user, id := range map[uint64]string{troll: browserA, twin: browserB} {
+		if err := r.Seen(ctx, user, ParseSignals(testHash, id, phone)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	banUntil(t, db, r, troll, "troll", time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC), 0)
+	banUntil(t, db, r, twin, "twin", time.Now().Add(7*24*time.Hour), troll)
+	// The automatic ban is over, and a later ban reached the account but not
+	// its devices.
+	if _, err := db.ExecContext(ctx, `UPDATE banned_devices SET expires_at = ? WHERE banned_user_id = ?`,
+		database.Time(time.Now().Add(-time.Minute)), twin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE users SET banned_until = ? WHERE id = ?`,
+		database.Time(time.Now().Add(30*24*time.Hour)), twin); err != nil {
+		t.Fatal(err)
+	}
+	if got := suspectsBy(t, r); len(got) != 0 {
+		t.Fatalf("an ended automatic ban still lists twin: %q", got)
+	}
+}
+
 func TestPurge(t *testing.T) {
 	ctx := context.Background()
 	db := dbtest.Open(t)
@@ -133,7 +286,7 @@ func TestPurge(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `UPDATE devices SET last_seen = ? WHERE user_id = ?`, database.Time(time.Now().Add(-30*24*time.Hour)), old); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Ban(ctx, fresh, "fresh", nil, time.Now().Add(-time.Minute)); err != nil { // a ban already over
+	if err := r.Ban(ctx, fresh, "fresh", nil, time.Now().Add(-time.Minute), 0); err != nil { // a ban already over
 		t.Fatal(err)
 	}
 	if err := r.Purge(ctx, time.Now().Add(-7*24*time.Hour)); err != nil {
@@ -161,7 +314,7 @@ func TestMatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	until := time.Now().Add(24 * time.Hour).Truncate(time.Second)
-	if err := r.Ban(ctx, troll, "troll", home, until); err != nil {
+	if err := r.Ban(ctx, troll, "troll", home, until, 0); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -192,7 +345,7 @@ func TestMatch(t *testing.T) {
 			t.Errorf("%s: matched %q, want %q", tc.name, got, tc.want)
 		}
 	}
-	if err := r.Ban(ctx, troll, "troll", home, time.Now().Add(-time.Second)); err != nil { // the ban ends
+	if err := r.Ban(ctx, troll, "troll", home, time.Now().Add(-time.Second), 0); err != nil { // the ban ends
 		t.Fatal(err)
 	}
 	if _, found, _ := r.Match(ctx, ParseSignals(testHash, browserA, ""), nil); found {
