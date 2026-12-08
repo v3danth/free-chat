@@ -15,6 +15,7 @@ address or from many. No VPN, so the VPN block does not catch them.
 | Hidden field | A form field people never see. Bots that fill it in are refused. | `internal/auth` |
 | VPN, proxy, Tor | Refused at sign-up and on every request. | `internal/anonymizer` |
 | Device bans | A banned device stays banned on a new account. | `internal/device` |
+| Attack switches | Since 2026-12-06, staff can pause new accounts (and guests saving their card) or new guest cards in one tap on the control panel, with no restart. The refused person reads only "paused for a short while". | `internal/switches` |
 
 ## What 1000 bots get now
 
@@ -35,8 +36,10 @@ which is a cost and a choice for the owner.
 
 Other options, not built:
 
-- A site-wide valve: refuse all new accounts for a few minutes when the
-  surge is very large. Stops a farm, but also stops real people.
+- An automatic valve: refuse all new accounts for a few minutes, on its
+  own, when the surge is very large. Stops a farm, but also stops real
+  people. The manual valve is built: staff can pause new accounts and
+  guest cards with the attack switches (see the table).
 - Gmail address clean-up (dots and `+tags` make one inbox look like many).
   Only matters once emails are checked, since without a check a bot does
   not need a real inbox at all.

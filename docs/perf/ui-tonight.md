@@ -40,4 +40,6 @@ Written 5 December 2026. Numbers from `tools/uibench` (one run each,
 - Face images: 41 requested for 1,000 or 5,000 online (cards off screen
   are not drawn).
 - The live-site bundle is 118 KB, 43 KB gzipped. The desk (about 21 KB
-  before gzip) only staff use; splitting it out is possible later.
+  before gzip) only staff use. Since 2026-12-06 it is a chunk of its own,
+  loaded only when staff open it, so a visitor's script is 102 KB, 39 KB
+  gzipped ([mdn-js-review.md](mdn-js-review.md)).

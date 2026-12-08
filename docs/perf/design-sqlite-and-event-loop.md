@@ -7,16 +7,49 @@ default (`SEND_MODE=writes`), and io_uring is an option
 (`SEND_MODE=ring`, published as github.com/v3danth/gouring). The results
 are in `README.md` in this folder.
 
+Step 3, as of 2026-12-08: the HMAC work is done (the key state is reused,
+2026-12-05, `bits-audit.md`), and the hello is cheaper (2026-12-03: short
+cards, and the list of everyone online is one shared "people" message,
+`README.md`). `SO_REUSEPORT` listeners were never built. The read buffer
+was never made smaller: it is still 1,024 bytes a connection
+(`internal/chat/handler.go`), and the epoll reader, which reads into one
+shared buffer instead, is off (`design-epoll-reads.md`).
+
 Trials ran in an OrbStack Ubuntu VM (`orbctl create ubuntu drift`), with
 the server pinned to core 0 (`taskset -c 0`, `GOMAXPROCS=1`) and the load
 generator on the rest. CPU came from `/proc/<pid>/stat` every 5 seconds;
 `ps %cpu` is an average over the whole life of the process, so it is not
 used. Keep the Mac idle during a trial: the VM shares its cores.
 
+To run one trial as in `README.md` (2026-12-02 and 2026-12-03): people join
+at 100 a second, then everyone stays 90 seconds while 100 of them talk. In
+the VM, from the repo (`taskset -c 1-7` is for an 8-core VM):
+
+    # The server, on core 0 only. BEHIND_PROXY lets each bot sign up from
+    # its own address. A new database file keeps the bots out of yours.
+    go build -o /tmp/drift ./cmd/server
+    SERVER_PORT=8080 BEHIND_PROXY=true DATABASE_PATH=/tmp/trial.db \
+      GOMAXPROCS=1 taskset -c 0 /tmp/drift
+
+    # The load, on the other cores: one trial of 12,000 people.
+    taskset -c 1-7 go run ./cmd/loadtest -url http://127.0.0.1:8080 -soak \
+      -rate 100 -hold 90s -from 12000 -to 12000 -step 12000
+
+A `-step` as big as the crowd stops after that one trial; without it, the
+soak test goes on to search for the largest crowd that passes. The load
+tester waits and tries again when the server says it is busy, as the app
+does. For the 2 GB box of the later trials, add `MEMORY_LIMIT_MB=1400` to
+the server (`GC_PERCENT` is 200 by default). Since 2026-12-06 the sign-up
+puzzle gets harder when many people sign up (`CALM_SIGNUPS`), so a big
+crowd is slow to sign up; `POW_DIFFICULTY=0` on the server turns the puzzle
+off. The crowd signs up before a trial starts, so this does not change the
+numbers.
+
 ## Problem
 
-One core holds 8,900 people today (`README.md` in this folder). The CPU
-profile at that load shows where the time goes:
+One core held 8,900 people when this was written (`README.md` in this
+folder; 16,000 since 2026-12-03). The CPU profile at that load shows where
+the time goes:
 
 - 75%: `write` system calls, one per socket for every batch of frames;
 - 11%: `kevent`, Go's network poller on macOS;
@@ -88,8 +121,10 @@ Their design, and whether it fits Drift:
 - Sends go into an io_uring submission queue; one `io_uring_enter` per
   pass submits all of them. Reading may stay on Go's poller at first,
   because reads are a small share of the time.
-- A switch (`SEND_MODE=goroutines`) and macOS always use today's write loop, so
-  tests run on both paths.
+- A switch (`SEND_MODE=goroutines`) keeps today's write loop, so tests run
+  on both paths. As built, the shared sender with plain writes is the
+  default on every Unix, macOS included. Only `SEND_MODE=ring` and the
+  epoll reader need Linux.
 - Success means a higher number on the same soak test (50 joins a second,
   100 talkers, every line to everyone), on the same Linux box.
 

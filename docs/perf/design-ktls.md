@@ -4,8 +4,10 @@ Status: proposed, 2026-12-05. Not built. Measured reason: see "Measured".
 
 ## The problem
 
-Drift is built to hold many people on one core: one event loop reads every
-socket (epoll), and one sender writes them all (plain writes or io_uring).
+Drift is built to hold many people on one core: one sender writes every
+socket (plain writes or io_uring). Each socket has its own reader goroutine;
+one epoll loop that reads them all is built but off by default
+(`EPOLL_READS`, [design-epoll-reads.md](design-epoll-reads.md)).
 HTTPS today comes from HAProxy in front (docs/deploy.md). That means every
 person has two sockets on the server (visitor to HAProxy, HAProxy to Drift),
 every byte is copied through a second process, and HAProxy holds about 36 KB

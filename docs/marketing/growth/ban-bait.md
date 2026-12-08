@@ -14,6 +14,9 @@ posters ("It's a good day to get some head"), and the ban made the papers.
   "Photos open when you both say yes." Innuendo, not explicit images.
 - If a poster is banned or taken down, send the story to journalists the
   same day: "the dating app too bold for [city]".
+- Bold lines belong on posters and in press stories, where a ban is
+  publicity. Never on Meta: one bad ad can close the ad account (see
+  [instagram.md](../instagram.md)).
 
 ## Steps
 

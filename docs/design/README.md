@@ -1,13 +1,28 @@
 # Drift mono: a black and white design
 
-A proposal, written 2026-12-05. Nothing in `web/` has changed yet. This file
-says what the new look is, why, and what would change in the code. The
-mockups are in [mockups/](mockups/), with screenshots at phone (375px) and
-desktop (1280px) widths.
+Written 2026-12-05 as a proposal, and built the same day as `web/v2.css`
+(see "Built as UI v2" near the end). The same day, the Tonight design
+([tonight/README.md](tonight/README.md)) replaced its screens and its
+flow. So this file is now the record of the look: the colours, type,
+lines and states, the Moderators' desk, and the choices the owner made.
+The first-round mockups are in [mockups/](mockups/), with screenshots at
+phone (375px) and desktop (1280px) widths.
 
 The owner's brief: black background, white elements, very minimal, simple
 and clean. Later notes from the owner: no halos, glows or coloured light at
 all; thin 1px lines; structure from lines and space, not from filled boxes.
+
+## This folder
+
+- [tonight/](tonight/README.md): the current design board. Start here for
+  the screens and the flows.
+- [login/](login/README.md): the login page, one card with Guest, Sign in
+  and Create account tabs.
+- [form-states.md](form-states.md): the state machine every form follows,
+  and the enter card's error messages.
+- [mockups/](mockups/): the first-round mockups, kept as an archive.
+  Tonight replaced these screens.
+- This file: the look itself.
 
 ## Who it is for
 
@@ -27,9 +42,9 @@ what an app promises.
 - **Second person:** Sam, 33, a respectful man. He wants a place where women
   actually want to talk, because they chose to.
 
-The flow she follows: make a card, enter a room, read the room, look at Here
-now, open someone's card, knock (or answer a knock), talk, and, only if both
-want, get closer and share photos. At any point: leave and block in one tap.
+The flow she follows: make a card, land on Tonight, open someone's card,
+knock (or answer a knock), talk, and, only if both want, get closer and
+share photos. At any point: Leave, then Leave and block.
 
 **How we know it works:** the share of women who send a first message
 (the plan's main number), and the share who come back the next night.
@@ -37,24 +52,35 @@ want, get closer and share photos. At any point: leave and block in one tap.
 ## Five principles
 
 1. **You choose, and you can see that you chose.** Every gate is on screen:
-   who can knock you, where you are on the get-closer ladder, whether a photo
-   is view once. Control that is hidden does not feel like control.
-2. **Words, not looks.** Faces are masks drawn in grey. Names and words are
-   big; faces are small. No likes, counts of followers or ratings. "You are
-   judged on how you talk, not how you look."
+   who can knock you, where you are in getting closer (the closer bar),
+   whether a photo is view once. Control that is hidden does not feel like
+   control.
+2. **Words, not looks.** Faces are masks drawn from the name. They keep
+   their colour (the owner's choice, below). No likes, counts of followers
+   or ratings. "You are judged on how you talk, not how you look."
 3. **White fill means "the one thing to do".** Each screen has at most one
    solid white button. Everything else is a thin outline or plain text.
-4. **Safety is one tap, visible and free.** "Leave and block" sits in the
-   header of every private chat, never behind a menu.
+4. **Safety is visible and free.** "Leave" sits in the header of every
+   private chat, never behind a menu. Its sheet's white button is "Leave
+   and block", with Undo for 10 seconds. That is two taps, on purpose (see
+   [tonight/README.md](tonight/README.md), walk-through 6).
 5. **Quiet and honest.** No glow, no colour alarms, no fake numbers, no guilt
    buttons, leaving is one tap (see
    [../marketing/research/dark-patterns-laws.md](../marketing/research/dark-patterns-laws.md)).
 
-## The accent colour: none
+## The accent colour: one red
 
-The amber accent goes. The brand mark stays "Drift." with a **white** dot.
+The first proposal had no accent: the amber went, and the dot in "Drift."
+was white. The owner reversed this after seeing the mockups. Now there is
+one red accent, `#FF453A` (`--accent` in `web/v2.css`), for what needs
+you: the dot in "Drift.", unread counts, and lines that mention you. Form
+errors use a second red, `#FF6B61` (`--error` in `web/style.css`), always
+with the alert icon (see "Error" under "States without colour"). Only
+black words sit on the accent: black on `#FF453A` is 6.2:1, white on it
+only 3.4:1.
 
-Why:
+Why the first proposal had no accent (a rejected idea, kept for its
+reasons):
 
 - The owner asked for pure black and white, and leaned towards no accent.
 - Colour must never carry meaning on its own anyway, so every state already
@@ -63,8 +89,9 @@ Why:
   the one main action beats any accent colour.
 - One fewer thing to keep consistent, and it fits "quiet and honest".
 
-What stays in colour: **people's own content.** Photos and GIFs people send
-are shown as they are. The UI around them is black and white.
+What stays in colour: **people's own content.** Their masks, and the photos
+and GIFs people send, are shown as they are. The UI around them is black
+and white, apart from the two reds above.
 
 ## Tokens
 
@@ -81,10 +108,14 @@ are shown as they are. The UI around them is black and white.
 | `--hairline` | white at 14% (about `#242424`) | 1.4:1 | Dividers only, never the only edge of a control |
 | `--scrim` | black at 72% | | Behind sheets and dialogs |
 | `--ink` | `#000000` | 21:1 on white | Text on the white button |
+| `--accent` | `#FF453A` | 6.2:1 | The one accent: the brand dot, unread counts, lines that mention you |
+| `--error` | `#FF6B61` | 7.5:1 | Form errors, always with the alert icon (in `web/style.css`; see "Error" below) |
 
 All text passes WCAG AA: the lowest text colour, `--muted`, is 6.5:1 on
 black (AA needs 4.5:1). Controls use `--edge` (3.9:1; AA needs 3:1 for
-control edges). Hairlines are decoration, so they may be faint.
+control edges). Hairlines are decoration, so they may be faint. In
+`web/v2.css` some of these tokens keep their old names (see "What changed
+in the CSS").
 
 ### Type
 
@@ -109,16 +140,18 @@ text; 700 only for the brand and the enter headline.
 
 - **Space** (8-point grid): 4, 8, 12, 16, 24, 32, 48, 64 (`--s1` to `--s8`).
   Side margin 16px on phones, 24px on desktop.
-- **Radius:** 8 (small), 12 (inputs), 16 (cards, photos), pill (buttons,
-  chips, bubbles at 18px).
+- **Radius:** 8 (small), 12 (inputs, toasts, error boxes), 16 (cards,
+  photos), 20 (sheets and dialogs), pill (buttons, chips, bubbles at
+  18px).
 - **Lines:** always 1px. Solid means "real, pressable, done". Dashed means
   "not yet" or "not possible". No thick outlines, no filled panels.
-- **Icons:** one thin-stroke set, 24px grid, 1.5px stroke, drawn in
-  `currentColor`.
+- **Icons:** one thin-stroke set, 24px grid, 1.8px stroke, round caps,
+  drawn in `currentColor` (`web/core/dom.js`).
 - **No shadows, no glow, no gradients, no blur effects.** Depth comes from a
   hairline and a scrim.
 - **Motion:** 150 to 250ms fades only. Loading outlines "breathe" (the line
-  gets a little brighter); with reduced motion they stay still.
+  gets a little brighter); with reduced motion they stay still. (Not
+  built: the app has no loading outlines.)
 - **Touch targets:** 44px or more for everything you can press.
 - **Focus:** a 2px white ring, 3px away from the control.
 
@@ -128,26 +161,53 @@ Every state uses a word, a shape or a line style, never colour alone.
 
 | State | How it shows |
 | --- | --- |
-| **Gender** | A word next to the age: "Woman, 29". It appears on cards, in the room feed and in chat headers. Hidden gender shows the age alone: "27". The pink/blue halo, the coloured names and gender-coloured masks all go. No gender symbols (some phones draw them as emoji). |
-| **Here (online)** | Everyone in Here now is here, so there is no dot. In chats the word "here" or "left" is in the header and the list. |
-| **Left** | The word "left" by the name, the face at 40%, "This chat has ended." and a "Knock again" button. |
-| **Unread** | Bold name, white (not grey) preview text, and the number in a thin white ring. In the room picker: "61 here, 9 new". A mention shows "@" in the ring and "you were mentioned". |
-| **A line aimed at me** | In the feed: a 1px white rule down the left and slightly heavier text. My own lines: the word "you" in the meta. |
-| **Knock** | Solid outline "Knock". After: dashed outline with a check, "Knocked". Closed by their setting: dashed outline, grey text that *is* the reason: "Takes knocks from members", "Not taking knocks". |
-| **Knock waiting for reply** | "waiting for reply" by the name in the list, a clock icon and "You can write more once maya replies." The message box is locked, with a lock icon. |
-| **Knocked on you** | A bar under the top bar: two small faces, "2 knocks waiting", "Answer newest". In the list: "leo knocked". |
-| **Getting closer** | Three labelled steps: Face, Talk, Photos. Done: thin circle with a check. Where you are: circle with a filled centre, bold label. Not yet: dashed circle with a lock. |
-| **Close (photos open)** | All three steps checked, and the line "You both chose to get closer. Photos are open." |
-| **View-once photo** | Sealed: a dashed frame with an eye icon, "Photo, view once. Tap to open. Marked with your name." Opened: a small solid pill with a crossed eye, "Opened". Sent: "Sent, not opened yet". |
-| **Screenshot warning** | A toast with an alert icon: "maya may have taken a screenshot of your photo. It carries her name." |
+| **Gender** | A word next to the age: "Woman, 29". It appears on cards, in the room feed and in chat headers. Hidden gender shows the age alone: "27". The pink/blue halo and the coloured names go. Masks keep their colour (the owner's choice), so the word carries the meaning, not the colour. No gender symbols (some phones draw them as emoji). |
+| **Here (online)** | Everyone on Tonight is here, so there is no dot. A chat header says "here" after the age; once they go, it says they left, and so does their row in Chats. |
+| **Left** | The word "left" by the name ("maya left. This chat has ended."), and the face grey and faded. The bar under the chat says it has ended, with "Write a letter" for members, or "Knock again" once they are back. |
+| **Unread** | A red filled count, in bold, on the Chats tab and on each chat row. In the Rooms sheet: "9 new". A mention of you shows a toast: "leo mentioned you in the room". |
+| **A line aimed at me** | In the feed: a 2px red rule down the left, and the mention of you tinted red like a marker pen. My own lines: the word "you" in the meta. |
+| **Knock** | Solid outline "Knock". After a knock it reads "Open chat". Closed by their setting: dashed outline, grey text that *is* the reason: "Takes knocks from members", "Takes knocks from women", "Not taking knocks". |
+| **Knock waiting for reply** | In the chat: "You knocked on maya", your knock, and "You can write more once maya replies." The message box is off and reads "Knock sent"; Send is dashed. In the list, the row shows your knock. |
+| **Knocked on you** | A toast, "leo knocked", with See, and the red count on the Chats tab goes up. In Chats the knock waits at the top: "Knocked: (their words)". |
+| **Getting closer** | The closer bar under the chat header: one sentence and at most one button, Get closer ([tonight/flows.md](tonight/flows.md), flow 5). |
+| **Close (photos open)** | The closer bar says "You are close. Photos and voice notes are open." The chat shows "You both chose to get closer. Photos are open.", and Share appears by the message box. |
+| **View-once photo** | Sealed: a dashed frame with an eye icon, "Photo, view once" and "Tap to open". Open: the photo with your name over it, and "Marked with your name". Opened: a solid edge with a check, "Opened". The sender sees "Sent", then "Opened". |
+| **Kept photo** | Sent with Open once off. The one who gets it sees it blurred in the chat, with "Hold to view", and it shows only while held. |
+| **Screenshot warning** | A toast with a white edge: "maya may have taken a screenshot of your photo". |
 | **Staff** | Shield icon and the role word in a thin ring: "Moderator", "Admin". |
-| **Error** | Alert icon, a sentence saying what happened and how to fix it, and a white edge on the field. No red. |
+| **Error** | Red, `#FF6B61` (7.5:1 on black), always with the alert icon and a sentence saying what happened and how to fix it. This is the same in every form: the enter card, Save my card, Change password, Delete my account, Report, a letter, the photo and voice sheets, and the moderators' desk. A message about one field sits under that field, and the field gets a red edge; any other refusal sits in a red box above the button ([form-states.md](form-states.md)). A refusal outside a form (a knock that bounced, a line the server refused) is a toast with a white edge, not red. |
 | **Disabled** | Dashed edge and grey text, and a label that says why. Never just faded. |
 | **Selected** | Check icon, white edge and bold text. Never only a tint. |
-| **Offline** | A bar with a crossed-out wifi icon, "Offline. Trying to reconnect..." and "Try now". |
-| **Loading** | Hairline outlines in the shape of the content. |
+| **Offline** | A first drop only gets a toast, "Reconnecting...". If that fails too: a pill under the top bar with a grey dot, "Offline. Trying to reconnect..." and "Try now". |
+| **Loading** | Words, such as "Loading the overview..." on the desk. The hairline outlines in the shape of the content were planned but not built. |
 
-## Screen by screen
+## Moderators' desk
+
+Not mocked. Tonight left the desk out of scope, so it follows the rules of
+this file, and `web/v2.css` draws it this way:
+
+- Left nav as plain text rows. The open page is bold, with a straight 2px
+  white line: on its left on a wide screen, under it on a phone.
+- Tiles: hairline boxes, big numbers, labels in grey capitals. A tile that
+  needs a look gets a white edge.
+- On the hourly chart, room is solid white and private is an outline, and
+  the legend names both.
+- Report reasons as thin-ring chips. Kick and ban buttons are outlines with
+  the verb ("Kick", "Ban 24h"); the confirm dialog names the person ("Ban
+  maya for 24 hours?") and says it again on its button ("Ban maya"). They
+  are not red.
+- The one red on the desk is a report waiting past the one-hour target,
+  with an alert icon.
+- A page that could not load: a box with a white edge, the reason and
+  "Try again". A refused form on the desk looks like any other form (see
+  "Error" above).
+
+## First-round screens (replaced by Tonight)
+
+These are the screens of the first round, as drawn in [mockups/](mockups/).
+The Tonight design replaced all of them the same day:
+[tonight/README.md](tonight/README.md) says what was cut and why. They stay
+here as a record. The Moderators' desk, which still holds, is above.
 
 ### Enter (make your card)
 
@@ -269,21 +329,28 @@ rows are bold with a ring count. The open chat has a white rule on the left.
 Empty: "No chats yet. Knock on someone in Here now to start one." with a
 button "Go to Here now".
 
-### Moderators' desk
+## What changed in the CSS
 
-Not mocked; it follows the same rules:
+This was the to-do list for `web/style.css`. It is done, in `web/v2.css`,
+which loads after `web/style.css` and only overrides it. Some of it was
+done another way:
 
-- Left nav as plain text rows; the current page bold with a 1px underline
-  (today an amber bar).
-- Tiles: hairline boxes, big numbers, labels in small caps grey.
-- The hourly chart today uses amber for room and blue for private. In mono:
-  room is solid white, private is an outline (or diagonal hatching), and the
-  legend names both.
-- Report reasons as thin-ring chips. Ban and kick buttons are outlined with
-  the verb and the name ("Ban maya"); the confirm dialog repeats it. No red.
-- Errors: the hairline error box with an icon and "Try again".
+- The old token names were kept with new values instead of being removed:
+  `--amber` is `#FFFFFF`, `--panel` is `#000000`, `--danger` is `#FFFFFF`,
+  and the `--g-*` gender colours are all white. The halo rules are
+  switched off in `web/v2.css`; the `data-halo` attributes are still in
+  the JS.
+- `.btn.knock-off` was never renamed to `.btn.off`.
+- `.badge` is a red fill (the one accent), not a thin white ring. The
+  brand dot is red too. `.line.at-me` is a 2px red rule, and `.mention` is
+  a marker-pen highlight, red for a mention of you.
+- The knock cards and the ladder are gone: Tonight replaced them with a
+  toast and the closer bar.
+- Form errors are red (`--error`) with the alert icon in every form, not
+  white: `.error-text` is a red box (`web/style.css`), and
+  `showFormError` in `web/ui/controls.js` puts the icon in it.
 
-## What would change in `web/style.css`
+The lists below are the plan as it was written.
 
 ### Tokens
 
@@ -351,7 +418,10 @@ Not mocked; it follows the same rules:
 - Outside the CSS: `<meta name="theme-color">` and `site.webmanifest` to
   `#000000`; `favicon.svg` and `apple-touch-icon.png` with a white dot.
 
-### Faces
+### Faces (rejected)
+
+Rejected: the owner kept the coloured masks (see "Built as UI v2"). The
+proposal was:
 
 The masks come from the server (`internal/avatar`) with a gender colour and
 a name accent. The mockups grey them with a CSS filter as a stand-in. The
@@ -372,21 +442,27 @@ options shown first.
   components once; `pages/` holds each screen; `node build.mjs` writes the
   self-contained HTML files; `shot.mjs` takes a screenshot.
 
-## Open questions for the owner
+## Open questions for the owner (all answered)
 
 1. **Faces:** draw a mono finish on the server (needs rendered options
    first), or keep coloured masks as the one place colour appears?
+   **Answer:** masks keep their colour. The mono finish was not made.
 2. **Flags:** drop country flags for the place name, or keep them in grey?
+   **Answer:** grey, and now only the desk shows them.
 3. **Photos and GIFs:** keep them in full colour (proposed), or grey until
-   tapped?
+   tapped? **Answer:** full colour.
 4. **Headline:** "Flirt on your terms." on the enter screen, or keep "Walk in.
-   Say hi. Leave no trace."?
+   Say hi. Leave no trace."? **Answer:** "Flirt on your terms."
+   (`heroTonight` in `web/core/words.js`).
 5. **Who can knock on the first screen:** shown in the form (proposed), or
-   left in the card settings?
+   left in the card settings? **Answer:** not on the enter card. It sits
+   in the reach bar at the top of Tonight, and in Me.
 6. **Closeness glow:** it goes with the colour. Is the ladder enough, or do
    you want a quiet mono sign of a warm chat (for example the word "close"
-   in the chats list)?
+   in the chats list)? **Answer:** the glow is gone, and the closer bar
+   replaced the ladder.
 7. **Women/Men filter:** still open from 2026-11-29; the mockup keeps it.
+   **Answer:** cut. Tonight has no filters.
 
 ## Built as UI v2 (2026-12-05)
 
@@ -403,16 +479,20 @@ The design is the app's only look (2026-12-06; the old v1 look and the
   - **Mentions are highlighted** like a marker pen. A mention of you is
     tinted red.
   - **The guest card fits one screen** with no scrolling at 1280x800 and
-    375x812. Location and About sit side by side, the face caption goes,
-    and on a phone the pitch is the headline alone.
+    375x812. The face caption goes, and on a phone the pitch is the
+    headline alone. (At first Location and About sat side by side. The
+    login review on 2026-12-06 took both off the guest card; see
+    [login/README.md](login/README.md).)
   - **The elements themselves are redrawn**, not only recoloured: pill
     buttons, round icon buttons, open people cards (the face is the card),
     underlined tabs, and chat rows split by hairlines.
-- Not done yet: knock cards as one bar under the top bar, ladder step dots,
-  view-once and staff icons from the mockups, and the desk in detail.
-  Country flags are grey in v2.
+- Dropped: the knock cards as one bar under the top bar, and the ladder
+  step dots. Tonight uses a toast and the closer bar instead.
+- Built since: the staff shield badge (`staffBadge` in `web/ui/person.js`).
+- Not done yet: the view-once icons from the mockups, and the desk in
+  detail. Country flags are grey, and only the desk shows them.
 
 ## Red dot everywhere (2026-12-05)
 
-- The dot in "Drift." is red (`#FF453A`, token `--brand-dot` in `web/style.css`) in every look, not only v2.
+- The dot in "Drift." is red (`#FF453A`, token `--brand-dot` in `web/style.css`). There is only one look now (v1 was removed on 2026-12-06), so it is red everywhere.
 - The favicon is a white D with a red dot on black: `web/favicon.svg`, `web/favicon.ico` (16 and 32 px) and `web/apple-touch-icon.png` (180 px). The PNG and ICO were made from the SVG with ImageMagick: `magick -density 1200 favicon.svg ...`.

@@ -14,11 +14,23 @@ When a number is our own estimate, the text says so and says how we got it.
 > room". The plan for getting people in (women first, channel by channel,
 > costs and budgets) is in [marketing/](marketing/README.md). This file
 > stays as the background research: market, competitors and search.
+>
+> The first launch plan in this file is kept for history, but the marketing
+> plan replaces these parts: the position (Summary and section 2), city
+> pages (section 3), adult ad networks and paid ads (section 4), India
+> first, the email waitlist, invites, the budgets and the "women online"
+> target (section 5), and the market and budget items in "Decisions for
+> you". Each of these parts has a "Replaced" note that links to the new
+> file.
 
 ## Summary
 
 **Our position, in one line:** Drift is the calm chat room for adults. You
 knock, they choose, and photos open only when you both say yes.
+
+> **Replaced on 2026-12-05:** Drift is now an 18+ place for flirting,
+> sexting, dates and friends with benefits. What we say is in
+> [marketing/message.md](marketing/message.md).
 
 **Top 5 actions for launch week**
 
@@ -29,6 +41,11 @@ knock, they choose, and photos open only when you both say yes.
 | 3 | List Drift on AlternativeTo (on the Omegle page), SaaSHub and Uneed | People and listicle writers use these to find Omegle alternatives |
 | 4 | Ship the SEO fixes: put real HTML on the home page, add `/omegle-alternative` and `/safety`, and submit the sitemap to Google and Bing | The home page HTML is empty today, so search engines see almost nothing on it |
 | 5 | Count the funnel every day (visits, cards made, first message, chats opened, returns) and talk to the first 50 users | You can only fix the step you can see |
+
+> **Replaced on 2026-12-05:** the India time (IST) in action 1. The launch
+> is now one city where Drift is legal; see
+> [marketing/launch.md](marketing/launch.md). Open hours stay
+> ([marketing/growth/open-hours.md](marketing/growth/open-hours.md)).
 
 **Before any of that, the launch blockers:** fill in the operator, contact
 and jurisdiction (the legal pages still say "[to be added]"). Publish a
@@ -141,8 +158,9 @@ what the data supports, plus our judgement.
 **The key insight:** the scarce side of the market is women (and, more
 broadly, people who reply). Every product and marketing choice should make
 Drift better for them. Do not target searches like "online chat with girl
-free" (a rising search in India, from docs/naming.md). Those searches bring
-more men who are looking for women, and the ratio gets worse.
+free" (a rising search in India; see the Google Trends table in section
+3). Those searches bring more men who are looking for women, and the ratio
+gets worse.
 
 ### What drives retention in this category
 
@@ -151,9 +169,12 @@ more men who are looking for women, and the ratio gets worse.
   chat room, that means enough people online at the same time. Our working
   guess, to test: at least 30 people online, at least a quarter of them
   women, and a room message every few seconds.
-- **Reasons to come back tomorrow.** Drift already has "pick this up
-  tomorrow" promises, letters, members who keep their name, and "you talked
-  before". Competitors mostly do not. These are Drift's retention engine.
+- **Reasons to come back tomorrow.** Drift already has letters and members
+  who keep their name. Competitors mostly do not. These are Drift's
+  retention engine. The Tonight design (2026-12-06) cut two others: the
+  "pick this up tomorrow" promise (it lived only in the browser, and letters
+  do that job for members) and the "you talked before" line (chats are
+  meant to leave no record). See docs/design/tonight/README.md.
 - **Safety.** One bad night (harassment, an unwanted photo) loses a user
   for good, especially a woman.
 - **Benchmarks.** Social and chat apps keep about 32% of users on day 1,
@@ -213,12 +234,18 @@ found" means we could not verify it.
 **One line:** The calm chat room for adults. You knock, they choose, and
 photos open only when you both say yes.
 
+> **Replaced on 2026-12-05:** the position below is the first plan. Drift
+> is now an 18+ place for flirting, sexting, dates and friends with
+> benefits, and the message is in
+> [marketing/message.md](marketing/message.md). The proof in the product
+> still holds.
+
 **Three messaging pillars**
 
 | Pillar | What we say | Proof in the product |
 |---|---|---|
 | 1. Consent first | "Every private chat is one you both wanted." | Knock before a chat opens; the get-closer ladder; photos only when both agree; view-once photos with the viewer's name on them; who-can-knock setting; hide your gender |
-| 2. Calm, not roulette | "Read the room, then pick who to talk to." | One room, text first, cards to read, no endless skips, letters, "pick this up tomorrow" |
+| 2. Calm, not roulette | "Read the room, then pick who to talk to." | Rooms for each city, country and tag, text first, cards to read, no endless skips, letters |
 | 3. Private and kept clean | "No email, no ads, no trackers, real moderators." | Masked faces, guests leave no trace, data deleted after days, VPN and bot blocking, word filter, moderators' desk |
 
 **Where Drift can win**
@@ -227,8 +254,7 @@ photos open only when you both say yes.
   consent ladder and gender hiding together. Use this to win the scarce side
   of the market.
 - **Text chat that feels like a place.** Text sites keep people for 8 to 18
-  minutes (above). Drift adds reasons to return: promises, letters and kept
-  names.
+  minutes (above). Drift adds reasons to return: letters and kept names.
 - **Safety as a brand, while regulators close in.** OmeTV, Azar, Wizz,
   Monkey, Omegle and Uhmegle all have safety stories against them (table
   above). Drift can be the one that journalists and listicle writers
@@ -240,11 +266,11 @@ photos open only when you both say yes.
 |---|---|---|
 | No video | The biggest sites are video (OmeTV, Monkey) | Own text. Do not chase video |
 | Unknown brand, new domain | New domains take months to rank | Lean on directories, listicles, Show HN, word of mouth |
-| One room | It feels empty at 10 people and unreadable at a few hundred active talkers (our judgement) | Open hours now; topic rooms or overflow rooms later |
-| No app in the stores | Apple now bans random and anonymous chat apps [10]; Google Play requires blocking minors [76] | Web first. Add to home screen (PWA) instead |
+| One room (until December 2026) | It felt empty at 10 people and unreadable at a few hundred active talkers (our judgement) | Done: Drift now has the main room, rooms an admin opens (since 2026-12-02), and a room for each city, country and card tag (since 2026-12-05). Open hours still help a city room fill |
+| No app in the stores | Apple now bans random and anonymous chat apps [10]; Google Play requires blocking minors [76] | Web first. The site already installs to the home screen (a PWA: web manifest and icons) |
 | Guests vanish when they leave | Hard to bring them back | Push "keep your name" (become a member) after a good chat |
 | VPN block | Turns away some privacy-minded users | Explain it ("so bans stick"), keep iCloud Private Relay allowed |
-| Kink tags | Ad networks, Product Hunt, Peerlist and top.gg reject sexual themes (section 4); SafeSearch may filter the site | Keep kink words inside the app, off public pages |
+| Kink tags | Ad networks, Product Hunt, Peerlist and top.gg reject sexual themes (section 4). SafeSearch is no longer a worry: the pages now say the site is for adults, so SafeSearch hides the site on purpose (section 3, "Adult rating tag") | Keep kink words inside the app, off public pages |
 | The name "Drift" | Salesloft's "Drift" chat software is still widely known. It is being shut down in 2026, so "drift chat" searches show it for now [79] | Get a trademark check before spending on the brand. Choose a domain that sets Drift apart (section 3) |
 
 ---
@@ -286,6 +312,25 @@ Search Console. It shows the real searches that bring up Drift's pages and
 how many times they were seen. Google Keyword Planner also gives ranges once
 you have an ads account (no spend needed).
 
+**Google Trends, India, rising queries (Oct 2025 to Oct 2026).** Found on
+2026-10-09, when the name was chosen.
+
+| Query | Interest | Growth |
+|---|---|---|
+| free online chat india | 12 | +20% |
+| online chat with girl free | 9 | +8% |
+| tamil chat online free | 6 | +5% |
+| random chat | 6 | +4% |
+| chat with strangers (all variants) | 5 | +20% |
+| stranger chat with girl online free | 1 | +850% |
+| y99 | 1 | +90% |
+| subi chat, umingle | ~0 | Breakout |
+| omegle | | -20% |
+
+"Interest" only compares the queries in this list with each other. Most
+people who search "free chat online" now look for ChatGPT. So we do not use
+that phrase.
+
 **Countries:** "omegle" searches are about twice as common in India as in
 the US [8][9]. Text-chat traffic is strongest in India, the US, Canada, the
 Philippines and Pakistan (section 1). The pages stay global and in English.
@@ -299,14 +344,22 @@ Do not make country pages (they would be doorway pages [52]).
 | `/safety` | (trust, not traffic) | The rules, how reports work, how fast they are handled, a form to report a leaked intimate image (needed for the US TAKE IT DOWN Act [69]), a public standard against child sexual abuse (needed for Google Play [77]), a safety contact, crisis helplines. Journalists and listicle writers check for this page | 1 |
 | `/text-chat` | text chat with strangers, omegle text chat | Why text: no camera, calmer, works on bad connections, good for English practice. How Drift's room and knocks work | 2 |
 | `/about` | Drift (brand) | Who runs Drift, how to reach them, why it exists, how it is built. Builds trust (Google's quality raters look for who is behind a site) and gives the EU contact points (section 6) | 2 |
-| `/chat-rooms` | chat rooms, free chat rooms | Be honest: one main room today. Explain how the room works, the last 20 lines, the people list. Add it when Drift has more than one room, or keep it about "the room" | 3 |
+| `/chat-rooms` | chat rooms, free chat rooms | Be honest about the rooms: the main room, rooms an admin opens, a room for each city and country, and a room for each card tag. Explain how they work, the last 20 lines, the people list | 3 |
 | `/faces` (exists) | (links and shares) | The face maker is a fun toy that people share. Give it a share image (see the technical list) | 2 |
 
 **Do not build:** one page per competitor ("chatib alternative", "y99
 alternative") unless each one has real, different content. Do not build
-country or city pages, or one page per tag. Google calls these doorway pages
-and scaled content abuse, and it can remove the whole site [52]. One honest
+country pages, or one page per tag. Google calls these doorway pages and
+scaled content abuse, and it can remove the whole site [52]. One honest
 `/omegle-alternative` page can mention other sites by name.
+
+> **Replaced on 2026-12-05:** this file first said "no city pages" too.
+> Each person now has a city room, so the marketing plan has one real page
+> for each launch city, with the live room on it
+> ([marketing/search.md](marketing/search.md),
+> [marketing/growth/search-land-grab.md](marketing/growth/search-land-grab.md)).
+> Thin copies with only the city name swapped are still ruled out
+> ([marketing/seo-leak.md](marketing/seo-leak.md), section 2).
 
 **A page for lonely nights, done with care.** People search for things like
 "talk to someone when lonely". If Drift ever adds a page for this, it must
@@ -326,29 +379,29 @@ the home page and about sharing.
 | 2 | `web/index.html` | Add `<link rel="canonical" href="https://<domain>/">` | The landing pages have one; the home page does not |
 | 3 | `page.tmpl` and `index.html` | Add `og:image` (1200 by 630: a few masked faces and the line "You knock, they choose"), `og:url`, and change `twitter:card` to `summary_large_image` | Shares on X, Reddit, WhatsApp and Discord show no picture today. A picture gets more clicks |
 | 4 | `web/core/words.js` `seoP` | Remove "Looking for an Omegle alternative or a Y99 alternative?". Link to `/omegle-alternative` instead | A footer that lists competitor names looks like keyword stuffing. A real page does that job better |
-| 5 | Home H1 | Keep "Walk in. Say hi. Leave no trace." Add a short visible line under it with the main phrase, for example "Chat with strangers. No sign-up, adults 18+." | The H1 has no search words. One plain line fixes that without losing the voice |
+| 5 | Home H1 | The H1 is now "Flirt on your terms." (`heroTonight` in `web/core/words.js`, since 2026-12-06; it was "Walk in. Say hi. Leave no trace."). Keep it. Add a short visible line under it with the main phrase, for example "Chat with strangers. No sign-up, adults 18+." | The H1 has no search words. One plain line fixes that without losing the voice |
 | 6 | `/random-chat` title | "Random text chat without the roulette \| Drift" | "Text" sets the right expectation and catches "random text chat" |
 | 7 | Every landing page | Add one picture (a card with a masked face, or the get-closer ladder) with alt text that describes it | Pages with only text look thin, and pictures can show up in image search |
 | 8 | Footer (`page.tmpl`) | Add `/safety`, `/about` and `/faces` links | Trust, and it spreads link value to the new pages |
 | 9 | FAQ blocks | Keep them for readers. Do not expect FAQ boxes in Google | Since Aug 8, 2023, Google shows FAQ rich results only for well-known government and health sites [54] |
 | 10 | Home JSON-LD | Add `Organization` (name, logo, links to social profiles) and `WebSite` next to the `WebApplication` block | Helps Google show the brand name and logo |
-| 11 | In-app words | The line "Kink-friendly, consent first" (`fine` in `web/core/words.js`) is drawn on the home page. Consider showing it after the visitor opens the form, not in the first view | Google may filter a whole site from SafeSearch results if it looks explicit [53]. The landing pages do not mention kink, which is right. This is a trade-off for you to decide |
+| 11 | In-app words | Done: the home page no longer shows the line "Kink-friendly, consent first". The Tonight design (2026-12-06) stopped showing it, and the unused line was deleted from `web/core/words.js` on 2026-12-08 | Google may filter a whole site from SafeSearch results if it looks explicit [53]. That is now intended: the pages say the site is for adults ("Adult rating tag" below). The landing pages do not mention kink, which is still right |
 
 ### Technical SEO checklist
 
 | Item | Status | Action |
 |---|---|---|
 | robots.txt | Exists, sensible | Keep. If a face share image is added (row 3 above), serve it from a path that is not under `/avatar/`, because `Disallow: /avatar/` also blocks link-preview bots |
-| sitemap.xml | Exists | Add `lastmod` for `/`. Submit to Google Search Console and Bing Webmaster Tools on launch day |
+| sitemap.xml | Exists, with `lastmod` for `/` (the newest landing page's date; tested) | Submit to Google Search Console and Bing Webmaster Tools on launch day |
 | Canonical links | Landing pages yes, home no | Fix (row 2 above). Set `PUBLIC_URL` so canonicals never use a stray host |
 | Server-rendered content | Landing pages yes, home no | Fix (row 1 above) |
 | HTTPS | Ready: docs/deploy.md (HAProxy, Let's Encrypt, HSTS, post-quantum key exchange) | Turn it on with the domain. A `.app` domain forces HTTPS in browsers anyway |
-| Speed | The bundle, Brotli and caching are done | Test the home page and one landing page in PageSpeed Insights (mobile). Self-host the fonts: it removes a connection to Google and matches the privacy page's spirit |
-| 404s | Not checked | Make sure unknown paths return a real 404, not the app with status 200 |
+| Speed | The bundle, Brotli and caching are done. The fonts are self-hosted (`web/fonts`), so there is no connection to Google | Test the home page and one landing page in PageSpeed Insights (mobile) |
+| 404s | Done: unknown paths get a real 404, not the app with status 200 (`internal/static`, tested) | Keep it that way |
 | VPN and hosting-provider block | Applies to sign-up and signed-in requests only (SPEC.md section 1) | Keep it that way. Googlebot and link-preview bots come from data centres. Add a test that public pages are never blocked |
 | Country blocks (if UK or Australia are blocked) | Not built | Block the room, not the public pages. Show a plain page explaining why |
 | Duplicate hosts | Unknown | Redirect `www` to the bare domain (or the reverse) with a 301 |
-| Adult rating tag | None | Do not add `rating=adult` to the public pages. They are not explicit |
+| Adult rating tag | On every public page, that is every page the sitemap lists: `<meta name="rating" content="adult">` in `web/index.html` and `internal/site/page.tmpl` since 2026-12-06, and in `web/faces.html` since 2026-12-08 (it was missing there). A Go test, `TestEverySitemapPageSaysItIsForAdults` in `internal/site`, fetches every page the sitemap lists and checks for the tag | Keep it. This file first said "do not add it, the pages are not explicit". The marketing plan reversed that: Drift is for adults, so the tag lets SafeSearch file the site correctly while normal results still show it ([marketing/seo-leak.md](marketing/seo-leak.md), section 5) |
 | Analytics | None, by design ("no trackers") | Use Search Console plus Drift's own server counts (section 5). Do not add Google Analytics; it would contradict the privacy page |
 | Language | `lang="en"` | No hreflang needed (English only) |
 
@@ -378,6 +431,21 @@ driftchat.app). Let the landing pages do the keyword work.
 - If you also want the keyword domains, register `chatwithstrangers.chat`
   and `onlinechatwithstrangers.com` and 301-redirect them to the main
   domain. Do not build separate sites on them.
+
+**Rejected names:**
+
+- **Adult names** (lewdchat and similar): SafeSearch hides them. Most ad
+  networks and payment companies refuse them. (Since 2026-12-06 the pages
+  say the site is for adults, so SafeSearch hides Drift anyway. The ad and
+  payment reasons still hold.)
+- **"free chat online" domains**: people now use this phrase to find
+  ChatGPT.
+
+**How the name was chosen:** the brand has been Drift since 2026-10-09.
+Earlier that day it was briefly "Free Online Chat India". Then "India" was
+dropped because the site is global, and the name went back to Drift, the
+idea's first name. The first plan was a domain that matches the search
+words (like chess.com for "chess"); the advice above replaces it.
 
 You register the domains. This is your decision.
 
@@ -433,6 +501,11 @@ where we could read them.
 | 10 | Paid: Google, Meta, TikTok ads | High | Paid | Blocked or gated | Account bans | Not before the checks below |
 | 11 | Adult ad networks | High, poor quality | Paid | Wrong audience | Brand damage | Do not use |
 | 12 | Discord server lists | Low | Free | Poor (sends people to Discord) | Medium | Skip |
+
+> **Replaced on 2026-12-05:** row 11 is no longer "do not use". Adult ad
+> networks bring men in weeks 5 to 6 of the city launch, and only if women
+> are already active ([marketing/adult-networks.md](marketing/adult-networks.md),
+> [marketing/launch.md](marketing/launch.md)).
 
 ### Rules for each channel
 
@@ -520,6 +593,12 @@ where we could read them.
 **Bottom line on paid ads:** for the first 90 days, paid budget is safer
 spent on creators who disclose the ad (#ad) than on ad platforms.
 
+> **Replaced on 2026-12-05:** the marketing plan pays for ads aimed at
+> women first (Instagram, Snapchat, then game networks), and adult networks
+> for men from week 5 ([marketing/launch.md](marketing/launch.md)). The
+> platform rules in the table above still apply. Meta needs written
+> permission first ([marketing/instagram.md](marketing/instagram.md)).
+
 ### Things that would get Drift or its accounts banned (never do these)
 
 - Fake users, bots that act like people, or staff pretending to be ordinary
@@ -548,8 +627,7 @@ place at the same time, not by faking activity.
 1. **Open hours.** Pick one window and keep it every night: for example
    9 pm to 1 am India time (IST), or 9 pm to 1 am US Eastern time. Show the
    hours on the home page: "The room is busiest 9 pm to 1 am IST." Outside
-   those hours the room stays open, and members can leave letters and
-   "pick this up tomorrow" promises.
+   those hours the room stays open, and members can leave letters.
 2. **Launch one time zone first.** India has the largest share of
    text-chat traffic (section 1), and the moderators can be awake then. US
    evening is India's morning, so add it only when you have moderators for
@@ -567,6 +645,16 @@ place at the same time, not by faking activity.
 7. **Women first.** Ask early women users what made them stay or leave.
    Feature the safety tools on the landing pages and in videos. Do not
    market with "girls" keywords.
+
+> **Replaced on 2026-12-05:** India time in item 1, and items 2, 3 and 6.
+> The launch is one city where Drift is legal, not India first. India's
+> obscenity laws make an adult platform risky
+> ([marketing/launch.md](marketing/launch.md),
+> [marketing/before-ads.md](marketing/before-ads.md) item 5). The waitlist
+> needs no email: a card made in advance, with women let in first and men
+> by the ratio ([marketing/growth/open-hours.md](marketing/growth/open-hours.md)).
+> Invites are now rewarded for women who invite women, once the friend
+> sends a first message ([marketing/growth/referrals.md](marketing/growth/referrals.md)).
 
 ### 90-day plan
 
@@ -598,7 +686,7 @@ place at the same time, not by faking activity.
 | 2 to 3 | Fix the funnel | Find the biggest drop (usually card to first message). Change one thing at a time. Talk to 5 users a week. Post 3 short videos a week |
 | 4 to 5 | Content | Publish the "16,000 on one core" post and the consent-design post. Pitch both to newsletters. Add `/text-chat` |
 | 6 to 7 | Listicles and press | Follow up with the listicle writers. Pitch the consent design to journalists covering Omegle's successors. Apply for Google Ads certification if you want ads |
-| 8 to 9 | Retention | Push "keep your name" (become a member) after good chats. Measure promises kept and letters. Add a second open-hours window only if there are moderators for it |
+| 8 to 9 | Retention | Push "keep your name" (become a member) after good chats. Measure letters sent. Add a second open-hours window only if there are moderators for it |
 | 10 to 11 | Paid test (500 or 5,000 USD plans only) | Creator posts with #ad. Measure the cost per person who sends a first message |
 | 12 to 13 | Review | Compare against the KPI targets. Decide: more rooms? A second time zone? Monetisation? |
 
@@ -616,6 +704,10 @@ place at the same time, not by faking activity.
 | Spare | | About 60 USD | About 500 USD |
 
 Every price not marked with a source is our estimate. Get real quotes.
+
+> **Replaced on 2026-12-05:** the budgets are now in
+> [marketing/launch.md](marketing/launch.md): a $500 test ($250 Instagram,
+> $150 Snapchat, $100 one game network), then a $5,000 launch.
 
 ### Funnel and what to measure
 
@@ -676,6 +768,12 @@ Why these numbers: social apps keep about 32% on day 1 and 12% on day 7
 below that. 200 peak concurrent is about 1.3% of the tested capacity of 16,000,
 so the server will not be the limit.
 
+> **Replaced on 2026-12-05:** the "Women online" row. The main number is now
+> the share of women among people who send a first message. About a third
+> is the line: below it, stop paying to bring men
+> ([marketing/launch.md](marketing/launch.md),
+> [marketing/README.md](marketing/README.md)).
+
 ---
 
 ## 6. Legal and trust: what shapes marketing
@@ -706,9 +804,9 @@ advertising in any of these markets.
   to block minors" [76]. They also need a public standard against child
   sexual abuse, an in-app feedback tool and a child-safety contact [77].
   Possible, but only with these in place.
-- **Plan:** stay on the web. Make Drift installable from the browser (a
-  PWA: manifest and icons). Revisit app stores only if Drift ever has real
-  age checks.
+- **Plan:** stay on the web. Drift already installs from the browser (a
+  PWA: `web/site.webmanifest` and icons). Revisit app stores only if Drift
+  ever has real age checks.
 
 ### Trust items that help every channel
 
@@ -728,7 +826,7 @@ not hurt trust:
 
 | Option | Fit | Notes |
 |---|---|---|
-| Supporter membership (monthly) | Good | Perks that do not hurt others: keep more letters, longer chat history, extra auras, a supporter mark. Never sell priority over other people's attention |
+| Supporter membership (monthly) | Good | Perks that do not hurt others: keep more letters, a supporter mark. Never sell priority over other people's attention. Two first ideas are gone: longer chat history (on 2026-11-28 chats were decided to live only in memory, docs/requirements.md item 7) and extra auras (Drift has no auras now) |
 | One-time "keep my name" or custom face colour | Good | Small, honest |
 | Paid gender filter | **Avoid** | Emerald Chat and Azar charge for it [30]. It turns women into a product and goes against Drift's gender-hiding design |
 | Ads | **Avoid** | The landing pages promise "no ads". Adult ad networks would damage the brand |
@@ -741,16 +839,27 @@ payment provider's rules before building paid features.
 
 ## Decisions for you
 
+> **Replaced on 2026-12-05:** items 2 and 4 (first market, budget) are now
+> asked in [marketing/README.md](marketing/README.md), "Decisions for you".
+
 1. **Domain:** driftroom.chat or driftchat.app as the main site (our
    advice), with keyword domains redirecting to it if you want them.
 2. **First market and open hours:** India evening (IST), US evening, or
    both. Both needs two moderator shifts.
 3. **UK and Australia:** block them at launch, or pay for real age checks.
 4. **Budget:** 0, about 500 or about 5,000 USD.
-5. **Nudity in private photos:** allowing it raises the legal bar in the
-   UK, Australia and app stores. Banning it lowers that bar.
-6. **Kink words on the home page:** keep them in the first view, or move
-   them inside the form.
+5. **Nudity in private photos:** decided on 2026-11-28: blur until tap,
+   everywhere. A nude image is never refused; it arrives blurred, and the
+   viewer taps to see it. Automatic detection is on hold
+   (docs/requirements.md item 6). The trade-off was: allowing it raises the
+   legal bar in the UK, Australia and app stores. Banning it lowers that
+   bar.
+6. **Kink words on the home page:** settled. The Tonight design
+   (2026-12-06) took the line off the home page, and the pages now say the
+   site is for adults (`rating=adult`), so SafeSearch hides the site on
+   purpose.
+   The choice was: keep them in the first view, or move them inside the
+   form.
 7. **Operator, contact and jurisdiction** for the legal pages, plus the EU
    representative and an Indian grievance officer.
 8. **Trademark:** a check on "Drift" for chat software before you spend on

@@ -1,5 +1,12 @@
 # Design: read every socket from one epoll loop
 
+Status: built on 2026-12-03, and off by default (`EPOLL_READS=false`).
+Trials at 28,000 and 32,000 people found no gain. At about 30,000 people
+the limit is the CPU, mostly `write` calls, not memory per connection, so
+the premise below ("Memory is the next ceiling") did not hold. The numbers
+are in [README.md](README.md), "Epoll reads: tried, kept off". The reader
+stays in the code, tested, and off.
+
 ## Problem
 
 Writes already go through one shared sender, but every connection still

@@ -127,7 +127,9 @@ format.
 ## Not done here
 
 Left to the client or for later: hiding `knocks_from: nobody` people from
-lists and suggested names. Busy hours and letters after a chat ends are
+the @ list (`web/ui/mentions.js`), which still shows them. The lists are
+done: Tonight hides these people from everyone except staff
+(`web/room/tonight.js`). Busy hours and letters after a chat ends are
 done in the second round below.
 
 ## Second round

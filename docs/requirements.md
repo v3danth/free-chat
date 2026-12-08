@@ -25,7 +25,7 @@ The API itself is in [SPEC.md](../SPEC.md).
 | 6 | Nudity detector | On hold; placeholder in code; decided: blur until tap |
 | 7 | Chats that leave no record | Not built; decided: memory plus copy on report |
 | 8 | Age and liveness check | On hold until the market is chosen |
-| 9 | Panic exit and Safe mode | Partly built |
+| 9 | Panic exit and Safe mode | Panic exit: built (two taps, with Undo). Safe mode: not built |
 | 10 | Voice notes | Built |
 | 11 | VIP passes (no ads, faster matching, verified only) | On hold until the market is chosen |
 | 12 | Rooms admins make, rooms people make, gift stickers, room boosts | Admin rooms: built. Rooms people make: next. Paid parts on hold |
@@ -56,9 +56,12 @@ where they mostly meet each other.
     voice note shared, a report of theirs upheld.
   - Lowers it: a report against them upheld, a spam mute, a link or
     blocked word refused, being blocked, a knock declined, sending faster
-    than a person, being kicked or banned, a report of theirs dismissed.
-  - Not wired: "came back as promised", since the server does not keep
-    "see you tomorrow" promises (the browser does).
+    than a person, sending the same long message to many people in
+    private, being kicked or banned, a report of theirs dismissed.
+  - Not wired: "came back as promised" (`PromiseKept`). The server only
+    passes a "tomorrow" frame on and keeps nothing, and since 2026-12-06
+    the app does not send one ([review-notes.md](review-notes.md), item
+    68).
 - The desk's People page shows each person's score and band, and why.
 - Not built: anything that acts on the score (the separate pool, looser
   limits for trusted people). It waits for the rules.
@@ -90,8 +93,9 @@ same rule as app names is simpler and safer.
   chat where both people chose to get closer.
 - Links to other websites (`https://...`, `www.`, `pics.com`, `t.me/...`,
   `pics dot com`) are refused everywhere, also in close chats. The sender
-  gets a warning; the third link within 10 minutes mutes them for 10
-  minutes.
+  gets a warning; the third link within 10 minutes mutes them. The first
+  spam mute lasts 10 minutes. Spam again within a day of the last mute
+  earns 1 hour, then 24 hours each time after that.
 - `cmd/spambot` attacks a local server like a real spammer and reports
   what got through. Run it after changing any of these rules.
 
@@ -142,16 +146,19 @@ Private Relay is allowed.
 **Status: not built.** Today people can report an image for "nudity",
 and faces can be blurred before sending.
 
-**Needs a decision:** the app says it is "kink-friendly" for adults. We
-still have not decided the nudity rule (see go-to-market.md). Choices:
+**Needs a decision:** Drift is for adults, and the tags it suggests
+include kink words (dom, sub, kink curious). The nudity rule had three
+choices (go-to-market.md, decision 5):
 
 - block nude images everywhere;
 - allow them only in private chats where both people chose to get
   closer, and block them in public rooms;
 - only warn and blur them until the viewer taps.
 
-The detector can run in the face-blur sidecar, so images never leave our
-server.
+The detector was meant to run in the face-blur sidecar, so images never
+leave our server. That sidecar was removed on 2026-12-06, and face blur
+now runs in the sender's browser. A detector still has to run on our own
+server, so it needs a new home there.
 
 **Decided (2026-11-28):** blur until tap, everywhere. A detected nude
 image is never refused; it arrives blurred with a warning, and the
@@ -174,7 +181,8 @@ evidence a moderator can check. If chats vanish at once, a reported
 harasser leaves no proof.
 
 A middle path: keep messages only in memory, and save a copy only when
-someone reports them. Private images are already view once.
+someone reports them. Private photos are already view once by default;
+the sender can turn Open once off to let one stay.
 
 **Decided (2026-11-28):** memory plus a copy on report. Messages live
 only in memory and are gone when the chat ends. Reporting a message
@@ -204,8 +212,13 @@ the first market is chosen.
   the person.
 - A Safe mode switch: meet only verified, high-trust people.
 
-**Status: partly built.** Block and report work. Not built: the
-one-tap panic button and Safe mode. Safe mode needs items 1 and 8 first.
+**Status: partly built.** Block and report work. The panic exit is
+built: Leave is always in the chat header, and "Leave and block {name}"
+in its sheet blocks the person and ends the chat at once. For 10
+seconds, Undo brings the chat back as it was. It was one tap when first
+built (2026-12-03). The Tonight design made it two taps on purpose, so
+one slip cannot end a good chat. Not built: Safe mode. Safe mode needs
+items 1 and 8 first.
 
 ### 13. Deleting an account that can come back
 
@@ -238,8 +251,9 @@ limit. 28 days is suggested.
 
 **Status: built.**
 
-- In the room and in private chats once both chose to get closer, like
-  photos.
+- Only in private chats, once both chose to get closer, like photos.
+  Rooms are text only since the Tonight design (docs/tonight-server.md,
+  section 4).
 - Up to 60 seconds. The sender can make a note play once.
 - Stored privately like photos, deleted with the same retention, kept for
   moderators when reported; the desk plays them.
@@ -296,8 +310,8 @@ receipts.
 **Open:**
 
 - Gateway approval: gateways check what the business does, and many
-  refuse adult content. Our "kink-friendly" wording may get Drift turned
-  down. Check each gateway's rules before building.
+  refuse adult content. Our kink tag ideas (dom, sub, kink curious) may
+  get Drift turned down. Check each gateway's rules before building.
 - Renewal: start with paying once each week. UPI AutoPay (a weekly
   mandate the person approves once) can come later.
 - Price, what happens when a pass runs out (features switch off; chats
@@ -312,12 +326,17 @@ receipts.
   and closes chat rooms (for example by topic or language) from the
   desk (Rooms page). New rooms appear for everyone at once, without a
   restart. Only admins can do this; moderators moderate inside rooms.
-  People pick a room at the top of the room pane; their device remembers
-  it. When a room closes, the people in it move to the main room. At most
-  30 rooms are open. The "Here now" list still shows everyone online,
-  not only the people in your room.
+  People switch rooms in the Rooms sheet (the Lounge title opens it),
+  where they can also join admins' rooms and leave the rooms they do not
+  want. The server remembers each Join and Leave (the `room_choices`
+  table), across reconnects and restarts. When a room closes, the people
+  in it move to the main room. At most 30 admins' rooms are open. Tonight
+  lists people by place, not by room (see Open below).
 - **12b. Rooms people make.** Anyone can create a public room. Today
-  only the built-in rooms exist, so this comes first.
+  people cannot make rooms. There are the main room, the rooms admins
+  open, and, since 2026-12-05, the rooms the server opens by itself: one
+  for each country and city, and one for each tag on a card. So this
+  comes first.
 - **12c. Room boosts.** Pay to show your public room to more people for
   a set time.
 
@@ -325,8 +344,12 @@ receipts.
 
 **Open:**
 
-- Should "Here now" show only the people in your room? Today it shows
-  everyone online, which keeps a quiet room from feeling empty.
+- Should "Here now" show only the people in your room? Answered by the
+  Tonight design: the "Here now" list is gone. Tonight lists people by
+  place, not by room: your city first; when your city is quiet (fewer
+  than 5 people), your country below it; with nobody in either, everyone
+  online. People who chose "Nobody right now" are left off for everyone
+  except staff (`web/room/tonight.js`).
 - Rooms people make need rules: a name filter, an owner who can remove
   people, a cap on rooms per person, and moderator tools to close them.
 - Whether the person who gets a gift receives anything (money, points,

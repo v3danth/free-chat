@@ -34,7 +34,7 @@ women and half men only through campaigns aimed at women (see [pure.md](pure.md)
 | [adult-networks.md](adult-networks.md) | Adult ad networks, to bring men once women are there |
 | [search.md](search.md) | City pages, intent pages, the installable site |
 | [seo-leak.md](seo-leak.md) | What Google's 2024 search leak suggests, and what Drift does about it |
-| [posters.md](posters.md) | Bold posters and press, and their risk |
+| [growth/ban-bait.md](growth/ban-bait.md) | Bold posters and press, and their risk |
 | [pure.md](pure.md) | How Pure, the closest app to Drift, markets itself, and what we take |
 | [launch.md](launch.md) | The six-week plan for one city, budgets, and what to measure |
 | [growth/](growth/README.md) | Aggressive but legal growth tactics, one file each: open hours, referrals, creators, search, comparison pages, retargeting, guerrilla, controversy, ban-bait posters |
@@ -47,4 +47,5 @@ women and half men only through campaigns aimed at women (see [pure.md](pure.md)
 1. The launch city and country.
 2. The budget: $500 test first, then $5,000?
 3. Build the age and photo check before the launch campaign?
-4. Bold posters: yes (with legal advice) or no?
+4. Bold posters: yes (with legal advice) or no? See
+   [growth/ban-bait.md](growth/ban-bait.md).

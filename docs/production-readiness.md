@@ -8,7 +8,9 @@ What is already in place (checked in the code):
 - proof of work, plus a harder one during a sign-up surge
 - VPN, proxy and Tor block
 - device bans
-- karma muting
+- spam mutes for repeats, links and the same long message to 10 people
+  (each mute also costs karma)
+- karma scores, which only moderators see: nothing acts on them yet
 - a word filter
 - reports and the moderation desk
 - an audit log
@@ -168,7 +170,9 @@ Checked and built (2026-12-06), and what still needs a real device:
 2. Email codes (verify and reset), once a provider is picked.
 3. CSAM hash matching, the takedown form and the UK decision, before any
    public launch.
-4. Litestream, alerts and staging.
+4. Run Litestream against a real bucket, add an outside uptime monitor,
+   and get a second server for staging. The alerts and the staging steps
+   are done (sections 6 and 8).
 
 Sources: docs/go-to-market.md (law, with its source list),
 docs/signup-defenses.md, docs/deploy.md, deploy/backup.sh, SPEC.md.

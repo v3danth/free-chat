@@ -5,7 +5,7 @@ women, and it is what Instagram, Snapchat and game networks allow.
 
 | Women worry about | Drift's answer, already built |
 | --- | --- |
-| Strangers messaging them | Nobody can message you until you answer their knock. You choose who knocks: anyone, members only, or nobody |
+| Strangers messaging them | Nobody can message you until you answer their knock. You choose who knocks: anyone, only women, only men, members only, or nobody |
 | Unwanted photos | Photos open only once you both choose to get closer. View-once photos carry the viewer's name, and Drift tells you if they may have screenshotted |
 | Being found | No real name, no phone number. A masked face until you choose. Hide your gender. Rooms show your city at most, never more |
 | Creeps | Block in one tap, the panic button, reports that moderators act on, bans that follow a person to a new account |

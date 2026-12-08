@@ -18,7 +18,8 @@ node tools/e2e/node_modules/playwright-core/cli.js install --only-shell chromium
 node tools/e2e/run.mjs
 ```
 
-CI runs the same (docs/ci.md).
+CI runs the same (docs/ci.md). `make ci` and `scripts/ci.sh e2e` run the
+suite with a fresh `JWT_SECRET` when none is set, so they need no `.env`.
 
 The runner:
 
@@ -39,6 +40,10 @@ It never touches a server you already run. It sets these on top of
 | `LETTER_DELAY=60` | the shortest the server allows, so a letter arrives during the run |
 | `REJOIN_GRACE=4` | a chat with someone who left ends in 4 seconds, not 10 minutes, so the leave tests do not time out. The name of someone whose connection dropped is held for the same 4 seconds, so a test that signs up with that name waits that long first |
 | `NAME_HOLD_AFTER=1` | a visit must last 1 second, not a minute, before a drop holds the name. The name tests wait for that second first (`stayForNameHold`), so a test that Leave or a kick frees the name has a held name to free |
+| `EXTRA_EMAIL_DOMAINS=e2e.example.test` | new accounts must use a mainstream email (Gmail, Outlook and the like). This lets test accounts use `@e2e.example.test` |
+| `CALM_SIGNUPS=100000` | the suite's own burst of sign-ups is not a surge, so the proof of work does not get harder |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | the server makes a fresh admin for this run (`SUITE_ADMIN` in `lib/server.mjs`), so the staff tests run against the real server. A new email each run: a run that stops half way never leaves the next one an admin whose two-step secret nobody knows |
+| `STAFF_TWO_STEP=true` | staff must turn on authenticator codes, as on a real server, even if `.env` turns this off. `tests/13-staff.mjs` turns them on and signs in with codes from `lib/totp.mjs` |
 | `DELETED_ACCOUNT_DAYS=365` | the delete words name the days left to bring an account back, so the delete test can check them (ACCOUNT-12; the words at 0 are checked in `unit/words.test.mjs`). 365 is the longest the server allows: this server's janitor shares the dev database, and erases only accounts deleted over a year ago |
 
 Options:
@@ -84,18 +89,36 @@ keeps its last lines when the server restarts.
 
 ## Fakes, and where they are used
 
-The suite uses the real server everywhere it can. Two kinds of fake are
-marked in the coverage table:
+The suite uses the real server everywhere it can. Staff are real too: the
+suite's server makes a fresh admin on every run (see the settings above),
+and `tests/13-staff.mjs` signs in as that admin, with two-step codes from
+`lib/totp.mjs`.
 
-- **fake server**: the control panel needs a staff session, and the suite
-  may not make staff accounts. `lib/fake-desk.mjs` answers `/me`, the
-  socket's hello and every `/admin/*` call with data in the Go handlers'
-  shapes. The GIF library is faked the same way when the server has none.
+Two kinds of fake are marked in the coverage table:
+
+- **fake server**: `lib/fake-desk.mjs` answers `/me`, the socket's hello
+  and every `/admin/*` call with data in the Go handlers' shapes. A test
+  can be a moderator or an admin, and finds reports, words and log rows
+  already there. Only `tests/10-desk.mjs` (the control panel) and
+  `tests/11-rooms.mjs` (rooms that admins open, rename and close) still
+  use it. Both were written before the suite made its own admin.
 - **fake frame**: a few frames come only after a staff action (kick,
   report actioned). The test hands that frame to the page's live socket.
 
 Some tests also make the real server's answer fail on purpose
 (`page.route`) to reach error states: a 500, no network, a slow answer.
+
+## Unit tests
+
+`unit/` holds JavaScript unit tests for the web app's pure code (the
+words, forms, keys, who is in each room and so on), plus a few checks
+on the files in `web/`. They need no browser and no server:
+
+```sh
+node --test tools/e2e/unit/
+```
+
+`make ci` and `make ci-quick` run them, and so does CI.
 
 ## Known bugs
 

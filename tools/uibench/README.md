@@ -6,16 +6,15 @@ page acts as the server, so every run gets the same people and messages.
 
 ## Run it
 
-You need Node 18 or newer. Install Playwright without changing the repo:
+You need Node 26, the version CI uses (Playwright itself needs Node 20 or
+newer). Install the pinned Playwright (`package.json` here) and its
+headless Chromium:
 
 ```sh
-npm i --no-save playwright-core
-npx playwright-core install --only-shell chromium
+npm ci --prefix tools/uibench
+node tools/uibench/node_modules/playwright-core/cli.js install --only-shell chromium
 node tools/uibench/uibench.mjs --out docs/perf/data/ui-bench.txt
 ```
-
-You can also install `playwright-core` in a scratch folder and link its
-`node_modules` folder into `tools/uibench/`.
 
 Options:
 
@@ -43,11 +42,20 @@ mid-range phone.
      about 17 to 33 ms is the lowest possible.
    - handler (script only): the JavaScript alone.
    - main thread busy: JavaScript plus style, layout and paint.
+   - longest task: the longest time the page was busy in one go. A task
+     over 50 ms blocks taps and typing. 0 means no task was that long.
+   - slow frame blocking time (LoAF): Chromium's long animation frames
+     count rendering too. This is the worst time one slow frame blocked
+     taps and typing.
+   - forced style and layout in slow frames: time scripts made the
+     browser work out styles and layout early, inside slow frames (layout
+     thrashing).
    - DOM nodes and JS heap: how much the page holds afterwards.
 3. **Churn**: 30 rounds of 50 people joining, editing their card or
    leaving. Time spent per round.
 4. **Busy room**: 40 room messages a second for 10 seconds.
    - long tasks: times the page froze for more than 50 ms.
+   - longest task: the longest of those freezes.
    - frames slower than 20 ms: moments where scrolling would stutter.
    - main thread busy: how much of the time the page was working. Near
      100% means the page cannot keep up.

@@ -1,8 +1,11 @@
 # Performance measurements
 
-We measured everything on 2026-11-19, on one MacBook (Apple silicon,
-macOS). MySQL and the load generator ran on the same machine. The raw output
-is in `data/`. The CPU and heap profiles are in `profiles/`.
+Each section gives its own date and machine. Where no date is given, the
+numbers are from 2026-11-19, on one MacBook (Apple silicon, macOS), with
+MySQL and the load generator on the same machine. Since 2026-12-02 the
+database is SQLite (MySQL is gone). Many trials since then ran in a Linux VM
+on the same laptop; the others ran on macOS. The raw output is in `data/`.
+The CPU and heap profiles are in `profiles/`.
 
 Measure again on the production machine before you trust any exact number.
 System calls cost more on macOS than on Linux, so production should do
@@ -256,9 +259,9 @@ refuse new joins while the sender is behind (instead of dropping people),
 and build the hello once for everyone who joins in the same pass.
 
 Then joining (2026-12-03). A profile taken while 12,000 people joined
-showed **compression was 67% of the CPU**: every newcomer's list of everyone
-online (about 0.5 MB) was compressed again for them, 100 times a second.
-Two changes:
+(`profiles/flame-ramp-12000.pb.gz`) showed **compression was 67% of the
+CPU**: every newcomer's list of everyone online (about 0.5 MB) was
+compressed again for them, 100 times a second. Two changes:
 
 - The list is now its own message ("people"), built and compressed once
   per presence batch (once a second), and every newcomer gets the same
@@ -286,8 +289,8 @@ the server's Retry-After, with some randomness, up to 5 times):
 | 14,000 | **pass**, 0.01% failed; 1,179 waits, everyone got in but 2; p99 1.8 s; 837 MB |
 | 16,000 | fail, 1.46%: 146 gave up after 5 tries, 233 lines late; nobody in the room dropped |
 
-**Capacity on one core is now 14,000** (`CAPACITY_USERS` defaults to it). It
-was 8,900 before this work.
+**Capacity on one core was then 14,000** (`CAPACITY_USERS` then defaulted to
+it). It was 8,900 before this work.
 
 Then Go's garbage collector. Collecting less often (`GC_PERCENT=200`, Go's
 default is 100) with a cap on the heap (`MEMORY_LIMIT_MB=1400`, as on a
@@ -312,7 +315,7 @@ would save almost nothing here, and we did not.
 
 How to run these trials: `docs/perf/design-sqlite-and-event-loop.md`.
 
-## Capacity (one core): 8,900 after batching, 4,900 before
+## Capacity on one core, 2026-11-19 (macOS, MySQL): 8,900 after batching, 4,900 before
 
 These results are after two changes: presence updates are sent in batches,
 and the write window grows with the number of people
@@ -340,7 +343,8 @@ Peak server CPU was 94%. Peak memory was about 990 MB (about 110 KB per
 connection). At 5,000 people the median message now takes 47 ms. Before, it
 took 485 ms at 4,900.
 
-`CAPACITY_USERS` now defaults to 8,900 (warning at 7,120).
+`CAPACITY_USERS` then defaulted to 8,900 (warning at 7,120). It is 16,000
+now.
 
 ### Before batching
 
@@ -365,6 +369,8 @@ message fails if it is lost or takes longer than 5 s. The server ran with
 | 5,000 | 41.8% | 704 ms | 17.4 s | fail (4,782 dropped) |
 | 6,000 | 3.69% | 777 ms | 992 ms | fail (840 connects timed out) |
 | 8,000 | 10.63% | 796 ms | 932 ms | fail (2,801 connects timed out) |
+
+Raw output: `data/soak.txt`.
 
 Peak server CPU was 96%. Peak memory was about 400 MB (about 80 KB per
 connection). `data/server-usage.txt` has CPU% and RSS (memory in use) every
@@ -405,12 +411,33 @@ Crowded room, 1,000 people, 100 talking (`data/load-room.txt` to
 | Joining p50 / p99 | 75 ms / 379 ms | 13 ms / 93 ms |
 | Message trip p50 | 4.8 ms | 22.9 ms (the 40 ms write window) |
 
+`profiles/flame-before.png` and `profiles/flame-after.png` are pictures of
+these two profiles as flame graphs (20.3 s and 14.35 s of CPU).
+
 Last-seen writes went from about 2,000 statements to about 5 per 5 s. The
 message writer handled 54k messages a second in our test.
 
-## Where the CPU goes now
+Other raw files from this pass:
 
-Latest room profile (`flame-room-final.pb.gz`):
+- `data/load-mixed.txt`: one more run of the HTTP load above (the page, the
+  script, faces, `/me` and chat). With it go a CPU profile and a heap
+  profile of the mixed load (`profiles/flame-mixed.pb.gz`,
+  `profiles/heap-mixed.pb.gz`). In the heap profile the VPN and proxy
+  address ranges (`anonymizer.ParseRanges`) were 53% of the memory in use.
+  They were packed on 2026-12-03 (16.7 MB to 510 KB).
+- `profiles/filter.pb.gz`: a CPU profile of the filter's benchmarks.
+- `data/ui-bench.txt` and `data/ui-bench-fixes.txt`: the UI benchmark
+  (`tools/uibench`) before and after the client fixes. Building the people
+  cards in idle-time slices cut entering with 5,000 online from 785 ms to
+  85 ms (hello to painted frame, 4x slower phone CPU, median).
+- `data/bundle.txt` (2026-11-20, Apple M1): one bundled `app.js` instead of
+  42 modules. On a slow phone network the first paint went from 1,550 ms to
+  582 ms. `data/serving.txt` (2026-11-20): the bundle's hashed name and
+  Brotli. Both were measured with `bundle-load.mjs`.
+
+## Where the CPU went, 2026-11-19 (macOS)
+
+The room profile after this pass (`flame-room-final.pb.gz`):
 
 | | Share |
 |---|---|
@@ -422,6 +449,13 @@ Latest room profile (`flame-room-final.pb.gz`):
 The server encodes each room message once. It puts the same bytes in every
 listener's queue. The cost is one `write` system call per listener per
 40 ms window.
+
+This was the old path: a writer goroutine for each socket (`writePump`).
+Since 2026-12-02 one shared sender writes every socket by default, and the
+window grows from 40 ms to 200 ms with the crowd. Newer profiles:
+`profiles/cpu-12000-room-log.pb.gz` (12,000 people, Linux: `write` 75%,
+Drift's own code about 9%) and `profiles/cpu-3000-talk300-2026-12-06.pb.gz`
+(3,000 people, macOS: `write` 88%, Drift's own code about 3%).
 
 ## Hidden tabs are written to once a second (2026-12-06)
 
@@ -462,31 +496,41 @@ gain in production should be at least this. Data:
 - **One shared socket for broadcasts, and a separate one for reads.** A TCP
   connection joins exactly two ends. So the kernel cannot send one write to
   many people. Multicast works only with UDP on local networks, and browsers
-  cannot use it. A WebSocket already sends and receives at the same time,
-  with separate read and write goroutines. A second socket would double the
-  connections and still need N writes.
+  cannot use it. A WebSocket already sends and receives at the same time: a
+  reader goroutine for each socket, and one shared sender that writes them
+  all. A second socket would double the connections and still need N writes.
 - **Fewer sockets.** At 4,900 people, sockets used 7% of the file-descriptor
   limit and about 20 MB of kernel socket memory. CPU is the limit, not
   sockets. Closing idle connections makes things worse: a reconnect costs
   about 4 times as much as a request on a kept-alive connection.
 - **Grouped reads.** Reads are 1% of CPU. The netpoller (Go's code that
   waits for sockets) already reports all ready sockets in one call.
-- **Grouped writes across sockets.** This needs io_uring, which is Linux
-  only and outside Go's network code. That means a rewrite. Writes are
-  already grouped per socket.
+- **Grouped writes across sockets (io_uring).** Built and measured on
+  2026-12-02 as `SEND_MODE=ring` (gouring): each pass hands every socket's
+  write to the kernel in one call. It tied plain writes (within about 7% on
+  1,000 sockets) and did worse under overload (10,000 people: 47.6% failed,
+  where plain writes passed). So it stays an experiment, off by default (see
+  "One shared sender"). Writes are already grouped per socket.
 - **HTTP/2 for chat.** gorilla/websocket cannot run over it, and it saves no
   writes. Use it at the proxy for pages and images.
 - **HTTP/3 / WebTransport.** Packet handling and encryption move from the
   kernel into our process. That means more CPU per byte, and CPU is already
   our limit.
 - **Denormalizing tables** (keeping extra copies of data to avoid joins).
-  Live traffic reads no tables: room history is in memory, online profiles
-  come from the hub, and messages are written in batches. The joins that
-  remain are `Recent` (run once at startup) and `selectUser` (two
-  primary-key lookups for an offline user). Removing them would save
-  microseconds, but we would risk two copies of the photo key. Admin counts
-  are a cold path (rarely run).
-- **`checkConnLiveness=false`.** +2%, which is within noise. We reverted it.
+  Examined in the 2026-11-19 pass, with MySQL. Live traffic reads no
+  tables: room history is in memory, online profiles come from the hub,
+  and messages are written in batches. The joins that remain are `Recent`
+  (run once at startup) and `selectUser` (two primary-key lookups for an
+  offline user). Removing them would save microseconds, but we would risk
+  two copies of the photo key. Admin counts are a cold path (rarely run).
+  The database is SQLite since 2026-12-02 (commit 5d2c7ed). Both joins
+  are still in the code (`internal/message/repository.go`,
+  `internal/user/repository.go`), so the decision stands.
+- **`checkConnLiveness=false`** (the 2026-11-19 pass, MySQL only). A
+  setting of the MySQL driver: it skips the check that a pooled connection
+  is still alive before each use. +2%, which is within noise. We reverted
+  it. Since 2026-12-02 (commit 5d2c7ed) the database is SQLite, which has
+  no such setting.
 - **PGO (profile-guided optimization), 2026-12-06.** We took a 40 s CPU
   profile with 3,000 people in one room and 300 of them talking
   (`GOMAXPROCS=1`, macOS), built with `-pgo` and ran the same load in
@@ -519,8 +563,9 @@ gain in production should be at least this. Data:
    Before, each join was sent to everyone on its own (0.25 ms per arrival
    at 1,000 online).
 2. **The write window grows with the number of people.** It is 40 ms up to
-   2,000 online. Then it adds 20 µs per person. From 5,000 online it is
-   100 ms (`coalesceWindow` in `internal/chat/client.go`). Messages
+   2,000 online. Then it adds 20 µs per person: 100 ms at 5,000 online. It
+   stopped at 100 ms then; since 2026-12-03 it stops at 200 ms, reached at
+   10,000 online (`coalesceWindow` in `internal/chat/client.go`). Messages
    that arrive inside the window are sent together.
 3. Together, these raised capacity from 4,900 -> 8,900 on one core.
 
@@ -530,16 +575,36 @@ Checked and not changed:
   last takes the connection. Other tabs show "Drift is open in another tab".
 - **MySQL pool 25 vs 5** (`data/pool-ab.txt`, runs mixed in turn, one
   core): 5 gave a slightly better median and a worse p99. Both are within
-  noise. The app uses the single core, not MySQL. The default stays 25;
-  `MYSQL_MAX_CONNS` sets it.
+  noise. The app uses the single core, not MySQL. The default stayed 25
+  (`MYSQL_MAX_CONNS`). This is MySQL history: since 2026-12-02 the database
+  is SQLite, and its pool is `DATABASE_CONNS`, default 8.
 
 ## Next levers
 
-1. Make joining cheaper. Each new person's hello carries the card of every
-   person online (about 1 MB at 9,000 online). Send it in pages, or send
-   cards only for people on screen.
-2. Run the soak test again on Linux, the production OS.
-3. io_uring writes, but only if one server is still not enough.
+1. Fewer `write` system calls: more frames in each write. The writes are
+   75-88% of the CPU in the newest profiles, and Drift's own code is 3-9%
+   ("Where the CPU went"). Hidden tabs already get one write a second
+   (2026-12-06).
+2. HTTPS inside Drift, with the kernel encrypting (kTLS), so no proxy sits
+   in front: [design-ktls.md](design-ktls.md).
+
+The levers listed here on 2026-11-19 are done or tried:
+
+- Make joining cheaper: done on 2026-12-03. Cards are short arrays, the
+  list of everyone online is one shared "people" message, and a busy server
+  answers 503 ("One shared sender").
+- Run the soak test on Linux: done from 2026-12-02 (the trials above).
+- io_uring writes: tried as `SEND_MODE=ring` on 2026-12-02. No faster, and
+  worse under overload ("Ideas examined and rejected").
+
+## Other documents in this folder
+
+- [design-sqlite-and-event-loop.md](design-sqlite-and-event-loop.md): the move from MySQL to SQLite, the shared sender, and how to run the Linux trials.
+- [design-epoll-reads.md](design-epoll-reads.md): reading every socket from one epoll loop; built, tried and kept off (`EPOLL_READS`).
+- [design-room-log.md](design-room-log.md): one log per room on the shared sender.
+- [design-ktls.md](design-ktls.md): proposed, not built: HTTPS inside Drift with the kernel encrypting (kTLS), and HAProxy's measured CPU cost.
+- [bits-audit.md](bits-audit.md): bytes and work cut on 2026-12-05; the sign-in check 3,390 ns -> 464 ns, shorter tokens, smaller frames.
+- [mdn-js-review.md](mdn-js-review.md): the browser code checked against MDN's guide (2026-12-06); the staff desk loads only for staff, one click listener for the Tonight cards.
 - [static-files.md](static-files.md): web files served from memory, the disk looked at once a second at most.
 - [browser-research-2026-12.md](browser-research-2026-12.md): Chrome, Firefox and Safari guidance checked against Drift; prerender on hover, stale-while-revalidate, dvh on iPhone.
 - [database-indexes.md](database-indexes.md): nine unindexed foreign keys; deleting 2,000 guests 12 s -> 47 ms, 2,000 photos 46 s -> 8 ms.
