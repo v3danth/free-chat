@@ -2,7 +2,7 @@
 // finds the form filled in and a member finds their email. Storage only;
 // the enter screen decides what to do with it.
 
-import { PROFILE_KEY, isKeyOf } from '../core/keys.js';
+import { LAST_CARD_KEY, PROFILE_KEY, isKeyOf } from '../core/keys.js';
 import { readJSON, storedKeys, writeJSON, writeStore } from '../core/store.js';
 
 // rememberProfile keeps the card for the next visit on this device. The
@@ -12,7 +12,12 @@ export function rememberProfile(me) {
     id: me.id, kind: me.kind, name: me.name, gender: me.gender, age: me.age, tags: me.tags || [],
     location: me.location || '', about: me.about || '', email: me.email || '',
   });
+  writeJSON(LAST_CARD_KEY, { name: me.name, gender: me.gender, age: me.age, tags: me.tags || [] });
 }
+
+// lastCard is the card last used on this browser, without the email.
+// Leave keeps it, so whoever comes back finds the form filled in.
+export const lastCard = () => readJSON(LAST_CARD_KEY);
 
 export const savedProfile = () => readJSON(PROFILE_KEY);
 
@@ -39,7 +44,8 @@ export function forgetEarlierGuest(earlier, me) {
 
 // draftFromProfile prefills the enter card from the last visit on this
 // device; a ?name= link still wins, since it names a new visitor.
-export function draftFromProfile(profile, linkName) {
+export function draftFromProfile(saved, linkName) {
+  const profile = saved || (linkName ? null : lastCard());
   return {
     mode: profile?.kind === 'member' && !linkName ? 'signin' : 'guest',
     name: linkName || profile?.name || '', tags: [...(profile?.tags || [])], agreed: false,

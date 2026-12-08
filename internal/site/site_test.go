@@ -99,6 +99,9 @@ func TestPrivacyNamesWhatTheBrowserKeeps(t *testing.T) {
 		// a new sign-in does not empty (finding F115).
 		"signs in on this browser after a guest, what it kept for that guest is removed",
 		"The faces that guest saw are the exception",
+		// The card comes back filled in after Leave, by the owner's choice,
+		// but never the email (finding F119).
+		"name, age, gender and tags you last used", "Your email is not kept after Leave Drift",
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("Stored in your browser does not say %q", want)

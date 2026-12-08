@@ -32,11 +32,15 @@ export const DEVICE_KEY = 'drift.device';
 export const SOUNDS_KEY = 'drift.sounds';
 // SEND_PREFS_KEY remembers the blur and view-once switches on this device.
 export const SEND_PREFS_KEY = 'drift.sendPrefs';
+// LAST_CARD_KEY holds the name, age, gender and tags last used here, so
+// the enter card comes back filled in after Leave (the owner's choice).
+// Never the email: that one names a real person.
+export const LAST_CARD_KEY = 'drift.lastCard';
 
 // BROWSER_KEYS belong to this browser, not to anyone who used it, so Leave
 // keeps them: the device id must outlive an account to catch a banned
 // person who comes back, and settings say nothing about anyone.
-const BROWSER_KEYS = new Set([DEVICE_KEY, SOUNDS_KEY, SEND_PREFS_KEY]);
+const BROWSER_KEYS = new Set([DEVICE_KEY, SOUNDS_KEY, SEND_PREFS_KEY, LAST_CARD_KEY]);
 
 // isAccountKey says whether Leave removes key. Every Drift key but
 // BROWSER_KEYS counts, for every account and not only the one signed in:

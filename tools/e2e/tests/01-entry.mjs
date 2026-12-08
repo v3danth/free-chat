@@ -370,7 +370,7 @@ export default [
 
   test('entry: a guest saves the card, leaves, and signs in', [
     'ENTRY-5', 'ENTRY-9', 'ENTRY-11', 'ENTRY-12', 'ENTRY-17', 'ENTRY-32', 'CARD-12', 'CARD-14', 'SESSION-1', 'SESSION-14', 'SCREEN-8',
-    'CONN-7',
+    'CONN-7', 'ENTRY-42',
   ], async (t) => {
     const p = await t.person({ label: 'Mara' });
     p.expectHttpError('/auth/');
@@ -412,8 +412,16 @@ export default [
     await seen(p.page, errorText, { text: 'You left the room.' });
     assert(await p.page.evaluate(() => localStorage.getItem('drift.token')) === null, 'the token is still saved after Leave');
     const kept = await p.page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => k.startsWith('drift.')).sort());
-    assert(kept.join() === 'drift.device,drift.sendPrefs,drift.sounds', `Leave kept ${kept.join(', ')}`);
+    assert(kept.join() === 'drift.device,drift.lastCard,drift.sendPrefs,drift.sounds', `Leave kept ${kept.join(', ')}`);
     assert(await p.page.evaluate(() => localStorage.getItem('drift.device')) === device, 'Leave changed the device number');
+    t.step('the guest card comes back filled in after Leave and a reload, never the email (ENTRY-42)');
+    for (const when of ['after Leave', 'after a reload']) {
+      if (when === 'after a reload') await p.page.reload();
+      await openEnterTab(p.page, 'guest');
+      const filled = await p.page.evaluate((sel) => [...document.querySelectorAll(`${sel} input[name=name], ${sel} input[name=age]`)].map((i) => i.value), form);
+      assert(filled[0] === p.name && filled[1] !== '', `${when} the card held ${JSON.stringify(filled)}, not ${p.name} with an age`);
+    }
+    assert(!(await p.page.evaluate(() => localStorage.getItem('drift.lastCard'))).includes('@'), 'the kept card holds the email');
     t.step('sign in: wrong password, then the right one');
     await signIn(p.page, email, 'wrong password');
     await expectError(p.page, 'Wrong email or password.');

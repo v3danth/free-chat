@@ -137,7 +137,7 @@ func privacy() Page {
 			// web/room/letters.js, not {retention}.
 			{H2: "Stored in your browser", Body: []string{
 				"Drift keeps the things below in your browser, on this device, so that you stay signed in and can read your recent chats again after a reload. There are no advertising or tracking cookies.",
-				"Closing the tab does not remove them. Pressing Leave Drift, or deleting your account, removes them all from this browser (the faces where your browser can), also the ones left from earlier visits, except the random number and your sound and photo settings. Clearing this site's data in your browser removes everything, the random number too.",
+				"Closing the tab does not remove them. Pressing Leave Drift, or deleting your account, removes them all from this browser (the faces where your browser can), also the ones left from earlier visits, except the random number, your sound and photo settings, and the name, age, gender and tags you last used (not your email). Clearing this site's data in your browser removes everything, the random number too.",
 				"When someone signs in on this browser after a guest, what it kept for that guest is removed, as nobody can come back to that guest card. The faces that guest saw are the exception: they stay in your browser's cache, described below.",
 			}, Items: []string{
 				"Your login and your card (with your email, for members), so that coming back is one tap.",
@@ -145,6 +145,7 @@ func privacy() Page {
 				"For members, the newest 30 letters you received.",
 				"The nicknames you gave people, the people you blocked (so you can unblock them), and which view-once photos you opened.",
 				"Your sound settings, and the blur and view-once switches for sending photos.",
+				"The name, age, gender and tags you last used, so that the enter card is filled in again, even after Leave Drift. Anyone using this browser after you sees them there. Your email is not kept after Leave Drift.",
 				"The tab you were on and the chat you had open, so that a reload brings you back. Only that browser tab keeps them, until it is closed or your session ends.",
 				"The random number described above, used to recognise someone banned who comes back.",
 				"The faces of the people you saw, which your browser keeps in its cache, with each person's name in the web address. Leave Drift and deleting your account empty that cache, where your browser can; clearing this site's data always does.",
