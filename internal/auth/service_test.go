@@ -268,7 +268,7 @@ func TestAnErasedBannedEmailCannotSignUpAgain(t *testing.T) {
 }
 
 // Whether an email was banned is answered only within the sign-up limits:
-// each try uses one of the address's three accounts a day (finding F104).
+// each try uses one of the network's three accounts a day (finding F104).
 func TestTheEmailBanIsAnsweredOnlyWithinTheSignUpLimit(t *testing.T) {
 	svc, _, _ := newService()
 	svc.EmailBans = fakeEmailBans{string(svc.HashEmail("gone@example.com")): true}
@@ -289,6 +289,83 @@ func TestTheEmailBanIsAnsweredOnlyWithinTheSignUpLimit(t *testing.T) {
 	id := auth.Identity{UserID: g.User.ID, Kind: user.KindGuest, Name: "kit"}
 	if _, err := svc.Upgrade(ctx, id, auth.Upgrade{Email: "gone@example.com", Password: "hunter22!"}, home); !errors.Is(err, auth.ErrTooManyAccounts) {
 		t.Fatalf("Upgrade past the limit: %v, want ErrTooManyAccounts and no word on the email", err)
+	}
+}
+
+// A home line, or a cheap server, gets a whole IPv6 /64 and can send from
+// any address in it, so the sign-up limits count the /64: a new address
+// in it brings no new accounts, and no new answers about emails (review
+// note 79). The next /64 is another network.
+func TestSignUpLimitsCountAnIPv6Network(t *testing.T) {
+	svc, _, _ := newService()
+	ctx := context.Background()
+	register := func(i int, ip string) error {
+		_, err := svc.Register(ctx, auth.Registration{
+			Profile: profile("six" + strconv.Itoa(i)), Email: "six" + strconv.Itoa(i) + "@example.com",
+			Password: "hunter22!", Origin: auth.Origin{IP: ip}, Entry: agreed,
+		})
+		return err
+	}
+	for i, ip := range []string{"2001:db8:5:6::1", "2001:db8:5:6::2", "2001:db8:5:6:ffff:ffff:ffff:ffff"} {
+		if err := register(i, ip); err != nil {
+			t.Fatalf("account %d from %s: %v", i+1, ip, err)
+		}
+	}
+	if err := register(3, "2001:db8:5:6:abcd::9"); !errors.Is(err, auth.ErrTooManyAccounts) {
+		t.Fatalf("a 4th account from another address of the /64: %v, want ErrTooManyAccounts", err)
+	}
+	guest, err := svc.CreateGuest(ctx, auth.GuestSignup{Profile: profile("sixguest"), Origin: auth.Origin{IP: "2001:db8:5:6::77"}, Entry: agreed})
+	if err != nil {
+		t.Fatalf("a guest from the /64: %v", err)
+	}
+	id := auth.Identity{UserID: guest.User.ID, Kind: user.KindGuest, Name: "sixguest"}
+	if _, err := svc.Upgrade(ctx, id, auth.Upgrade{Email: "six9@example.com", Password: "hunter22!"}, auth.Origin{IP: "2001:db8:5:6::78"}); !errors.Is(err, auth.ErrTooManyAccounts) {
+		t.Fatalf("saving a card from the /64: %v, want ErrTooManyAccounts", err)
+	}
+	if err := register(4, "2001:db8:5:7::1"); err != nil {
+		t.Fatalf("the next /64 is another network: %v", err)
+	}
+}
+
+// Guests have only the looser limit, 30 new cards in 10 minutes, and it
+// counts an IPv6 /64 too (review note 79).
+func TestGuestCardsCountAnIPv6Network(t *testing.T) {
+	svc, _, _ := newService()
+	ctx := context.Background()
+	var err error
+	for i := range 31 {
+		ip := "2001:db8:9:9::" + strconv.FormatInt(int64(i+1), 16)
+		_, err = svc.CreateGuest(ctx, auth.GuestSignup{Profile: profile("card" + strconv.Itoa(i)), Origin: auth.Origin{IP: ip}, Entry: agreed})
+		if i < 30 && err != nil {
+			t.Fatalf("card %d from %s: %v", i+1, ip, err)
+		}
+	}
+	if !errors.Is(err, auth.ErrTooManySignups) {
+		t.Fatalf("a 31st card from the /64: %v, want ErrTooManySignups", err)
+	}
+}
+
+// Sign-in tries count an IPv6 /64 too, so one network cannot try
+// passwords across many emails by moving to a new address every time
+// (review note 79).
+func TestSignInTriesCountAnIPv6Network(t *testing.T) {
+	svc, _, _ := newService()
+	ctx := context.Background()
+	try := func(i int, ip string) error {
+		_, err := svc.Login(ctx, auth.Credentials{Email: "nobody" + strconv.Itoa(i) + "@example.com", Password: "a-guess", Origin: auth.Origin{IP: ip}, AcceptTerms: true})
+		return err
+	}
+	for i := range 20 {
+		ip := "2001:db8:7:7::" + strconv.FormatInt(int64(i+1), 16)
+		if err := try(i, ip); !errors.Is(err, auth.ErrInvalidCredentials) {
+			t.Fatalf("try %d from %s: %v, want ErrInvalidCredentials", i+1, ip, err)
+		}
+	}
+	if err := try(20, "2001:db8:7:7::ff"); !errors.Is(err, auth.ErrTooManyLogins) {
+		t.Fatalf("a 21st try from the /64: %v, want ErrTooManyLogins", err)
+	}
+	if err := try(21, "2001:db8:7:8::1"); !errors.Is(err, auth.ErrInvalidCredentials) {
+		t.Fatalf("the next /64 is another network: %v, want ErrInvalidCredentials", err)
 	}
 }
 

@@ -51,7 +51,7 @@ more findings, each checked by a second reader with a scratch test:
   emails without end.
 - New notes: 78 (a same-browser copy keeps a ban a moderator later
   shortened or lifted; the owner decides, with note 76) and 79 (on IPv6
-  the sign-up limits count each address; the fix is planned next).
+  the sign-up limits counted each address; fixed since, F117).
 
 ## The owner's report: a mention note opened a chat (2026-12-08)
 
@@ -210,6 +210,17 @@ Items keep their numbers from the lists below.
     `chats: two knocks head the list; a knocker who leaves` and
     `chats: they leave, the chat ends and stays readable; they come
     back`).
+
+79. **On IPv6 the sign-up limits counted each address, not the
+    network.** A home line, or a cheap server, gets a whole IPv6 /64 and
+    can send from any address in it, so each address started with an
+    empty limit: a review of the 2026-12-08 fixes made 300 sign-ups from
+    one /64, none limited, so a bot farm did not stop at 3 accounts a
+    day, and anyone could ask about many emails (note 55, F104). The
+    sign-in limit of 20 tries per network had the same gap. Now all three
+    limits count the /64 on IPv6 and the address on IPv4 (`limitNetwork`
+    and `limitKey` in `internal/auth/service.go`); bans and the address
+    kept with an account stay the whole address (finding F117).
 
 ## Fixed (2026-12-07)
 
@@ -520,19 +531,6 @@ Items keep their numbers from the lists below.
     evasion list stays as it is), and let a moderator's ban or Unban of
     that account carry its new end to the copies, or drop them.
 
-79. **On IPv6 the sign-up limits count each address, not the network**
-    (`allowNewMember` and `CreateGuest` in `internal/auth`). The limits
-    (30 new profiles per 10 minutes, 3 new accounts a day) are keyed by
-    the hash of the whole address. A home line, or a cheap server, gets
-    a whole IPv6 /64 and can send from any address in it, so each
-    address starts with an empty limit. The anonymizer lists hold no
-    IPv6 ranges, so nothing else stops it. A review of the 2026-12-08
-    fixes showed it: 300 sign-ups from one /64, each from a new address,
-    were all answered, none limited. So on IPv6 a bot farm does not stop
-    at 3 accounts a day, and anyone can ask whether many emails belong
-    to an account (note 55) or to a banned, erased one (F104). Fix
-    (planned next): count the limits by the /64 for IPv6, and by the
-    address for IPv4; the stored `ip_hash` and IP bans stay as they are.
 
 80. **Notes still have smaller tap problems, found while fixing F118**
     (`toast` in `web/core/dom.js`). (a) A note with a button (See on a

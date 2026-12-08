@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit f8f3546 (plus uncommitted changes). If the code changed since, run the
+Generated at commit de103db (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -59,7 +59,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/admin](go/internal-admin.md) | 22 | Package admin is the control panel's backend: live and recent numbers, and staff accounts, which only the admin can create. |
 | [internal/anonymizer](go/internal-anonymizer.md) | 18 | Package anonymizer tells whether an IP belongs to a VPN, proxy, Tor exit or hosting provider, so Drift can refuse anonymous networks: a person banned here should not be back a minute later on a fresh ... |
 | [internal/apperr](go/internal-apperr.md) | 4 | Package apperr defines the client-safe error vocabulary shared by every boundary (HTTP and WebSocket). |
-| [internal/auth](go/internal-auth.md) | 64 | (no doc comment) |
+| [internal/auth](go/internal-auth.md) | 66 | (no doc comment) |
 | [internal/avatar](go/internal-avatar.md) | 87 | Package avatar draws a pixel-art animal face from a name. |
 | [internal/block](go/internal-block.md) | 4 | Package block stores who has blocked whom. |
 | [internal/botclient](go/internal-botclient.md) | 16 | Package botclient is the client side of Drift's API for programs that act as people: the simulator and the load tester. |

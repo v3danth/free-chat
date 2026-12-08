@@ -128,15 +128,17 @@ Register, guest sign-up and upgrade share one limit: 30 new profiles per network
 10 minutes. After that, the server returns `429`. A new account (register
 or upgrade) also has a tighter limit: 3 per network per day ("too many new
 accounts from your network today, try again tomorrow"). Guests come and go,
-but an account is kept, so a bot farm on one clean address stops at 3.
-Today both limits count each address, which on IPv6 is not the network:
-there one line can send from many addresses (review note 79).
+but an account is kept, so a bot farm on one clean network stops at 3.
+A network is one address on IPv4, and one /64 on IPv6: a home line or a
+server gets a whole /64 and can send from any address in it (review
+note 79). Bans and the address kept with an account stay the whole
+address.
 
 The email of a banned account that was erased for good while its ban
 ran cannot sign up again until the ban ends: register and upgrade answer
 `403` "you are banned" (see DELETE /me, review note 64). They ask only
-after the limits above, so each answer uses one of the address's 3
-accounts for the day (on IPv6, see review note 79).
+after the limits above, so each answer uses one of the network's 3
+accounts for the day.
 
 If the email already has an account, register says so ("email already
 registered"). If its owner deleted that account, register and upgrade say
@@ -144,7 +146,7 @@ registered"). If its owner deleted that account, register and upgrade say
 bring the account back" instead (review note 55). This tells a stranger that the email has an account. We accept
 this risk: there is no email check, so a vague message would confuse real
 people, and the limit above keeps anyone from testing many emails from
-one address (on IPv6, see review note 79).
+one network.
 
 ### POST /auth/login → 200
 `{ "email": "...", "password": "...", "accept_terms": true, "code": "123456", "restore": false }` → `{ "token": "...", "user": Self }`
@@ -178,8 +180,9 @@ guest who joined before members' names were kept): that guest's tokens are
 revoked, they leave at once, their chats end, and their next request gets
 `401` "that name belongs to a member, pick another" (review note 65).
 
-The limit is 8 attempts per email and 20 per network in 10 minutes. After
-that, the server returns `429`. This happens even with the right password,
+The limit is 8 attempts per email and 20 per network (one IPv4 address,
+or one IPv6 /64, as for sign-up) in 10 minutes. After that, the server
+returns `429`. This happens even with the right password,
 until the 10 minutes end.
 
 ### POST /auth/upgrade → 200

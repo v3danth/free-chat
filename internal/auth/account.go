@@ -158,7 +158,7 @@ func (s *Service) Upgrade(ctx context.Context, id Identity, in Upgrade, origin O
 	if err := s.checkEmailProvider(in.Email); err != nil {
 		return user.User{}, err
 	}
-	if err := s.allowNewMember(s.HashIP(origin.IP)); err != nil {
+	if err := s.allowNewMember(origin.IP); err != nil {
 		return user.User{}, err
 	}
 	if err := s.checkEmailBan(ctx, in.Email); err != nil {

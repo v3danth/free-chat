@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -208,8 +209,8 @@ type Service struct {
 	// IP hashes already stored (users, bans, banned devices) still match.
 	ipKey   *mac.Key
 	signups *ratelimit.Limiter
-	// Sign-in attempts, per IP and per email: both are checked before the
-	// (deliberately slow) password comparison.
+	// Sign-in attempts, per network (limitNetwork) and per email: both are
+	// checked before the (deliberately slow) password comparison.
 	loginsByIP    *ratelimit.Limiter
 	loginsByEmail *ratelimit.Limiter
 	// membersByIP caps new accounts per network per day. Guests come and
@@ -285,8 +286,8 @@ func (s *Service) checkEntry(e Entry) error {
 // checkEmailBan refuses an email whose account was banned, then erased
 // for good while the ban ran: the erase must not end the ban (review note
 // 64). Callers ask it only after allowNewMember, since each answer says
-// whether an email was banned: past the limit, that address learns
-// nothing more (on IPv6 the limit counts each address: review note 79).
+// whether an email was banned: past the limit, that network learns
+// nothing more.
 func (s *Service) checkEmailBan(ctx context.Context, email string) error {
 	if s.EmailBans == nil {
 		return nil
@@ -301,18 +302,25 @@ func (s *Service) checkEmailBan(ctx context.Context, email string) error {
 	return nil
 }
 
-// allowNewMember is the per-network gate for a new account: the sign-up
-// limit every card has, then the tighter daily cap on accounts. A refused
-// account still counts toward a surge.
-func (s *Service) allowNewMember(ipHash []byte) error {
+// allowNewMember is the per-network gate for a new account from ip: the
+// sign-up limit every card has, then the tighter daily cap on accounts. A
+// refused account still counts toward a surge.
+func (s *Service) allowNewMember(ip string) error {
 	s.signupsSeen.add(time.Now())
-	if !s.signups.Allow(bucket(ipHash)) {
+	key := s.limitKey(ip)
+	if !s.signups.Allow(key) {
 		return ErrTooManySignups
 	}
-	if !s.membersByIP.Allow(bucket(ipHash)) {
+	if !s.membersByIP.Allow(key) {
 		return ErrTooManyAccounts
 	}
 	return nil
+}
+
+// limitKey is the rate-limiter key for a request from ip: the network it
+// counts in (limitNetwork), hashed so the limiter holds no address.
+func (s *Service) limitKey(ip string) uint64 {
+	return bucket(s.HashIP(limitNetwork(ip)))
 }
 
 // checkEmailProvider applies the provider rule to a new member's email.
@@ -336,7 +344,7 @@ func (s *Service) CreateGuest(ctx context.Context, g GuestSignup) (Session, erro
 		return Session{}, err
 	}
 	s.signupsSeen.add(time.Now()) // refused ones count toward a surge too
-	if !s.signups.Allow(bucket(ipHash)) {
+	if !s.signups.Allow(s.limitKey(g.Origin.IP)) {
 		return Session{}, ErrTooManySignups
 	}
 	profile, err := s.screenedFreeName(ctx, g.Profile)
@@ -414,7 +422,7 @@ func (s *Service) Register(ctx context.Context, reg Registration) (user.User, er
 	if err != nil {
 		return user.User{}, err
 	}
-	if err := s.allowNewMember(ipHash); err != nil {
+	if err := s.allowNewMember(reg.Origin.IP); err != nil {
 		return user.User{}, err
 	}
 	if err := s.checkEmailBan(ctx, reg.Email); err != nil {
@@ -452,13 +460,12 @@ func (s *Service) Login(ctx context.Context, c Credentials) (Session, error) {
 	if !c.AcceptTerms {
 		return Session{}, ErrTerms
 	}
-	ipHash, err := s.admit(ctx, c.Origin)
-	if err != nil {
+	if _, err := s.admit(ctx, c.Origin); err != nil {
 		return Session{}, err
 	}
 	// Both limits count every attempt, so neither one can be used to probe
 	// whether the other is exhausted.
-	byIP, byEmail := s.loginsByIP.Allow(bucket(ipHash)), s.loginsByEmail.Allow(bucket(s.HashEmail(c.Email)))
+	byIP, byEmail := s.loginsByIP.Allow(s.limitKey(c.Origin.IP)), s.loginsByEmail.Allow(bucket(s.HashEmail(c.Email)))
 	if !byIP || !byEmail {
 		return Session{}, ErrTooManyLogins
 	}
@@ -689,6 +696,25 @@ func (s *Service) session(u user.User) (Session, error) {
 		return Session{}, err
 	}
 	return Session{Token: token, User: u}, nil
+}
+
+// limitNetwork is the network the sign-up and sign-in limits count ip
+// in: the address itself for IPv4, its /64 for IPv6. A home line, or a
+// cheap server, gets a whole IPv6 /64 and can send from any address in
+// it, so counting each address let one network make accounts, and try
+// passwords, without end (review note 79). What is stored and banned
+// stays the whole address (admit). An address that does not parse
+// counts as it is.
+func limitNetwork(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	a = a.Unmap().WithZone("")
+	if a.Is4() {
+		return a.String()
+	}
+	return netip.PrefixFrom(a, 64).Masked().String()
 }
 
 // bucket folds an IP hash into a rate-limiter key.
