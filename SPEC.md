@@ -595,7 +595,9 @@ frames) and the chance of each rank.
 
 `device` and `print` are optional device signals (internal/device):
 `device` is a random id the browser keeps (16 to 64 letters, digits or
-`-`), `print` a 64-digit hex SHA-256 of coarse traits. The server stores
+`-`) in local storage, IndexedDB and a cookie, putting it back wherever
+it went missing (F121); `print` a 64-digit hex SHA-256 of coarse traits,
+never the pixel ratio, which page zoom changes (F120). The server stores
 only keyed hashes of them and ignores values of the wrong shape. A ban
 keeps the banned account's device hashes, with its network's, until it
 ends; an unban drops them, and also keeps a similar device (`print`) from

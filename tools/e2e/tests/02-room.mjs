@@ -183,7 +183,7 @@ export default [
     await never(async () => (await b.page.locator('#feed .line', { hasText: 'hotpics' }).count()) > 0, 'a link reached the room');
   }),
 
-  test('device: the socket carries the device signals; the id stays across a reload', ['DESK-32'], async (t) => {
+  test('device: the socket carries the device signals; the id stays across a reload', ['DESK-32', 'DESK-53', 'DESK-54'], async (t) => {
     const a = await t.person({ label: 'Dev' });
     const params = () => a.page.evaluate(() => Object.fromEntries(new URL(window.__e2e.sockets.at(-1).url).searchParams));
     const first = await params();
@@ -193,6 +193,25 @@ export default [
     await waitLive(a.page);
     const again = await params();
     assert(again.device === first.device && again.print === first.print, 'the signals changed across a reload');
+    t.step('page zoom does not change the print (DESK-53)');
+    await a.page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 1.75 }));
+    await a.page.reload();
+    await waitLive(a.page);
+    assert((await params()).print === first.print, 'a zoomed page sent another print');
+    t.step('the id comes back when one or two of its three places are cleared (DESK-54)');
+    const clears = {
+      'local storage': () => localStorage.removeItem('drift.device'),
+      'local storage and the cookie': () => {
+        localStorage.removeItem('drift.device');
+        document.cookie = 'drift.device=; Max-Age=0; Path=/';
+      },
+    };
+    for (const [what, clear] of Object.entries(clears)) {
+      await a.page.evaluate(clear);
+      await a.page.reload();
+      await waitLive(a.page);
+      await until(async () => (await a.page.evaluate(() => localStorage.getItem('drift.device'))) === first.device, `the same id after clearing ${what}`);
+    }
   }),
 
   test('room: sending too fast is refused', ['COMPOSER-4'], async (t) => {

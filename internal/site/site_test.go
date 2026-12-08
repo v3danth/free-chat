@@ -102,6 +102,8 @@ func TestPrivacyNamesWhatTheBrowserKeeps(t *testing.T) {
 		// The card comes back filled in after Leave, by the owner's choice,
 		// but never the email (finding F119).
 		"name, age, gender and tags you last used", "Your email is not kept after Leave Drift",
+		// The device id is kept in three places, one a cookie (finding F121).
+		"three places, one of them a cookie",
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("Stored in your browser does not say %q", want)

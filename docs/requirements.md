@@ -110,8 +110,9 @@ needed.
 
 **Status: built.**
 
-- The browser sends two signals with its socket: a random id it keeps
-  (strong, but gone after clearing site data or in a private window) and a
+- The browser sends two signals with its socket: a random id it keeps in
+  three places (strong, but gone after clearing all site data or in a
+  private window) and a
   hash of coarse traits (survives clearing, but two people with the same
   phone model can match).
 - The server stores only keyed hashes. A ban keeps the banned account's
