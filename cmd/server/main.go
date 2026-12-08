@@ -203,7 +203,8 @@ func run() error {
 	guards := entryGuards(ctx, cfg)
 	guards.TwoStep, guards.StaffTwoStep, guards.Switches = twoStep, cfg.StaffTwoStep, board
 	authSvc := auth.NewService(users, auth.NewTokens(cfg.JWTSecret), ipBans, hub, locator, words, guards, cfg.JWTSecret)
-	authSvc.Accounts = janitor.Accounts{Store: janitor.NewSQLiteStore(db), Files: mediaSvc, Live: hub}
+	authSvc.Accounts = janitor.Accounts{Store: janitor.NewSQLiteStore(db, authSvc.HashEmail), Files: mediaSvc, Live: hub}
+	authSvc.EmailBans = modStore
 	authSvc.KeepDeleted = cfg.KeepDeleted
 	devices := device.NewRepository(db)
 	karmaStore := karma.NewStore(db)
@@ -282,7 +283,7 @@ func run() error {
 	adminSvc.PageErrors, adminSvc.Taps = pageErrors.Top, taps.Last24h
 	admin.Routes(mux, adminSvc, authSvc, ipOf)
 
-	go janitor.Run(ctx, janitor.NewSQLiteStore(db), mediaSvc, hub, janitor.Config{
+	go janitor.Run(ctx, janitor.NewSQLiteStore(db, authSvc.HashEmail), mediaSvc, hub, janitor.Config{
 		Retention: cfg.Retention, Interval: cfg.JanitorInterval, KeepDeleted: cfg.KeepDeleted,
 	})
 

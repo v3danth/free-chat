@@ -158,6 +158,9 @@ func (s *Service) Upgrade(ctx context.Context, id Identity, in Upgrade, origin O
 	if err := s.checkEmailProvider(in.Email); err != nil {
 		return user.User{}, err
 	}
+	if err := s.checkEmailBan(ctx, in.Email); err != nil {
+		return user.User{}, err
+	}
 	if err := s.allowNewMember(s.HashIP(origin.IP)); err != nil {
 		return user.User{}, err
 	}
@@ -175,6 +178,10 @@ func (s *Service) Upgrade(ctx context.Context, id Identity, in Upgrade, origin O
 	// The live copy must say member too: Resume answers from it, and
 	// everyone online sees the card's member flag.
 	s.presence.UpdateUser(u)
+	// The name is a member's now, so no other guest may keep it.
+	if err := s.claimName(ctx, u); err != nil {
+		return user.User{}, err
+	}
 	slog.Info("guest became member", "user", u.ID)
 	return u, nil
 }
@@ -225,9 +232,8 @@ func (s *Service) allowPasswordTry(u user.User) bool {
 // DeleteAccount switches the signed-in account off once the person types
 // their own name, so a tap by mistake or a borrowed phone cannot do it.
 // People change their minds, so the account is kept: signing in with its
-// email and password brings it back. Meanwhile its email stays taken and
-// no new member can take its name, though a guest can, as with any member
-// who is offline (docs/account-deletion.md).
+// email and password brings it back. Meanwhile its email and its name
+// stay taken, from guests too (screenedFreeName; docs/account-deletion.md).
 func (s *Service) DeleteAccount(ctx context.Context, id Identity, typedName string) error {
 	if !strings.EqualFold(strings.TrimSpace(typedName), id.Name) {
 		return errConfirmName

@@ -46,3 +46,9 @@ const BROWSER_KEYS = new Set([DEVICE_KEY, SOUNDS_KEY, SEND_PREFS_KEY]);
 // later unless it is listed above. Naming the keys to remove instead let
 // the notes key slip out of the list when nicknames came.
 export const isAccountKey = (key) => key.startsWith('drift.') && !BROWSER_KEYS.has(key);
+
+// isKeyOf says whether key holds something of account userId alone: its
+// chats, letters, nicknames, blocked list or opened photos, or what older
+// builds kept per account. A guest's go when another account signs in
+// after it (session/profile.js, forgetEarlierGuest).
+export const isKeyOf = (key, userId) => isAccountKey(key) && key.endsWith(`.${userId}`);

@@ -28,6 +28,10 @@ import (
 // testTickets signs the tickets newImages' service opens images by.
 var testTickets = mediaticket.NewSigner(strings.Repeat("k", 32), time.Hour, time.Hour)
 
+// testHashEmail stands in for auth.Service.HashEmail, which the server
+// gives the store: any hash the same for every case of an email will do.
+func testHashEmail(email string) []byte { return []byte("hash:" + strings.ToLower(email)) }
+
 // newImages is the image service on db with its files under a fresh
 // directory, as the server wires it, and that directory.
 func newImages(t *testing.T, db *sql.DB) (*media.Service, *media.Storage, string) {
@@ -82,7 +86,7 @@ func rowCount(t *testing.T, db *sql.DB, query string, args ...any) int {
 func TestStoreSQL(t *testing.T) {
 	ctx := context.Background()
 	db := dbtest.Open(t)
-	s := NewSQLiteStore(db)
+	s := NewSQLiteStore(db, testHashEmail)
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, q, args...); err != nil {
@@ -122,8 +126,8 @@ func TestStoreSQL(t *testing.T) {
 	}
 
 	exec(`INSERT INTO ip_bans (ip_hash, expires_at) VALUES (x'01', datetime('now', '-1 minute')), (x'02', datetime('now', '+1 hour'))`)
-	if n, err := s.PurgeExpiredIPBans(ctx); err != nil || n != 1 {
-		t.Fatalf("PurgeExpiredIPBans = %d, %v", n, err)
+	if n, err := s.PurgeExpiredBans(ctx); err != nil || n != 1 {
+		t.Fatalf("PurgeExpiredBans = %d, %v", n, err)
 	}
 }
 
@@ -136,7 +140,7 @@ func TestStoreSQL(t *testing.T) {
 func TestDeleteAndRestoreAccountSQL(t *testing.T) {
 	ctx := context.Background()
 	db := dbtest.Open(t)
-	s := NewSQLiteStore(db)
+	s := NewSQLiteStore(db, testHashEmail)
 	leaving, friend, other := dbtest.Guest(t, db, "leaving", 0), dbtest.Guest(t, db, "friend", 0), dbtest.Guest(t, db, "other", 0)
 	for _, q := range []string{
 		`INSERT INTO media (owner_id, file_key, sha256, width, height, bytes) VALUES (?1, 'k-leaving', x'00', 1, 1, 1)`,
@@ -206,7 +210,7 @@ func TestDeleteAndRestoreAccountSQL(t *testing.T) {
 func TestEraseDeletedSQL(t *testing.T) {
 	ctx := context.Background()
 	db := dbtest.Open(t)
-	s := NewSQLiteStore(db)
+	s := NewSQLiteStore(db, testHashEmail)
 	old, recent, online, live := dbtest.Guest(t, db, "old", 0), dbtest.Guest(t, db, "recent", 0), dbtest.Guest(t, db, "online", 0), dbtest.Guest(t, db, "live", 0)
 	now := time.Now()
 	for _, del := range []struct {
@@ -230,6 +234,120 @@ func TestEraseDeletedSQL(t *testing.T) {
 	}
 }
 
+// Erasing an account must not end a ban still running on it (review note
+// 64): the keyed hash of its email stays until the ban ends, so the email
+// cannot sign up again, and its network is banned for at most
+// moderation.MaxIPBan, never past the ban, as networks are shared. An
+// account not banned, or whose ban has ended, leaves nothing. An email or
+// network ban already longer is never cut short, and the purge takes both
+// away once they end.
+func TestEraseKeepsARunningBan(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	s := NewSQLiteStore(db, testHashEmail)
+	now := time.Now().Truncate(time.Second)
+	short, long, free, ended := dbtest.Guest(t, db, "short", 0), dbtest.Guest(t, db, "long", 0),
+		dbtest.Guest(t, db, "free", 0), dbtest.Guest(t, db, "ended", 0)
+	shortEnd, longEnd := now.Add(2*24*time.Hour), now.Add(365*24*time.Hour)
+	for _, a := range []struct {
+		id    uint64
+		email string
+		ip    []byte
+		until *time.Time
+	}{
+		{short, "Short@Example.com", []byte{1}, &shortEnd},
+		{long, "long@example.com", []byte{2}, &longEnd},
+		{free, "free@example.com", []byte{3}, nil},
+		{ended, "ended@example.com", []byte{4}, new(now.Add(-time.Hour))},
+	} {
+		if _, err := db.ExecContext(ctx, `UPDATE users SET kind = 'member', email = ?, password_hash = 'x', ip_hash = ?, banned_until = ? WHERE id = ?`,
+			a.email, a.ip, database.NullTime(a.until), a.id); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.DeleteAccount(ctx, a.id, now.Add(-30*24*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The long ban's network is already banned for longer by a moderator:
+	// the erase must not shorten that.
+	moderatorEnd := now.Add(10 * 24 * time.Hour)
+	if _, err := db.ExecContext(ctx, `INSERT INTO ip_bans (ip_hash, expires_at, reason) VALUES (x'02', ?, 'by hand')`, database.Time(moderatorEnd)); err != nil {
+		t.Fatal(err)
+	}
+
+	erased, _, err := s.EraseDeleted(ctx, now.Add(-28*24*time.Hour), nil)
+	if err != nil || len(erased) != 4 {
+		t.Fatalf("EraseDeleted = %v, %v; want all four", erased, err)
+	}
+	kept := func(table, key string, id []byte) (time.Time, bool) {
+		t.Helper()
+		var until time.Time
+		err := db.QueryRowContext(ctx, `SELECT expires_at FROM `+table+` WHERE `+key+` = ?`, id).Scan(&until)
+		if errors.Is(err, sql.ErrNoRows) {
+			return time.Time{}, false
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", table, err)
+		}
+		return until, true
+	}
+	for _, c := range []struct {
+		what   string
+		table  string
+		key    string
+		id     []byte
+		want   time.Time // zero: nothing kept
+		within time.Duration
+	}{
+		{"the short ban's email, until its end", "banned_emails", "email_hash", testHashEmail("short@example.com"), shortEnd, 0},
+		{"the long ban's email, until its end", "banned_emails", "email_hash", testHashEmail("long@example.com"), longEnd, 0},
+		{"no email of an account never banned", "banned_emails", "email_hash", testHashEmail("free@example.com"), time.Time{}, 0},
+		{"no email of a ban that has ended", "banned_emails", "email_hash", testHashEmail("ended@example.com"), time.Time{}, 0},
+		{"the short ban's network, until the ban ends", "ip_bans", "ip_hash", []byte{1}, shortEnd, 0},
+		{"the long ban's network, kept at the moderator's longer ban", "ip_bans", "ip_hash", []byte{2}, moderatorEnd, 0},
+		{"no network of an account never banned", "ip_bans", "ip_hash", []byte{3}, time.Time{}, 0},
+		{"no network of a ban that has ended", "ip_bans", "ip_hash", []byte{4}, time.Time{}, 0},
+	} {
+		got, found := kept(c.table, c.key, c.id)
+		if found != !c.want.IsZero() || (found && !got.Equal(c.want)) {
+			t.Errorf("%s: kept=%v until %v, want %v", c.what, found, got, c.want)
+		}
+	}
+
+	// With no moderator's ban, a long ban leaves its network banned for
+	// MaxIPBan only.
+	if _, err := db.ExecContext(ctx, `DELETE FROM ip_bans`); err != nil {
+		t.Fatal(err)
+	}
+	again := dbtest.Guest(t, db, "again", 0)
+	if _, err := db.ExecContext(ctx, `UPDATE users SET kind = 'member', email = 'again@example.com', password_hash = 'x', ip_hash = x'05', banned_until = ? WHERE id = ?`,
+		database.Time(longEnd), again); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.DeleteAccount(ctx, again, now.Add(-30*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	before := time.Now().Truncate(time.Second)
+	if _, _, err := s.EraseDeleted(ctx, now.Add(-28*24*time.Hour), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, found := kept("ip_bans", "ip_hash", []byte{5}); !found || got.Before(before.Add(moderation.MaxIPBan)) || got.After(time.Now().Add(moderation.MaxIPBan)) {
+		t.Errorf("the network of a ban longer than a week: kept=%v until %v, want %v from now", found, got, moderation.MaxIPBan)
+	}
+
+	// Once the bans end, the purge takes them away.
+	if _, err := db.ExecContext(ctx, `UPDATE banned_emails SET expires_at = datetime('now', '-1 minute') WHERE email_hash = ?`,
+		testHashEmail("short@example.com")); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.PurgeExpiredBans(ctx); err != nil || n != 1 {
+		t.Fatalf("PurgeExpiredBans = %d, %v; want the one email whose ban ended", n, err)
+	}
+	if _, found := kept("banned_emails", "email_hash", testHashEmail("short@example.com")); found {
+		t.Error("an email whose ban ended is still kept")
+	}
+}
+
 // An upload still running when its owner deletes the account (a slow
 // photo, a voice note being encoded, a GIF being fetched) finishes after
 // the delete took the owner's images. It must not leave one behind: the
@@ -239,7 +357,7 @@ func TestUploadAfterDeleteIsRefused(t *testing.T) {
 	db := dbtest.Open(t)
 	owner := dbtest.Guest(t, db, "leaving", 0)
 	images, _, dir := newImages(t, db)
-	if _, _, err := NewSQLiteStore(db).DeleteAccount(ctx, owner, time.Now()); err != nil {
+	if _, _, err := NewSQLiteStore(db, testHashEmail).DeleteAccount(ctx, owner, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	m, err := images.Upload(ctx, owner, photo(t))
@@ -267,7 +385,7 @@ func TestUploadAfterDeleteIsRefused(t *testing.T) {
 func TestDeleteKeepsWhatReportsNeed(t *testing.T) {
 	ctx := context.Background()
 	db := dbtest.Open(t)
-	s := NewSQLiteStore(db)
+	s := NewSQLiteStore(db, testHashEmail)
 	owner, reporter := dbtest.Guest(t, db, "leaving", 0), dbtest.Guest(t, db, "reporter", 0)
 	images, storage, _ := newImages(t, db)
 	reports := moderation.NewRepository(db)
@@ -435,7 +553,7 @@ func TestRestoreAfterTheDeleteLeavesThePhotoDown(t *testing.T) {
 			if _, err := reports.ResolveTarget(ctx, moderation.TargetMedia, m.ID, moderation.StatusDismissed, 0); err != nil {
 				t.Fatal(err)
 			}
-			if err := (Accounts{Store: NewSQLiteStore(db), Files: images, Live: fakeLiveAccount{new([]string)}}).Delete(ctx, owner); err != nil {
+			if err := (Accounts{Store: NewSQLiteStore(db, testHashEmail), Files: images, Live: fakeLiveAccount{new([]string)}}).Delete(ctx, owner); err != nil {
 				t.Fatal(err)
 			}
 
@@ -473,7 +591,7 @@ func TestRestoreAfterTheDeleteLeavesThePhotoDown(t *testing.T) {
 func TestEraseRemovesKeptImages(t *testing.T) {
 	ctx := context.Background()
 	db := dbtest.Open(t)
-	s := NewSQLiteStore(db)
+	s := NewSQLiteStore(db, testHashEmail)
 	owner, reporter := dbtest.Guest(t, db, "leaving", 0), dbtest.Guest(t, db, "reporter", 0)
 	images, _, dir := newImages(t, db)
 	m, err := images.Upload(ctx, owner, photo(t))
@@ -516,7 +634,7 @@ func TestEraseRemovesKeptImages(t *testing.T) {
 func TestEraseBlanksTheNameInTheOwnersAuditRows(t *testing.T) {
 	ctx := context.Background()
 	db := dbtest.Open(t)
-	s := NewSQLiteStore(db)
+	s := NewSQLiteStore(db, testHashEmail)
 	old, recent, guest := dbtest.Guest(t, db, "old", 0), dbtest.Guest(t, db, "recent", 0), dbtest.Guest(t, db, "away", 48*time.Hour)
 	monthAgo := time.Now().Add(-30 * 24 * time.Hour)
 	for _, step := range []func() error{
@@ -638,7 +756,7 @@ func TestSweepDeletesOldMediaNothingNeeds(t *testing.T) {
 	send(add("sent-copy", before, add("behind-sent-copy", before, 0)), after)
 
 	files := &fakeFiles{}
-	Sweep(ctx, NewSQLiteStore(db), files, &fakeLive{}, Config{Retention: 7 * 24 * time.Hour}, now)
+	Sweep(ctx, NewSQLiteStore(db, testHashEmail), files, &fakeLive{}, Config{Retention: 7 * 24 * time.Hour}, now)
 
 	slices.Sort(files.deleted)
 	if want := []string{mediapath.AnimatedPrefix + "gif", mediapath.VoiceWebMPrefix + "voice", "behind-removed-copy", "blurred",

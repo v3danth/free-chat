@@ -45,8 +45,11 @@ type Repository interface {
 	// left out until its owner brings it back.
 	ListStaff(ctx context.Context) ([]User, error)
 	// RevokeGuestsNamed revokes the tokens of every guest called name
-	// except keep.
-	RevokeGuestsNamed(ctx context.Context, name string, keep uint64) error
+	// except keep, and returns their ids.
+	RevokeGuestsNamed(ctx context.Context, name string, keep uint64) ([]uint64, error)
+	// IsMemberName reports whether a member, deleted or not, is called
+	// name.
+	IsMemberName(ctx context.Context, name string) (bool, error)
 	// IsGuestNameClaimedSince reports whether a guest newer than id is
 	// called name.
 	IsGuestNameClaimedSince(ctx context.Context, name string, id uint64) (bool, error)
@@ -173,11 +176,20 @@ func (r *SQLiteRepository) SetBan(ctx context.Context, id uint64, until *time.Ti
 // left: the old owner's token stops working, so two people never answer to
 // one name. Names match by NameKey (case and accents ignored), the rule
 // the hub applies in memory.
-func (r *SQLiteRepository) RevokeGuestsNamed(ctx context.Context, name string, keep uint64) error {
-	_, err := r.db.ExecContext(ctx, `
+func (r *SQLiteRepository) RevokeGuestsNamed(ctx context.Context, name string, keep uint64) ([]uint64, error) {
+	return database.Collect[uint64](ctx, r.db, `
 		UPDATE users SET token_version = token_version + 1
-		WHERE kind = 'guest' AND name_key = ? AND id <> ?`, NameKey(name), keep)
-	return err
+		WHERE kind = 'guest' AND name_key = ? AND id <> ?
+		RETURNING id`, NameKey(name), keep)
+}
+
+// IsMemberName keeps a member's name theirs while the account exists, also
+// while it is deleted and can still be brought back (review note 65).
+// Names match by NameKey, as member_key holds it.
+func (r *SQLiteRepository) IsMemberName(ctx context.Context, name string) (bool, error) {
+	var owned bool
+	err := r.stmts.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE member_key = ?)`, NameKey(name)).Scan(&owned)
+	return owned, err
 }
 
 // IsGuestNameClaimedSince tells a returning guest why their session ended.

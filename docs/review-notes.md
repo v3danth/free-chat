@@ -8,6 +8,63 @@ what is wrong, why it matters, and the fix.
 
 Items keep their numbers from the lists below.
 
+29. **Earlier guest visits stayed in the browser until Leave.** A guest
+    who came back after the 24-hour login was a new account, and the old
+    account's chats, nicknames, blocked list and opened photos stayed, one
+    more account each day, until the browser's storage was full and new
+    chats were no longer kept. Now the saved card keeps the account id,
+    and when another account signs in after a guest, the page removes that
+    guest's keys (`forgetEarlierGuest` in `web/session/profile.js`,
+    `isKeyOf` in `web/core/keys.js`). Nobody can be that guest again: a
+    guest has no password, and its login is gone from the browser. A
+    member's keys stay, as the member can sign in again. A card saved by
+    an older build has no id, so its keys stay until Leave. The privacy
+    page says so (finding F97, ENTRY-41).
+
+31. **A stranger with the same phone on a shared address was banned
+    again and again.** The owner chose both fixes on 2026-12-08. (a) A
+    similar device on a banned account's network now bans on arrival only
+    in the first 7 days of the ban, or until the ban ends if that is
+    sooner (`network_until` on `banned_devices`; `NetworkMatchFor` and
+    `networkMatchEnd` in `internal/device/device.go`). After that it is
+    only a hint on the desk. An automatic ban on a similar device starts
+    no 7 days of its own, so a chain of look-alikes cannot stretch the
+    first; a moderator's ban starts them again. Bans that were already
+    running got their 7 days from the upgrade (schema version 17). (b) A
+    moderator's Unban now keeps that account from being banned on arrival
+    for a similar device again (table `devices_cleared`, written by
+    `Unban`; `AutoBan` now tells `Match` whose browser it is). The same
+    browser still bans an unbanned account: see item 76. The match still
+    uses the network the account signed up from: see item 77 (findings F98
+    and F99).
+
+64. **The final erase ended a ban that was still running.** The owner
+    chose on 2026-12-08: when a banned account is erased, keep a keyed
+    hash of its email until the ban ends, and ban its network for at most
+    7 days. Now the erase does both in the same transaction
+    (`keepRunningBans` in `internal/janitor/janitor.go`, table
+    `banned_emails`). Register and upgrade refuse that email with "you
+    are banned" (`checkEmailBan` and `HashEmail` in `internal/auth`; the
+    hash is the same whatever the case of the email), and the janitor
+    deletes the hash once the ban ends. A network ban already longer
+    stays longer. The network ban counts within a minute, when the ban
+    cache next reads the bans. The name becomes free again, as before.
+    The privacy page says so next to `{keep_deleted}`, and a janitor
+    store test covers a banned deleted account (finding F100).
+
+65. **A guest could use the name of a member who was offline, or
+    deleted.** The owner chose on 2026-12-08: a member's name is theirs
+    while the account exists. Now guest sign-up refuses a name a member
+    owns, online or not, deleted or not (`IsMemberName` in
+    `internal/user/repository.go`, one lookup on the `member_key` index,
+    called by `screenedFreeName`). Signing in, or saving a card, takes the
+    name back from any guest still using it (one who joined before this
+    fix): that guest's login ends, they leave at once, and their next try
+    says "that name belongs to a member, pick another" (`claimName` and
+    `sessionEndReason` in `internal/auth/service.go`). A guest keeps a
+    name across devices by saving the card. Common names run out sooner,
+    which the owner accepted (finding F101).
+
 20. **A Mute could cut a longer mute short.** Mute set the end to 30
     minutes from now even when a longer mute was running, so "Mute 30
     min" on a report about someone the spam guard had muted for 24 hours
@@ -357,37 +414,32 @@ Items keep their numbers from the lists below.
 
 ## Fix (deeper review)
 
-29. **Earlier guest visits stay in the browser until Leave**
-    (`web/core/keys.js`, `web/room/convos.js`). A guest who comes back
-    after the 24-hour login is a new account, and nothing removes the old
-    account's chats, nicknames, blocked list and opened photos unless
-    Leave is pressed (found with item 12). So a guest who comes every day
-    leaves one more account behind each day, and each can hold 30 chats
-    of 100 messages. A browser keeps about 5 MB for a site; once that is
-    full, `writeStore` drops new writes without a word, so new chats stop
-    being kept. Fix idea: keep the account id with the saved card, and
-    when another account signs in after a guest, remove that guest's
-    keys. Nobody can sign in as that guest again, since its login is
-    gone from this browser.
+76. **A moderator's Unban of an automatic ban on the same browser is
+    undone at the next connect** (`Unban` in
+    `internal/moderation/service.go`, `Match` in
+    `internal/device/device.go`). Unban takes the unbanned account's own
+    devices off the list, but the banned account whose browser it matched
+    is still banned, and that browser's id is still on the list. So when
+    the unbanned account connects again from that browser, it is banned
+    on arrival again, until the first ban ends. Item 31 (b) keeps an
+    unbanned account from a similar device match only, as the owner's
+    decision named the similar device. It matters when a moderator
+    decides that two people really share one browser, such as a family
+    computer. Fix, if the owner wants it: let `devices_cleared` skip the
+    same-browser match too for that account, or let Unban ask whether to
+    trust this browser.
 
-31. **A stranger with the same phone on a shared address is still banned
-    again and again** (`AutoBan` in `internal/moderation/service.go`,
-    `Match` in `internal/device/device.go`). Item 9 made each automatic
-    ban on a similar device last at most 7 days and put it in front of a
-    moderator. But the match itself works for as long as the first ban
-    runs, and it checks the address the account signed up from, not the
-    one it connects from (`users.ip_hash` is set only at sign-up). So on
-    a shared fixed address, such as campus Wi-Fi or an office, every new
-    guest account with that phone model is banned on arrival while the
-    first ban runs. A member who signed up there is banned for 7 more
-    days each time they come back after a ban ends, from any network.
-    And a moderator's Unban is undone at their next connect. Fix, for the
-    owner to choose: (a) let a similar device on a banned network match
-    only in the first 7 days of the ban, like a network ban, and be only
-    a hint after that; or (b) let a moderator's Unban keep that account
-    from being matched on a similar device again.
-
-    Owner's decision (2026-12-08): both (a) and (b). Being fixed.
+77. **A similar device is matched against the network the account
+    signed up from, not the one it connects from** (`AutoBan` in
+    `internal/moderation/service.go`, `checkDevice` in
+    `cmd/server/main.go`). `users.ip_hash` is set only at sign-up, and
+    `AutoBan` passes it to `Match`. So a member who signed up on a campus
+    network with a common phone is banned on arrival from home too, if
+    someone with the same phone model on that campus network was banned
+    in the last 7 days. Item 31 keeps this to the first 7 days of that ban
+    and lets a moderator's Unban end it for good, so it matters much less
+    now. Fix, if it is seen: pass the connecting address to `Match` (the
+    socket handler has it), instead of or as well as the sign-up one.
 
 ## Improve
 
@@ -792,57 +844,6 @@ Items keep their numbers from the lists below.
     `AttachBlurred` refuse an image whose hash is banned (`IsHashBanned`,
     one lookup per image sent); or let a removal with a hash ban take
     down every image with that hash, the original included.
-
-64. **The final erase ends a ban that is still running** (`EraseDeleted`
-    in `internal/janitor/janitor.go`). Once `DELETED_ACCOUNT_DAYS` is set,
-    the janitor erases a deleted account that many days after the delete,
-    whatever its ban. The ban is a column of the row (`banned_until`), so
-    it goes with it, and the email and the name become free again. Only
-    the device marks (`banned_devices`) stay until the ban would have
-    ended, and a new browser gets past them. So someone banned, even for
-    good, who deleted their account can sign up again with the same email
-    and name once it is erased. Nothing is erased today, because the
-    setting is 0. It matters because moderators ban a deleted account so
-    it stays out (docs/account-deletion.md, decision 7). This is an open
-    owner and lawyer question (docs/account-deletion.md, "What is kept
-    after the final erase"), so no code was changed. Decide before the
-    setting is set. Fix, if a ban must outlive the erase: erase a banned
-    account only once its ban has ended (`deleted_at < ? AND (banned_until
-    IS NULL OR banned_until <= ?)`; `deleteWhere` then takes a list of
-    arguments), which keeps the whole row that long, for good with a
-    permanent ban; or keep only a keyed hash of its email, as device
-    signals are kept. Either way the privacy page must say so next to
-    `{keep_deleted}`, and a janitor store test must cover a banned deleted
-    account.
-
-    Owner's decision (2026-12-08): when a banned account is erased, ban
-    its network for at most 7 days (mobile addresses are shared, so no
-    longer), and keep a keyed hash of its email until the ban ends, so
-    the same email cannot sign up again. The privacy page says so, and a
-    janitor store test covers it. Being fixed.
-
-65. **A guest can use the name of a member who is offline, a deleted
-    member too** (`screenedFreeName` and `Login` in
-    `internal/auth/service.go`). Sign-up refuses only names someone online
-    or briefly away answers to, and only the unique member name keeps a
-    member's name from new members. Signing in does not take the name
-    back from a guest (`claimName` runs only at sign-up). So a guest can
-    join as an offline or deleted member, with the same face, since faces
-    come from the name, and talk to the people they knew; when the member
-    signs in, or presses Keep my account, both are online under one name.
-    Owner decision 2 in docs/account-deletion.md says the name stays
-    taken; the words now say only what the code does (finding F67). Fix,
-    if members' names should be theirs: refuse a guest name whose key
-    belongs to a member (`member_key`, one indexed lookup at sign-up), or
-    sign out a guest using the name when the member signs in, as
-    `claimName` does for a new member. The first keeps every member's name
-    for as long as the account exists, so common names run out sooner.
-
-    Owner's decision (2026-12-08): a member's name is theirs while the
-    account exists. A guest cannot take it, and signing in takes it back
-    from a guest using it. No time limit: a member who drops and signs in
-    on another device must get the name at once. A guest keeps a name
-    across devices by saving the card (Save my card). Being fixed.
 
 66. **A restore and an account delete that cross can leave a hidden file
     with no row** (`Service.Restore` in `internal/media/service.go`,

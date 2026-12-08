@@ -2,6 +2,7 @@ package database_test
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,7 +21,7 @@ func TestSchemaAndSettings(t *testing.T) {
 	ctx := context.Background()
 	for pragma, want := range map[string]string{
 		"journal_mode": "wal", "synchronous": "1", "foreign_keys": "1", "temp_store": "2",
-		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "16", "cache_size": "-65536",
+		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "17", "cache_size": "-65536",
 	} {
 		var got string
 		if err := db.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
@@ -58,15 +59,23 @@ func TestTimeIsUTCText(t *testing.T) {
 	}
 }
 
-// undoDeletedAccounts takes a new database back to before upgrade 14, so
+// undoNetworkWindow takes a new database back to before upgrade 16, so
 // an upgrade test that starts from an older version runs that step too.
-var undoDeletedAccounts = []string{
+var undoNetworkWindow = []string{
+	`ALTER TABLE banned_devices DROP COLUMN network_until`,
+	`DROP TABLE devices_cleared`,
+	`DROP TABLE banned_emails`,
+}
+
+// undoDeletedAccounts takes a new database back to before upgrade 14, and
+// so before 16 too.
+var undoDeletedAccounts = slices.Concat(undoNetworkWindow, []string{
 	`DROP INDEX idx_users_deleted`,
 	`ALTER TABLE users DROP COLUMN deleted_at`,
 	`PRAGMA writable_schema = ON`,
 	`UPDATE sqlite_schema SET sql = replace(sql, ', ''delete_account'', ''restore_account''', '') WHERE name = 'mod_actions'`,
 	`PRAGMA writable_schema = OFF`,
-}
+})
 
 // A database made by the version before gets the new column and keeps
 // its rows, rather than refusing to start.
@@ -103,7 +112,7 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	}
 	defer db.Close()
 	var version, users, durations int
-	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 16 {
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 17 {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil || users != 1 {
@@ -359,11 +368,11 @@ func TestUpgradeIndexesOpenReports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{
+	for _, q := range slices.Concat(undoNetworkWindow, []string{
 		`DROP INDEX idx_reports_open`,
 		`INSERT INTO reports (target_type, target_id, reason, evidence) VALUES ('media', 5, 'nudity', '{}')`,
 		`PRAGMA user_version = 15`,
-	} {
+	}) {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatal(q, err)
 		}
@@ -381,6 +390,74 @@ func TestUpgradeIndexesOpenReports(t *testing.T) {
 	}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM reports`).Scan(&kept); err != nil || kept != 1 {
 		t.Fatalf("reports after the upgrade: %d, %v; want 1", kept, err)
+	}
+}
+
+// A version 16 database learns how long a similar device on a banned
+// network bans on arrival (review note 31): 7 days from the upgrade for a
+// ban already running, never past the ban, and never for an automatic ban
+// on a similar device. It also gets the tables for unbanned accounts and
+// for the emails of erased banned accounts (review note 64).
+func TestUpgradeAddsNetworkWindow(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "drift.db")
+	db, err := database.Open(ctx, database.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	soon := database.Time(time.Now().Add(24 * time.Hour))
+	for _, q := range slices.Concat(undoNetworkWindow, []string{
+		`INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, expires_at) VALUES ('print', x'01', 30, 'troll', '9999-12-31 00:00:00')`,
+		`INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, expires_at) VALUES ('print', x'02', 31, 'brief', '` + soon + `')`,
+		`INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, matched_user_id, expires_at) VALUES ('print', x'03', 45, 'twin', 30, '` + soon + `')`,
+		`PRAGMA user_version = 16`,
+	}) {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+
+	start := time.Now()
+	db, err = database.Open(ctx, database.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	windows := map[string]*time.Time{}
+	rows, err := db.QueryContext(ctx, `SELECT banned_name, network_until FROM banned_devices`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var name string
+		var until sql.NullTime
+		if err := rows.Scan(&name, &until); err != nil {
+			t.Fatal(err)
+		}
+		windows[name] = database.TimePtr(until)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	rows.Close()
+	week := start.Add(7 * 24 * time.Hour).Truncate(time.Second)
+	if w := windows["troll"]; w == nil || w.Before(week) || w.After(week.Add(time.Minute)) {
+		t.Errorf("a long ban's network window ends %v, want 7 days from the upgrade, %v", w, week)
+	}
+	if w := windows["brief"]; w == nil || w.Format(time.DateTime) != soon {
+		t.Errorf("a short ban's network window ends %v, want with the ban, %s", w, soon)
+	}
+	if w := windows["twin"]; w != nil {
+		t.Errorf("an automatic ban on a similar device has a network window to %v, want none", w)
+	}
+	for _, q := range []string{
+		`INSERT INTO devices_cleared (user_id) SELECT id FROM users LIMIT 0`,
+		`INSERT INTO banned_emails (email_hash, expires_at) VALUES (x'04', '` + soon + `')`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("after the upgrade: %s: %v", q, err)
+		}
 	}
 }
 

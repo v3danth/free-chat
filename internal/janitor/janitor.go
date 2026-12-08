@@ -32,7 +32,9 @@ type Store interface {
 	// EraseDeleted erases for good the accounts deleted before cutoff, as
 	// ExpireGuests deletes guests, and returns their ids and image keys.
 	EraseDeleted(ctx context.Context, cutoff time.Time, online []uint64) (users []uint64, keys []string, err error)
-	PurgeExpiredIPBans(ctx context.Context) (int64, error)
+	// PurgeExpiredBans deletes network bans and kept email hashes whose
+	// ban has ended.
+	PurgeExpiredBans(ctx context.Context) (int64, error)
 	// PurgeDevices forgets device signals not seen since cutoff, and device
 	// bans that have ended (internal/device).
 	PurgeDevices(ctx context.Context, cutoff time.Time) error
@@ -117,8 +119,8 @@ func Sweep(ctx context.Context, store Store, files Files, online Live, cfg Confi
 	}
 	online.Forget(id.Floor(cutoff), slices.Concat(guests, erased))
 
-	if _, err := store.PurgeExpiredIPBans(ctx); err != nil {
-		slog.Error("janitor purge ip bans", "err", err)
+	if _, err := store.PurgeExpiredBans(ctx); err != nil {
+		slog.Error("janitor purge bans", "err", err)
 	}
 	if err := store.PurgeDevices(ctx, cutoff); err != nil {
 		slog.Error("janitor purge devices", "err", err)
@@ -189,31 +191,40 @@ func eraseDeleted(ctx context.Context, store Store, keep time.Duration, now time
 // SQLiteStore implements Store.
 type SQLiteStore struct {
 	db *sql.DB
+	// hashEmail is the keyed hash sign-up checks an email against
+	// (auth.Service.HashEmail), so an erased banned account keeps only that.
+	hashEmail func(email string) []byte
 }
 
-func NewSQLiteStore(db *sql.DB) *SQLiteStore { return &SQLiteStore{db: db} }
+func NewSQLiteStore(db *sql.DB, hashEmail func(email string) []byte) *SQLiteStore {
+	return &SQLiteStore{db: db, hashEmail: hashEmail}
+}
 
 func (s *SQLiteStore) PurgeMessages(ctx context.Context, cutoff uint64, batch int) (int64, error) {
 	return database.Affected(s.db.ExecContext(ctx, `DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE id < ? ORDER BY id LIMIT ?)`, cutoff, batch))
 }
 
-// ExpireGuests deletes guests gone past cutoff.
+// ExpireGuests deletes guests gone past cutoff. A guest has no email or
+// password to come back with, so nothing of a ban needs to stay.
 func (s *SQLiteStore) ExpireGuests(ctx context.Context, cutoff time.Time, online []uint64) ([]uint64, []string, error) {
-	return s.deleteWhere(ctx, `kind = 'guest' AND last_seen_at < ?`, cutoff, online)
+	return s.deleteWhere(ctx, `kind = 'guest' AND last_seen_at < ?`, cutoff, online, nil)
 }
 
 // EraseDeleted erases accounts deleted before cutoff. A deleted account
 // cannot sign in, but one is left alone while online, as a guest is: a
 // socket that connected as the account was deleted would otherwise
-// outlive its row.
+// outlive its row. A ban still running outlives the row in a smaller
+// form (keepRunningBans).
 func (s *SQLiteStore) EraseDeleted(ctx context.Context, cutoff time.Time, online []uint64) ([]uint64, []string, error) {
-	return s.deleteWhere(ctx, `deleted_at < ?`, cutoff, online)
+	return s.deleteWhere(ctx, `deleted_at < ?`, cutoff, online, s.keepRunningBans)
 }
 
 // deleteWhere finds up to 1000 users who match cond, whose one argument is
 // cutoff, leaves out those online, and deletes the rest with deleteUsers,
-// in one transaction. It returns their ids and image keys.
-func (s *SQLiteStore) deleteWhere(ctx context.Context, cond string, cutoff time.Time, online []uint64) ([]uint64, []string, error) {
+// in one transaction. keep, when set, runs first in it, to save what must
+// outlive the rows. It returns their ids and image keys.
+func (s *SQLiteStore) deleteWhere(ctx context.Context, cond string, cutoff time.Time, online []uint64,
+	keep func(ctx context.Context, tx *sql.Tx, users []uint64) error) ([]uint64, []string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, nil, err
@@ -231,12 +242,92 @@ func (s *SQLiteStore) deleteWhere(ctx context.Context, cond string, cutoff time.
 	if err != nil || len(users) == 0 {
 		return nil, nil, err
 	}
+	if keep != nil {
+		if err := keep(ctx, tx, users); err != nil {
+			return nil, nil, err
+		}
+	}
 
 	keys, err := deleteUsers(ctx, tx, users)
 	if err != nil {
 		return nil, nil, err
 	}
 	return users, keys, tx.Commit()
+}
+
+// runningBan is what keepRunningBans reads of an account it erases.
+type runningBan struct {
+	email  sql.NullString
+	ipHash []byte
+	until  time.Time
+}
+
+// erasedBanReason says why a network was banned when no moderator did it.
+const erasedBanReason = "a banned account was erased"
+
+// keepRunningBans keeps what a ban still running needs once the accounts
+// in users are erased (review note 64). The ban is a column of the row,
+// so it would go with it, and the email would be free to sign up again.
+// So the keyed hash of the email stays until the ban ends (sign-up checks
+// it), and the network the account signed up from is banned for at most
+// moderation.MaxIPBan, like a moderator's network ban, as networks are
+// shared. Nothing is kept of an account that is not banned.
+func (s *SQLiteStore) keepRunningBans(ctx context.Context, tx *sql.Tx, users []uint64) error {
+	now := time.Now()
+	in, ids := database.In(users)
+	rows, err := tx.QueryContext(ctx, `SELECT email, ip_hash, banned_until FROM users WHERE banned_until > ? AND id IN `+in,
+		append([]any{database.Time(now)}, ids...)...)
+	if err != nil {
+		return fmt.Errorf("read running bans: %w", err)
+	}
+	var bans []runningBan
+	for rows.Next() {
+		var b runningBan
+		if err := rows.Scan(&b.email, &b.ipHash, &b.until); err != nil {
+			rows.Close()
+			return fmt.Errorf("read running ban: %w", err)
+		}
+		bans = append(bans, b)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read running bans: %w", err)
+	}
+	for _, b := range bans {
+		if err := s.keepBan(ctx, tx, b, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// keepBan saves b's email hash and network ban (keepRunningBans). A ban
+// already kept for either is only ever made longer.
+func (s *SQLiteStore) keepBan(ctx context.Context, tx *sql.Tx, b runningBan, now time.Time) error {
+	if b.email.Valid {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO banned_emails (email_hash, expires_at) VALUES (?, ?)
+			ON CONFLICT (email_hash) DO UPDATE SET expires_at = MAX(expires_at, excluded.expires_at)`,
+			s.hashEmail(b.email.String), database.Time(b.until)); err != nil {
+			return fmt.Errorf("keep the email of a banned account: %w", err)
+		}
+	}
+	if len(b.ipHash) == 0 {
+		return nil
+	}
+	network := now.Add(moderation.MaxIPBan)
+	if b.until.Before(network) {
+		network = b.until
+	}
+	// The network ban cache (moderation.BanCache) reads it at its next
+	// refresh, within a minute.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO ip_bans (ip_hash, expires_at, reason) VALUES (?, ?, ?)
+		ON CONFLICT (ip_hash) DO UPDATE SET expires_at = MAX(expires_at, excluded.expires_at)`,
+		b.ipHash, database.Time(network), erasedBanReason); err != nil {
+		return fmt.Errorf("ban the network of a banned account: %w", err)
+	}
+	return nil
 }
 
 // deleteUsers reads the image keys of users and deletes the users inside
@@ -341,6 +432,14 @@ func (s *SQLiteStore) PurgeDevices(ctx context.Context, cutoff time.Time) error 
 	return device.NewRepository(s.db).Purge(ctx, cutoff)
 }
 
-func (s *SQLiteStore) PurgeExpiredIPBans(ctx context.Context) (int64, error) {
-	return database.Affected(s.db.ExecContext(ctx, `DELETE FROM ip_bans WHERE expires_at <= CURRENT_TIMESTAMP`))
+func (s *SQLiteStore) PurgeExpiredBans(ctx context.Context) (int64, error) {
+	networks, err := database.Affected(s.db.ExecContext(ctx, `DELETE FROM ip_bans WHERE expires_at <= CURRENT_TIMESTAMP`))
+	if err != nil {
+		return 0, fmt.Errorf("purge network bans: %w", err)
+	}
+	emails, err := database.Affected(s.db.ExecContext(ctx, `DELETE FROM banned_emails WHERE expires_at <= CURRENT_TIMESTAMP`))
+	if err != nil {
+		return networks, fmt.Errorf("purge kept emails: %w", err)
+	}
+	return networks + emails, nil
 }

@@ -50,8 +50,8 @@ many days, and that after that it is erased for good.
   usual schedule (`DATA_RETENTION`).
 - The email stays taken. Create account or Save my card with it says:
   "this email belongs to an account that was deleted. Sign in with it to
-  bring the account back". No new member can take the name. A guest still
-  can, as with any member who is offline (review note 65).
+  bring the account back". Nobody else can take the name, not even a
+  guest, as with any member's name (review note 65, fixed 2026-12-08).
 - A photo or voice note that an open report still needs: the one a report
   names, the one in a message a report names, and the original or blurred
   copy linked to either. Each is taken down: any file it still has moves
@@ -192,8 +192,11 @@ Telegram ([FAQ](https://telegram.org/faq)).
    waits for `DELETED_ACCOUNT_DAYS` (0 keeps them). A launch checklist line
    says it must be set (docs/production-readiness.md, docs/go-to-market.md).
 2. **The name and email stay taken** while the account is switched off.
-   Added after review: in the code, no new member can take the name, but a
-   guest still can, as with any member who is offline (review note 65).
+   Added after review: the code first kept the name only from new
+   members, and a guest could take it (review note 65). Since 2026-12-08
+   a member's name is theirs while the account exists, deleted or not: a
+   guest cannot take it, and signing in takes it back from a guest who
+   took it before.
 3. **At the delete:** sessions end; chats end at once for the other side
    ("left", no wait, no letter); knocks go; photos, voice notes and files
    are deleted; letters both ways are deleted; the browser forgets the
@@ -237,22 +240,18 @@ Telegram ([FAQ](https://telegram.org/faq)).
   evidence (a copy of what was reported), and the moderation log. Log
   rows keep the name, so a ban still says who was banned, except the
   account's own `delete_account` and `restore_account` rows, which lose
-  it. A banned account's device hashes stay for as long as the ban. A ban
-  record for an erased banned account (a keyed hash of the email, as
-  device signals already are) is not built. In India there is no
-  "legitimate interests" ground, so ask a lawyer whether such a record
-  may be kept for plain rule breaking.
-  So at the erase the email and the name become free again, and a ban
-  still running on the account ends with the row: the ban is a column of
-  the row (`banned_until`), so sign-up and sign-in no longer see it. Only
-  its device marks (`banned_devices`) stay until the ban would have
-  ended, and a new browser gets past them. Someone banned, even for good,
-  who deleted their account can then sign up again with the same email
-  and name. The choices: erase a banned account only once its ban has
-  ended (it keeps the whole row that long, for good with a permanent
-  ban); keep only a keyed hash of its email (the record above); or accept
-  it. The owner and a lawyer must decide before `DELETED_ACCOUNT_DAYS` is
-  set (review note 64).
+  it. A banned account's device hashes stay for as long as the ban.
+  The owner decided on 2026-12-08 (review note 64, fixed): when an account
+  is erased while its ban runs, a keyed hash of its email is kept until
+  the ban ends (table `banned_emails`), so register and upgrade refuse
+  that email, and the network it signed up from is banned for at most 7
+  days, as networks are shared. Without this the ban, a column of the
+  row (`banned_until`), ended with the row, and someone banned, even for
+  good, could sign up again with the same email. The name becomes free
+  again at the erase. The privacy page says all this. In India there is
+  no "legitimate interests" ground, so still ask a lawyer whether the
+  email hash may be kept for plain rule breaking, before
+  `DELETED_ACCOUNT_DAYS` is set.
 - **India's IT Rules 2021** ask an intermediary to keep a user's
   information for 180 days after they cancel their registration (rule
   3(1)(h)). Ask a lawyer before launching in India.
@@ -262,8 +261,8 @@ Telegram ([FAQ](https://telegram.org/faq)).
   deleted-email message reveals, old room lines after a restore, and the
   evasion box. Note 58, reported photos removed by a delete, is fixed;
   note 60 says what is left: an image kept for a report can outlive the
-  report. Note 64 is the ban that ends at the erase (above), and note 65
-  the guest who uses a deleted member's name.
+  report. Notes 64 (the ban that ended at the erase, above) and 65 (the
+  guest who used a deleted member's name) are fixed.
 
 ## Where it is in the code
 

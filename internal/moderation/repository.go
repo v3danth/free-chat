@@ -75,6 +75,15 @@ func (r *SQLiteRepository) IsIPBanned(ctx context.Context, ipHash []byte) (bool,
 	return banned, err
 }
 
+// IsEmailBanned reports whether emailHash is the email of a banned account
+// erased for good while its ban ran (internal/janitor keepRunningBans).
+func (r *SQLiteRepository) IsEmailBanned(ctx context.Context, emailHash []byte) (bool, error) {
+	var banned bool
+	err := r.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM banned_emails WHERE email_hash = ? AND expires_at > CURRENT_TIMESTAMP)`, emailHash).Scan(&banned)
+	return banned, err
+}
+
 // activeIPBans is every unexpired ban, keyed by IP hash.
 func (r *SQLiteRepository) activeIPBans(ctx context.Context) (map[string]time.Time, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT ip_hash, expires_at FROM ip_bans WHERE expires_at > CURRENT_TIMESTAMP`)

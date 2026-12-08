@@ -3,7 +3,7 @@
 // the Terms of Service box, the proof of work wait, and coming back.
 
 import { assert, seen, toastSeen, unseen, until } from '../lib/check.mjs';
-import { deliverFrame, leaveDrift, meName, openEnterTab, openMe, signIn, waitLive } from '../lib/drift.mjs';
+import { deliverFrame, leaveDrift, meName, openEnterTab, openMe, signIn, uniqueName, waitLive } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
 const form = 'form.make-card';
@@ -239,6 +239,35 @@ export default [
     t.step('nothing could be kept, so a reload shows the card again');
     await p.page.reload();
     await seen(p.page, form);
+  }),
+
+  test('entry: a new card after a guest\'s login ran out leaves nothing of that guest here', ['ENTRY-41'], async (t) => {
+    const p = await t.person({ label: 'Ola' });
+    const earlier = p.user.id;
+    const member = earlier + 1000; // a member who used this browser too
+    t.step('the guest\'s chats, nicknames and blocked list are kept here, and a member\'s letters');
+    await p.page.evaluate(([me, other]) => {
+      localStorage.setItem(`drift.chats.${me}`, '[]');
+      localStorage.setItem(`drift.nicknames.${me}`, '{"1":"Sunny"}');
+      localStorage.setItem(`drift.blocked.${me}`, '[]');
+      localStorage.setItem(`drift.letters.${other}`, '[]');
+    }, [earlier, member]);
+    t.step('the 24-hour login runs out, and a new card comes in: a new account');
+    await p.page.evaluate(() => localStorage.removeItem('drift.token'));
+    await p.page.reload();
+    await seen(p.page, form);
+    const name = uniqueName('olb');
+    await fillCard(p.page, { name });
+    await p.page.click(submit);
+    await waitLive(p.page);
+    t.step('nobody can be the old guest again, so what it kept here is gone (finding F97)');
+    const kept = await p.page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('drift.')).sort());
+    const left = kept.filter((k) => k.endsWith(`.${earlier}`));
+    assert(left.length === 0, `the earlier guest's keys stayed: ${left.join(', ')}`);
+    assert(kept.includes(`drift.letters.${member}`), 'a member\'s letters went, and the server never sends them again');
+    assert(kept.includes('drift.device'), 'the device number went');
+    const card = await p.page.evaluate(() => JSON.parse(localStorage.getItem('drift.profile')));
+    assert(card.name === name && card.id !== earlier, `the saved card is ${JSON.stringify(card)}`);
   }),
 
   test('entry: a guest saves the card, leaves, and signs in', [

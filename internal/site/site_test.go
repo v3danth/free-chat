@@ -94,6 +94,9 @@ func TestPrivacyNamesWhatTheBrowserKeeps(t *testing.T) {
 		// The browser's own cache keeps a face for everyone the person saw,
 		// named in its address (internal/avatar caches faces for a year).
 		"faces of the people you saw", "name in the web address", "where your browser can",
+		// What a guest kept goes when another account signs in after it
+		// (review note 29).
+		"signs in on this browser after a guest, what it kept for that guest is removed",
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("Stored in your browser does not say %q", want)
@@ -104,7 +107,9 @@ func TestPrivacyNamesWhatTheBrowserKeeps(t *testing.T) {
 // The privacy page promised that a similar device on a banned network is
 // banned until the first ban ends, which can be forever (review note 9).
 // Only the same browser gets that now; a similar device gets at most 7
-// days (moderation autoBanTerms), and the page must say so.
+// days (moderation autoBanTerms), and the page must say so. A similar
+// device also counts only in the first 7 days of the ban, and never again
+// for an account a moderator unbanned (review note 31).
 func TestPrivacySaysASimilarDeviceBanIsShort(t *testing.T) {
 	body := serve(t, Config{Retention: 24 * time.Hour})("/privacy").Body.String()
 	start := strings.Index(body, "Two device signals")
@@ -114,8 +119,9 @@ func TestPrivacySaysASimilarDeviceBanIsShort(t *testing.T) {
 	item, _, _ := strings.Cut(body[start:], "</li>")
 	for _, want := range []string{
 		"On the same browser, the new account is banned automatically until the first ban ends",
-		"On a similar device from the same network, it is banned automatically for at most 7 days",
+		"On a similar device from the same network, in the first 7 days of that ban, it is banned automatically for at most 7 days",
 		"a moderator sees that ban",
+		"a similar device never bans that account again",
 	} {
 		if !strings.Contains(item, want) {
 			t.Errorf("the device signals item does not say %q", want)
@@ -148,14 +154,16 @@ func TestPrivacySaysWhatDeletingAnAccountDoes(t *testing.T) {
 		"switched off at once", "your photos, voice notes and letters (sent and received) are deleted at once",
 		"A photo or voice note that a report still needs is kept, hidden, for the moderators",
 		"signing in with your email and password brings it back", "If you forget your password, it cannot come back",
-		"No new member can take its name, and its email stays taken meanwhile.",
+		"Nobody else can take its name, not even a guest, and its email stays taken meanwhile.",
+		// Review note 64: what a ban leaves once the account is erased.
+		"we keep a keyed hash of its email until the ban ends", "we ban the network it signed up from for at most 7 days",
 		"is not set yet", "before Drift opens to the public",
 	} {
 		if !strings.Contains(unset, want) {
 			t.Errorf("How long we keep it does not say %q", want)
 		}
 	}
-	for _, stale := range []string{"kept until you ask us to delete yours", "kept while you use them", "Its name and email stay taken"} {
+	for _, stale := range []string{"kept until you ask us to delete yours", "kept while you use them", "Its name and email stay taken", "No new member can take its name"} {
 		if strings.Contains(unset, stale) {
 			t.Errorf("How long we keep it still says %q", stale)
 		}

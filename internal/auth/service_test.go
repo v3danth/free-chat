@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -41,11 +42,26 @@ func (fakePresence) SignOut(uint64)                      {}
 func (fakePresence) Leave(uint64)                        {}
 func (fakePresence) UpdateUser(user.User)                {}
 
+// leavePresence is fakePresence that records whom Leave sent away.
+type leavePresence struct {
+	fakePresence
+	left *[]uint64
+}
+
+func (p leavePresence) Leave(id uint64) { *p.left = append(*p.left, id) }
+
+// fakeEmailBans is the set of banned email hashes (auth.EmailBans).
+type fakeEmailBans map[string]bool
+
+func (f fakeEmailBans) IsEmailBanned(_ context.Context, h []byte) (bool, error) {
+	return f[string(h)], nil
+}
+
 func newService() (*auth.Service, *usertest.Memory, fakeIPBans) {
 	return newServiceWith(fakePresence{})
 }
 
-func newServiceWith(online fakePresence) (*auth.Service, *usertest.Memory, fakeIPBans) {
+func newServiceWith(online auth.Presence) (*auth.Service, *usertest.Memory, fakeIPBans) {
 	repo := usertest.NewMemory()
 	bans := fakeIPBans{}
 	words := filter.NewLive(filter.New(1000, []filter.Rule{{Word: "scam", Action: filter.Block}}))
@@ -115,9 +131,148 @@ func TestRegisteringAGuestNameEndsTheGuestSession(t *testing.T) {
 	if _, err := svc.Register(ctx, reg); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	// A member, not a newer guest, holds the name: the guest just rejoins.
-	if _, err := svc.Resume(ctx, guest.Token, home); !errors.Is(err, auth.ErrSessionEnded) {
-		t.Fatalf("guest after member claim: want ErrSessionEnded, got %v", err)
+	// A member holds the name now, and a guest can no longer join with
+	// it, so the guest is told to pick another (review note 65).
+	if _, err := svc.Resume(ctx, guest.Token, home); !errors.Is(err, auth.ErrNameOwned) {
+		t.Fatalf("guest after member claim: want ErrNameOwned, got %v", err)
+	}
+}
+
+// A member's name is theirs while the account exists: a guest cannot join
+// with it while the member is away, nor after the member deleted the
+// account and can still keep it (review note 65).
+func TestGuestCannotTakeAnAwayMembersName(t *testing.T) {
+	svc, users, _ := newService()
+	ctx := context.Background()
+	reg := auth.Registration{Profile: profile("Asha"), Email: "a@example.com", Password: "hunter22!", Origin: home, Entry: agreed}
+	m, err := svc.Register(ctx, reg)
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	join := func() error {
+		_, err := svc.CreateGuest(ctx, auth.GuestSignup{Profile: profile("ASHA"), Origin: home, Entry: agreed})
+		return err
+	}
+	if err := join(); !errors.Is(err, user.ErrNameTaken) {
+		t.Fatalf("a guest with an away member's name: %v, want ErrNameTaken", err)
+	}
+	if err := users.SetDeleted(m.ID, new(time.Now())); err != nil {
+		t.Fatal(err)
+	}
+	if err := join(); !errors.Is(err, user.ErrNameTaken) {
+		t.Fatalf("a guest with a deleted member's name: %v, want ErrNameTaken", err)
+	}
+}
+
+// guestBehindTheServicesBack makes a guest called name straight in the
+// store, with a working token, as one who joined before members' names
+// were kept for them: the service no longer lets such a guest in.
+func guestBehindTheServicesBack(t *testing.T, users *usertest.Memory, name string) (user.User, string) {
+	t.Helper()
+	g, err := users.Create(context.Background(), user.User{Kind: user.KindGuest, Role: user.RoleUser, Profile: profile(name)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := auth.NewTokens(secret).Issue(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g, token
+}
+
+// A member who signs in takes their name back from a guest using it: the
+// guest's session ends, they leave at once rather than after the rejoin
+// grace (nobody comes back to that name), and they are told the name is
+// a member's (review note 65).
+func TestMemberSignInTakesTheirNameBack(t *testing.T) {
+	left := new([]uint64)
+	svc, users, _ := newServiceWith(leavePresence{left: left})
+	ctx := context.Background()
+	reg := auth.Registration{Profile: profile("Asha"), Email: "a@example.com", Password: "hunter22!", Origin: home, Entry: agreed}
+	if _, err := svc.Register(ctx, reg); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	g, token := guestBehindTheServicesBack(t, users, "asha")
+	if _, err := svc.Resume(ctx, token, home); err != nil {
+		t.Fatalf("the guest before the member signs in: %v", err)
+	}
+	if _, err := svc.Login(ctx, auth.Credentials{Email: "a@example.com", Password: "hunter22!", Origin: home, AcceptTerms: true}); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if !slices.Equal(*left, []uint64{g.ID}) {
+		t.Fatalf("sent away %v, want the guest %d", *left, g.ID)
+	}
+	if _, err := svc.Resume(ctx, token, home); !errors.Is(err, auth.ErrNameOwned) {
+		t.Fatalf("the guest after the member signed in: %v, want ErrNameOwned", err)
+	}
+}
+
+// A guest who becomes a member takes the name from every other guest using
+// it, as a new member's sign-up does, and keeps their own session.
+func TestUpgradeTakesTheNameFromOtherGuests(t *testing.T) {
+	left := new([]uint64)
+	svc, users, _ := newServiceWith(leavePresence{left: left})
+	ctx := context.Background()
+	kim, err := svc.CreateGuest(ctx, auth.GuestSignup{Profile: profile("kim"), Origin: home, Entry: agreed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, token := guestBehindTheServicesBack(t, users, "KIM")
+	id := auth.Identity{UserID: kim.User.ID, Kind: user.KindGuest, Name: "kim"}
+	if _, err := svc.Upgrade(ctx, id, auth.Upgrade{Email: "k@example.com", Password: "hunter22!"}, home); err != nil {
+		t.Fatalf("Upgrade: %v", err)
+	}
+	if !slices.Equal(*left, []uint64{other.ID}) {
+		t.Fatalf("sent away %v, want the other guest %d", *left, other.ID)
+	}
+	if _, err := svc.Resume(ctx, token, home); !errors.Is(err, auth.ErrNameOwned) {
+		t.Fatalf("the other guest: %v, want ErrNameOwned", err)
+	}
+	if _, err := svc.Resume(ctx, kim.Token, home); err != nil {
+		t.Fatalf("the new member keeps the session: %v", err)
+	}
+}
+
+// The email of a banned account erased while its ban ran cannot come back,
+// by sign-up or by a guest's upgrade, in any case, until the ban ends
+// (review note 64). Other emails are not affected.
+func TestAnErasedBannedEmailCannotSignUpAgain(t *testing.T) {
+	svc, _, _ := newService()
+	svc.EmailBans = fakeEmailBans{string(svc.HashEmail("gone@example.com")): true}
+	ctx := context.Background()
+	reg := auth.Registration{Profile: profile("back"), Email: "Gone@Example.com", Password: "hunter22!", Origin: home, Entry: agreed}
+	if _, err := svc.Register(ctx, reg); !errors.Is(err, auth.ErrBanned) {
+		t.Fatalf("Register with the banned email: %v, want ErrBanned", err)
+	}
+	g, err := svc.CreateGuest(ctx, auth.GuestSignup{Profile: profile("kit"), Origin: home, Entry: agreed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := auth.Identity{UserID: g.User.ID, Kind: user.KindGuest, Name: "kit"}
+	if _, err := svc.Upgrade(ctx, id, auth.Upgrade{Email: "GONE@example.com", Password: "hunter22!"}, home); !errors.Is(err, auth.ErrBanned) {
+		t.Fatalf("Upgrade with the banned email: %v, want ErrBanned", err)
+	}
+	reg.Email = "new@example.com"
+	if _, err := svc.Register(ctx, reg); err != nil {
+		t.Fatalf("Register with another email: %v", err)
+	}
+}
+
+// An email is known by one hash whatever its case or the spaces around
+// it, so the kept hash matches however the person types it again.
+func TestHashEmailIgnoresCaseAndSpaces(t *testing.T) {
+	svc, _, _ := newService()
+	want := svc.HashEmail("gone@example.com")
+	for _, email := range []string{"Gone@Example.COM", "  gone@example.com\t"} {
+		if got := svc.HashEmail(email); string(got) != string(want) {
+			t.Errorf("HashEmail(%q) differs from the lower-case email's", email)
+		}
+	}
+	if string(svc.HashEmail("other@example.com")) == string(want) {
+		t.Error("two emails share a hash")
+	}
+	if string(svc.HashEmail("gone@example.com")) == string(svc.HashIP("gone@example.com")) {
+		t.Error("an email hashes like an IP address of the same text")
 	}
 }
 

@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 1f7caef (plus uncommitted changes). If the code changed since, run the
+Generated at commit 3015319 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -59,7 +59,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/admin](go/internal-admin.md) | 22 | Package admin is the control panel's backend: live and recent numbers, and staff accounts, which only the admin can create. |
 | [internal/anonymizer](go/internal-anonymizer.md) | 18 | Package anonymizer tells whether an IP belongs to a VPN, proxy, Tor exit or hosting provider, so Drift can refuse anonymous networks: a person banned here should not be back a minute later on a fresh ... |
 | [internal/apperr](go/internal-apperr.md) | 4 | Package apperr defines the client-safe error vocabulary shared by every boundary (HTTP and WebSocket). |
-| [internal/auth](go/internal-auth.md) | 60 | (no doc comment) |
+| [internal/auth](go/internal-auth.md) | 62 | (no doc comment) |
 | [internal/avatar](go/internal-avatar.md) | 87 | Package avatar draws a pixel-art animal face from a name. |
 | [internal/block](go/internal-block.md) | 4 | Package block stores who has blocked whom. |
 | [internal/botclient](go/internal-botclient.md) | 16 | Package botclient is the client side of Drift's API for programs that act as people: the simulator and the load tester. |
@@ -70,7 +70,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/config](go/internal-config.md) | 10 | (no doc comment) |
 | [internal/database](go/internal-database.md) | 23 | Package database opens the app's SQLite database and holds the small helpers every repository shares. |
 | [internal/database/dbtest](go/internal-database-dbtest.md) | 2 | Package dbtest gives each test its own fresh database file, so database tests need no server and no setup and run in plain `go test`. |
-| [internal/device](go/internal-device.md) | 16 | Package device recognises a browser that comes back after its account was banned (docs/requirements.md item 4). |
+| [internal/device](go/internal-device.md) | 17 | Package device recognises a browser that comes back after its account was banned (docs/requirements.md item 4). |
 | [internal/dictcomp](go/internal-dictcomp.md) | 8 | Package dictcomp sends an updated app bundle as the difference from the version the browser already has (Compression Dictionary Transport, RFC 9842: Chrome 130, Firefox 161). |
 | [internal/fanout](go/internal-fanout.md) | 72 | Package fanout writes WebSocket messages to thousands of connections from one goroutine. |
 | [internal/filter](go/internal-filter.md) | 43 | Package filter is a pure content filter. |
@@ -78,7 +78,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/gifs](go/internal-gifs.md) | 12 | Package gifs searches a GIF library (GIPHY or Tenor) on the server's key and brings a chosen GIF into Drift as an ordinary upload, so it is stored, reported and removed like any other image and never ... |
 | [internal/httpx](go/internal-httpx.md) | 34 | Package httpx holds the HTTP boundary helpers: decoding untrusted request bodies and encoding responses/errors. |
 | [internal/id](go/internal-id.md) | 3 | Package id issues unique, time-ordered 64-bit ids without a database round trip, so a message can be broadcast before it is written. |
-| [internal/janitor](go/internal-janitor.md) | 23 | Package janitor enforces retention: old messages, letters and images, guests who left long ago (with their image files), and expired IP bans. |
+| [internal/janitor](go/internal-janitor.md) | 25 | Package janitor enforces retention: old messages, letters and images, guests who left long ago (with their image files), and expired IP bans. |
 | [internal/karma](go/internal-karma.md) | 14 | Package karma keeps a trust score for each person from what they do: good behaviour raises it, spam and abuse lower it (docs/requirements.md item 1). |
 | [internal/letters](go/internal-letters.md) | 10 | Package letters is slow mail between members. |
 | [internal/mac](go/internal-mac.md) | 4 | Package mac makes HMAC-SHA256 tags with one server key, for the session token, the photo tickets and the IP hashes. |
@@ -86,7 +86,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/mediapath](go/internal-mediapath.md) | 7 | Package mediapath is the single definition of where image variants live on disk and at which URLs they are opened. |
 | [internal/mediaticket](go/internal-mediaticket.md) | 7 | Package mediaticket signs the capability a viewer needs to open an image. |
 | [internal/message](go/internal-message.md) | 21 | (no doc comment) |
-| [internal/moderation](go/internal-moderation.md) | 78 | Package moderation is the trust-and-safety core: reports with evidence, moderator actions ranked by role, the live banned-word list, IP bans and an append-only audit log. |
+| [internal/moderation](go/internal-moderation.md) | 79 | Package moderation is the trust-and-safety core: reports with evidence, moderator actions ranked by role, the live banned-word list, IP bans and an append-only audit log. |
 | [internal/pow](go/internal-pow.md) | 6 | Package pow is a proof-of-work check for sign-ups. |
 | [internal/ratelimit](go/internal-ratelimit.md) | 8 | Package ratelimit is a fixed-window limiter. |
 | [internal/rooms](go/internal-rooms.md) | 14 | Package rooms is the list of public chat rooms: the main room, which always exists, the rooms admins open and close from the desk, and the place rooms (a country, a city) that open by themselves when ... |
@@ -96,8 +96,8 @@ The output is sorted, so the same code gives the same files.
 | [internal/text](go/internal-text.md) | 16 | Package text holds small pure string helpers shared across packages. |
 | [internal/twostep](go/internal-twostep.md) | 20 | Package twostep is the second sign-in step for staff: a 6-digit code from an authenticator app (RFC 6238, the TOTP standard every app supports). |
 | [internal/uievents](go/internal-uievents.md) | 4 | Package uievents counts what people tap on the page, by event name only, so the team can see which ways in and which buttons get used (which entry tab people pick, how many open a sheet and then send)... |
-| [internal/user](go/internal-user.md) | 51 | (no doc comment) |
-| [internal/user/usertest](go/internal-user-usertest.md) | 22 | Package usertest provides an in-memory user.Repository that enforces the same constraints as the database schema, for use in other packages' tests. |
+| [internal/user](go/internal-user.md) | 52 | (no doc comment) |
+| [internal/user/usertest](go/internal-user-usertest.md) | 23 | Package usertest provides an in-memory user.Repository that enforces the same constraints as the database schema, for use in other packages' tests. |
 | [tools/lint/node_modules/flatted/golang/pkg/flatted](go/tools-lint-node_modules-flatted-golang-pkg-flatted.md) | 11 | (no doc comment) |
 | [web/app](web/app.md) | 1 | Drift: browser client. |
 | [web/blur-worker](web/blur-worker.md) | 0 | Drift: photo blur off the main thread (web/media/blur.js). |
@@ -111,7 +111,7 @@ The output is sorted, so the same code gives the same files.
 | [web/core/face](web/core-face.md) | 2 | Drift: the masked face everyone has, drawn by the server from a name. |
 | [web/core/features](web/core-features.md) | 0 | Drift: feature flags. |
 | [web/core/forms](web/core-forms.md) | 1 | Drift: the one state machine every form follows: the enter card, Save my card, Change password and Delete account (docs/design/form-states.md). |
-| [web/core/keys](web/core-keys.md) | 6 | Drift: every key the client keeps in browser storage, in one place. |
+| [web/core/keys](web/core-keys.md) | 7 | Drift: every key the client keeps in browser storage, in one place. |
 | [web/core/lines](web/core-lines.md) | 3 | Drift: room lines in their short form (internal/chat/protocol.go, roomLineFrame). |
 | [web/core/machine](web/core-machine.md) | 4 | Drift: state machines. |
 | [web/core/nicknames](web/core-nicknames.md) | 3 | Drift: nicknames you give people, kept only in this browser. |
@@ -154,7 +154,7 @@ The output is sorted, so the same code gives the same files.
 | [web/session/frames](web/session-frames.md) | 4 | Drift: what each server frame does to the client (SPEC.md lists them). |
 | [web/session/offline](web/session-offline.md) | 3 | Drift: the offline bar. |
 | [web/session/pow](web/session-pow.md) | 1 | Drift: the sign-up proof of work (internal/pow), solved in a worker while the person fills in the entry form, so it is ready by the time they press the button. |
-| [web/session/profile](web/session-profile.md) | 4 | Drift: the card kept on this device between visits, so a returning guest finds the form filled in and a member finds their email. |
+| [web/session/profile](web/session-profile.md) | 5 | Drift: the card kept on this device between visits, so a returning guest finds the form filled in and a member finds their email. |
 | [web/session/screens](web/session-screens.md) | 5 | Drift: moving between the screens of a signed-in session: into the room (or the desk, for staff at #desk), and aside when another tab takes the connection. |
 | [web/session/session](web/session-session.md) | 6 | Drift: the session in this tab: starting it after sign-in, ending it on Leave, a kick or an expired login, and telling the other tabs. |
 | [web/ui/blocks](web/ui-blocks.md) | 5 | Drift: the people I blocked. |

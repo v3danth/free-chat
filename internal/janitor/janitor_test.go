@@ -50,7 +50,7 @@ func (f *fakeStore) EraseDeleted(_ context.Context, cutoff time.Time, online []u
 	return f.erased, f.erasedKeys, nil
 }
 
-func (f *fakeStore) PurgeExpiredIPBans(context.Context) (int64, error)   { return 0, nil }
+func (f *fakeStore) PurgeExpiredBans(context.Context) (int64, error)     { return 0, nil }
 func (f *fakeStore) PurgeDevices(context.Context, time.Time) error       { return nil }
 func (f *fakeStore) PurgeKarma(context.Context) error                    { return nil }
 func (f *fakeStore) PurgeLetters(context.Context, uint64) (int64, error) { return 0, nil }

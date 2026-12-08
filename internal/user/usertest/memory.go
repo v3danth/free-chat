@@ -99,16 +99,29 @@ func (m *Memory) SetBan(_ context.Context, id uint64, until *time.Time) error {
 	})
 }
 
-func (m *Memory) RevokeGuestsNamed(_ context.Context, name string, keep uint64) error {
+func (m *Memory) RevokeGuestsNamed(_ context.Context, name string, keep uint64) ([]uint64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	var revoked []uint64
 	for id, u := range m.byID {
 		if isGuestNamed(u, name) && id != keep {
 			u.TokenVersion++
 			m.byID[id] = u
+			revoked = append(revoked, id)
 		}
 	}
-	return nil
+	return revoked, nil
+}
+
+func (m *Memory) IsMemberName(_ context.Context, name string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, u := range m.byID {
+		if u.Kind == user.KindMember && user.NameKey(u.Profile.Name) == user.NameKey(name) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (m *Memory) IsGuestNameClaimedSince(_ context.Context, name string, id uint64) (bool, error) {

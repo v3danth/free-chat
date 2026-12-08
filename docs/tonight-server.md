@@ -81,9 +81,9 @@ format.
   image an open report still needs, which is kept, taken down; the hub
   ends the live session and every chat and knock at once, and forgets
   the person's lines in the rooms' recent history.
-- While the account is switched off, its email stays taken and no new
-  member can take its name. A guest still can, as with any member who is
-  offline.
+- While the account is switched off, its email and its name stay taken.
+  A guest cannot take a member's name either, deleted or not (review
+  note 65).
 
 ### 7. Change password: `POST /me/password`
 
@@ -106,10 +106,10 @@ format.
   until we raised `PRAGMA schema_version`. Every upgrade now raises it.
   A test with a single connection checks this.
 - Tokens do not hold the account kind, so an upgrade needs no new token.
-- A guest can pick the name of a member who is offline. If the member's
-  visit lasted at least `NAME_HOLD_AFTER` (1 minute), the name first
-  waits for them for the rejoin grace (10 minutes). Such a guest cannot
-  upgrade with that name (409 "that name belongs to a member").
+- A guest cannot pick the name of a member, online or not, deleted or
+  not (409 "that name belongs to a member"; review note 65). A guest who
+  took one before that rule cannot upgrade with it, and loses it when the
+  member signs in.
 - Upgrade shares the sign-up limit, because it says when an email is
   taken, just like register.
 - A password change also closes the socket of the tab that asked. That

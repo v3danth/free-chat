@@ -86,7 +86,7 @@ func BenchmarkPurgeMediaFindsNothing(b *testing.B) {
 	db := dbtest.Open(b)
 	cutoff := time.Now().Add(-7 * 24 * time.Hour)
 	seedImages(b, db, cutoff)
-	s := NewSQLiteStore(db)
+	s := NewSQLiteStore(db, testHashEmail)
 	for b.Loop() {
 		keys, err := s.PurgeMedia(context.Background(), cutoff, mediaBatch)
 		if err != nil || len(keys) != 0 {
@@ -104,7 +104,7 @@ func BenchmarkPurgeMediaFullBatch(b *testing.B) {
 	cutoff := time.Now().Add(-7 * 24 * time.Hour)
 	seedImages(b, db, cutoff)
 	owner := dbtest.Guest(b, db, "sender", 0)
-	s := NewSQLiteStore(db)
+	s := NewSQLiteStore(db, testHashEmail)
 	old := database.Time(cutoff.Add(-time.Hour))
 	next := 0
 	for b.Loop() {
@@ -132,7 +132,7 @@ func BenchmarkDeleteAccount(b *testing.B) {
 	ctx := context.Background()
 	db := dbtest.Open(b)
 	seedImages(b, db, time.Now().Add(-7*24*time.Hour))
-	s := NewSQLiteStore(db)
+	s := NewSQLiteStore(db, testHashEmail)
 	now := time.Now()
 	next := 0
 	for b.Loop() {

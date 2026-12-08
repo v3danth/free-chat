@@ -16,6 +16,10 @@
 // the database never holds a value that identifies a browser elsewhere.
 // A ban copies the banned account's hashes to a list of their own, which
 // lives as long as the ban, even after the account itself is deleted.
+//
+// Two people with the same phone on one network look alike, so a similar
+// device bans on arrival only in the first NetworkMatchFor of a ban, and
+// never an account a moderator unbanned (review note 31).
 package device
 
 import (
@@ -39,6 +43,13 @@ const (
 // recentFor is how long ago an account must have been seen to be listed
 // as a suspect.
 const recentFor = 7 * 24 * time.Hour
+
+// NetworkMatchFor is how long, from the start of a ban, a similar device
+// on the banned account's network counts as the same person (Match).
+// Networks are shared (campus Wi-Fi, an office, a mobile carrier), so,
+// like a network ban, this always ends; after it a similar device is
+// only a hint for moderators (Suspects).
+const NetworkMatchFor = 7 * 24 * time.Hour
 
 // Hasher keys a value, as auth.Service.HashIP does for addresses.
 type Hasher func(string) []byte
@@ -130,29 +141,50 @@ func (r *Repository) Seen(ctx context.Context, user uint64, s Signals) error {
 // to a week before it, which Purge may have forgotten since. Otherwise
 // such a row would keep naming a match after a moderator's ban, and
 // outlive a shorter one.
+//
+// Each ban starts its own time for a similar device on the network
+// (networkMatchEnd), so a moderator's later ban starts it again.
 func (r *Repository) Ban(ctx context.Context, user uint64, name string, ipHash []byte, until time.Time, matched uint64) error {
+	network := networkMatchEnd(until, matched, time.Now())
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("ban devices of %d: %w", user, err)
 	}
 	defer func() { _ = tx.Rollback() }() // a no-op once committed
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE banned_devices SET banned_name = ?, ip_hash = ?, matched_user_id = NULLIF(?, 0), expires_at = ?
+		UPDATE banned_devices SET banned_name = ?, ip_hash = ?, matched_user_id = NULLIF(?, 0), expires_at = ?, network_until = ?
 		WHERE banned_user_id = ?`,
-		name, ipHash, matched, database.Time(until), user); err != nil {
+		name, ipHash, matched, database.Time(until), network, user); err != nil {
 		return fmt.Errorf("ban listed devices of %d: %w", user, err)
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, ip_hash, matched_user_id, expires_at)
-		SELECT kind, hash, user_id, ?, ?, NULLIF(?, 0), ? FROM devices WHERE user_id = ?
+		INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, ip_hash, matched_user_id, expires_at, network_until)
+		SELECT kind, hash, user_id, ?, ?, NULLIF(?, 0), ?, ? FROM devices WHERE user_id = ?
 		ON CONFLICT (kind, hash, banned_user_id) DO NOTHING`,
-		name, ipHash, matched, database.Time(until), user); err != nil {
+		name, ipHash, matched, database.Time(until), network, user); err != nil {
 		return fmt.Errorf("ban devices of %d: %w", user, err)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("ban devices of %d: %w", user, err)
 	}
 	return nil
+}
+
+// networkMatchEnd is when a similar device on the network of a ban made
+// now stops counting as the banned person: NetworkMatchFor from now, never
+// after the ban, and nil, never, for an automatic ban on a similar device
+// (matched). That ban matched the very network and device whose time is
+// already running, so giving it a time of its own would only stretch that
+// time, and ban the next stranger with the same phone.
+func networkMatchEnd(until time.Time, matched uint64, now time.Time) any {
+	if matched != 0 {
+		return nil
+	}
+	end := now.Add(NetworkMatchFor)
+	if until.Before(end) {
+		end = until
+	}
+	return database.Time(end)
 }
 
 // Match is a running ban a connecting browser matches strongly enough to
@@ -166,11 +198,13 @@ type Match struct {
 	Kind Kind
 }
 
-// Match finds the running ban s and ipHash (the connecting network) match
-// strongly: the same stored browser id, or the same traits on the same
-// network. Traits alone never match here; Suspects lists them instead,
-// since two people with the same phone model share them.
-func (r *Repository) Match(ctx context.Context, s Signals, ipHash []byte) (Match, bool, error) {
+// Match finds the running ban that user, connecting with s from ipHash
+// (their network), matches strongly: the same stored browser id, or the
+// same traits on the banned account's network in the first
+// NetworkMatchFor of its ban, unless a moderator unbanned user (Unban).
+// Traits alone never match here; Suspects lists them instead, since two
+// people with the same phone model share them.
+func (r *Repository) Match(ctx context.Context, user uint64, s Signals, ipHash []byte) (Match, bool, error) {
 	if len(s[KindID]) == 0 && (len(s[KindPrint]) == 0 || len(ipHash) == 0) {
 		return Match{}, false, nil
 	}
@@ -180,12 +214,13 @@ func (r *Repository) Match(ctx context.Context, s Signals, ipHash []byte) (Match
 	)
 	err := r.stmts.QueryRowContext(ctx, `
 		SELECT banned_user_id, banned_name, expires_at, kind FROM banned_devices
-		WHERE expires_at > ? AND (
-			(kind = 'id' AND hash = ?) OR
-			(kind = 'print' AND hash = ? AND ip_hash IS NOT NULL AND ip_hash = ?))
+		WHERE expires_at > ?1 AND (
+			(kind = 'id' AND hash = ?2) OR
+			(kind = 'print' AND hash = ?3 AND ip_hash IS NOT NULL AND ip_hash = ?4 AND network_until > ?1
+			 AND NOT EXISTS (SELECT 1 FROM devices_cleared WHERE user_id = ?5)))
 		ORDER BY kind = 'id' DESC, expires_at DESC
 		LIMIT 1`,
-		database.Time(time.Now()), s[KindID], s[KindPrint], ipHash).Scan(&m.BannedID, &m.BannedName, &m.Until, &kind)
+		database.Time(time.Now()), s[KindID], s[KindPrint], ipHash, user).Scan(&m.BannedID, &m.BannedName, &m.Until, &kind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Match{}, false, nil
 	}
@@ -196,9 +231,25 @@ func (r *Repository) Match(ctx context.Context, s Signals, ipHash []byte) (Match
 	return m, true, nil
 }
 
-// Unban drops user's devices from the banned list.
+// Unban drops user's devices from the banned list, and keeps a similar
+// device from banning user on arrival again (Match): a moderator looked
+// and let them stay, and a similar device is weak (review note 31).
+// Without it a stranger with the same phone on a banned network was
+// banned again at their next connect. The same browser still bans.
 func (r *Repository) Unban(ctx context.Context, user uint64) error {
-	if _, err := r.db.ExecContext(ctx, `DELETE FROM banned_devices WHERE banned_user_id = ?`, user); err != nil {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("unban devices of %d: %w", user, err)
+	}
+	defer func() { _ = tx.Rollback() }() // a no-op once committed
+	if _, err := tx.ExecContext(ctx, `DELETE FROM banned_devices WHERE banned_user_id = ?`, user); err != nil {
+		return fmt.Errorf("unban devices of %d: %w", user, err)
+	}
+	// An account already erased has nothing left to clear.
+	if _, err := tx.ExecContext(ctx, `INSERT INTO devices_cleared (user_id) SELECT id FROM users WHERE id = ? ON CONFLICT (user_id) DO NOTHING`, user); err != nil {
+		return fmt.Errorf("clear devices of %d: %w", user, err)
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("unban devices of %d: %w", user, err)
 	}
 	return nil

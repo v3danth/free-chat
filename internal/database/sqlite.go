@@ -23,7 +23,7 @@ import (
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 16
+const schemaVersion = 17
 
 // upgrades bring a database from the version it is keyed by to the next,
 // so a dev database keeps its accounts across a small schema change.
@@ -149,6 +149,21 @@ var upgrades = map[int]string{
 	// 200,000 closed ones the retention job's pick took 20 ms, not 12
 	// (docs/perf/README.md).
 	15: `CREATE INDEX IF NOT EXISTS idx_reports_open ON reports (target_type, target_id) WHERE status = 'open'`,
+	// A similar device on a banned network bans on arrival only in the
+	// first 7 days of a ban, and never an account a moderator unbanned
+	// (internal/device, review note 31). A running ban keeps the hash of
+	// its email once the account is erased (internal/janitor, review note
+	// 64). Bans already running get their 7 days from the upgrade.
+	16: `ALTER TABLE banned_devices ADD COLUMN network_until DATETIME NULL;
+	UPDATE banned_devices SET network_until = min(expires_at, datetime('now', '+7 days'))
+	WHERE matched_user_id IS NULL;
+	CREATE TABLE IF NOT EXISTS devices_cleared (
+		user_id INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE
+	);
+	CREATE TABLE IF NOT EXISTS banned_emails (
+		email_hash BLOB NOT NULL PRIMARY KEY,
+		expires_at DATETIME NOT NULL
+	);`,
 }
 
 // DefaultMaxConns sizes the pool. WAL lets readers run beside the one

@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -51,14 +52,43 @@ func TestNamesAndEmailsMatchLikeTheHub(t *testing.T) {
 	if claimed, err := r.IsGuestNameClaimedSince(ctx, "RAVI", g1.ID); err != nil || !claimed {
 		t.Fatalf("IsGuestNameClaimedSince = %v, %v", claimed, err)
 	}
-	if err := r.RevokeGuestsNamed(ctx, "Rávi", g2.ID); err != nil {
-		t.Fatal(err)
+	if revoked, err := r.RevokeGuestsNamed(ctx, "Rávi", g2.ID); err != nil || !slices.Equal(revoked, []uint64{g1.ID}) {
+		t.Fatalf("RevokeGuestsNamed = %v, %v; want the older guest, so the caller can send them off", revoked, err)
 	}
 	old, _ := r.GetByID(ctx, g1.ID)
 	kept, _ := r.GetByID(ctx, g2.ID)
 	if old.TokenVersion != 1 || kept.TokenVersion != 0 {
 		t.Fatalf("token versions old=%d kept=%d; only the older guest loses the name", old.TokenVersion, kept.TokenVersion)
 	}
+}
+
+// A member's name is theirs while the account exists, deleted or not, so
+// no guest can join as them (review note 65). Names match as the hub
+// matches them; a guest's name belongs to no one.
+func TestIsMemberName(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	r := NewRepository(db)
+	asha, err := r.Create(ctx, member("Asha", "asha@example.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Create(ctx, guest("Ravi")); err != nil {
+		t.Fatal(err)
+	}
+	check := func(name string, want bool) {
+		t.Helper()
+		if owned, err := r.IsMemberName(ctx, name); err != nil || owned != want {
+			t.Fatalf("IsMemberName(%q) = %v, %v; want %v", name, owned, err, want)
+		}
+	}
+	check("\u00c1SHA", true)
+	check("Ravi", false)
+	check("Nobody", false)
+	if _, err := db.ExecContext(ctx, `UPDATE users SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?`, asha.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("asha", true)
 }
 
 // TestBansAndMutesKeepTheirTime checks times round-trip as UTC whatever

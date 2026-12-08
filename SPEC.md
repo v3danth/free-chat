@@ -9,7 +9,10 @@ Calls that need a login send `Authorization: Bearer <token>`. A token lasts
 banned, presses Leave (`POST /auth/logout`), changes their password, turns
 on two-step sign-in or deletes their account, or, for a guest, when someone
 else takes their name (see 1). A request with a revoked guest token gets `401` with the message
-"someone took your name while you were away, pick another". Any other
+"that name belongs to a member, pick another" when a member now owns the
+name (a member signed up with it, or signed in and took it back), or
+"someone took your name while you were away, pick another" when a newer
+guest took it. Any other
 revoked token gets "session ended, please join again". So does every
 token of a deleted account, even one made after the delete, until its
 owner signs in to keep it (see DELETE /me).
@@ -21,7 +24,11 @@ also keeps past private chats (up to 30, with the last 100 messages of
 each, shown for 7 days), received letters (30), nicknames, blocked people
 and opened view-once photos. It keeps the device id and the sound and
 photo settings too, and in `sessionStorage` the tab and the open chat,
-for a reload. `web/core/keys.js` lists every key. Leave, and deleting the
+for a reload. `web/core/keys.js` lists every key. The saved card has the
+account id, so when another account signs in after a guest, the page
+removes what it kept for that guest: nobody can be that guest again, as a
+guest has no password and its token is gone from the browser. A member's
+keys stay (review note 29). Leave, and deleting the
 account, remove all of it from the browser, for every account kept
 there, except the device id and the settings, and call
 `POST /auth/logout`. Leave does not wait for that call; if it fails, the
@@ -82,7 +89,7 @@ Each failure returns `400` with a message to show to the user.
 
 | Field | Rule |
 |---|---|
-| name | 2–32 of `A-Z a-z 0-9 . _ -`. No spaces and no other letters or signs: a name is easy to @mention and cannot copy someone with look-alike letters. Spaces around it are dropped. Staff words (admin, moderator, ...) are reserved anywhere in a name. So are the words that call a room (see Calling the room), as the whole name: any, all, anyone, anybody, everyone, everybody, here, channel and room, also written with look-alikes (`4ll`, `Every.one`). A capital I, a lower-case l and the digit 1 look alike, so each of them may stand for an i or an l, in each place on its own: `AII`, `channeI`, `OfficiaI`, `Officia1`, `ADMlN` and `Offic1aI` (1 for i, I for l) are refused, and so is `ALI`, which reads as `ALl`, that is `all`. A lower-case i has its dot and a capital L its foot, so neither is a stroke: `Ali` and `admLn` are free. `Sally` and `Al1ce` are free too. If someone here already uses the name (ignoring case and accents), the server returns `409` "someone here is using that name". That is anyone online, and anyone whose connection dropped less than `REJOIN_GRACE` ago (10 minutes) after a visit of at least `NAME_HOLD_AFTER` (1 minute), since they may still come back. A shorter visit holds no name of its own: if it began while the name was held, its drop keeps that hold only until it would have ended anyway. So a reload keeps the name, but connecting for a moment again and again cannot keep it. Leave, a new password, a deleted account, a kick or a ban end this hold at once; no new member can take a deleted member's name, though a guest can (see DELETE /me). A guest name becomes free once its owner is gone. The next guest or member who takes it revokes the old owner's token |
+| name | 2–32 of `A-Z a-z 0-9 . _ -`. No spaces and no other letters or signs: a name is easy to @mention and cannot copy someone with look-alike letters. Spaces around it are dropped. Staff words (admin, moderator, ...) are reserved anywhere in a name. So are the words that call a room (see Calling the room), as the whole name: any, all, anyone, anybody, everyone, everybody, here, channel and room, also written with look-alikes (`4ll`, `Every.one`). A capital I, a lower-case l and the digit 1 look alike, so each of them may stand for an i or an l, in each place on its own: `AII`, `channeI`, `OfficiaI`, `Officia1`, `ADMlN` and `Offic1aI` (1 for i, I for l) are refused, and so is `ALI`, which reads as `ALl`, that is `all`. A lower-case i has its dot and a capital L its foot, so neither is a stroke: `Ali` and `admLn` are free. `Sally` and `Al1ce` are free too. If someone here already uses the name (ignoring case and accents), the server returns `409` "someone here is using that name". That is anyone online, and anyone whose connection dropped less than `REJOIN_GRACE` ago (10 minutes) after a visit of at least `NAME_HOLD_AFTER` (1 minute), since they may still come back. A shorter visit holds no name of its own: if it began while the name was held, its drop keeps that hold only until it would have ended anyway. So a reload keeps the name, but connecting for a moment again and again cannot keep it. Leave, a new password, a deleted account, a kick or a ban end this hold at once. A member's name is theirs while the account exists, deleted or not, online or not: a guest who asks for it gets `409` "that name belongs to a member" (review note 65). A guest name becomes free once its owner is gone. The next guest or member who takes it revokes the old owner's token, and the old owner leaves at once. A member who signs in takes their name back the same way from a guest still using it, one who joined before members' names were kept (see login). A guest keeps a name across devices by saving the card (`POST /auth/upgrade`) |
 | gender | male, female, non-binary, femboy, other, couple |
 | age | 18–99 |
 | tags | "Here to": up to 3 tags of your own choice. Each is 1-20 letters, numbers, spaces, `_` or `-`, in any script. Duplicates (ignoring case) are removed. Optional |
@@ -112,6 +119,10 @@ Register, guest sign-up and upgrade share one limit: 30 new profiles per network
 or upgrade) also has a tighter limit: 3 per network per day ("too many new
 accounts from your network today, try again tomorrow"). Guests come and go,
 but an account is kept, so a bot farm on one clean address stops at 3.
+
+The email of a banned account that was erased for good while its ban
+ran cannot sign up again until the ban ends: register and upgrade answer
+`403` "you are banned" (see DELETE /me, review note 64).
 
 If the email already has an account, register says so ("email already
 registered"). If its owner deleted that account, register and upgrade say
@@ -147,6 +158,11 @@ stay locked until it is on (`STAFF_TWO_STEP`).
 `accept_terms` is required. So a member who joined before the current terms
 must agree to them the next time they sign in.
 
+A member who signs in takes their name back from any guest using it (a
+guest who joined before members' names were kept): that guest's tokens are
+revoked, they leave at once, their chats end, and their next request gets
+`401` "that name belongs to a member, pick another" (review note 65).
+
 The limit is 8 attempts per email and 20 per network in 10 minutes. After
 that, the server returns `429`. This happens even with the right password,
 until the 10 minutes end.
@@ -158,13 +174,15 @@ turns the guest into a member and keeps everything: the same user id,
 name, card, settings and open chats. The answer is `Self`, like register,
 now with `"kind": "member"` and the email. The token keeps working (a
 token names the account, not the kind), so there is no new token. Everyone
-online gets a `presence` `update` with the member flag.
+online gets a `presence` `update` with the member flag. Any other guest
+using the name loses their login and leaves at once, as at register.
 
 Errors: `409` "you already have an account" (already a member), `409`
 "email already registered" (the same as register, with the same words for
 a deleted account's email), `409` "that name
-belongs to a member" (a guest who took an offline member's name cannot
-keep it), `400` a bad email or password, `429` the shared sign-up limit
+belongs to a member" (a guest who took a member's name before members'
+names were kept cannot keep it), `403` "you are banned" (the email of a
+banned account erased while its ban ran, see register), `400` a bad email or password, `429` the shared sign-up limit
 below (upgrades count in it too), `404` "user not found" (the account was
 deleted while the request ran; nothing changes).
 
@@ -223,8 +241,7 @@ Kept with the switched-off row: the card and settings, blocks, room
 choices, the staff two-step secret, karma, device signals, reports, room
 messages (for reports, until the data retention) and the moderation log.
 The email stays taken: register or upgrade with it says to sign in
-instead. No new member can take the name; a guest can, as with any member
-who is offline. A deleted
+instead. Nobody else can take the name, not even a guest. A deleted
 account gets and sends no letters, leaves `GET /admin/staff`, and is not
 counted in the overview's members. It can come back, so moderators
 still act on its reports: Remove message, Remove photo or voice note (the
@@ -236,7 +253,12 @@ default, never erases it; it must be set before launch,
 docs/production-readiness.md). The page is told, so its words never
 promise more: hello's `keep_deleted_days`, and the `account_deleted`
 answer's `erase_at` (see login). The erase removes the row with all that
-hangs on it, kept images included. The reports about it stay, with their
+hangs on it, kept images included. A ban still running outlives it in a
+smaller form: a keyed hash of the email (the same hash whatever its case),
+until the ban ends, so register and upgrade refuse that email, and a ban on
+the network the account signed up from, for at most 7 days, as networks
+are shared (review note 64). A network ban already longer stays longer. The
+network ban counts within a minute, when the server next reads the bans. The reports about it stay, with their
 evidence, and so does the moderation log, with its name, except on its
 own `delete_account` and `restore_account` rows, which lose the name.
 The page offers Delete to members only; a
@@ -558,15 +580,20 @@ frames) and the chance of each rank.
 `-`), `print` a 64-digit hex SHA-256 of coarse traits. The server stores
 only keyed hashes of them and ignores values of the wrong shape. A ban
 keeps the banned account's device hashes, with its network's, until it
-ends; an unban drops them. Device rows not seen for the data retention are
+ends; an unban drops them, and also keeps a similar device (`print`) from
+ever banning that account on arrival again (review note 31). The same
+`device` still does, while the ban it matches runs. Device rows not seen for the data retention are
 deleted.
 
 Before the upgrade, a strong match against a running ban bans the account
 at once and answers `403` ("you are banned"): the same `device`, or the same
 `print` from the banned account's network. The same `device` gets a ban
-that ends with the old one. The same `print` from that network gets at
-most 7 days, like a network ban, since two people with the same phone
-model can share one address; it is listed in `GET /admin/evasion` so a
+that ends with the old one. The same `print` from that network counts
+only in the first 7 days of the ban (or until it ends, if sooner), since
+two people with the same phone model can share one address; after that
+it is only listed, like a match from another network. Its ban lasts at
+most 7 days, like a network ban, and starts no 7 days of its own, so a
+chain of look-alikes cannot stretch the first; it is listed in `GET /admin/evasion` so a
 moderator can make it longer. The audit log records it as automatic (no
 actor), and the account's own devices join the list, so the next account
 is caught too. As with any
@@ -859,7 +886,7 @@ lists open reports oldest first, and closed reports newest first.
 | GET /admin/overview | moderator, admin | Live counts (online, guests, members, staff, open chats, knocks waiting, by country and top tags), sign-ups for 24h and 7 days, messages per hour for 24h, open reports, report reasons for 7 days, bans, mutes, device bans |
 | GET /admin/mutes | moderator, admin | Everyone muted now: `[{"user_id": 7, "until": "..."}]`. Only staff see mutes, on the desk's people list and on a person's card sheet, which asks each time it opens; Cards never carry them |
 | GET /admin/karma?ids=1,2,3 | moderator, admin | Trust scores for up to 200 users: `[{"user_id", "points", "band": "low"\|"normal"\|"trusted", "reasons": [{"event", "why", "count", "points"}]}]`, reasons largest first. A score is the last 30 days' karma events, each capped per day, worth what `internal/karma` Rules say now |
-| GET /admin/evasion | moderator, admin | Possible ban evasion: accounts seen in the last 7 days on a device an account with a running ban used. Banned accounts are left out, except the short automatic bans below. `[{"user_id", "name", "last_seen", "banned_user_id", "banned_name", "banned_until", "signal": "id"\|"print", "until"}]`, newest first, at most 200. `id` is the same browser (strong); `print` a similar device (weak: two people with the same phone model can match). `banned_until` is when the banned account's ban ends. The same browser is banned on arrival until then and never listed here. A similar device on the banned account's network is banned on arrival for at most 7 days and listed here against that account, with `until`, its own ban's end, until a moderator bans it themselves; the desk offers "Same ban as X" when `banned_until` is later. The rest are the weak ones, a hint for a moderator, never acted on by itself |
+| GET /admin/evasion | moderator, admin | Possible ban evasion: accounts seen in the last 7 days on a device an account with a running ban used. Banned accounts are left out, except the short automatic bans below. `[{"user_id", "name", "last_seen", "banned_user_id", "banned_name", "banned_until", "signal": "id"\|"print", "until"}]`, newest first, at most 200. `id` is the same browser (strong); `print` a similar device (weak: two people with the same phone model can match). `banned_until` is when the banned account's ban ends. The same browser is banned on arrival until then and never listed here. A similar device on the banned account's network, in the first 7 days of that ban, is banned on arrival for at most 7 days and listed here against that account, with `until`, its own ban's end, until a moderator bans it themselves; the desk offers "Same ban as X" when `banned_until` is later. The rest are the weak ones, a hint for a moderator, never acted on by itself |
 | GET /admin/staff | admin | Every moderator and admin, with email. One who deleted their account is left out until they bring it back |
 | POST /admin/staff | admin | Creates a staff account. Body: the member sign-up fields plus `"role": "moderator"` or `"admin"`. Written to the audit log |
 | GET /admin/rooms | admin | Open rooms: `[{"id": 1, "slug": "main", "name": "Main Room", "people": 12}]`. `people` is how many are in it now |

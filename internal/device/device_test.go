@@ -330,7 +330,7 @@ func TestMatch(t *testing.T) {
 		{"a different device at home", browserB, laptop, home, ""},
 		{"nothing sent", "", "", home, ""},
 	} {
-		m, found, err := r.Match(ctx, ParseSignals(testHash, tc.id, tc.print), tc.ip)
+		m, found, err := r.Match(ctx, 0, ParseSignals(testHash, tc.id, tc.print), tc.ip)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -348,7 +348,136 @@ func TestMatch(t *testing.T) {
 	if err := r.Ban(ctx, troll, "troll", home, time.Now().Add(-time.Second), 0); err != nil { // the ban ends
 		t.Fatal(err)
 	}
-	if _, found, _ := r.Match(ctx, ParseSignals(testHash, browserA, ""), nil); found {
+	if _, found, _ := r.Match(ctx, 0, ParseSignals(testHash, browserA, ""), nil); found {
 		t.Error("an ended ban still matches")
+	}
+}
+
+// matchKind is the kind of running ban user, on a browser with id and
+// print, matches from ip, or "" for none.
+func matchKind(t *testing.T, r *Repository, user uint64, id, print string, ip []byte) Kind {
+	t.Helper()
+	m, found, err := r.Match(context.Background(), user, ParseSignals(testHash, id, print), ip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found {
+		return ""
+	}
+	return m.Kind
+}
+
+// A network is often shared, so a similar device on the banned network
+// bans on arrival only in the first NetworkMatchFor of a ban, and is a
+// hint after that. The same browser bans for the whole ban (review note
+// 31).
+func TestASimilarDeviceMatchesOnlyInTheFirstWeek(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	r := NewRepository(db)
+	troll := dbtest.Guest(t, db, "troll", time.Hour)
+	home := testHash("ip:home")
+	if err := r.Seen(ctx, troll, ParseSignals(testHash, browserA, phone)); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if err := r.Ban(ctx, troll, "troll", home, start.Add(30*24*time.Hour), 0); err != nil {
+		t.Fatal(err)
+	}
+	var window time.Time
+	if err := db.QueryRowContext(ctx, `SELECT network_until FROM banned_devices WHERE banned_user_id = ? LIMIT 1`, troll).Scan(&window); err != nil {
+		t.Fatal(err)
+	}
+	if week := start.Add(NetworkMatchFor).Truncate(time.Second); window.Before(week) || window.After(week.Add(time.Minute)) {
+		t.Fatalf("a similar device matches until %v, want %v from the ban", window, NetworkMatchFor)
+	}
+	if got := matchKind(t, r, 0, browserB, phone, home); got != KindPrint {
+		t.Fatalf("in the first week a similar device at home matched %q, want %q", got, KindPrint)
+	}
+
+	// Eight days into the ban.
+	if _, err := db.ExecContext(ctx, `UPDATE banned_devices SET network_until = ? WHERE banned_user_id = ?`, database.Time(start.Add(-time.Hour)), troll); err != nil {
+		t.Fatal(err)
+	}
+	if got := matchKind(t, r, 0, browserB, phone, home); got != "" {
+		t.Errorf("after the first week a similar device at home matched %q, want nothing", got)
+	}
+	if got := matchKind(t, r, 0, browserA, laptop, home); got != KindID {
+		t.Errorf("the same browser matched %q, want %q for the whole ban", got, KindID)
+	}
+}
+
+// A short ban ends its network time with it, and an automatic ban on a
+// similar device gets none: it matched the very network and device whose
+// time already runs, so its own would only stretch that time.
+func TestNetworkTimeNeverOutlivesTheBanOrStretchesIt(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	r := NewRepository(db)
+	troll, twin := dbtest.Guest(t, db, "troll", time.Hour), dbtest.Guest(t, db, "twin", time.Hour)
+	home := testHash("ip:home")
+	for _, u := range []uint64{troll, twin} {
+		if err := r.Seen(ctx, u, ParseSignals(testHash, "", phone)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	short := time.Now().Add(2 * time.Hour).Truncate(time.Second)
+	if err := r.Ban(ctx, troll, "troll", home, short, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Ban(ctx, twin, "twin", home, short, troll); err != nil {
+		t.Fatal(err)
+	}
+	windows := map[uint64]sql.NullTime{}
+	for _, u := range []uint64{troll, twin} {
+		var w sql.NullTime
+		if err := db.QueryRowContext(ctx, `SELECT network_until FROM banned_devices WHERE banned_user_id = ?`, u).Scan(&w); err != nil {
+			t.Fatal(err)
+		}
+		windows[u] = w
+	}
+	if w := windows[troll]; !w.Valid || !w.Time.Equal(short) {
+		t.Errorf("a 2-hour ban's network time ends %v, want with the ban, %v", w, short)
+	}
+	if w := windows[twin]; w.Valid {
+		t.Errorf("an automatic ban on a similar device has network time to %v, want none", w.Time)
+	}
+}
+
+// A moderator who unbans an account has looked and let it stay, so a
+// similar device never bans it on arrival again. The same browser still
+// does, and nobody else is cleared (review note 31).
+func TestUnbanStopsASimilarDeviceMatch(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	r := NewRepository(db)
+	troll, twin, other := dbtest.Guest(t, db, "troll", time.Hour), dbtest.Guest(t, db, "twin", time.Hour), dbtest.Guest(t, db, "other", time.Hour)
+	home := testHash("ip:home")
+	if err := r.Seen(ctx, troll, ParseSignals(testHash, browserA, phone)); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Ban(ctx, troll, "troll", home, time.Now().Add(30*24*time.Hour), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Seen(ctx, twin, ParseSignals(testHash, browserB, phone)); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Ban(ctx, twin, "twin", home, time.Now().Add(7*24*time.Hour), troll); err != nil { // the automatic ban
+		t.Fatal(err)
+	}
+	if err := r.Unban(ctx, twin); err != nil { // a moderator lets twin stay
+		t.Fatal(err)
+	}
+	if got := matchKind(t, r, twin, browserB, phone, home); got != "" {
+		t.Errorf("after the unban twin's similar device matched %q, want nothing", got)
+	}
+	if got := matchKind(t, r, twin, browserA, phone, home); got != KindID {
+		t.Errorf("twin on the banned browser matched %q, want %q", got, KindID)
+	}
+	if got := matchKind(t, r, other, browserB, phone, home); got != KindPrint {
+		t.Errorf("someone else's similar device matched %q, want %q", got, KindPrint)
+	}
+	if err := r.Unban(ctx, twin); err != nil {
+		t.Fatalf("a second unban: %v", err)
 	}
 }

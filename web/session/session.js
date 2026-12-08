@@ -5,7 +5,7 @@
 
 import { api } from '../core/api.js';
 import { PLACE_KEY, TOKEN_KEY, isAccountKey } from '../core/keys.js';
-import { draftFromProfile, rememberProfile } from './profile.js';
+import { draftFromProfile, forgetEarlierGuest, rememberProfile } from './profile.js';
 import { renderEnter } from '../core/redraw.js';
 import { closeSocket } from '../core/socket.js';
 import { enterDraft, photos, state } from '../core/state.js';
@@ -17,6 +17,7 @@ import { storedKeys, writeStore } from '../core/store.js';
 export const tabChannel = 'BroadcastChannel' in window ? new BroadcastChannel('drift.tabs') : null;
 
 export function setSession(token, me) {
+  forgetEarlierGuest(me);
   state.token = token;
   state.me = me;
   writeStore(TOKEN_KEY, token);

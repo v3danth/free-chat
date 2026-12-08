@@ -271,6 +271,7 @@ type memDevices struct {
 	matched map[uint64]uint64
 	match   *device.Match
 	seen    []uint64
+	asked   []uint64 // the arriving accounts Match was asked about
 }
 
 func (d *memDevices) Ban(_ context.Context, user uint64, _ string, _ []byte, until time.Time, matched uint64) error {
@@ -293,7 +294,8 @@ func (d *memDevices) Suspects(context.Context) ([]device.Suspect, error) { retur
 
 // Match matches every browser while match is set, as the device store
 // would for a browser on its banned list.
-func (d *memDevices) Match(context.Context, device.Signals, []byte) (device.Match, bool, error) {
+func (d *memDevices) Match(_ context.Context, user uint64, _ device.Signals, _ []byte) (device.Match, bool, error) {
+	d.asked = append(d.asked, user)
 	if d.match == nil {
 		return device.Match{}, false, nil
 	}
@@ -423,7 +425,7 @@ func TestBanCapsIPBanAndKicks(t *testing.T) {
 		t.Fatal(err)
 	}
 	until := f.store.ipBans["troll"]
-	if d := time.Until(until); d <= 0 || d > maxIPBan {
+	if d := time.Until(until); d <= 0 || d > MaxIPBan {
 		t.Fatalf("permanent account ban must still cap the IP ban, got %v", d)
 	}
 	u, _ := f.users.GetByID(ctx, troll.UserID)
@@ -783,6 +785,11 @@ func TestAutoBanOnABannedBrowser(t *testing.T) {
 	if banned, err := f.svc.AutoBan(ctx, u, signals); err != nil || banned {
 		t.Fatalf("no match: banned=%v, %v", banned, err)
 	}
+	// The store skips a similar device for an account a moderator
+	// unbanned, so it must be told whose browser it is (review note 31).
+	if !slices.Equal(f.devices.asked, []uint64{again.UserID}) {
+		t.Fatalf("Match asked about %v, want the arriving account %d", f.devices.asked, again.UserID)
+	}
 
 	until := time.Now().Add(3 * time.Hour).Truncate(time.Second)
 	f.devices.match = &device.Match{BannedID: 30, BannedName: "troll", Until: until, Kind: device.KindID}
@@ -813,7 +820,7 @@ func TestAutoBanOnABannedBrowser(t *testing.T) {
 
 // Only the same browser copies the old ban whole. A similar device on the
 // banned network may be a stranger with the same phone, so its automatic
-// ban lasts at most maxIPBan, like a network ban, and names the account it
+// ban lasts at most MaxIPBan, like a network ban, and names the account it
 // matched, so the desk lists it. The cap never makes a ban longer.
 func TestAutoBanCopiesTheWholeBanOnlyForTheSameBrowser(t *testing.T) {
 	soon := time.Now().Add(3 * time.Hour).Truncate(time.Second)
@@ -822,12 +829,12 @@ func TestAutoBanCopiesTheWholeBanOnlyForTheSameBrowser(t *testing.T) {
 		name    string
 		kind    device.Kind
 		old     time.Time // when the matched ban ends
-		capped  bool      // the new ban ends maxIPBan from now instead
+		capped  bool      // the new ban ends MaxIPBan from now instead
 		matched uint64
 		why     string
 	}{
 		{"the same browser copies a permanent ban", device.KindID, forever, false, 0, "automatic: same browser as banned troll"},
-		{"a similar device gets at most maxIPBan", device.KindPrint, forever, true, 30, similar},
+		{"a similar device gets at most MaxIPBan", device.KindPrint, forever, true, 30, similar},
 		{"a similar device keeps a shorter ban", device.KindPrint, soon, false, 30, similar},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -845,8 +852,8 @@ func TestAutoBanCopiesTheWholeBanOnlyForTheSameBrowser(t *testing.T) {
 				t.Fatal("not banned")
 			}
 			got := *u.BannedUntil
-			if tc.capped && (got.Before(start.Add(maxIPBan)) || got.After(time.Now().Add(maxIPBan))) {
-				t.Fatalf("banned until %v, want %v from now", got, maxIPBan)
+			if tc.capped && (got.Before(start.Add(MaxIPBan)) || got.After(time.Now().Add(MaxIPBan))) {
+				t.Fatalf("banned until %v, want %v from now", got, MaxIPBan)
 			}
 			if !tc.capped && !got.Equal(tc.old) {
 				t.Fatalf("banned until %v, want the old ban's %v", got, tc.old)

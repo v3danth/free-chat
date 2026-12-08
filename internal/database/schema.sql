@@ -234,6 +234,14 @@ CREATE TABLE ip_bans (
 );
 CREATE INDEX idx_ip_bans_expires ON ip_bans (expires_at);
 
+-- The keyed hash of the email of a banned account erased for good, kept
+-- until its ban ends, so the same email cannot sign up again
+-- (internal/janitor keepRunningBans). The email itself is gone.
+CREATE TABLE banned_emails (
+    email_hash BLOB NOT NULL PRIMARY KEY,
+    expires_at DATETIME NOT NULL
+);
+
 -- Device signals (internal/device): keyed hashes of a browser's stored id
 -- and of its coarse traits, never the raw values. A signal for moderators,
 -- never a ban on its own.
@@ -262,9 +270,19 @@ CREATE TABLE banned_devices (
     -- decides (internal/device Suspects). No foreign key, like the rest.
     matched_user_id INTEGER NULL,
     expires_at     DATETIME NOT NULL,
+    -- Until when a similar device on ip_hash counts as this person: at
+    -- most 7 days into the ban, as networks are shared. NULL: never (an
+    -- automatic ban on a similar device; internal/device networkMatchEnd).
+    network_until  DATETIME NULL,
     PRIMARY KEY (kind, hash, banned_user_id)
 );
 CREATE INDEX idx_banned_devices_user ON banned_devices (banned_user_id);
+
+-- Accounts a moderator unbanned: a similar device never bans them on
+-- arrival again (internal/device Unban). The same browser still does.
+CREATE TABLE devices_cleared (
+    user_id INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE
+);
 
 -- Karma (internal/karma): what each person did, and when. Points are not
 -- stored: they come from the rules when a score is read, so changing the

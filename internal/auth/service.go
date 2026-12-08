@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -27,6 +28,7 @@ var (
 	ErrTooManyAccounts    = apperr.New(apperr.RateLimited, "too many new accounts from your network today, try again tomorrow")
 	ErrNameInUse          = apperr.New(apperr.Conflict, "someone here is using that name")
 	ErrNameClaimed        = apperr.New(apperr.Unauthorized, "someone took your name while you were away, pick another")
+	ErrNameOwned          = apperr.New(apperr.Unauthorized, "that name belongs to a member, pick another")
 	ErrAnonymous          = apperr.New(apperr.Forbidden, "Drift does not allow VPNs, proxies or Tor. Turn it off and try again")
 	ErrTerms              = apperr.New(apperr.Invalid, "please agree to the terms of use and privacy policy")
 	ErrCodeNeeded         = apperr.NewCoded(apperr.Unauthorized, "code_needed", "enter the 6-digit code from your authenticator app")
@@ -99,6 +101,12 @@ type Proof = pow.Proof
 
 type IPBans interface {
 	IsIPBanned(ctx context.Context, ipHash []byte) (bool, error)
+}
+
+// EmailBans knows the emails of banned accounts that were erased for good
+// while the ban ran, by their keyed hash (HashEmail), until each ban ends.
+type EmailBans interface {
+	IsEmailBanned(ctx context.Context, emailHash []byte) (bool, error)
 }
 
 // Presence answers who is here right now. A name belongs to whoever is
@@ -184,6 +192,10 @@ type Service struct {
 	// card can say by when Keep my account still works; 0 never erases
 	// it. Set before the server starts (cmd/server).
 	KeepDeleted time.Duration
+	// EmailBans refuses a new member whose email belongs to a banned
+	// account erased while its ban ran. Set before the server starts
+	// (cmd/server); nil checks nothing (tests, local tools).
+	EmailBans EmailBans
 
 	users    user.Repository
 	tokens   Tokens
@@ -235,6 +247,12 @@ func (s *Service) HashIP(ip string) []byte {
 	return sum[:]
 }
 
+// HashEmail is the keyed hash an email is known by once its account is
+// gone (EmailBans), the same whatever its case or the spaces around it.
+func (s *Service) HashEmail(email string) []byte {
+	return s.HashIP("email:" + strings.ToLower(strings.TrimSpace(email)))
+}
+
 // Challenge is a fresh proof of work for the entry form.
 func (s *Service) Challenge(now time.Time) (pow.Challenge, error) {
 	if s.guards.Proofs == nil {
@@ -262,6 +280,23 @@ func (s *Service) checkEntry(e Entry) error {
 		return nil
 	}
 	return s.guards.Proofs.Verify(e.Proof.Challenge, e.Proof.Nonce, time.Now())
+}
+
+// checkEmailBan refuses an email whose account was banned, then erased
+// for good while the ban ran: the erase must not end the ban (review note
+// 64).
+func (s *Service) checkEmailBan(ctx context.Context, email string) error {
+	if s.EmailBans == nil {
+		return nil
+	}
+	banned, err := s.EmailBans.IsEmailBanned(ctx, s.HashEmail(email))
+	if err != nil {
+		return fmt.Errorf("check email ban: %w", err)
+	}
+	if banned {
+		return ErrBanned
+	}
+	return nil
 }
 
 // allowNewMember is the per-network gate for a new account: the sign-up
@@ -302,7 +337,7 @@ func (s *Service) CreateGuest(ctx context.Context, g GuestSignup) (Session, erro
 	if !s.signups.Allow(bucket(ipHash)) {
 		return Session{}, ErrTooManySignups
 	}
-	profile, err := s.screenedFreeName(g.Profile)
+	profile, err := s.screenedFreeName(ctx, g.Profile)
 	if err != nil {
 		return Session{}, err
 	}
@@ -325,8 +360,11 @@ func (s *Service) CreateGuest(ctx context.Context, g GuestSignup) (Session, erro
 
 // screenedFreeName screens a new profile and refuses a name that someone
 // here answers to, online or briefly away, so nobody can join as a person
-// who is in the room or about to come back to it.
-func (s *Service) screenedFreeName(p user.Profile) (user.Profile, error) {
+// who is in the room or about to come back to it. It also refuses a name
+// a member owns, online or not, deleted or not: a member's name is theirs
+// while the account exists (review note 65). Checked before the password
+// is hashed, so a taken name costs no bcrypt time.
+func (s *Service) screenedFreeName(ctx context.Context, p user.Profile) (user.Profile, error) {
 	profile, err := p.Screened(s.words.Load().Screen)
 	if err != nil {
 		return user.Profile{}, err
@@ -334,16 +372,28 @@ func (s *Service) screenedFreeName(p user.Profile) (user.Profile, error) {
 	if s.presence.IsNameInUse(profile.Name) {
 		return user.Profile{}, ErrNameInUse
 	}
+	owned, err := s.users.IsMemberName(ctx, profile.Name)
+	if err != nil {
+		return user.Profile{}, fmt.Errorf("check member name: %w", err)
+	}
+	if owned {
+		return user.Profile{}, user.ErrNameTaken
+	}
 	return profile, nil
 }
 
-// claimName gives u a name its old owner left behind past the rejoin
-// grace: guests who held it lose their sessions, so two people never
-// answer to one name, and they are told why when they come back (see
-// sessionEndReason).
+// claimName makes u the only one to answer to its name: a new card takes
+// a name its old owner left behind past the rejoin grace, and a member
+// signing in takes their own name back from a guest using it. Those guests
+// lose their sessions and leave at once, as they cannot come back to that
+// name, and they are told why when they try (see sessionEndReason).
 func (s *Service) claimName(ctx context.Context, u user.User) error {
-	if err := s.users.RevokeGuestsNamed(ctx, u.Profile.Name, u.ID); err != nil {
+	guests, err := s.users.RevokeGuestsNamed(ctx, u.Profile.Name, u.ID)
+	if err != nil {
 		return fmt.Errorf("revoke guests named like user %d: %w", u.ID, err)
+	}
+	for _, id := range guests {
+		s.presence.Leave(id)
 	}
 	return nil
 }
@@ -362,10 +412,13 @@ func (s *Service) Register(ctx context.Context, reg Registration) (user.User, er
 	if err != nil {
 		return user.User{}, err
 	}
+	if err := s.checkEmailBan(ctx, reg.Email); err != nil {
+		return user.User{}, err
+	}
 	if err := s.allowNewMember(ipHash); err != nil {
 		return user.User{}, err
 	}
-	profile, err := s.screenedFreeName(reg.Profile)
+	profile, err := s.screenedFreeName(ctx, reg.Profile)
 	if err != nil {
 		return user.User{}, err
 	}
@@ -403,7 +456,7 @@ func (s *Service) Login(ctx context.Context, c Credentials) (Session, error) {
 	}
 	// Both limits count every attempt, so neither one can be used to probe
 	// whether the other is exhausted.
-	byIP, byEmail := s.loginsByIP.Allow(bucket(ipHash)), s.loginsByEmail.Allow(bucket(s.HashIP("email:"+c.Email)))
+	byIP, byEmail := s.loginsByIP.Allow(bucket(ipHash)), s.loginsByEmail.Allow(bucket(s.HashEmail(c.Email)))
 	if !byIP || !byEmail {
 		return Session{}, ErrTooManyLogins
 	}
@@ -437,6 +490,12 @@ func (s *Service) Login(ctx context.Context, c Credentials) (Session, error) {
 		if u, err = s.withCurrentTerms(ctx, u); err != nil {
 			return Session{}, err
 		}
+	}
+	// A guest may be using this name: one who joined while the member was
+	// away, before members' names were kept for them, or before staff were
+	// made with it (CreateStaff). The member takes it back (review note 65).
+	if err := s.claimName(ctx, u); err != nil {
+		return Session{}, err
 	}
 	return s.session(u)
 }
@@ -532,12 +591,19 @@ func (s *Service) Logout(ctx context.Context, userID uint64) error {
 	return nil
 }
 
-// sessionEndReason explains a revoked token. A guest whose name was taken
-// while they were away must pick a new one; anything else (a ban, a role
-// change) just asks them to join again.
+// sessionEndReason explains a revoked token. A guest whose name a member
+// took back, or a newer guest took while they were away, must pick a new
+// one; anything else (a ban, a role change) just asks them to join again.
 func (s *Service) sessionEndReason(ctx context.Context, u user.User) error {
 	if u.Kind != user.KindGuest {
 		return ErrSessionEnded
+	}
+	owned, err := s.users.IsMemberName(ctx, u.Profile.Name)
+	if err != nil {
+		return fmt.Errorf("check member name for user %d: %w", u.ID, err)
+	}
+	if owned {
+		return ErrNameOwned
 	}
 	claimed, err := s.users.IsGuestNameClaimedSince(ctx, u.Profile.Name, u.ID)
 	if err != nil {

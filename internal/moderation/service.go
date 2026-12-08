@@ -23,11 +23,13 @@ import (
 
 const (
 	contextMessages = 10
-	// IP bans are capped: Indian mobile carriers share one IP across many
-	// people (CGNAT), so a long IP ban punishes strangers. An automatic ban
-	// on a similar device from a banned network (AutoBan) is capped the
-	// same way, for the same reason.
-	maxIPBan = 7 * 24 * time.Hour
+	// MaxIPBan caps network bans: Indian mobile carriers share one IP
+	// across many people (CGNAT), so a long network ban punishes
+	// strangers. An automatic ban on a similar device from a banned
+	// network (AutoBan) is capped the same way, for the same reason, and
+	// so is the network ban the janitor leaves when it erases a banned
+	// account (internal/janitor).
+	MaxIPBan = 7 * 24 * time.Hour
 	maxNote  = 500
 	maxWord  = 64
 )
@@ -204,7 +206,10 @@ type Devices interface {
 	Ban(ctx context.Context, user uint64, name string, ipHash []byte, until time.Time, matched uint64) error
 	Unban(ctx context.Context, user uint64) error
 	Suspects(ctx context.Context) ([]device.Suspect, error)
-	Match(ctx context.Context, s device.Signals, ipHash []byte) (device.Match, bool, error)
+	// Match is the running ban that user's browser matches strongly, if
+	// any. user is the arriving account: a similar device never matches
+	// for an account a moderator has unbanned.
+	Match(ctx context.Context, user uint64, s device.Signals, ipHash []byte) (device.Match, bool, error)
 }
 
 // Letters is the letter store moderation needs.
@@ -458,7 +463,7 @@ func (s *Service) Unmute(ctx context.Context, actor auth.Identity, userID uint64
 
 // Ban blocks the account (d == 0 is permanent), revokes its sessions,
 // drops the letters it has on their way, and with ipToo also bans its
-// network for at most maxIPBan.
+// network for at most MaxIPBan.
 func (s *Service) Ban(ctx context.Context, actor auth.Identity, userID uint64, d time.Duration, ipToo bool, reason string) error {
 	u, err := s.target(ctx, actor, userID)
 	if err != nil {
@@ -473,9 +478,9 @@ func (s *Service) Ban(ctx context.Context, actor auth.Identity, userID uint64, d
 	}
 	detail := "until " + until.Format(time.DateTime)
 	if ipToo && len(u.IPHash) > 0 {
-		ipUntil := time.Now().Add(min(maxIPBan, d))
+		ipUntil := time.Now().Add(min(MaxIPBan, d))
 		if d == 0 {
-			ipUntil = time.Now().Add(maxIPBan)
+			ipUntil = time.Now().Add(MaxIPBan)
 		}
 		if err := s.Store.BanIP(ctx, u.IPHash, ipUntil, reason, actor.UserID); err != nil {
 			return err
@@ -501,6 +506,11 @@ func (s *Service) Ban(ctx context.Context, actor auth.Identity, userID uint64, d
 		TargetUser, u.ID)
 }
 
+// Unban lifts the ban and takes the account's devices off the list. A
+// similar device never bans this account on arrival again
+// (device.Repository.Unban): a moderator has looked, and a stranger with
+// the same phone on a banned network was otherwise banned again at their
+// next connect (review note 31).
 func (s *Service) Unban(ctx context.Context, actor auth.Identity, userID uint64) error {
 	u, err := s.target(ctx, actor, userID)
 	if err != nil {
@@ -529,7 +539,7 @@ func (s *Service) AutoBan(ctx context.Context, u user.User, signals device.Signa
 	if s.Devices == nil || len(signals) == 0 {
 		return false, nil
 	}
-	m, found, err := s.Devices.Match(ctx, signals, u.IPHash)
+	m, found, err := s.Devices.Match(ctx, u.ID, signals, u.IPHash)
 	if err != nil || !found {
 		return false, err
 	}
@@ -560,7 +570,7 @@ func (s *Service) AutoBan(ctx context.Context, u user.User, signals device.Signa
 // The same browser is the same person, so its ban ends with the old one.
 // A similar device on the banned network may be a stranger with the same
 // phone behind the same shared address, so, like a network ban, its ban
-// lasts at most maxIPBan, and it names the account it matched, so
+// lasts at most MaxIPBan, and it names the account it matched, so
 // EvasionSuspects lists it for a moderator to make longer. Any kind other
 // than the same browser gets the short ban, so a new kind fails safe.
 func autoBanTerms(m device.Match, now time.Time) (until time.Time, matched uint64, why string) {
@@ -568,7 +578,7 @@ func autoBanTerms(m device.Match, now time.Time) (until time.Time, matched uint6
 		return m.Until, 0, "same browser as banned " + m.BannedName
 	}
 	until = m.Until
-	if capped := now.Add(maxIPBan); capped.Before(until) {
+	if capped := now.Add(MaxIPBan); capped.Before(until) {
 		until = capped
 	}
 	return until, m.BannedID, "similar device on the same network as banned " + m.BannedName

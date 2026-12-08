@@ -144,13 +144,13 @@ func TestUpgradeRefusals(t *testing.T) {
 	}
 }
 
-// A guest who took a member's name while that member was away cannot
-// make it theirs for good.
+// A guest who took a member's name while that member was away, before
+// members' names were kept for them, cannot make it theirs for good.
 func TestUpgradeRefusesAMembersName(t *testing.T) {
 	a := newAccountServer(t)
 	a.member("asha", "asha@example.com")
-	g := a.guest("Asha")
-	if code, out := a.call(http.MethodPost, "/auth/upgrade", g.Token, `{"email":"g@example.com","password":"hunter22!"}`); code != http.StatusConflict || out["error"] != user.ErrNameTaken.Msg {
+	_, token := guestBehindTheServicesBack(t, a.users, "Asha")
+	if code, out := a.call(http.MethodPost, "/auth/upgrade", token, `{"email":"g@example.com","password":"hunter22!"}`); code != http.StatusConflict || out["error"] != user.ErrNameTaken.Msg {
 		t.Fatalf("upgrade with a member's name = %d %v", code, out)
 	}
 }

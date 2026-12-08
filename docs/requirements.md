@@ -116,12 +116,16 @@ needed.
   phone model can match).
 - The server stores only keyed hashes. A ban keeps the banned account's
   device hashes and network hash until the ban ends, even after the account
-  is deleted; an unban drops them.
+  is deleted; an unban drops them. An unban also keeps that account from
+  being banned on arrival for a similar device again: a moderator has
+  looked (review note 31).
 - **Automatic ban:** the same browser id, or the same traits from the
   banned account's network, bans the new account before it gets in. The
   same browser is banned until the first ban ends. The same traits on
   that network are banned for at most 7 days, like a network ban,
-  because two people with the same phone model can share one address.
+  because two people with the same phone model can share one address,
+  and only in the first 7 days of the first ban; after that they are a
+  hint (review note 31).
   The desk's People page lists that short ban with "Same ban as X", so a
   moderator who sees it is the same person can make it as long as the
   first ban. Its own devices join the list, so a chain of new accounts is
@@ -233,8 +237,8 @@ with the email and password brings it back.
 side, and the photos, voice notes and letters are deleted. An image an
 open report still needs is kept, taken down, for the moderators. The
 card, settings, blocks, room choices, karma, reports and bans stay with
-the switched-off account. The email stays taken, and no new member can
-take the name; a guest still can, as with any member who is offline.
+the switched-off account. The email and the name stay taken, from guests
+too, as every member's name does (review note 65).
 Signing in says "You deleted this account on (date)." and offers Keep my
 account; once `DELETED_ACCOUNT_DAYS` is set, it also says when the account
 is erased for good.
