@@ -152,23 +152,80 @@ func TestCloseSendsCloseFrame(t *testing.T) {
 }
 
 // TestFullQueueDrops checks a connection with MaxQueue messages waiting is
-// dropped, and OnDrop is not told for a queue drop's close.
+// dropped, what was queued still goes out before the close, and OnDrop is
+// not told for a queue drop's close (it runs on the sender goroutine, and
+// a queue drop happens on the caller's).
+//
+// A queue half full wakes the sender at once (a burst), so on a busy
+// machine a pass can run in the middle of the burst and empty the queue:
+// more than MaxQueue then go in, and that is the sender working as meant.
+// Such a try proves nothing either way, so it is made again (F78 in
+// docs/test-plan.md).
 func TestFullQueueDrops(t *testing.T) {
 	forEachMode(t, func(t *testing.T, mode Mode) {
-		srv := newServer(t, Options{Mode: mode, MaxQueue: 4, Window: func() time.Duration { return time.Hour }})
-		_, c := srv.dial(t, false)
-		c.Send([]byte("first")) // goes at once: nothing sent before
-		time.Sleep(50 * time.Millisecond)
-		sent := 0
 		for range 10 {
-			if c.Send([]byte("x")) {
-				sent++
+			if fullQueueDrops(t, mode) {
+				return
 			}
 		}
-		if sent != 4 || srv.s.Stats().Drops != 1 {
-			t.Fatalf("sent %d, drops %d; want 4 then a drop", sent, srv.s.Stats().Drops)
-		}
+		t.Fatal("a pass ran during every one of 10 bursts")
 	})
+}
+
+// fullQueueDrops is one try of TestFullQueueDrops. It makes a new Sender
+// each time: after a pass, the next one waits out the hour's window, and
+// the first message must go at once. A pass counts itself before it takes
+// any queue, so one that ran during the burst shows in Stats.Passes; then
+// it reports false.
+func fullQueueDrops(t *testing.T, mode Mode) bool {
+	t.Helper()
+	var told atomic.Int32
+	srv := newServer(t, Options{
+		Mode: mode, MaxQueue: 4, Window: func() time.Duration { return time.Hour },
+		OnDrop: func(*Conn, error) { told.Add(1) },
+	})
+	ws, c := srv.dial(t, false)
+	c.Send([]byte("first")) // goes at once: nothing sent before
+	read(t, ws)             // its pass is over; the next waits an hour, or a burst
+	before := srv.s.Stats()
+	sent := 0
+	for range 10 {
+		if c.Send([]byte("x")) {
+			sent++
+		}
+	}
+	after := srv.s.Stats()
+	if after.Passes != before.Passes {
+		return false
+	}
+	if drops := after.Drops - before.Drops; sent != 4 || drops != 1 {
+		t.Fatalf("sent %d, drops %d; want 4 then a drop", sent, drops)
+	}
+	if got := queuedBeforeClose(t, ws); got != 4 {
+		t.Fatalf("%d of the 4 queued messages arrived before the close", got)
+	}
+	if n := told.Load(); n != 0 {
+		t.Fatalf("OnDrop told %d times of a queue drop", n)
+	}
+	return true
+}
+
+// queuedBeforeClose reads ws until the sender's close frame and counts the
+// "x" messages that came first, joined or not.
+func queuedBeforeClose(t *testing.T, ws *websocket.Conn) int {
+	t.Helper()
+	n := 0
+	for {
+		_ = ws.SetReadDeadline(time.Now().Add(5 * time.Second))
+		_, msg, err := ws.ReadMessage()
+		if websocket.IsCloseError(err, websocket.CloseNoStatusReceived) {
+			return n
+		}
+		if err != nil {
+			t.Fatalf("reading up to the close: %v", err)
+		}
+		n += bytes.Count(msg, []byte("x"))
+	}
 }
 
 // TestBacklogStaysInOrder shrinks both socket buffers so the kernel takes

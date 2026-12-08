@@ -156,6 +156,11 @@ export function mentionBox(input) {
       close();
     }
   });
-  input.addEventListener('blur', () => setTimeout(close, 100));
+  // Leaving the box closes the list a moment later. Coming back before
+  // then cancels that close: a tap away and straight back, then "@",
+  // must not lose the list it just opened (F79 in docs/test-plan.md).
+  let closing = 0;
+  input.addEventListener('blur', () => { closing = setTimeout(close, 100); });
+  input.addEventListener('focus', () => clearTimeout(closing));
   return pop;
 }

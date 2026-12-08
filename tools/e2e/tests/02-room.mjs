@@ -18,7 +18,7 @@ const tag = (i) => String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 +
 export default [
   test('room: send a line, mention someone, both see it', [
     'COMPOSER-1', 'COMPOSER-2', 'FEED-1', 'MENTION-1', 'MENTION-2', 'MENTION-3', 'MENTION-4', 'MENTION-5', 'MENTION-6',
-    'MENTION-7', 'PEOPLE-7', 'PERSON-1', 'PERSON-7', 'SCREEN-7', 'ROOM-1', 'ROOM-12',
+    'MENTION-7', 'MENTION-22', 'PEOPLE-7', 'PERSON-1', 'PERSON-7', 'SCREEN-7', 'ROOM-1', 'ROOM-12',
   ], async (t) => {
     const a = await t.person({ label: 'Ada' });
     const b = await t.person({ label: 'Bo' });
@@ -47,6 +47,14 @@ export default [
     await a.page.fill('#room-input', '');
     await a.page.type('#room-input', `@${prefix}`);
     await seen(a.page, '.mention-pop .mention-opt');
+    // Focus leaves the box and comes straight back: the close that leaving
+    // set up must not shut the list (F79 in docs/test-plan.md).
+    await a.page.evaluate(() => {
+      const box = document.querySelector('#room-input');
+      box.blur();
+      box.focus();
+    });
+    await never(async () => !(await a.page.locator('.mention-pop').isVisible()), 'the @ list closed with the box in focus', 500);
     await a.page.locator('.pane.main .pane-head').click();
     await unseen(a.page, '.mention-pop');
     await a.page.fill('#room-input', '');

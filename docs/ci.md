@@ -39,6 +39,11 @@ was one; finding it took 600 runs by hand. A night of many runs finds
 such a test without anyone looking. GitHub emails the owner when a
 nightly run fails.
 
+The first nightly run, started by hand on 2026-12-08, found two (both
+fixed, F78 and F79 in docs/test-plan.md): a Go test that assumed the
+sender could not run in the middle of its burst, and a real bug in the
+@ list, below.
+
 To replay a Go failure in the same order: the log of the failed package
 shows `-test.shuffle <seed>`. Run
 `go test -race -shuffle=<seed> -count=10 ./internal/<package>/`.
@@ -75,9 +80,16 @@ folder on a first start, and one failing test could end the whole run.
 
 A failure prints the last lines of Playwright's call log under the error
 (`tools/e2e/run.mjs`, `failureText`), which say why an action waited:
-covered by something, not stable, or gone from the page. To catch a rare
-one, run its file several times at once (load makes races show), for
-example four `node tools/e2e/run.mjs --only '07-card'` at a time.
+covered by something, not stable, or gone from the page. Under that, one
+line for each person in the test says how many sockets their page
+opened, how many hellos it got and what had focus (`pageNote`). More
+than one hello means a reconnect, which draws the room again.
+
+To catch a rare one, run its file several times at once (load makes
+races show), for example four `node tools/e2e/run.mjs --only '07-card'`
+at a time. Give each its own `DATABASE_PATH` and `MEDIA_STORAGE_PATH`, so
+they do not share the dev database. Busy cores help too (`yes >
+/dev/null` once per spare core): F79 failed 5 times in 40 runs that way.
 
 Two causes found this way on 2026-12-07, both real bugs, not test bugs:
 
@@ -93,7 +105,7 @@ Two causes found this way on 2026-12-07, both real bugs, not test bugs:
   inside it and came back closed, so a tap missed. Open state now lives
   outside the pane. Test REACH-8 forces a rebuild with a reconnect.
 
-One found on GitHub on 2026-12-08, a test bug this time:
+Two found on GitHub on 2026-12-08. The first was a test bug:
 
 - **Reading a card in two steps.** Any change to a person draws their
   card on Tonight again, as a new node. Playwright's `locator.evaluate`
@@ -105,6 +117,18 @@ One found on GitHub on 2026-12-08, a test bug this time:
   step inside the page (`backgroundOf` in
   `tools/e2e/tests/04-closeness.mjs`). Read anything a redraw can replace
   that way.
+
+The second, from the first nightly run, was a real bug:
+
+- **A close left over from a tap away.** Leaving the message box closes
+  the @ list 100 ms later. The test tapped the Lounge tab, came straight
+  back and typed "@bo" within those 100 ms, and the old close shut the
+  new list. A person tapping away and back lost the list the same way,
+  and Enter then sent the line instead of picking the name. Now focus
+  coming back cancels the close (F79). A probe that recorded every change
+  to the list's hidden flag, with the code that made it, showed the cause:
+  the close came from the timer every time, with no reconnect and no
+  focus change.
 
 ## Deploying
 

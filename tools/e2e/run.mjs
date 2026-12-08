@@ -59,6 +59,20 @@ function failureText(message) {
   return [first, ...log.slice(-4)].join('\n        ');
 }
 
+// pageNote says how a person's page stood when their test failed: how
+// many sockets it opened, how many hellos it got, and what had focus. It
+// rules two causes of a failure that comes and goes in or out: a
+// reconnect (each hello draws the room again) and focus taken by
+// something else. On GitHub the log is all there is to go on.
+async function pageNote(person) {
+  const note = await withTimeout(person.page.evaluate(() => {
+    const el = document.activeElement;
+    const focus = el && el !== document.body ? `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}` : 'nothing';
+    return `${window.__e2e?.sockets.length ?? 0} sockets, ${window.__e2e?.hellos ?? 0} hellos, focus on ${focus}${document.hasFocus() ? '' : ' (page not focused)'}`;
+  }), 2000, 'reading the page').catch(() => 'page not readable');
+  return `${person.label}: ${note}`;
+}
+
 // runOne runs a test and returns its result. Console and page errors fail
 // it even when every check passed.
 async function runOne(tc, env) {
@@ -68,7 +82,8 @@ async function runOne(tc, env) {
   try {
     await withTimeout(tc.run(t), tc.timeout, tc.name);
   } catch (ex) {
-    failure = failureText(ex.message);
+    const notes = await Promise.all(t.people.map(pageNote));
+    failure = [failureText(ex.message), ...notes].join('\n        ');
   }
   const errors = t.errors();
   await t.closeAll();
