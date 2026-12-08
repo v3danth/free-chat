@@ -52,7 +52,7 @@ All findings are listed together at the end.
 | 6 | ENTRY | web/session/enter.js, app.js | doc only | 5 | 41 |
 | 7 | COMPOSER | web/room/shell.js | doc only | 3 | 14 |
 | 8 | FEED | web/room/feed.js | doc only | 2 | 9 |
-| 9 | MENTION | web/ui/mentions.js, web/core/roompeople.js | doc only | 2 | 22 |
+| 9 | MENTION | web/ui/mentions.js, web/core/roompeople.js | doc only | 2 | 24 |
 | 10 | UPLOAD | web/media/media.js | doc only | 5 | 18 |
 | 11 | SHARE | web/media/media.js | doc only | 3 | 6 |
 | 12 | PHOTO | web/media/shots.js | doc only | 6 | 16 |
@@ -71,11 +71,11 @@ All findings are listed together at the end.
 | 25 | SESSION | web/session/session.js, app.js | doc only | 4 | 20 |
 | 26 | DESK | web/desk/desk.js, overview.js | doc only | 5 | 52 |
 | 27 | PUBLIC | internal/site, web/faces.* | doc only | 2 | 14 |
-| 28 | PHONE | web/room/layout.js | doc only | 3 | 14 |
+| 28 | PHONE | web/room/layout.js | doc only | 3 | 15 |
 | 29 | ROOM | web/room/rooms.js | doc only | 2 | 17 |
 | 30 | VOICE | web/media/voice.js | doc only | 5 | 8 |
 
-30 machines, 462 moves. Each move has an id below. The PROMISE and NOTE
+30 machines, 465 moves. Each move has an id below. The PROMISE and NOTE
 machines, the knock tray and the chat menu were cut with the Tonight design
 (docs/design/tonight/README.md); REACH and ACCOUNT are new. The GIF picker
 was cut from chats too; SHARE (Photo, Voice note) took its place.
@@ -493,6 +493,8 @@ marks the line; the page draws only the mark.
 | MENTION-21 | closed | staff whose two-step sign-in is not on, while the server asks for it, type "@all" | closed | "@all" is not offered (hello has no `staff_ready`) |
 | MENTION-22 | open | focus leaves the box and comes back before the list closes | open | the list stays. Leaving set up its close a moment later; coming back cancels it, so it never shuts a list opened again (F79) |
 | MENTION-23 | closed | staff whose role an admin just took away type "@all" | closed | "@all" is not offered (finding F111) |
+| MENTION-24 | closed, on Tonight or Chats | someone writes @me in the room on screen; tap anywhere on the note | closed | the Lounge, at that line, with a ring around it for a moment; the @ badge goes. The tap never reaches what is under the note: on a phone the first chat row once got it, and its chat opened (finding F118) |
+| MENTION-25 | closed | someone writes @me in a room not on screen; click anywhere on the note "X mentioned you in #music" | closed | that room in the Lounge, at that line. If the line is no longer kept, or I left the room since, the note says "That message is no longer here." instead (finding F118) |
 
 ```mermaid
 stateDiagram-v2
@@ -1107,6 +1109,7 @@ the bottom; a wide screen has the same three in the top bar.
 | PHONE-12 | any screen | Arabic or Hebrew text in a message, About, letter or knock | same | it reads right to left from its own first letter, punctuation in place (CSS unicode-bidi: plaintext) |
 | PHONE-13 | any screen | tap a text box | same | no zoom: every text box is 16 px or more (iPhone Safari zooms in under 16 px; seen on an iPhone 12, iOS 27) |
 | PHONE-14 | lounge | a line from staff with a long name (32 characters) | same | the name is cut with "..." and the staff badge stays whole beside it: on the line, in the @ list, in the chat header and in the chat list; the chat stays as wide as the screen, with Leave on it; the person sheet shows the whole name (finding F24) |
+| PHONE-15 | any tab | tap a note that has no button | same | the note closes, and the tap never reaches what is under it (a chat row, Get closer, a staff button). A note with Undo still lets taps through but for its button, so a stray tap never undoes (finding F118) |
 
 ```mermaid
 stateDiagram-v2
@@ -1334,6 +1337,7 @@ fix was small, and a test failed before it and passes after it.
 | F114 | A refused network (`403`: a VPN, a proxy, a banned network) dropped a guest's login for good, at boot and on a refused reconnect, though the login was still good: a guest has no password, so turning the VPN off brought only a new card, and since F97 a new card also removed the old guest's chats. Now only a refused login (`401`) drops it; a `403` shows the reason with Try again and keeps the login (`boot` in web/app.js, `keepLogin` in `endSession`, `resumeSession` in web/core/redraw.js). | web/app.js, web/core/socket.js, web/session/session.js, web/core/redraw.js | 2 | fixed; browser test `staff: a banned network keeps a guest's login, with Try again` (SESSION-19) failed with the old refused reconnect, and again with the old `boot`, each in two runs (`never saw form.make-card .error-state with "you are banned" (8000 ms)`: the login was dropped, with no Try again), and passes now |
 | F115 | The privacy page said that when someone signs in after a guest, what the browser kept for that guest is removed. The faces that guest saw stay in the browser's cache (a year, `/avatar/v3/...`), which only Leave, deleting the account or clearing the site's data empty. Now the page says the faces are the exception, pointing to the cache item below. | internal/site/legal.go, internal/site/site_test.go | 1 | fixed; Go test `TestPrivacyNamesWhatTheBrowserKeeps` (internal/site) failed without the new sentence, in two runs (`Stored in your browser does not say "The faces that guest saw are the exception"`), and passes now |
 | F116 | Try again on the enter card resumed the login the tab held, not the one saved in the browser. A tab that came up with Try again (the network failed at boot, or since F114 a refused network) kept the old guest's login in memory; if another tab made a new card meanwhile, which removed that guest's chats from the browser (F97), Try again brought the old guest back with no chats and an empty blocked list, and the two tabs then held two accounts. Now `boot` reads the saved login each time, as a reload does (`savedToken` in web/session/session.js); the tab no longer reads it once at load (web/core/state.js). | web/app.js, web/session/session.js, web/core/state.js | 2 | fixed; browser test `entry: Try again after a new card in another tab comes back as that card` (SESSION-20) failed when `boot` kept a login the tab already held, as before, in two runs (`tab 1 came back as tia_21940495, not as the account saved since`), and passes now |
+| F118 | A tap on the note "X mentioned you" opened a private chat, not the room (reported by the owner). Notes let every tap through to the page under them (`#toasts` has `pointer-events: none`); only a note's own button took taps, and the mention note had none. On a phone the note sits over the first chat row, so a tap opened that chat; elsewhere the same tap could press Get closer, a choice of who can knock, a staff Remove, or a desk button. Now a note takes its own taps: the mention note opens the Lounge at the line that mentioned you, in its room (`showMention` in web/room/rooms.js, `showLine` in web/room/feed.js), and a note without a button closes. A note with Undo still lets taps through but for its button, so a stray tap never undoes. | web/core/dom.js, web/style.css, web/session/frames.js, web/room/rooms.js, web/room/feed.js | 2 | fixed; browser tests `phone: a tap on a mention note opens the Lounge at that line, never the chat under it` (MENTION-24, PHONE-15) and `rooms: a click on a mention note puts its room and line on screen` (MENTION-25). On the old code, in two runs, the phone test failed with `the tap on the note opening the chat under it happened, but it should not` (the owner's report) and the rooms test with `never saw #room-head with "#comets ..." (8000 ms)`. Each also failed, in two runs, with one part of the fix taken away: the mention note with no way to its line (`never got the Lounge on screen after the tap`), `showMention` without the room switch (`never saw #room-head ...`), `showLine` without the ring (`never saw #feed .line.jumped ...`), and no note for a line no longer kept (`never saw #toasts .toast with "That message is no longer here."`). With a note that has a button taking taps on its words too, `phone: tabs, badges, knocking and the toast` failed (`page.click: Timeout 8000ms exceeded.`): the knock note would hide the first chat row for 8.4 s. All pass now |
 
 Severity: 1 cosmetic or doc, 2 minor, 3 major, 4 blocker.
 

@@ -53,6 +53,16 @@ more findings, each checked by a second reader with a scratch test:
   shortened or lifted; the owner decides, with note 76) and 79 (on IPv6
   the sign-up limits count each address; the fix is planned next).
 
+## The owner's report: a mention note opened a chat (2026-12-08)
+
+A tap on the note "Uma mentioned you in the room" went through the note
+to the page under it. On a phone's Chats tab that is the first chat
+row, so the tap opened that private chat instead of the Lounge (F118,
+fixed). The note now takes the tap: it puts the Lounge, the right room
+and the line on screen, and rings the line for a moment. If the line is
+no longer kept, it says so. Smaller tap problems found on the way are
+note 80.
+
 ## Fixed (2026-12-08)
 
 Items keep their numbers from the lists below.
@@ -523,6 +533,24 @@ Items keep their numbers from the lists below.
     to an account (note 55) or to a banned, erased one (F104). Fix
     (planned next): count the limits by the /64 for IPv6, and by the
     address for IPv4; the stored `ip_hash` and IP bans stay as they are.
+
+80. **Notes still have smaller tap problems, found while fixing F118**
+    (`toast` in `web/core/dom.js`). (a) A note with a button (See on a
+    knock, Undo on a pass or a Leave and block) still lets taps on its
+    words through to the page under it, for 8.4 to 30 seconds, since a
+    stray tap must never undo and a note that only blocked would hide
+    the first chat row or Back that long; a small close button on those
+    notes would fix it. (b) The notes about a chat (stepped away, asks to
+    get closer, a photo captured) and about a letter only close when
+    tapped; they could open that chat or the letters, as the mention
+    note opens its line. (c) A note drawn under an open sheet is under
+    its backdrop, so a tap on it closes the sheet, and an unsaved letter
+    or My card edit with it. (d) Notes outlive the session that showed
+    them (`endSession` leaves `#toasts` as it is). (e) Putting another
+    room on screen (`showRoom` in `web/room/rooms.js`) zeroes the count
+    of unseen lines before the feed is redrawn, so a jump button that
+    was showing stays on screen with an old count; dropping that line
+    fixes it.
 
 ## Improve
 

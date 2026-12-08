@@ -10,7 +10,7 @@ const WORDS = {
   quietIn: 'Quiet in {place} right now.', nobodyTonight: 'Nobody else is up right now. People drift in all night, check back soon.',
   change: 'Change', whoCanKnock: 'Who can knock on you',
   reachSaved: 'Saved', womenKnock: 'Takes knocks from women', menKnock: 'Takes knocks from men',
-  knockedToast: '{name} knocked', see: 'See',
+  knockedToast: '{name} knocked', see: 'See', mentionGone: 'That message is no longer here.',
   deskLoadFailed: 'Could not open the control panel. Check your connection and try again.',
   me: 'Me', myCard: 'My card', saveCard: 'Save my card', account: 'Account', leaveDrift: 'Leave Drift',
   leaveDriftHelp: 'Your chats end for everyone. A guest can\'t come back to this card, and Drift deletes it later.',

@@ -103,6 +103,24 @@ export function scrollFeedToEnd(feed) {
   markFeedSeen();
 }
 
+// JUMP_RING_MS is how long the line a mention's note led to keeps its ring.
+const JUMP_RING_MS = 2500;
+
+// showLine scrolls line id into view and rings it for a moment, for a tap
+// on a mention's note (rooms.js showMention), and reports whether the line
+// is still kept. The reader stays there: lines that come after it count
+// under the jump button instead of scrolling it away.
+export function showLine(id) {
+  const feed = $('#feed');
+  const line = feed?.querySelector(`.line[data-id="${CSS.escape(String(id))}"]`);
+  if (!line) return false;
+  line.scrollIntoView({ block: 'center' });
+  feedPinned = isNearBottom(feed);
+  line.classList.add('jumped');
+  setTimeout(() => line.classList.remove('jumped'), JUMP_RING_MS);
+  return true;
+}
+
 // noteFeedScroll runs on every scroll of the feed. Scroll events come
 // right after the browser's own layout, so this read is cheap here.
 export function noteFeedScroll(feed) {

@@ -97,19 +97,36 @@ const TOAST_MS = 4200;
 
 // toast shows a note for a few seconds. Notes with the same
 // key replace each other, so a burst of knocks is one toast that keeps count.
-// action ({ label, run }) adds one button, such as Undo, and keeps the note
-// up longer so there is time to press it.
+// A note takes the taps that land on it: a tap on its words once fell
+// through to the page under it, such as the first chat row on a phone,
+// and opened that chat (finding F118). action adds one button:
+// { label, go } makes the whole note go somewhere, as a mention to its
+// line; { label, run }, such as Undo, acts only from its button, since a
+// stray tap must never undo, and keeps the note up longer so there is time
+// to press it. Any other note closes when tapped.
 export function toast(text, bad = false, key = null, action = null, ms = 0) {
   let el = key && $(`#toasts [data-key="${CSS.escape(key)}"]`);
-  const body = action
-    ? [h('span', {}, text), h('button', { class: 'toast-act', type: 'button', onclick: () => { action.run(); el.remove(); } }, action.label)]
-    : [text];
   if (el) {
-    el.replaceChildren(...body);
     clearTimeout(el.timer);
   } else {
-    el = h('div', { class: `toast${bad ? ' bad' : ''}`, role: bad ? 'alert' : 'status', 'data-key': key }, ...body);
+    el = h('div', { 'data-key': key });
     $('#toasts').append(el);
   }
-  el.timer = setTimeout(() => el.remove(), ms || (action ? 2 * TOAST_MS : TOAST_MS));
+  const note = el;
+  const close = () => note.remove();
+  note.className = `toast${bad ? ' bad' : ''}${action?.run ? ' with-act' : ''}${action?.go ? ' go' : ''}`;
+  note.setAttribute('role', bad ? 'alert' : 'status');
+  note.replaceChildren(...toastBody(text, action, close));
+  // The note goes before the action runs, so a note the action shows under
+  // the same key is a new one, not this one on its way out.
+  note.onclick = action?.run ? null : () => { close(); action?.go(); };
+  note.timer = setTimeout(close, ms || (action?.run ? 2 * TOAST_MS : TOAST_MS));
+}
+
+// toastBody is a note's words and its button, if it has one. A go
+// button acts through the note's own tap (toast), so it needs no handler.
+function toastBody(text, action, close) {
+  if (!action) return [text];
+  const onclick = action.run ? () => { action.run(); close(); } : null;
+  return [h('span', {}, text), h('button', { class: 'toast-act', type: 'button', onclick }, action.label)];
 }

@@ -3,12 +3,20 @@
 // sideways scroll on any main screen, and a long staff name cut short
 // with its badge kept whole.
 
-import { assert, seen, toastSeen, unseen } from '../lib/check.mjs';
+import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import { cardOf, deliverFrame, dialogOpen, knock, openMe, said, sayInRoom, showSide, uniqueName, waitPhase } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
 const tab = (page, label) => page.locator('.phone-tabs .tab', { hasText: label });
 const view = (page) => page.locator('#stage').getAttribute('data-view');
+
+// tapMiddle taps the middle of a note the way a finger does, landing on
+// whatever is there. A locator click would refuse a note that lets taps
+// through, so it could never show where the tap went.
+async function tapMiddle(page, note) {
+  const box = await note.boundingBox();
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+}
 
 // sideways is how far the page scrolls sideways; 0 means it fits.
 const sideways = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -85,6 +93,32 @@ export default [
     await openMe(b.page, 'My card');
     await dialogOpen(b.page, 'My card');
     await fits(b.page, 'the My card sheet');
+  }),
+
+  test('phone: a tap on a mention note opens the Lounge at that line, never the chat under it', ['MENTION-24', 'PHONE-15'], async (t) => {
+    const a = await t.person({ label: 'Uma', phone: true });
+    const b = await t.person({ label: 'Vic', phone: true });
+    t.step('Vic has a chat in the list and the Chats tab on screen: its first row sits under the notes');
+    await tab(a.page, 'Tonight').click();
+    await knock(a.page, b.user.id, 'a chat under the notes');
+    await toastSeen(b.page, `${a.name} knocked`);
+    await tab(b.page, 'Chats').click();
+    await seen(b.page, `.chats[data-open="false"] .convo-item[data-peer="${a.user.id}"]`);
+    await clearToasts(b.page);
+    t.step('a tap on a note with no button closes it, and never opens the chat under it (finding F118)');
+    await deliverFrame(b.page, { type: 'notice', code: 'e2e_note', text: 'A note with no button.' });
+    await tapMiddle(b.page, await toastSeen(b.page, 'A note with no button.'));
+    await never(async () => await view(b.page) !== 'chats' || await b.page.locator('.chats[data-open="true"]').count() > 0,
+      'the tap on the note opening the chat under it');
+    await unseen(b.page, '#toasts .toast', { text: 'A note with no button.', timeout: 1000 });
+    t.step('Uma mentions Vic in the Lounge: a tap on the note opens the Lounge at that line (finding F118)');
+    const words = said(`look up @${b.name}`);
+    await sayInRoom(a.page, words);
+    await tapMiddle(b.page, await toastSeen(b.page, `${a.name} mentioned you in the room`));
+    await until(async () => await view(b.page) === 'room', 'the Lounge on screen after the tap');
+    await seen(b.page, '#feed .line.jumped', { text: words });
+    assert(await b.page.locator('.chats[data-open="true"]').count() === 0, 'the tap opened a private chat');
+    await unseen(b.page, '.phone-tabs .tab .badge', { text: '@1' });
   }),
 
   test('phone: a long word and right-to-left text stay in their box', ['PHONE-11', 'PHONE-12'], async (t) => {

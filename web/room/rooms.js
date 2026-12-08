@@ -9,9 +9,10 @@
 import { $, focusedKey, h, icon, refocus, toast } from '../core/dom.js';
 import { sheet } from '../ui/controls.js';
 import { send } from '../core/socket.js';
-import { FEED_KEEP, MAIN_ROOM, state } from '../core/state.js';
+import { FEED_KEEP, MAIN_ROOM, screen, state } from '../core/state.js';
 import { t } from '../core/words.js';
-import { redrawFeed } from './feed.js';
+import { redrawFeed, showLine } from './feed.js';
+import { showView } from './layout.js';
 import { countTap } from '../core/events.js';
 import { forgetAllRoomPeople, forgetRoomPeople } from '../core/roompeople.js';
 
@@ -80,6 +81,18 @@ function showRoom(id) {
   if (!joined.has(id)) join(id);
   redrawFeed();
   redrawRoomHead();
+}
+
+// showMention puts the line that mentioned me on screen, for a tap on its
+// note: the Lounge tab, the line's room, then the line. That tap once fell
+// through to whatever was under the note and opened a private chat
+// (finding F118). A room left or closed since, or a line no longer kept,
+// gets a note saying so instead of a jump to the wrong line.
+export function showMention(roomId, lineId) {
+  if (!screen.is('room')) return;
+  showView('room');
+  if (joined.has(roomId) && isOpen(roomId)) showRoom(roomId);
+  if (roomId !== state.roomId || !showLine(lineId)) toast(t('mentionGone'), false, 'mention');
 }
 
 // keepHistory takes a room's history; it reports whether that room is on

@@ -28,7 +28,7 @@ import { keepLetter } from '../room/letters.js';
 import { markPeopleStale, refreshPerson, refreshSheetKnock } from '../room/people.js';
 import { openReconsider } from '../room/reconsider.js';
 import {
-  enterRooms, followPlaces, followRooms, forgetLine, keepHistory, keepLine, roomTitle,
+  enterRooms, followPlaces, followRooms, forgetLine, keepHistory, keepLine, roomTitle, showMention,
 } from '../room/rooms.js';
 
 // atMeText is the toast for a room line that reaches me. Staff calling
@@ -41,6 +41,16 @@ function atMeText(f, onScreen) {
   }
   const room = onScreen ? '' : roomTitle(f.room_id);
   return room ? t('mentionedIn', { name: f.name, room }) : t('mentioned', { name: f.name });
+}
+
+// mentionAction is the way from a mention's note to its line: a tap
+// anywhere on it opens the room at that line (finding F118). The desk has
+// no Lounge, so there the note only tells. The note can outlast the
+// session, so it acts only for the account it was shown to.
+function mentionAction(f) {
+  if (!screen.is('room')) return null;
+  const me = state.me?.id;
+  return { label: t('see'), go: () => { if (state.me?.id === me) showMention(f.room_id, f.id); } };
 }
 
 // GOOD_NOTICES are the notices that bring good news, shown calmly; every
@@ -141,7 +151,7 @@ const HANDLERS = {
       keepLine(f);
       if (atMe && f.sender_id !== state.me?.id) {
         notify('mention');
-        toast(atMeText(f, false), false, 'mention');
+        toast(atMeText(f, false), false, 'mention', mentionAction(f));
       }
       return;
     }
@@ -154,7 +164,7 @@ const HANDLERS = {
     notify('mention');
     if (!isRoomVisible()) {
       state.mentions++;
-      toast(atMeText(f, true), false, 'mention');
+      toast(atMeText(f, true), false, 'mention', mentionAction(f));
       renderTabs();
     }
   },

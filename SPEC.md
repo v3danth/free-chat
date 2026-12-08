@@ -732,6 +732,15 @@ docs/room-calls.md explains why.
   in memory, but not in the database, so after a restart the lines come
   back plain.
 
+A mention of you, or a call, that comes while you are not looking at its
+room shows a short note at the top. A tap anywhere on it opens the
+Lounge at that line, in its room, with a ring around the line for a
+moment; if you left that room since, or the line is no longer kept, the
+note says "That message is no longer here." instead. Every note takes
+the taps that land on it, so a tap never reaches the page under it: a
+note without a button closes, and a note with Undo acts only from its
+button (finding F118).
+
 ### Knocking (private chat)
 1. Your first message to someone is a **knock**. It must be text. A knock
    follows their `knocks_from` setting (`FORBIDDEN`). Each person can start

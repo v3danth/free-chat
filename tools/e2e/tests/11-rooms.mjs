@@ -391,6 +391,39 @@ export default [
     await toastSeen(tia.page, 'that room does not exist');
   }),
 
+  test('rooms: a click on a mention note puts its room and line on screen', ['MENTION-25'], async (t) => {
+    const tag = `comets ${RUN}`;
+    const tagRoom = `#${tag}`;
+    const wyn = await t.person({ label: 'Wyn', card: { tags: [tag] } });
+    const xan = await t.person({ label: 'Xan', card: { tags: [tag] } });
+    const clickMiddle = async (note) => {
+      const box = await note.boundingBox();
+      await xan.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    t.step('Xan has the main room on screen; Wyn mentions Xan in the tag room');
+    if (!(await isMainOnScreen(xan.page))) await showRoom(xan.page, 'Lounge');
+    await until(() => isMainOnScreen(xan.page), 'the main room on screen');
+    await showRoom(wyn.page, tagRoom);
+    await seen(wyn.page, '#room-head', { text: tagRoom });
+    const words = said(`over here @${xan.name}`);
+    await wyn.page.fill('#room-input', words);
+    await wyn.page.press('#room-input', 'Enter');
+    t.step('a click anywhere on the note puts that room on screen, at the line (finding F118)');
+    await clickMiddle(await toastSeen(xan.page, `${wyn.name} mentioned you in ${tagRoom}`));
+    await seen(xan.page, '#room-head', { text: tagRoom });
+    await seen(xan.page, '#feed .line.jumped', { text: words });
+    t.step('a line no longer kept: the note says so instead of a jump');
+    await showSide(xan.page, 'Tonight');
+    const later = said(`again @${xan.name}`);
+    await wyn.page.fill('#room-input', later);
+    await wyn.page.press('#room-input', 'Enter');
+    const note = await toastSeen(xan.page, `${wyn.name} mentioned you`);
+    await xan.page.locator('#feed .line', { hasText: later }).evaluate((line) => line.remove());
+    await clickMiddle(note);
+    await toastSeen(xan.page, 'That message is no longer here.');
+    await seen(xan.page, '#room-head', { text: tagRoom });
+  }),
+
   test('rooms: @any highlights a line for everyone in the room, once in a while', [
     'MENTION-13', 'MENTION-14', 'MENTION-15', 'MENTION-16', 'MENTION-18', 'MENTION-19',
   ], async (t) => {
