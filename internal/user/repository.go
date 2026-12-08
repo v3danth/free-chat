@@ -76,20 +76,20 @@ func NewRepository(db *sql.DB) *SQLiteRepository {
 const selectUser = `
 	SELECT u.id, u.kind, u.role, u.name, u.gender, u.age, u.tags, u.about, u.location,
 	       u.knocks_from, u.hide_gender, u.hide_city, u.country_code, u.photo_media_id, m.file_key, u.email, u.password_hash,
-	       u.token_version, u.banned_until, u.muted_until, u.deleted_at, u.ip_hash, u.terms_version, u.last_seen_at, u.created_at
+	       u.token_version, u.banned_until, u.muted_until, u.deleted_at, u.ip_hash, u.net_hash, u.terms_version, u.last_seen_at, u.created_at
 	FROM users u
 	LEFT JOIN media m ON m.id = u.photo_media_id AND m.removed_at IS NULL `
 
 func (r *SQLiteRepository) Create(ctx context.Context, u User) (User, error) {
 	const query = `
 		INSERT INTO users (kind, role, name, name_key, gender, age, tags, about, location,
-		                   country_code, email, password_hash, ip_hash, terms_version, terms_accepted_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE CURRENT_TIMESTAMP END)`
+		                   country_code, email, password_hash, ip_hash, net_hash, terms_version, terms_accepted_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE CURRENT_TIMESTAMP END)`
 
 	p := u.Profile
 	terms := nullString(u.TermsVersion)
 	res, err := r.db.ExecContext(ctx, query, u.Kind, u.Role, p.Name, NameKey(p.Name), p.Gender, p.Age, tagsJSON(p.Tags),
-		p.About, p.Location, nullString(u.Country), u.Email, u.PasswordHash, u.IPHash, terms, terms)
+		p.About, p.Location, nullString(u.Country), u.Email, u.PasswordHash, u.IPHash, u.NetHash, terms, terms)
 	switch {
 	case database.IsDuplicateKeyOn(err, memberKeyColumn):
 		return User{}, ErrNameTaken
@@ -288,7 +288,7 @@ func scanUser(row interface{ Scan(...any) error }) (User, error) {
 		&tags, &u.Profile.About, &u.Profile.Location, &u.Settings.KnocksFrom,
 		&u.Settings.HideGender, &u.Settings.HideCity, &country, &u.PhotoID,
 		&u.PhotoKey, &u.Email, &u.PasswordHash, &u.TokenVersion, &banned, &muted,
-		&deleted, &u.IPHash, &terms, &u.LastSeenAt, &u.CreatedAt,
+		&deleted, &u.IPHash, &u.NetHash, &terms, &u.LastSeenAt, &u.CreatedAt,
 	)
 	if err == nil {
 		err = json.Unmarshal(tags, &u.Profile.Tags)

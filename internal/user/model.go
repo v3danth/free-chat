@@ -94,6 +94,8 @@ type User struct {
 	// sign in to bring it back (internal/janitor/accounts.go).
 	DeletedAt *time.Time
 	IPHash    []byte
+	// NetHash is the network the account was made on (schema.sql).
+	NetHash []byte
 	// TermsVersion is the terms of use the user last agreed to; "" if none.
 	TermsVersion string
 	LastSeenAt   time.Time

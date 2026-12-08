@@ -203,6 +203,8 @@ func run() error {
 	twoStep := twostep.NewService(db, cfg.JWTSecret)
 	guards := entryGuards(ctx, cfg)
 	guards.TwoStep, guards.StaffTwoStep, guards.Switches = twoStep, cfg.StaffTwoStep, board
+	netWatch := moderation.NewNetworkWatch(db)
+	guards.Watched = netWatch.IsWatched
 	authSvc := auth.NewService(users, auth.NewTokens(cfg.JWTSecret), ipBans, hub, locator, words, guards, cfg.JWTSecret)
 	authSvc.Accounts = janitor.Accounts{Store: janitor.NewSQLiteStore(db, authSvc.HashEmail), Files: mediaSvc, Live: hub}
 	authSvc.EmailBans = modStore
@@ -224,11 +226,13 @@ func run() error {
 		Store: ipBans, Users: users, Messages: messages, Writer: writer, Images: mediaSvc,
 		Live: hub, Filter: words, MaxLength: cfg.MessageMaxLength, AutoHide: cfg.ReportAutoHideThreshold,
 		Devices: devices, Letters: letterStore, Karma: karmaRec, Scores: karmaStore, Staff: authSvc,
+		Networks: netWatch,
 	})
 	// Set before the server starts, so before any socket connects.
 	deviceLog := device.NewRecorder(devices)
 	go deviceLog.Run(ctx, 5*time.Second)
 	hub.CheckDevice = checkDevice(deviceLog, modSvc, authSvc.HashIP)
+	hub.Watched = netWatch.IsWatched
 	if err := modSvc.ReloadWords(ctx); err != nil {
 		return fmt.Errorf("load banned words: %w", err)
 	}

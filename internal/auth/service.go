@@ -80,6 +80,24 @@ type Guards struct {
 	StaffTwoStep bool
 	// Switches can pause new accounts and guest cards; nil never pauses.
 	Switches *switches.Board
+	// Watched says whether a ban came from a network lately
+	// (moderation WatchNetwork); nil watches none. A new card from there
+	// gets a harder proof of work (finding F123).
+	Watched func(ctx context.Context, netHash []byte) bool
+}
+
+// WatchedBits is how much harder the sign-up proof of work is on a
+// network a ban came from lately: 4 bits, 16 times the work, about 8 s
+// on a phone at the default, as at the top of a surge.
+const WatchedBits = 4
+
+// NetHash is the keyed hash of the network ip counts in (limitNetwork),
+// kept with a new account so a ban can watch where it came from.
+func (s *Service) NetHash(ip string) []byte {
+	if ip == "" {
+		return nil
+	}
+	return s.HashIP(limitNetwork(ip))
 }
 
 // TwoStep is the second sign-in step staff take (internal/twostep).
@@ -254,12 +272,17 @@ func (s *Service) HashEmail(email string) []byte {
 	return s.HashIP("email:" + strings.ToLower(strings.TrimSpace(email)))
 }
 
-// Challenge is a fresh proof of work for the entry form.
-func (s *Service) Challenge(now time.Time) (pow.Challenge, error) {
+// Challenge is a fresh proof of work for the entry form, from ip: harder
+// in a sign-up surge, and harder on a network a ban came from lately.
+func (s *Service) Challenge(ctx context.Context, now time.Time, ip string) (pow.Challenge, error) {
 	if s.guards.Proofs == nil {
 		return pow.Challenge{}, nil
 	}
-	return s.guards.Proofs.IssueHarder(now, surgeBits(s.signupsSeen.recent(now), s.guards.CalmSignups)), nil
+	extra := surgeBits(s.signupsSeen.recent(now), s.guards.CalmSignups)
+	if s.guards.Watched != nil && s.guards.Watched(ctx, s.NetHash(ip)) {
+		extra += WatchedBits
+	}
+	return s.guards.Proofs.IssueHarder(now, extra), nil
 }
 
 // SurgeBits is how many bits the sign-up proof of work is raised right
@@ -357,6 +380,7 @@ func (s *Service) CreateGuest(ctx context.Context, g GuestSignup) (Session, erro
 		Profile:      profile,
 		Country:      s.geo.Country(g.Origin.IP),
 		IPHash:       ipHash,
+		NetHash:      s.NetHash(g.Origin.IP),
 		TermsVersion: user.TermsVersion,
 	})
 	if err != nil {
@@ -432,7 +456,7 @@ func (s *Service) Register(ctx context.Context, reg Registration) (user.User, er
 	if err != nil {
 		return user.User{}, err
 	}
-	u, err := s.createMember(ctx, profile, reg.Email, reg.Password, user.RoleUser, s.geo.Country(reg.Origin.IP), ipHash)
+	u, err := s.createMember(ctx, profile, reg.Email, reg.Password, user.RoleUser, s.geo.Country(reg.Origin.IP), ipHash, s.NetHash(reg.Origin.IP))
 	if err != nil {
 		return user.User{}, s.explainTakenEmail(ctx, reg.Email, err)
 	}
@@ -453,7 +477,7 @@ func (s *Service) CreateStaff(ctx context.Context, reg Registration, role user.R
 	if !role.AtLeast(user.RoleModerator) {
 		return user.User{}, errStaffRole
 	}
-	return s.createMember(ctx, reg.Profile, reg.Email, reg.Password, role, "", nil)
+	return s.createMember(ctx, reg.Profile, reg.Email, reg.Password, role, "", nil, nil)
 }
 
 func (s *Service) Login(ctx context.Context, c Credentials) (Session, error) {
@@ -654,11 +678,11 @@ func (s *Service) EnsureAdmin(ctx context.Context, email, password, name string)
 	}
 	// The bootstrap name may be reserved for everyone else ("admin").
 	profile := user.Profile{Name: name, Gender: user.GenderOther, Age: 18}
-	_, err = s.createMember(ctx, profile, email, password, user.RoleAdmin, "", nil)
+	_, err = s.createMember(ctx, profile, email, password, user.RoleAdmin, "", nil, nil)
 	return err
 }
 
-func (s *Service) createMember(ctx context.Context, p user.Profile, email, password string, role user.Role, country string, ipHash []byte) (user.User, error) {
+func (s *Service) createMember(ctx context.Context, p user.Profile, email, password string, role user.Role, country string, ipHash, netHash []byte) (user.User, error) {
 	hash, err := hashPassword(password)
 	if err != nil {
 		return user.User{}, err
@@ -671,6 +695,7 @@ func (s *Service) createMember(ctx context.Context, p user.Profile, email, passw
 		Email:        &email,
 		PasswordHash: &hash,
 		IPHash:       ipHash,
+		NetHash:      netHash,
 	})
 }
 

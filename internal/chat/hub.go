@@ -24,6 +24,12 @@ import (
 
 const dbTimeout = 5 * time.Second
 
+// ProbationFor is how long a new account from a network a ban came from
+// lately waits before it may knock or send photos (finding F123): someone
+// banned who comes straight back with a new card cannot reach anyone new
+// at once, whatever way they got around the ban.
+const ProbationFor = 30 * time.Minute
+
 var (
 	errNoRoom       = apperr.New(apperr.NotFound, "that room does not exist")
 	errNotInRoom    = apperr.New(apperr.Forbidden, "join the room before sending to it")
@@ -35,6 +41,7 @@ var (
 	errSelf         = apperr.New(apperr.Invalid, "you cannot do that to yourself")
 	errWaitReply    = apperr.New(apperr.Forbidden, "wait for them to reply before sending more")
 	errKnockImage   = apperr.New(apperr.Forbidden, "you can send photos and voice notes once they reply")
+	errProbation    = apperr.New(apperr.Forbidden, "new accounts from this network can knock and send photos after 30 minutes")
 	errPhotoLater   = apperr.New(apperr.Forbidden, "photos and voice notes open up once you both choose to get closer")
 	errNoKnocks     = apperr.New(apperr.Forbidden, "they are not taking knocks right now")
 	errMembersOnly  = apperr.New(apperr.Forbidden, "they only take knocks from members")
@@ -150,6 +157,10 @@ type Deps struct {
 	// at once when the browser is a banned one, and reports so; otherwise
 	// it records the signals. Nil checks nothing.
 	CheckDevice func(ctx context.Context, u user.User, id, print, parts string) (banned bool)
+	// Watched says whether a ban came from a network lately (moderation
+	// NetworkWatch). A new account made there waits ProbationFor before
+	// it may knock or send photos; nil watches none.
+	Watched func(ctx context.Context, netHash []byte) bool
 	// Place finds where an address is (internal/geo), and PlaceRooms opens
 	// and closes the rooms for those places (places.go). Either nil means
 	// no place rooms: everyone is in the main room only.
@@ -436,3 +447,18 @@ func (h *Hub) karmaBy(user uint64, e karma.Event, actor uint64) {
 		h.Karma.AddBy(user, e, actor)
 	}
 }
+
+// probationEnd is when u, connecting at now, may knock and send photos: a
+// new account made on a network a ban came from lately waits ProbationFor
+// from its creation. Zero for everyone else, without a lookup for an
+// account old enough.
+func (h *Hub) probationEnd(ctx context.Context, u user.User, now time.Time) time.Time {
+	end := u.CreatedAt.Add(ProbationFor)
+	if h.Watched == nil || !now.Before(end) || !h.Watched(ctx, u.NetHash) {
+		return time.Time{}
+	}
+	return end
+}
+
+// onProbation says whether c must still wait to knock or send photos.
+func (c *Client) onProbation(now time.Time) bool { return now.Before(c.probationUntil) }

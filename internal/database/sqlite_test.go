@@ -21,7 +21,7 @@ func TestSchemaAndSettings(t *testing.T) {
 	ctx := context.Background()
 	for pragma, want := range map[string]string{
 		"journal_mode": "wal", "synchronous": "1", "foreign_keys": "1", "temp_store": "2",
-		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "18", "cache_size": "-65536",
+		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "19", "cache_size": "-65536",
 	} {
 		var got string
 		if err := db.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
@@ -61,10 +61,16 @@ func TestTimeIsUTCText(t *testing.T) {
 
 // undoNetworkWindow takes a new database back to before upgrade 16, so
 // an upgrade test that starts from an older version runs that step too.
-var undoNetworkWindow = []string{
+var undoNetworkWindow = slices.Concat(undoWatchedNetworks, []string{
 	`ALTER TABLE banned_devices DROP COLUMN network_until`,
 	`DROP TABLE devices_cleared`,
 	`DROP TABLE banned_emails`,
+})
+
+// undoWatchedNetworks takes a new database back to before upgrade 18.
+var undoWatchedNetworks = []string{
+	`ALTER TABLE users DROP COLUMN net_hash`,
+	`DROP TABLE watched_networks`,
 }
 
 // undoDeletedAccounts takes a new database back to before upgrade 14, and
@@ -112,7 +118,7 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	}
 	defer db.Close()
 	var version, users, durations int
-	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 18 {
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 19 {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil || users != 1 {
@@ -470,7 +476,7 @@ func TestUpgradeTakesPrintParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{
+	for _, q := range slices.Concat(undoWatchedNetworks, []string{
 		`PRAGMA writable_schema = ON`,
 		`UPDATE sqlite_schema SET sql = replace(sql, ', ''screen'', ''locale'', ''hardware''', '') WHERE name IN ('devices', 'banned_devices')`,
 		`PRAGMA writable_schema = OFF`,
@@ -478,7 +484,7 @@ func TestUpgradeTakesPrintParts(t *testing.T) {
 		`INSERT INTO devices (user_id, kind, hash, last_seen) VALUES (7, 'print', x'01', '2026-12-01 00:00:00')`,
 		`INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, ip_hash, expires_at, network_until) VALUES ('id', x'02', 7, 'troll', x'03', '9999-12-31 00:00:00', '2026-12-08 00:00:00')`,
 		`PRAGMA user_version = 17`,
-	} {
+	}) {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatal(q, err)
 		}

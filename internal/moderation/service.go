@@ -134,6 +134,17 @@ type Deps struct {
 	// Staff says whether a staff account may use staff powers yet
 	// (auth.Service.IsStaffReady); nil treats every staff account as ready.
 	Staff StaffCheck
+	// Networks watches the network a banned account was made on, for
+	// WatchFor; nil watches none.
+	Networks *NetworkWatch
+}
+
+// watchNetwork watches the network u was made on, after a ban of u.
+func (s *Service) watchNetwork(ctx context.Context, u user.User) error {
+	if s.Networks == nil {
+		return nil
+	}
+	return s.Networks.Watch(ctx, u.NetHash, time.Now().Add(WatchFor))
 }
 
 // StaffCheck says whether u may use staff powers: with STAFF_TWO_STEP,
@@ -497,6 +508,9 @@ func (s *Service) Ban(ctx context.Context, actor auth.Identity, userID uint64, d
 			return err
 		}
 	}
+	if err := s.watchNetwork(ctx, u); err != nil {
+		return err
+	}
 	s.Live.Ban(u.ID, "You have been banned.", until)
 	s.dropPendingLetters(ctx, u.ID)
 	s.karma(u.ID, karma.Banned)
@@ -557,6 +571,9 @@ func (s *Service) AutoBan(ctx context.Context, u user.User, signals device.Signa
 		return true, err
 	}
 	if err := s.Devices.Ban(ctx, u.ID, u.Profile.Name, u.IPHash, device.AutoTerms(m, until)); err != nil {
+		return true, err
+	}
+	if err := s.watchNetwork(ctx, u); err != nil {
 		return true, err
 	}
 	s.Live.Ban(u.ID, "You have been banned.", until)

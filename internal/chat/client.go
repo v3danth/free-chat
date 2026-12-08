@@ -39,9 +39,13 @@ const (
 )
 
 type Client struct {
-	uid  uint64
-	conn *websocket.Conn
-	send chan []byte
+	uid uint64
+	// probationUntil is when a new account from a watched network may
+	// knock and send photos (ProbationFor); zero for everyone else. Set
+	// once before the client is registered, then only read.
+	probationUntil time.Time
+	conn           *websocket.Conn
+	send           chan []byte
 	// hurry wakes a held-back writer once the queue reaches hurryAt.
 	hurry chan struct{}
 	// stats is the hub's: drops are counted there, and the number online

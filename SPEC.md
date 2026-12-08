@@ -591,6 +591,19 @@ frames) and the chance of each rank.
 
 ---
 
+### Slowing down after a ban
+
+A new account keeps a keyed hash of the network it was made on (the
+address on IPv4, the /64 on IPv6), in `users.net_hash`. A ban, by a
+moderator or automatic, watches that network for 7 days
+(`watched_networks`, internal/moderation NetworkWatch). While it is
+watched, `GET /auth/challenge` from there is 4 bits harder (16 times the
+work), and a new account made there cannot knock or send photos for its
+first 30 minutes: it gets `FORBIDDEN` "new accounts from this network can
+knock and send photos after 30 minutes". Text in a chat someone else
+opened still goes. This works whatever way a banned person got around
+the ban, and ends, as networks are shared (finding F123).
+
 ## 3. WebSocket: GET /ws?token=...&device=...&print=...&parts=...
 
 `device` and `print` are optional device signals (internal/device):

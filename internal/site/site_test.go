@@ -360,3 +360,14 @@ func TestPagesPrerenderTheApp(t *testing.T) {
 		t.Fatalf("rules = %s, %v", rules.Body, err)
 	}
 }
+
+// A ban watches the network the account was made on (finding F123), and
+// the privacy page says so.
+func TestPrivacyNamesTheNetworkWatch(t *testing.T) {
+	body := serve(t, Config{Retention: 24 * time.Hour})("/privacy").Body.String()
+	for _, want := range []string{"network your account was made on", "watched for 7 days", "waits 30 minutes"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the privacy page does not say %q", want)
+		}
+	}
+}

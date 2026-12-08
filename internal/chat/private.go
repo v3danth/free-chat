@@ -1,6 +1,8 @@
 package chat
 
 import (
+	"time"
+
 	"github.com/v3danth/free-chat/internal/karma"
 	"github.com/v3danth/free-chat/internal/message"
 	"github.com/v3danth/free-chat/internal/user"
@@ -195,6 +197,9 @@ func (h *Hub) knockLocked(from, to *Client, hasImage, commit bool) (knock, opene
 	d, ok := h.doors[k]
 	switch {
 	case !ok:
+		if from.onProbation(time.Now()) {
+			return false, false, errProbation
+		}
 		if hasImage {
 			return false, false, errKnockImage
 		}

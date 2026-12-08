@@ -49,6 +49,10 @@ CREATE TABLE users (
     deleted_at     DATETIME NULL,
     -- HMAC of the client IP. Used only for IP bans. The raw IP is never stored.
     ip_hash        BLOB NULL,
+    -- HMAC of the network the account was made on: the address on IPv4,
+    -- the /64 on IPv6 (internal/auth limitNetwork). A ban watches it for a
+    -- while, so new accounts from there are slowed (watched_networks).
+    net_hash       BLOB NULL,
     -- The terms version the user agreed to, and when. A later change to the
     -- terms can ask again.
     terms_version     TEXT NULL,
@@ -356,3 +360,11 @@ CREATE TABLE room_choices (
     PRIMARY KEY (user_id, room_id)
 ) WITHOUT ROWID;
 CREATE INDEX idx_room_choices_room ON room_choices (room_id);
+
+-- Networks a ban came from, watched for a while after it: a new account
+-- made there gets a harder sign-up puzzle and waits before it may knock or
+-- send photos (internal/moderation WatchNetwork, finding F123).
+CREATE TABLE watched_networks (
+    net_hash   BLOB NOT NULL PRIMARY KEY,
+    expires_at DATETIME NOT NULL
+);

@@ -236,6 +236,9 @@ func (h *Hub) prepare(c *Client, content string, mediaID uint64, confirm bool, t
 		return prepared{}, errRateLimited
 	}
 	out := prepared{name: name, body: res.Content, filtered: res.Filtered}
+	if mediaID != 0 && c.onProbation(time.Now()) {
+		return prepared{}, errProbation
+	}
 	if mediaID != 0 {
 		err := h.withDB(func(ctx context.Context) (err error) {
 			out.att, err = h.Media.Attach(ctx, mediaID, c.id())

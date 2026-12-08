@@ -23,7 +23,7 @@ import (
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 18
+const schemaVersion = 19
 
 // upgrades bring a database from the version it is keyed by to the next,
 // so a dev database keeps its accounts across a small schema change.
@@ -195,6 +195,12 @@ var upgrades = map[int]string{
 	DROP TABLE banned_devices;
 	ALTER TABLE banned_devices_new RENAME TO banned_devices;
 	CREATE INDEX idx_banned_devices_user ON banned_devices (banned_user_id);`,
+	// A ban watches the network it came from for a while (finding F123).
+	18: `ALTER TABLE users ADD COLUMN net_hash BLOB NULL;
+	CREATE TABLE IF NOT EXISTS watched_networks (
+		net_hash   BLOB NOT NULL PRIMARY KEY,
+		expires_at DATETIME NOT NULL
+	);`,
 }
 
 // DefaultMaxConns sizes the pool. WAL lets readers run beside the one

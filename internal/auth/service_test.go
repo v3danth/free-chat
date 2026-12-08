@@ -573,7 +573,7 @@ func guardedService() (*auth.Service, *usertest.Memory) {
 
 func solved(t *testing.T, svc *auth.Service) auth.Proof {
 	t.Helper()
-	c, err := svc.Challenge(time.Now())
+	c, err := svc.Challenge(context.Background(), time.Now(), "203.0.113.1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -638,5 +638,35 @@ func BenchmarkResume(b *testing.B) {
 		if _, err := svc.Resume(ctx, s.Token, home); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// A network a ban came from lately gets a harder sign-up proof of work
+// (finding F123); others get the usual one.
+func TestTheProofOfWorkIsHarderOnAWatchedNetwork(t *testing.T) {
+	repo := usertest.NewMemory()
+	words := filter.NewLive(filter.New(1000, nil))
+	var svc *auth.Service
+	guards := auth.Guards{Proofs: pow.NewIssuer([]byte("k"), 8, time.Minute),
+		Watched: func(_ context.Context, h []byte) bool { return string(h) == string(svc.NetHash("2001:db8:1:2::9")) }}
+	svc = auth.NewService(repo, auth.NewTokens(secret), fakeIPBans{}, fakePresence{}, fakeGeo{}, words, guards, secret)
+	ctx := context.Background()
+	for ip, want := range map[string]int{"2001:db8:1:2::77": 8 + auth.WatchedBits, "2001:db8:1:3::1": 8, "203.0.113.1": 8} {
+		c, err := svc.Challenge(ctx, time.Now(), ip)
+		if err != nil || c.Difficulty != want {
+			t.Errorf("challenge from %s: %d bits (%v), want %d", ip, c.Difficulty, err, want)
+		}
+	}
+}
+
+// A new card keeps the network it was made on, so a ban can watch it.
+func TestANewCardKeepsItsNetwork(t *testing.T) {
+	svc, _, _ := newService()
+	g, err := svc.CreateGuest(context.Background(), auth.GuestSignup{Profile: profile("newcard"), Origin: auth.Origin{IP: "2001:db8:1:2::77"}, Entry: agreed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.User.NetHash) == 0 || string(g.User.NetHash) != string(svc.NetHash("2001:db8:1:2::1")) {
+		t.Error("a new card does not keep the network it was made on")
 	}
 }

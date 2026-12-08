@@ -8,6 +8,7 @@ package janitor
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -428,8 +429,12 @@ func (s *SQLiteStore) PurgeKarma(ctx context.Context) error {
 	return karma.NewStore(s.db).Purge(ctx)
 }
 
+// PurgeDevices also forgets the watches on networks that ended
+// (moderation NetworkWatch): they are kept for the same reason, to catch
+// someone banned who comes back.
 func (s *SQLiteStore) PurgeDevices(ctx context.Context, cutoff time.Time) error {
-	return device.NewRepository(s.db).Purge(ctx, cutoff)
+	_, watchErr := s.db.ExecContext(ctx, `DELETE FROM watched_networks WHERE expires_at <= CURRENT_TIMESTAMP`)
+	return errors.Join(device.NewRepository(s.db).Purge(ctx, cutoff), watchErr)
 }
 
 func (s *SQLiteStore) PurgeExpiredBans(ctx context.Context) (int64, error) {

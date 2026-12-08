@@ -14,8 +14,8 @@ import (
 func Routes(mux *http.ServeMux, svc *Service, ipOf httpx.IPResolver) {
 	origin := func(r *http.Request) Origin { return Origin{IP: ipOf(r)} }
 
-	mux.HandleFunc("GET /auth/challenge", httpx.NoStore(func(w http.ResponseWriter, _ *http.Request) {
-		c, err := svc.Challenge(time.Now())
+	mux.HandleFunc("GET /auth/challenge", httpx.NoStore(func(w http.ResponseWriter, r *http.Request) {
+		c, err := svc.Challenge(r.Context(), time.Now(), ipOf(r))
 		httpx.Reply(w, http.StatusOK, c, err)
 	}))
 
