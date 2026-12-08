@@ -13,11 +13,15 @@ import { FEED_KEEP, MAIN_ROOM, state } from '../core/state.js';
 import { t } from '../core/words.js';
 import { redrawFeed } from './feed.js';
 import { countTap } from '../core/events.js';
+import { forgetAllRoomPeople, forgetRoomPeople } from '../core/roompeople.js';
 
-// own are this device's place and tag rooms, from hello; joined are the
-// rooms the server sends lines for; feeds are the lines of joined rooms
-// not on screen.
+// own are this device's place rooms (state.places) then its tag rooms
+// (tagRooms), from hello; both change when the city is hidden or a tag
+// comes off the card (the places frame).
+// joined are the rooms the server sends lines for; feeds are the lines of
+// joined rooms not on screen.
 let own = [];
+let tagRooms = [];
 const joined = new Set();
 const feeds = new Map();
 // unseen counts lines that came to a joined room while another was shown.
@@ -36,10 +40,12 @@ const nameOf = (id) => allRooms().find((r) => r.id === id)?.name ?? '';
 export function enterRooms(f) {
   state.rooms = f.rooms || [];
   state.places = f.places || [];
-  own = [...state.places, ...(f.tag_rooms || [])];
+  tagRooms = f.tag_rooms || [];
+  own = [...state.places, ...tagRooms];
   joined.clear();
   feeds.clear();
   unseen.clear();
+  forgetAllRoomPeople();
   for (const id of f.in || [MAIN_ROOM, ...own.map((r) => r.id)]) joined.add(id);
   state.roomId = isOpen(f.first_room) ? f.first_room : MAIN_ROOM;
   state.feed = [];
@@ -93,21 +99,43 @@ export function forgetLine(id) {
   for (const [room, lines] of feeds) feeds.set(room, lines.filter((m) => m.id !== id));
 }
 
+// forgetRoomsGone forgets the joined rooms this person can no longer
+// pick, which the server has already taken them out of, and reports
+// whether the room on screen was one of them.
+function forgetRoomsGone() {
+  for (const id of joined) {
+    if (isOpen(id)) continue;
+    joined.delete(id);
+    feeds.delete(id);
+    unseen.delete(id);
+    forgetRoomPeople(id);
+  }
+  return !isOpen(state.roomId);
+}
+
 // followRooms takes the server's new list of desk rooms. Someone looking
-// at a room that closed is told and moved to the main room; the server has
-// already dropped them from it.
+// at a room that closed is told and moved to the main room.
 export function followRooms(rooms) {
   const name = nameOf(state.roomId);
   state.rooms = rooms;
-  for (const id of joined) {
-    if (!isOpen(id)) { joined.delete(id); feeds.delete(id); }
-  }
-  if (!isOpen(state.roomId)) {
-    showRoom(MAIN_ROOM);
-    toast(t('roomClosed', { name, main: nameOf(MAIN_ROOM) }), false, 'room-closed');
+  if (!forgetRoomsGone()) {
+    redrawRoomHead();
     return;
   }
-  redrawRoomHead();
+  showRoom(MAIN_ROOM);
+  toast(t('roomClosed', { name, main: nameOf(MAIN_ROOM) }), false, 'room-closed');
+}
+
+// followPlaces takes this person's new own rooms (the places frame):
+// hiding the city takes its room away at once, and so does taking a tag
+// off the card. Someone looking at one moves to the main room, without a
+// toast: they changed their card or setting themselves.
+export function followPlaces(places, tags) {
+  state.places = places;
+  tagRooms = tags;
+  own = [...places, ...tags];
+  if (forgetRoomsGone()) showRoom(MAIN_ROOM);
+  else redrawRoomHead();
 }
 
 // roomHead is the Lounge's title: which public room this is. It is also
@@ -127,6 +155,7 @@ function leaveRoom(id) {
   joined.delete(id);
   feeds.delete(id);
   unseen.delete(id);
+  forgetRoomPeople(id);
   if (id === state.roomId) showRoom(MAIN_ROOM);
 }
 
@@ -174,6 +203,13 @@ function openRooms() {
 // Lounge name, places as "London lounge", tags and admin rooms as named.
 const roomLabel = (room) => (room.id === MAIN_ROOM ? t('lounge')
   : state.places.some((p) => p.id === room.id) ? t('placeLounge', { place: room.name }) : room.name);
+
+// roomTitle names room id as the Rooms sheet does, for a mention toast
+// about a room not on screen; '' for a room this device does not know.
+export function roomTitle(id) {
+  const room = allRooms().find((r) => r.id === id);
+  return room ? roomLabel(room) : '';
+}
 
 // loungeName names the room the Lounge shows: "London lounge" for a place,
 // plain "Lounge" for the main room.

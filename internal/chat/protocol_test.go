@@ -89,6 +89,11 @@ func TestRoomLineFrame(t *testing.T) {
 	if got, want := string(roomLineFrame(photo)), `["c",412345678901999,1,41234,"ravi","",{"media_id":9,"url":"/media/t/x/full"},true]`; got != want {
 		t.Errorf("photo line\n got %s\nwant %s", got, want)
 	}
+	call := text
+	call.Content, call.Call = "@any who is up?", callAny
+	if got, want := string(roomLineFrame(call)), `["c",412345678901999,1,41234,"ravi","@any who is up?",null,false,"any"]`; got != want {
+		t.Errorf("a marked line keeps the empty fields before its call\n got %s\nwant %s", got, want)
+	}
 	if long, short := len(encode(text)), len(roomLineFrame(text)); short*10 > long*7 {
 		t.Errorf("short line is %d bytes, the object %d; want at least 30%% less", short, long)
 	}

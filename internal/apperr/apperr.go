@@ -3,7 +3,10 @@
 // client caused; any other error is treated as internal and never leaked.
 package apperr
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 type Kind uint8
 
@@ -30,6 +33,13 @@ type Error struct {
 	// Code names the error for a client that must react to it, not just
 	// show it (the sign-in card asks for a two-step code). Usually empty.
 	Code string
+	// At is when what the error is about happened, for a client that
+	// shows the date: the day an account was deleted. Usually zero.
+	At time.Time
+	// EraseAt is when what the error is about is erased for good, so its
+	// owner knows how long they have to bring it back: a deleted account,
+	// once DELETED_ACCOUNT_DAYS is set. Usually zero.
+	EraseAt time.Time
 }
 
 func (e *Error) Error() string { return e.Msg }

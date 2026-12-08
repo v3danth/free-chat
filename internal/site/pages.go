@@ -37,7 +37,7 @@ func landing() []Page {
 			},
 		},
 		{
-			Path: "/anonymous-chat", Nav: "Anonymous chat", Updated: "2026-11-19",
+			Path: "/anonymous-chat", Nav: "Anonymous chat", Updated: "2026-12-07",
 			Title:       "Anonymous chat with a masked face, no email | Drift",
 			Description: "Chat anonymously on Drift: a masked face drawn from your name, no email for guests, photos only when both people agree, and messages deleted after days.",
 			H1:          "Anonymous chat that stays anonymous",
@@ -50,7 +50,7 @@ func landing() []Page {
 				{H2: "What Drift keeps", Items: []string{
 					"Guests give no email. Members give an email that is never shown to anyone.",
 					"Your IP address is only ever stored as a keyed hash, used to enforce bans.",
-					"Messages, letters and images are deleted automatically after a few days.",
+					"Messages, letters, and the photos and voice notes you send are deleted automatically after a few days.",
 					"No ads and no trackers; nothing is sold.",
 				}},
 				{H2: "Photos on your terms", Body: []string{

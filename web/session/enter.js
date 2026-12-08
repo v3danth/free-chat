@@ -18,6 +18,7 @@ import { enterDraft, screen } from '../core/state.js';
 import { brand } from '../ui/topbar.js';
 import { GENDERS, HERO_POINTS, t } from '../core/words.js';
 import { countTap } from '../core/events.js';
+import { fullDate } from '../core/time.js';
 
 // proofs solves the sign-up proof of work ahead of time (see pow.js).
 const proofs = createProofs();
@@ -83,6 +84,20 @@ function cardFields(d, form, machine, message, resume, draw) {
   // Only the guest card has it; a new member adds tags in My card.
   const tags = d.mode === 'guest' ? tagEditor(d.tags) : null;
   const honeypot = h('input', { class: 'hp', name: 'website', tabindex: '-1', autocomplete: 'off', 'aria-hidden': 'true' });
+  // keep is set by Keep my account and holds until the email changes: the
+  // sign-in that follows brings that account back, even when staff must
+  // first type a fresh code.
+  let keep = false;
+  // keepAccount signs in again to bring the account back. A staff code
+  // works once, so staff type the next one and then sign in.
+  const keepAccount = () => {
+    keep = true;
+    const code = form.querySelector('input[name=code]');
+    if (!code) { form.requestSubmit(); return; }
+    code.value = '';
+    err.replaceChildren(h('span', {}, t('keepNextCode')));
+    code.focus();
+  };
 
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -93,7 +108,7 @@ function cardFields(d, form, machine, message, resume, draw) {
     if (!machine.send('send')) return;
     countTap(`enter_send_${d.mode}`);
     try {
-      const res = await ENTER[d.mode](d, honeypot.value);
+      const res = await ENTER[d.mode](d, honeypot.value, keep);
       countTap(`enter_done_${d.mode}`);
       d.needsCode = false;
       machine.send('done');
@@ -107,6 +122,15 @@ function cardFields(d, form, machine, message, resume, draw) {
         d.needsCode = true;
         err.before(code());
         form.querySelector('input[name=code]').focus();
+        return;
+      }
+      if (ex.code === 'account_deleted') {
+        // The password was right, but its owner switched the account off.
+        // It comes back only when they say so, and only until the server
+        // erases it, when DELETED_ACCOUNT_DAYS is set.
+        err.classList.add('note');
+        err.replaceChildren(h('span', {}, t('deletedOn', { date: fullDate(ex.at) }), ex.eraseAt ? ` ${t('erasedOn', { date: fullDate(ex.eraseAt) })}` : null),
+          h('button', { class: 'btn sm', type: 'button', onclick: keepAccount }, t('keepAccount')));
         return;
       }
       const field = fieldForServerError(ex.message);
@@ -135,7 +159,7 @@ function cardFields(d, form, machine, message, resume, draw) {
       },
     }, t(word))));
 
-  const email = () => h('label', { class: 'field', 'data-field': 'email' }, h('span', {}, t('email')), bind('email', { name: 'email', type: 'email', autocomplete: signin ? 'username' : 'email', required: true, placeholder: t('emailPh') }));
+  const email = () => h('label', { class: 'field', 'data-field': 'email' }, h('span', {}, t('email')), bind('email', { name: 'email', type: 'email', autocomplete: signin ? 'username' : 'email', required: true, placeholder: t('emailPh'), oninput: () => { keep = false; } }));
   const password = () => h('label', { class: 'field', 'data-field': 'password' }, h('span', {}, t('password')), h('input', { class: 'input', name: 'password', type: 'password', minlength: 8, autocomplete: signin ? 'current-password' : 'new-password', required: true }));
   const links = () => [
     h('a', { href: '/terms', target: '_blank', rel: 'noopener' }, t('terms')), t('andWord'),
@@ -202,14 +226,15 @@ function clearProblem(form, field) {
 // profileBody is the card the server is asked to make.
 const profileBody = (d, honeypot) => ({ name: d.name.trim(), gender: d.gender, age: Number(d.age), tags: d.tags, accept_terms: true, website: honeypot });
 
-// login asks for a session with an email and password.
-const login = (d, password) => api('POST', '/auth/login', { email: d.email.trim(), password, accept_terms: true, code: currentCode() });
+// login asks for a session with an email and password. restore brings
+// back an account its owner deleted (Keep my account).
+const login = (d, password, restore = false) => api('POST', '/auth/login', { email: d.email.trim(), password, accept_terms: true, code: currentCode(), restore });
 
 // ENTER sends each tab's form. A new account answers without a session,
 // so it signs in straight after.
 const ENTER = {
   guest: async (d, honeypot) => api('POST', '/auth/guest', { ...profileBody(d, honeypot), proof: (await proofs.take()) || {} }),
-  signin: (d) => login(d, currentPassword()),
+  signin: (d, _honeypot, restore) => login(d, currentPassword(), restore),
   join: async (d, honeypot) => {
     const password = currentPassword();
     await api('POST', '/auth/register', { ...profileBody(d, honeypot), email: d.email.trim(), password, proof: (await proofs.take()) || {} });

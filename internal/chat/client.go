@@ -49,17 +49,40 @@ type Client struct {
 
 	mu     sync.Mutex // guards closed and the close of send
 	closed bool
-	// places are this person's place rooms, city first (places.go). Set
-	// before the client is registered and never changed.
-	places []uint64
+	// places are this person's place rooms, city first (places.go), and
+	// cityRoom is their city's among them (0: none). The id is kept
+	// because the room may be closed, and so not in Hub.rooms, when the
+	// person hides their city. Set before the client is registered; after
+	// that read and changed only under Hub.mu, when hiding the city takes
+	// its room away (leaveCityRoomLocked).
+	places   []uint64
+	cityRoom uint64
 	// city is the name of the city this socket connects from, the same
 	// as its city room's (cityRoomName). It is kept even when the person
 	// hides it, so turning the setting off shows it again at once. Never
 	// changed.
 	city string
-	// tagRooms are the rooms for the tags on this person's card, as they
-	// were when the socket connected.
-	tagRooms []uint64
+	// tagRooms are the rooms for the tags on this person's card when the
+	// socket connected, less those of tags taken off it since
+	// (leaveDroppedTagRoomsLocked). Set before the client is registered;
+	// after that read and changed only under Hub.mu.
+	tagRooms []tagRoom
+	// ownNames are the names of the rooms in places and tagRooms, read as
+	// the client registers, while they are open. The sweep may close one
+	// later, yet it stays this person's and opens again with the same id,
+	// so every places frame still names it (ownRoomViews). Set in
+	// Hub.register under Hub.mu and never changed.
+	ownNames map[uint64]string
+	// staffReady is whether this socket may use staff powers (an @all
+	// call, @any with no limit): its person was staff when it connected
+	// and, with STAFF_TWO_STEP, had the second step on
+	// (auth.Service.IsStaffReady), so a password alone never reaches
+	// them. Set before the client is registered and never changed:
+	// turning two-step on and an admin's reset both end every session,
+	// so the next connect asks again. markCall still checks the live
+	// role, so a role taken away counts at once; a role given counts from
+	// the next connect.
+	staffReady bool
 	// fan writes this socket from the hub's shared sender (fanout.go)
 	// instead of send and writePump; nil on the goroutine path.
 	fan *fanout.Conn

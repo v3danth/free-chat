@@ -34,6 +34,11 @@ format.
   We chose this because being in a room shows nothing to others unless
   you write there, and moving people between rooms mid-visit would need
   new frames for the client.
+- Changed on 2026-12-07: each room now lists who is in it to the people
+  in it (`room_people`, docs/room-people.md), so being in the city room
+  does show you there. Turning the setting on now takes you out of the
+  city room at once, and a new `places` frame tells your page. Turning it
+  off still waits for the next connect (review note 45).
 
 ### 3. Knocks: "only women" and "only men"
 
@@ -69,12 +74,16 @@ format.
 
 - Body `{name}`. The typed name must match the account's name (case does
   not matter), or 400.
-- It ends the live session first, then deletes the account the same way
-  the retention job deletes old guests: the user row, everything that
-  cascades from it, the image files, and the person's lines in the rooms'
-  recent history. Reports and the moderation log keep their rows with the
-  person's id cleared.
-- The name and email are free again at once.
+- Since 2026-12-07 it switches the account off instead of removing it,
+  so its owner can sign in and keep it (docs/account-deletion.md). The
+  row is marked deleted and every token is cancelled; the account's
+  photos, voice notes and letters (both ways) are deleted, except an
+  image an open report still needs, which is kept, taken down; the hub
+  ends the live session and every chat and knock at once, and forgets
+  the person's lines in the rooms' recent history.
+- While the account is switched off, its email stays taken and no new
+  member can take its name. A guest still can, as with any member who is
+  offline.
 
 ### 7. Change password: `POST /me/password`
 
@@ -191,9 +200,11 @@ done in the second round below.
   before. A city first seen today has no zeros for the hours before it
   was seen; the 7-samples-for-every-hour rule covers that, because such
   a city needs a full week from then.
-- If an account is deleted inside the 24 hours, a letter to it fails
-  with an internal error (the database refuses a letter to a missing
-  user). Rare, and nothing leaks; left as it is.
+- If an account is deleted inside the 24 hours, the delete ends the
+  letter chance on both sides, so the hub refuses a letter to it
+  (`FORBIDDEN`), and the letter store refuses one too ("this person is
+  not available", finding F47 in docs/test-plan.md). Before 2026-12-07
+  it failed with an internal error.
 - A guest who becomes a member after a chat ended does not get the
   letter chance for that chat: the note is made only when both are
   members at the moment the chat ends.

@@ -191,6 +191,50 @@ Items keep their numbers from the lists below.
     internal/janitor). Only a ban that ends, or is lifted, before the
     next sweep still lets them through.
 
+44. **A leave was remembered for any room id** (`leaveCmd` in
+    `internal/chat/hub.go`). A leave for a made-up id, or for a room the
+    person was not in, still went into their list of left rooms. That
+    list lives in memory with no limit, and every leave copied all of it
+    under the hub's lock. Each such leave also tried a write to
+    `room_choices`, which failed for an id with no room and logged a
+    warning. A script could add 20 ids every 10 seconds (the command
+    limit), 172,800 a day. Now a leave is remembered, and saved, only
+    when it took the person out of a room, so the list holds only rooms
+    they could pick (finding F54, test
+    `TestLeavesOfRoomsOneIsNotInAreNotRemembered`).
+
+48. **`BenchmarkRoomMessage` failed.** Its lines differed only in a
+    number, and the repeat check ignores digits, so the sender was muted
+    after a few lines. Its lines now differ in a word (`wordLines`, now
+    next to the other benchmark helpers in
+    `internal/chat/hub_bench_test.go`).
+
+58. **Deleting an account removed the photos its open reports point
+    to.** Someone could delete the account to wipe a reported photo,
+    then sign in to keep it, and the report card showed a broken image.
+    Now the delete keeps what an open report still needs: the image a
+    report names, the image of a message a report names, and the
+    original or blurred copy linked to either (`MediaReportsNeed` in
+    `internal/moderation/repository.go`). Each is taken down and its
+    files hidden. Staff can still open it from the report. The owner and
+    the people it was sent to cannot, also after Keep my account, until a
+    moderator decides. Dismissing the reports leaves it down while the
+    account is deleted, also when the delete happens during the
+    dismissal: the restore checks the owner in its own write (finding
+    F72). The final erase still deletes it. Everything else goes, also
+    an image already taken down that no open report needs. The first fix
+    kept those too, with the original behind them, so the unblurred
+    original behind a copy a moderator removed stayed on disk with
+    nothing to delete it (finding F71). The privacy page and
+    docs/account-deletion.md say so (findings F62, F71 and F72, tests
+    `TestDeleteKeepsWhatReportsNeed`, `TestRestoreAfterTheDeleteLeavesThePhotoDown`
+    and `TestEraseRemovesKeptImages` in internal/janitor,
+    `TestRestoreLeavesTheFilesHiddenWhenTheRowStaysDown` in
+    internal/media, `TestMediaReportsNeed` and
+    `TestDismissKeepsADeletedAccountsPhotoDown` in internal/moderation,
+    `TestPrivacySaysWhatDeletingAnAccountDoes` in internal/site). Item 60
+    lists what is still left.
+
 ## Fixed (2026-12-05)
 
 1. **Repeated blocks lowered karma each time.** A block now counts only
@@ -511,6 +555,300 @@ Items keep their numbers from the lists below.
     "Undo it in Me, Blocked people." Fix: give the card block the same
     kept chat and Undo as Leave and block (`undo` on `block`).
 
+42. **A private chat still marks any name that is online as a mention**
+    (`richText` in `web/room/thread.js`). Room lines now mark only the
+    people in their room (finding F40), but a private chat gives no room,
+    so "@name" there is drawn as a mention for anyone online, though only
+    two people read it. Fix: in a private chat, mark only its two people.
+
+43. **The room box's repeat check uses the room shown when the page was
+    drawn** (``guarded(`room${state.roomId}`, ...)`` in
+    `web/room/shell.js`). Switching rooms in the Rooms sheet does not draw
+    the box again, so the same line sent in two rooms counts as a repeat,
+    and the page can answer "You already sent that" where the server,
+    which counts per room, would take it. Fix: read the room when the
+    line is sent.
+
+45. **Turning Hide my city off does not put the person back in their
+    city's room until they reconnect** (`UpdateUser` in
+    `internal/chat/presence.go`). Turning it on now takes them out at once
+    (finding F42). SPEC.md says so. Fix: on turning it off, open the
+    city's room again (`placeRoomsFor`), join it, and send `places`.
+    A tag added to the card waits for the next connect the same way,
+    while taking one off now leaves its room at once (finding F53). The
+    same fix works for it: open the tag's room (`tagRoomsFor`) outside
+    the hub lock, add it to the person's tag rooms, join it, and send
+    `places`.
+
+46. **The Lounge's title has no "38 here"** (`roomHead` in
+    `web/room/rooms.js`). The design wants "London lounge, 38 here"
+    (docs/design/tonight/README.md, Lounge). The page now knows who is in
+    each room (`web/core/roompeople.js`), so the count is the size of the
+    room on screen's list, or everyone online in the main room. It must
+    not be built from cards, which would count people who left the room.
+    Count yourself in: the list a joiner gets can leave them out, and
+    others who joined in the same second, until the next batch (finding
+    F55).
+
+47. **Tonight's "here now" counts people the list hides** (`hereCount` in
+    `web/room/tonight.js`). With no place, it counts every card, including
+    people set to "Nobody right now", whom the list leaves out. With a
+    place it counts by the city and country on cards, which is by design
+    (Tonight is about the city), but it is not the city room's count:
+    people who left the city room are counted. Fix: count the people the
+    first section shows.
+
+49. **Room calls come back plain after a restart** (`entryEvent` in
+    `internal/chat/images.go`). The room's history is loaded again from
+    the database, which keeps no `call` mark (nor `filtered`). SPEC.md
+    and docs/room-calls.md say so. Fix, if it matters: a `call` column on
+    messages.
+
+50. **Old accounts may already be called "any", "all", "everyone" or
+    "here"** (`isReserved` in `internal/user/model.go`). The new rule
+    (ENTRY-35) only stops new names. Such a name looks like a call in the
+    @ list and in lines that name the person. Nothing is faked, since the
+    page draws calls only from the server's mark, but it reads oddly.
+    Fix: find these accounts and ask them to pick a new name, or rename
+    them on their next sign-in.
+    The look-alike rule for I, l and 1 (finding F59) refuses more names,
+    such as `AII`, `OfficiaI` and `ALI`, and old accounts may have them
+    too. A member keeps such a name, since nothing checks it again after
+    sign-up. A guest removed after a day away signs up again, so a
+    returning guest with such a name is asked to pick another. Finding
+    F74 refuses a few more spellings of "official" the same way, such as
+    `Offic1aI` and `Drift_OffIciaI`.
+
+51. **Most of a room line's allocations are its frame** (`roomLineFrame`
+    in `internal/chat/protocol.go`). Of the 21 allocations of a plain
+    line, about 12 are the frame: each field is boxed into a `[]any`, and
+    `encoding/json` allocates again for each field by reflection. About 5
+    more are the repeat check (`lineShape`: `filter.Normalize`,
+    `strings.Fields`, `strings.Join`). A call adds 5 more, for its three
+    extra fields. Profile: docs/perf/data/room-calls.txt. Fix: write the
+    frame with `strconv.AppendUint` and a JSON string writer into a
+    buffer the hub reuses, and test it against `encode` for every kind
+    of text; measure with `BenchmarkRoomLineCalls`.
+
+52. **The Rooms sheet does not count a line that comes while it is
+    open** (`openRooms` in `web/room/rooms.js` draws the rows once). The
+    browser test `rooms: the Rooms sheet switches, leaves and joins a
+    room` races with it: it opens the sheet right after the other person
+    sends, without waiting for the line to arrive. It failed once in a
+    full run on 2026-12-07 ("never saw dialog[open] .room-row .room-new
+    with "1 new" (8000 ms)", step "a line in the tag room stays quiet and
+    is counted"), and passed in five runs on its own. Fix: redraw the
+    open sheet's counts when a line is kept (`keepLine`), and in the test
+    wait for the line to reach the page before opening the sheet.
+
+53. **The audit log calls an erased account's actions automatic**
+    (`actorName` in `web/desk/desk.js`; `mod_actions.actor_id` is `ON
+    DELETE SET NULL`). When an account is erased for good (a guest the
+    sweep removes, or a deleted account once `DELETED_ACCOUNT_DAYS` runs
+    out), its audit rows lose their actor, and the desk shows a missing
+    actor as "Drift, automatically". So a "Deleted account" row then reads
+    "By Drift, automatically", and so do the bans of a staff member who
+    was erased. It was the same before accounts were kept. Fix: store the
+    actor's name on each row when it is written, as `target_name` is, and
+    say "a former member" when the actor is gone.
+
+54. **A socket that connects during a delete can stay open**
+    (`Accounts.Delete` in `internal/janitor/accounts.go`, `register` in
+    `internal/chat`, `Resume` in `internal/auth/service.go`). The delete
+    revokes the token in the database first, then the hub ends what it
+    holds. A connection that passed `Resume` just before the commit and
+    registers just after `EndAccount` is not ended. The hub then holds
+    the account's row as it was before the delete, and `Resume` answers
+    anyone online from that copy. So until the socket drops, the old
+    token works again, for HTTP and for another connect, and the account
+    can still chat, knock and change its card. Uploads, letters, a new
+    password and Save my card check the table, so they are refused
+    (findings F60 and F61). Once the socket drops, the next request reads
+    the table and is refused. A ban and Logout have the same gap. Fix:
+    check the token version again when the hub registers a connection,
+    under the hub lock, or let the hub remember ended accounts for a
+    minute.
+
+55. **Create account and Save my card tell anyone that an email belongs
+    to a deleted account** (`explainTakenEmail` in
+    `internal/auth/account.go`). This is the owner's choice (decision D2
+    in docs/account-deletion.md): most people who see it deleted the
+    account themselves. The old words, "email already registered",
+    already said that an account has the email; the new ones also say it
+    was deleted. Fix, if it matters: say "This email is taken. If it is
+    yours, sign in." in both cases.
+
+56. **A restored account's old room lines come back after a restart**
+    (`Recent` in `internal/message/repository.go`). The delete takes the
+    account's lines out of each room's memory, and `Recent` skips the
+    lines of deleted accounts. After Keep my account, `Recent` takes them
+    again, so the next restart shows lines the room had already dropped.
+    They were public lines, so nothing private comes back, but it is odd.
+    Fix: hide the room lines (`hidden_at`) at the delete, which keeps them
+    for reports, and leave them hidden on a restore.
+
+57. **The evasion box does not say an account is deleted**
+    (`GET /admin/evasion` in `internal/moderation/handler.go`,
+    `evasionItem` in `web/desk/desk.js`). A deleted account that matches a banned device
+    is still listed under "Possible ban evasion", with no word that it is
+    switched off. Report cards say so (DESK-49). Fix: send `deleted_at`
+    with the rows and show "Deleted by its owner" there too.
+
+59. **A staff account whose two-step sign-in is not on yet still looks
+    and counts as staff** (`compactCard` in `internal/chat/protocol.go`,
+    `maybeAutoHide` and `AutoBan` in `internal/moderation/service.go`,
+    `Outranks` in `internal/user/model.go`). With `STAFF_TWO_STEP` on,
+    such an account has no staff powers: no staff routes, no `@all`, no
+    `@any` without limits, and no opening other people's images
+    (findings F56 and F57). But it keeps what shields staff. Its card
+    shows the staff badge, reports never hide its lines, it is never
+    banned on its own for using a banned person's device, and only an
+    admin can kick or ban a moderator. So someone with a stolen staff
+    password alone could chat with a badge people trust, and reports
+    could not stop them.
+    Fix: decide these by `auth.IsStaffReady` too (on the socket, the
+    `staffReady` worked out at connect). A new moderator would then be
+    like anyone else until they turn two-step on.
+
+60. **An image a delete kept for a report can outlive the report**
+    (`keepForReports` in `internal/janitor/accounts.go`, `restoreImage`
+    in `internal/moderation/service.go`). The delete keeps what an open
+    report still needs (item 58, finding F62). Once the moderators close
+    those reports, nothing clears it up. While the account stays deleted,
+    a dismissed report, or one acted on without removing the image
+    (Remove message, say), leaves the image, row and hidden files, until
+    the final erase, which never comes while `DELETED_ACCOUNT_DAYS` is 0.
+    After Keep my account, a dismissal brings back only the image the
+    report names: the original behind a reported blurred copy stays down,
+    so its owner cannot open it, and an image kept for a report on its
+    message stays down too. That keeps personal data no report needs, and
+    takes a cleared photo away from the people it was sent to. Fix: when
+    the last open report about such an image closes, delete it and its
+    linked rows and files if the owner is still deleted, or bring them
+    back with it if the owner kept the account. Or let the janitor delete
+    the hidden images of deleted accounts that
+    `moderation.MediaReportsNeed` no longer names. The retention job
+    (finding F64) leaves them alone too: it never deletes an image that is
+    taken down, so the moderators decide what happens to it.
+
+61. **The terms still say every image is deleted after the retention**
+    (section 6 of `terms` in `internal/site/legal.go`). A card photo is
+    kept while it is on the card, and an image sent again stays until
+    the retention after that send (finding F64). The privacy page and the
+    /anonymous-chat page now say so. The terms were left as they are: a
+    change to the terms means a new date and asking everyone to agree
+    again (their section 11, `user.TermsVersion`), which is the owner's
+    call. Fix: with the next change to the terms, write "Messages and
+    letters are deleted automatically after {retention}, and the photos,
+    voice notes and GIFs you send {retention} after you last sent them.
+    Your card photo stays while it is on your card.", and update the date
+    and `user.TermsVersion`.
+
+62. **A message that sends an old image again can lose its saved row**
+    (`PurgeMedia` in `internal/janitor/janitor.go`, `Writer` in
+    `internal/message/writer.go`). Messages are saved in the background,
+    up to 20 ms after they go out. The retention job keeps an old image
+    while a saved message from after the cutoff shows it, but it cannot
+    see a message still waiting in the writer's queue. The app always
+    uploads a photo afresh, but the API lets a person send one of their
+    own images again by `media_id`. If such a message names an image
+    older than the retention just as the job deletes it, the message
+    still reaches the other person, but its insert fails on the image's
+    foreign key and the writer drops the row, with an error in the log.
+    The other person then cannot report it ("message not found"). Fix: let
+    `Attach` refuse an image older than the retention minus an hour, so
+    no new message can name an image the job may delete; or let
+    `InsertBatch` store a missing image as NULL, as the foreign key does
+    when an image goes after its message.
+
+63. **A photo a moderator removed can be sent again by its owner**
+    (`Attach` and `AttachBlurred` in `internal/media/service.go`,
+    `RemoveMedia` in `internal/moderation/service.go`). Remove takes down
+    only the image it names, and bans its hash. A blurred copy carries
+    its original's hash, but removing the copy leaves the unblurred
+    original live. `Attach` checks only that the image is the sender's
+    and not taken down, and `AttachBlurred` makes a new copy after the
+    same check. Neither checks the hash ban: only uploads do. So the
+    owner can send the original again by `media_id`, unblurred, or a new
+    blurred copy of it. Someone else's earlier upload of the same file
+    can be sent again the same way. The app always uploads a photo
+    afresh, so this needs the API. It matters because the ban is meant to
+    stop the image coming back (SPEC: "the image's hash banned forever"),
+    for example a photo shared without consent. Fix: let `Attach` and
+    `AttachBlurred` refuse an image whose hash is banned (`IsHashBanned`,
+    one lookup per image sent); or let a removal with a hash ban take
+    down every image with that hash, the original included.
+
+64. **The final erase ends a ban that is still running** (`EraseDeleted`
+    in `internal/janitor/janitor.go`). Once `DELETED_ACCOUNT_DAYS` is set,
+    the janitor erases a deleted account that many days after the delete,
+    whatever its ban. The ban is a column of the row (`banned_until`), so
+    it goes with it, and the email and the name become free again. Only
+    the device marks (`banned_devices`) stay until the ban would have
+    ended, and a new browser gets past them. So someone banned, even for
+    good, who deleted their account can sign up again with the same email
+    and name once it is erased. Nothing is erased today, because the
+    setting is 0. It matters because moderators ban a deleted account so
+    it stays out (docs/account-deletion.md, decision 7). This is an open
+    owner and lawyer question (docs/account-deletion.md, "What is kept
+    after the final erase"), so no code was changed. Decide before the
+    setting is set. Fix, if a ban must outlive the erase: erase a banned
+    account only once its ban has ended (`deleted_at < ? AND (banned_until
+    IS NULL OR banned_until <= ?)`; `deleteWhere` then takes a list of
+    arguments), which keeps the whole row that long, for good with a
+    permanent ban; or keep only a keyed hash of its email, as device
+    signals are kept. Either way the privacy page must say so next to
+    `{keep_deleted}`, and a janitor store test must cover a banned deleted
+    account.
+
+65. **A guest can use the name of a member who is offline, a deleted
+    member too** (`screenedFreeName` and `Login` in
+    `internal/auth/service.go`). Sign-up refuses only names someone online
+    or briefly away answers to, and only the unique member name keeps a
+    member's name from new members. Signing in does not take the name
+    back from a guest (`claimName` runs only at sign-up). So a guest can
+    join as an offline or deleted member, with the same face, since faces
+    come from the name, and talk to the people they knew; when the member
+    signs in, or presses Keep my account, both are online under one name.
+    Owner decision 2 in docs/account-deletion.md says the name stays
+    taken; the words now say only what the code does (finding F67). Fix,
+    if members' names should be theirs: refuse a guest name whose key
+    belongs to a member (`member_key`, one indexed lookup at sign-up), or
+    sign out a guest using the name when the member signs in, as
+    `claimName` does for a new member. The first keeps every member's name
+    for as long as the account exists, so common names run out sooner.
+
+66. **A restore and an account delete that cross can leave a hidden file
+    with no row** (`Service.Restore` in `internal/media/service.go`,
+    `Accounts.Delete` in `internal/janitor/accounts.go`). To bring back an
+    image that reports took down, Restore moves its files back to the
+    served folder one by one, and then updates the row (finding F72). The
+    owner's Delete my account may delete the row at that moment. It then
+    deletes the files by name, folder by folder, also one by one. The two
+    can cross: the delete looks in the served folder before Restore moves
+    a file there, and in the hidden folder after Restore moved it out.
+    Restore then finds the row gone and hides the file again. The file
+    stays on disk with no row, and nothing ever deletes it. Nothing can
+    serve it either, since every read needs the row. It needs a
+    moderator's dismissal and the owner's delete within the same few
+    microseconds. Fix: a lock per file key in `media.Service`, taken by
+    Restore, Hide and the file delete, or a job that deletes files with no
+    row.
+
+67. **A place room can close between the connect and hello**
+    (`placeRoomsFor` in `internal/chat/places.go`, `register` in
+    `internal/chat/lifecycle.go`). The socket handler finds the person's
+    place and tag rooms open, then reads their room choices and upgrades
+    the socket before it registers. If the sweep closes one of those rooms
+    in that gap (nobody was in it for 10 minutes), hello leaves it out and
+    the server does not put the person in it. The room is still theirs
+    (`c.places`), so a join is let in once it opens again, but the page
+    does not know the room until the next connect. The gap is a few
+    milliseconds and the sweep runs once a minute, so this is rare, and it
+    was there before F75. Fix, if it matters: have `placeRoom` move an
+    empty room's `emptySince` to now when it hands the room out, so the
+    sweep waits.
+
 ## Checked and fine
 
 - The new `/admin/karma` endpoint is staff-only, and its ids are checked.
@@ -522,7 +860,8 @@ Items keep their numbers from the lists below.
   doing the same thing get the same score.
 - Every staff page and action needs a moderator or admin, nobody can act
   on someone of their own rank or above, and a role change reaches a live
-  connection at once.
+  connection at once. One part waits: a new moderator's room calls
+  (`@all`, and `@any` without limits) start at their next connect.
 - Sign-in: an unknown email takes as long as a wrong password, logins are
   limited by address and by email, and tokens must be signed and unexpired.
 - One report per person per item (the database enforces it), and a report
@@ -541,3 +880,7 @@ Items keep their numbers from the lists below.
   sends becomes HTML.
 - Database upgrades run in one transaction, so a failed one changes
   nothing.
+- The retention job (finding F64) does not keep the images in a report's
+  earlier lines, only the one the report is about. That is fine: the desk
+  shows earlier lines as text only (a photo without words shows as
+  "Photo"), so the moderators never see those images.

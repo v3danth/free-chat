@@ -1,0 +1,42 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/v3danth/free-chat/internal/janitor
+cpu: Apple M1
+idx_reports_open: no
+BenchmarkPurgeMediaFindsNothing-8   	      57	  20481338 ns/op	    1873 B/op	      40 allocs/op
+BenchmarkPurgeMediaFindsNothing-8   	      57	  20367537 ns/op	    1736 B/op	      39 allocs/op
+BenchmarkPurgeMediaFindsNothing-8   	      57	  20381697 ns/op	    1616 B/op	      39 allocs/op
+BenchmarkPurgeMediaFindsNothing-8   	      58	  20462792 ns/op	    1712 B/op	      39 allocs/op
+BenchmarkPurgeMediaFindsNothing-8   	      56	  20593103 ns/op	    1680 B/op	      39 allocs/op
+BenchmarkPurgeMediaFindsNothing-8   	      57	  20417376 ns/op	    1604 B/op	      39 allocs/op
+BenchmarkPurgeMediaFullBatch-8      	      44	  26629145 ns/op	  451467 B/op	   10097 allocs/op
+BenchmarkPurgeMediaFullBatch-8      	      44	  26936990 ns/op	  451349 B/op	   10097 allocs/op
+BenchmarkPurgeMediaFullBatch-8      	      43	  26551298 ns/op	  451082 B/op	   10096 allocs/op
+BenchmarkPurgeMediaFullBatch-8      	      44	  28206467 ns/op	  451144 B/op	   10096 allocs/op
+BenchmarkPurgeMediaFullBatch-8      	      43	  33093879 ns/op	  451290 B/op	   10096 allocs/op
+BenchmarkPurgeMediaFullBatch-8      	      43	  26765847 ns/op	  451188 B/op	   10096 allocs/op
+BenchmarkDeleteAccount-8            	      45	  26724342 ns/op	    6730 B/op	     189 allocs/op
+BenchmarkDeleteAccount-8            	      43	  26737678 ns/op	    6780 B/op	     189 allocs/op
+BenchmarkDeleteAccount-8            	      45	  26312508 ns/op	    6759 B/op	     189 allocs/op
+BenchmarkDeleteAccount-8            	      42	  28289494 ns/op	    6755 B/op	     189 allocs/op
+BenchmarkDeleteAccount-8            	      43	  27845501 ns/op	    6762 B/op	     189 allocs/op
+BenchmarkDeleteAccount-8            	      44	  27241535 ns/op	    6753 B/op	     189 allocs/op
+idx_reports_open: yes
+BenchmarkPurgeMediaFindsNothing-8   	      98	  11640479 ns/op	    1771 B/op	      39 allocs/op
+BenchmarkPurgeMediaFindsNothing-8   	      97	  11724789 ns/op	    1808 B/op	      39 allocs/op
+BenchmarkPurgeMediaFindsNothing-8   	      99	  11599232 ns/op	    1650 B/op	      39 allocs/op
+BenchmarkPurgeMediaFindsNothing-8   	      99	  11570750 ns/op	    1840 B/op	      40 allocs/op
+BenchmarkPurgeMediaFindsNothing-8   	      99	  11918370 ns/op	    1618 B/op	      39 allocs/op
+BenchmarkPurgeMediaFindsNothing-8   	     100	  11594707 ns/op	    1620 B/op	      39 allocs/op
+BenchmarkPurgeMediaFullBatch-8      	      64	  18140311 ns/op	  451933 B/op	   10097 allocs/op
+BenchmarkPurgeMediaFullBatch-8      	      66	  18173707 ns/op	  451770 B/op	   10096 allocs/op
+BenchmarkPurgeMediaFullBatch-8      	      67	  17948226 ns/op	  451843 B/op	   10097 allocs/op
+BenchmarkPurgeMediaFullBatch-8      	      64	  18930669 ns/op	  451659 B/op	   10096 allocs/op
+BenchmarkPurgeMediaFullBatch-8      	      66	  19158526 ns/op	  451796 B/op	   10096 allocs/op
+BenchmarkPurgeMediaFullBatch-8      	      66	  18614758 ns/op	  451684 B/op	   10096 allocs/op
+BenchmarkDeleteAccount-8            	    2932	    437711 ns/op	    6718 B/op	     189 allocs/op
+BenchmarkDeleteAccount-8            	    2944	    397817 ns/op	    6699 B/op	     189 allocs/op
+BenchmarkDeleteAccount-8            	    2814	    518404 ns/op	    6707 B/op	     189 allocs/op
+BenchmarkDeleteAccount-8            	    3032	    451301 ns/op	    6702 B/op	     189 allocs/op
+BenchmarkDeleteAccount-8            	    2756	    467140 ns/op	    6699 B/op	     189 allocs/op
+BenchmarkDeleteAccount-8            	    2762	    478411 ns/op	    6701 B/op	     189 allocs/op

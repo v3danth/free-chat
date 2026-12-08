@@ -73,6 +73,7 @@ func TestOverviewQueries(t *testing.T) {
 	member := exec(`INSERT INTO users (kind, name, name_key, gender, age, email, password_hash, country_code) VALUES ('member', 'm1', 'm1', 'other', 30, 'm1@example.com', 'x', 'IN')`)
 	guest := exec(`INSERT INTO users (kind, name, name_key, gender, age, country_code) VALUES ('guest', 'g1', 'g1', 'male', 20, 'IN')`)
 	exec(`INSERT INTO users (kind, name, name_key, gender, age, banned_until) VALUES ('guest', 'g2', 'g2', 'female', 22, datetime('now', '+1 day'))`)
+	exec(`INSERT INTO users (kind, name, name_key, gender, age, email, password_hash, country_code, deleted_at) VALUES ('member', 'm2', 'm2', 'other', 30, 'm2@example.com', 'x', 'GB', CURRENT_TIMESTAMP)`)
 
 	ids := &id.Generator{}
 	roomMsg := ids.Next()
@@ -87,7 +88,8 @@ func TestOverviewQueries(t *testing.T) {
 	if o.Now.Online != 3 {
 		t.Errorf("live snapshot not passed through: %+v", o.Now)
 	}
-	if p := o.People; p.Members != 1 || p.Guests24h != 2 || p.Members24h != 1 || p.Guests7d != 2 {
+	// m2 deleted their account: still a sign-up, no longer a member.
+	if p := o.People; p.Members != 1 || p.Guests24h != 2 || p.Members24h != 2 || p.Guests7d != 2 {
 		t.Errorf("people: %+v", p)
 	}
 	last := o.Messages.PerHour[23]

@@ -145,7 +145,7 @@ func (m *Memory) ListStaff(context.Context) ([]user.User, error) {
 	defer m.mu.Unlock()
 	var staff []user.User
 	for _, u := range m.byID {
-		if u.Role.AtLeast(user.RoleModerator) {
+		if u.Role.AtLeast(user.RoleModerator) && !u.IsDeleted() {
 			staff = append(staff, u)
 		}
 	}
@@ -165,7 +165,7 @@ func (m *Memory) UpgradeGuest(_ context.Context, id uint64, email, passwordHash 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	u, ok := m.byID[id]
-	if !ok || u.Kind != user.KindGuest {
+	if !ok || u.Kind != user.KindGuest || u.IsDeleted() {
 		return user.ErrNotFound
 	}
 	for other, existing := range m.byID {
@@ -188,13 +188,25 @@ func (m *Memory) SetPassword(_ context.Context, id uint64, passwordHash string) 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	u, ok := m.byID[id]
-	if !ok || u.Kind != user.KindMember {
+	if !ok || u.Kind != user.KindMember || u.IsDeleted() {
 		return user.ErrNotFound
 	}
 	u.PasswordHash = &passwordHash
 	u.TokenVersion++
 	m.byID[id] = u
 	return nil
+}
+
+// SetDeleted switches an account off (at is when) or back on (at is
+// nil), as janitor.Accounts does in the database; switching off ends its
+// sessions too.
+func (m *Memory) SetDeleted(id uint64, at *time.Time) error {
+	return m.update(id, func(u *user.User) {
+		u.DeletedAt = at
+		if at != nil {
+			u.TokenVersion++
+		}
+	})
 }
 
 // Delete simulates retention removing an account.

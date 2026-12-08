@@ -27,7 +27,7 @@ func serve(t *testing.T, cfg Config) func(path string) *httptest.ResponseRecorde
 
 var ldScript = regexp.MustCompile(`(?s)<script type="application/ld\+json">(.*?)</script>`)
 
-var placeholder = regexp.MustCompile(`\{(operator|contact|jurisdiction|retention)\}`)
+var placeholder = regexp.MustCompile(`\{(operator|contact|jurisdiction|retention|keep_deleted)\}`)
 
 func TestEveryPageRenders(t *testing.T) {
 	get := serve(t, Config{Operator: "Drift Ltd", Contact: "hello@drift.test", Jurisdiction: "England and Wales", Retention: 7 * 24 * time.Hour})
@@ -112,6 +112,78 @@ func TestPrivacySaysASimilarDeviceBanIsShort(t *testing.T) {
 		if !strings.Contains(item, want) {
 			t.Errorf("the device signals item does not say %q", want)
 		}
+	}
+}
+
+// Deleting an account switches it off, so its owner can bring it back,
+// rather than removing it (internal/janitor.Accounts). The page must say
+// what goes at once, what stays and how it comes back, and how long a
+// deleted account is kept as DELETED_ACCOUNT_DAYS says: not set yet while
+// it is 0 (docs/account-deletion.md). Only the unique member name keeps a
+// deleted member's name, so a guest can still use it (server-accounts F4).
+// Nothing erases a member who stops coming, so a member account is kept
+// until its owner deletes it or asks (tests-docs TD-2).
+func TestPrivacySaysWhatDeletingAnAccountDoes(t *testing.T) {
+	keepingSection := func(keep time.Duration) string {
+		t.Helper()
+		body := serve(t, Config{Retention: 24 * time.Hour, KeepDeleted: keep})("/privacy").Body.String()
+		start := strings.Index(body, "<h2>How long we keep it</h2>")
+		if start < 0 {
+			t.Fatal("the privacy page has no How long we keep it section")
+		}
+		section, _, _ := strings.Cut(body[start:], "</section>")
+		return section
+	}
+	unset := keepingSection(0)
+	for _, want := range []string{
+		"Member accounts: kept until you delete yours in Me (see A deleted account below) or ask us to.",
+		"switched off at once", "your photos, voice notes and letters (sent and received) are deleted at once",
+		"A photo or voice note that a report still needs is kept, hidden, for the moderators",
+		"signing in with your email and password brings it back", "If you forget your password, it cannot come back",
+		"No new member can take its name, and its email stays taken meanwhile.",
+		"is not set yet", "before Drift opens to the public",
+	} {
+		if !strings.Contains(unset, want) {
+			t.Errorf("How long we keep it does not say %q", want)
+		}
+	}
+	for _, stale := range []string{"kept until you ask us to delete yours", "kept while you use them", "Its name and email stay taken"} {
+		if strings.Contains(unset, stale) {
+			t.Errorf("How long we keep it still says %q", stale)
+		}
+	}
+	set := keepingSection(28 * 24 * time.Hour)
+	if !strings.Contains(set, "A deleted account is erased for good 28 days after it was deleted.") || strings.Contains(set, "not set yet") {
+		t.Error("with DELETED_ACCOUNT_DAYS=28 the page does not say 28 days")
+	}
+}
+
+// The privacy page said images are deleted after the retention, but for
+// members only the originals behind blurred photos were, so their other
+// photos, voice notes and GIFs stayed until the account was deleted
+// (server-accounts F5). The janitor now deletes every image nothing needs
+// once it was uploaded or last sent before the cutoff (internal/janitor,
+// PurgeMedia), and the page names what it keeps: the card photo, and what
+// a report still needs.
+func TestPrivacySaysHowLongImagesAreKept(t *testing.T) {
+	body := serve(t, Config{Retention: 24 * time.Hour})("/privacy").Body.String()
+	start := strings.Index(body, "<h2>How long we keep it</h2>")
+	if start < 0 {
+		t.Fatal("the privacy page has no How long we keep it section")
+	}
+	section, _, _ := strings.Cut(body[start:], "</section>")
+	for _, want := range []string{
+		"Messages and letters: deleted automatically after 1 day.",
+		"Photos, voice notes and GIFs: deleted automatically 1 day after they were uploaded or last sent, whichever is later.",
+		"Your card photo is kept while it is on your card",
+		"one that a report still needs is kept until the moderators decide",
+	} {
+		if !strings.Contains(section, want) {
+			t.Errorf("How long we keep it does not say %q", want)
+		}
+	}
+	if stale := "Messages, letters and images: deleted automatically after"; strings.Contains(section, stale) {
+		t.Errorf("How long we keep it still says %q", stale)
 	}
 }
 

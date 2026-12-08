@@ -39,6 +39,7 @@ It never touches a server you already run. It sets these on top of
 | `LETTER_DELAY=60` | the shortest the server allows, so a letter arrives during the run |
 | `REJOIN_GRACE=4` | a chat with someone who left ends in 4 seconds, not 10 minutes, so the leave tests do not time out. The name of someone whose connection dropped is held for the same 4 seconds, so a test that signs up with that name waits that long first |
 | `NAME_HOLD_AFTER=1` | a visit must last 1 second, not a minute, before a drop holds the name. The name tests wait for that second first (`stayForNameHold`), so a test that Leave or a kick frees the name has a held name to free |
+| `DELETED_ACCOUNT_DAYS=365` | the delete words name the days left to bring an account back, so the delete test can check them (ACCOUNT-12; the words at 0 are checked in `unit/words.test.mjs`). 365 is the longest the server allows: this server's janitor shares the dev database, and erases only accounts deleted over a year ago |
 
 Options:
 

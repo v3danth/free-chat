@@ -60,24 +60,103 @@ func cityRoomName(p geo.Place) string {
 }
 
 // placeRoomsFor is the place rooms for someone at p, the most specific
-// first (city, then country), opened if need be. hideCity leaves the city
-// room out: a person who hides their city is placed by country only. It
-// reads the database only for a place with no open room, outside the hub
-// lock.
-func (h *Hub) placeRoomsFor(ctx context.Context, p geo.Place, hideCity bool) []uint64 {
+// first (city, then country), opened if need be, and the city's among
+// them (0: none). hideCity leaves the city room out: a person who hides
+// their city is placed by country only. It reads the database only for a
+// place with no open room, outside the hub lock.
+func (h *Hub) placeRoomsFor(ctx context.Context, p geo.Place, hideCity bool) (ids []uint64, cityRoom uint64) {
 	if h.PlaceRooms == nil || p.Country == "" {
-		return nil
+		return nil, 0
 	}
-	ids := make([]uint64, 0, 2)
+	ids = make([]uint64, 0, 2)
 	if city := cityRoomName(p); city != "" && !hideCity {
-		if id, ok := h.placeRoom(ctx, p.Country+"/"+p.City, city); ok {
-			ids = append(ids, id)
+		if id, ok := h.placeRoom(ctx, cityPlace(p), city); ok {
+			ids, cityRoom = append(ids, id), id
 		}
 	}
 	if id, ok := h.placeRoom(ctx, p.Country, cmp.Or(p.CountryName, p.Country)); ok {
 		ids = append(ids, id)
 	}
+	return ids, cityRoom
+}
+
+// cityPlace is the place key of p's city room ("IN/Mumbai"); a country's
+// key is its code alone ("IN") and a tag's starts with "#" (tagPlace).
+func cityPlace(p geo.Place) string { return p.Country + "/" + p.City }
+
+// tagPlace is the place key of tag's room: "#" and the tag in lower case,
+// so "Music" and "music" share one.
+func tagPlace(tag string) string { return "#" + strings.ToLower(tag) }
+
+// tagRoom is the room for one tag on a person's card, with its place key
+// (tagPlace). The key says which tag the room is for even while the room
+// is closed, and so not in Hub.rooms: it opens again with the same id.
+type tagRoom struct {
+	id  uint64
+	key string
+}
+
+// tagRoomIDs is the ids of own, in order.
+func tagRoomIDs(own []tagRoom) []uint64 {
+	ids := make([]uint64, len(own))
+	for i, t := range own {
+		ids[i] = t.id
+	}
 	return ids
+}
+
+// leaveCityRoomLocked takes c out of its city's room once it hides its
+// city, and reports whether c had one. A hidden city places a person by
+// country only (placeRoomsFor). Staying in the room only people from that
+// city share would go on showing the city, through room_people, to
+// everyone in it until the next connect. The room stops being one c may
+// pick, so a join cannot bring it back, even when the room is closed now
+// and opens again later. The caller holds h.mu for writing.
+func (h *Hub) leaveCityRoomLocked(c *Client) bool {
+	if c.cityRoom == 0 {
+		return false
+	}
+	h.leaveLocked(c, c.cityRoom)
+	c.places = without(c.places, c.cityRoom)
+	c.cityRoom = 0
+	return true
+}
+
+// leaveDroppedTagRoomsLocked takes c out of the room of each tag taken off
+// its card since it connected, and reports whether there was one. Staying
+// in it would go on showing the tag, through room_people, to everyone
+// there. The room stops being one c may pick, as with the city. A tag put
+// on the card gets its room at the next connect: opening a room may read
+// the database, which must not happen under h.mu. The caller holds h.mu
+// for writing.
+func (h *Hub) leaveDroppedTagRoomsLocked(c *Client) bool {
+	keys := make([]string, 0, len(c.user.Profile.Tags))
+	for _, tag := range c.user.Profile.Tags {
+		keys = append(keys, tagPlace(tag))
+	}
+	dropped := func(t tagRoom) bool { return !slices.Contains(keys, t.key) }
+	if !slices.ContainsFunc(c.tagRooms, dropped) {
+		return false
+	}
+	for _, t := range c.tagRooms {
+		if dropped(t) {
+			h.leaveLocked(c, t.id)
+		}
+	}
+	c.tagRooms = slices.DeleteFunc(slices.Clone(c.tagRooms), dropped)
+	return true
+}
+
+// placesFrameLocked is the message that tells c its own rooms after they
+// changed during the visit: its places and its tag rooms, each list whole,
+// also the rooms the sweep has closed since, which are still c's. The
+// caller holds h.mu.
+func placesFrameLocked(c *Client) []byte {
+	return encode(placesEvent{
+		Type:     "places",
+		Places:   c.ownRoomViews(c.places),
+		TagRooms: c.ownRoomViews(tagRoomIDs(c.tagRooms)),
+	})
 }
 
 // placeRoom is the open room for place, opening it in the database first
@@ -127,12 +206,26 @@ func (h *Hub) firstRoomLocked(places []uint64) uint64 {
 	return rooms.Main
 }
 
-// placeViewsLocked names c's place rooms for hello. The caller holds h.mu.
-func (h *Hub) placeViewsLocked(places []uint64) []roomView {
-	views := make([]roomView, 0, len(places))
-	for _, id := range places {
+// ownRoomNamesLocked names c's place and tag rooms that are open, as c
+// registers, for Client.ownNames. The caller holds h.mu.
+func (h *Hub) ownRoomNamesLocked(c *Client) map[uint64]string {
+	names := make(map[uint64]string, len(c.places)+len(c.tagRooms))
+	for _, id := range slices.Concat(c.places, tagRoomIDs(c.tagRooms)) {
 		if r, ok := h.rooms[id]; ok {
-			views = append(views, roomView{ID: id, Name: r.name})
+			names[id] = r.name
+		}
+	}
+	return names
+}
+
+// ownRoomViews names ids, rooms of c's own, for hello and the places
+// frame, whether or not each is open now. A room that was not open when c
+// registered has no name and is left out: c was not put in it either.
+func (c *Client) ownRoomViews(ids []uint64) []roomView {
+	views := make([]roomView, 0, len(ids))
+	for _, id := range ids {
+		if name, ok := c.ownNames[id]; ok {
+			views = append(views, roomView{ID: id, Name: name})
 		}
 	}
 	return views
@@ -140,17 +233,18 @@ func (h *Hub) placeViewsLocked(places []uint64) []roomView {
 
 // tagRoomsFor is the room for each of tags, opened if need be. A card has
 // at most three tags (user.ParseTags), so a person is in six rooms at most.
-func (h *Hub) tagRoomsFor(ctx context.Context, tags []string) []uint64 {
+func (h *Hub) tagRoomsFor(ctx context.Context, tags []string) []tagRoom {
 	if h.PlaceRooms == nil {
 		return nil
 	}
-	ids := make([]uint64, 0, len(tags))
+	own := make([]tagRoom, 0, len(tags))
 	for _, tag := range tags {
-		if id, ok := h.placeRoom(ctx, "#"+strings.ToLower(tag), "#"+tag); ok {
-			ids = append(ids, id)
+		key := tagPlace(tag)
+		if id, ok := h.placeRoom(ctx, key, "#"+tag); ok {
+			own = append(own, tagRoom{id: id, key: key})
 		}
 	}
-	return ids
+	return own
 }
 
 // joinOwnRooms puts c in the main room, its place rooms and its tag rooms,

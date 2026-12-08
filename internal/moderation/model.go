@@ -48,6 +48,10 @@ type Report struct {
 	HandledBy    *uint64         `json:"handled_by,omitempty"`
 	HandledAt    *time.Time      `json:"handled_at,omitempty"`
 	CreatedAt    time.Time       `json:"created_at"`
+	// TargetDeletedAt is when the reported person deleted their account,
+	// if they did and have not brought it back: the desk says so, and
+	// offers only what still works on it, a ban.
+	TargetDeletedAt *time.Time `json:"target_deleted_at,omitempty"`
 }
 
 // Evidence is captured when a report is filed, so moderators see exactly
@@ -115,6 +119,10 @@ const (
 	ActOpenRoom      ActionKind = "open_room"
 	ActRenameRoom    ActionKind = "rename_room"
 	ActCloseRoom     ActionKind = "close_room"
+	// ActDeleteAccount and ActRestoreAccount are the owner's own: they
+	// deleted their account, or signed in to bring it back.
+	ActDeleteAccount  ActionKind = "delete_account"
+	ActRestoreAccount ActionKind = "restore_account"
 )
 
 // Action is one audit-log row. ActorID 0 means the system did it.

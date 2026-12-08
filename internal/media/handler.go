@@ -36,7 +36,7 @@ type RoutesConfig struct {
 }
 
 func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.IPResolver, cfg RoutesConfig) {
-	h := handler{svc: svc, cfg: cfg}
+	h := handler{svc: svc, cfg: cfg, isStaffReady: authSvc.IsStaffReady}
 	mux.Handle("POST /media/upload", authSvc.RequireBearer(ipOf, h.upload))
 	mux.Handle("POST /media/voice", authSvc.RequireBearer(ipOf, h.uploadVoice))
 	mux.Handle("POST /media/{id}/blurred", authSvc.RequireBearer(ipOf, h.blurred))
@@ -48,6 +48,10 @@ func Routes(mux *http.ServeMux, svc *Service, authSvc *auth.Service, ipOf httpx.
 type handler struct {
 	svc *Service
 	cfg RoutesConfig
+	// isStaffReady is the rule of every staff route
+	// (auth.Service.IsStaffReady). The image routes take any signed-in
+	// person, so staff powers here must ask it too.
+	isStaffReady func(context.Context, user.User) (bool, error)
 }
 
 func (h handler) upload(w http.ResponseWriter, r *http.Request, id auth.Identity) {
@@ -185,7 +189,14 @@ func (h handler) openOwn(w http.ResponseWriter, r *http.Request, id auth.Identit
 		httpx.Error(w, err)
 		return
 	}
-	served, m, err := h.svc.OpenOwn(r.Context(), viewerOf(id), mediaID, mediapath.Variant(r.PathValue("variant")), time.Now())
+	v := viewerOf(id)
+	// Opening anyone's image is a staff power: with STAFF_TWO_STEP, a
+	// password alone, before the second step is on, opens only one's own.
+	if v.Staff, err = h.isStaffReady(r.Context(), id.User); err != nil {
+		httpx.Error(w, err)
+		return
+	}
+	served, m, err := h.svc.OpenOwn(r.Context(), v, mediaID, mediapath.Variant(r.PathValue("variant")), time.Now())
 	if err != nil {
 		httpx.Error(w, err)
 		return
@@ -200,8 +211,10 @@ func (h handler) openOwn(w http.ResponseWriter, r *http.Request, id auth.Identit
 	writePrivate(w, served)
 }
 
+// viewerOf is id opening an image, with no staff powers: only openOwn
+// grants them, and only after asking isStaffReady.
 func viewerOf(id auth.Identity) Viewer {
-	return Viewer{ID: id.UserID, Name: id.Name, Staff: id.Role.AtLeast(user.RoleModerator)}
+	return Viewer{ID: id.UserID, Name: id.Name}
 }
 
 // writePrivate sends image bytes that must not outlive the page showing

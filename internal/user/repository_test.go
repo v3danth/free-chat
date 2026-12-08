@@ -101,3 +101,81 @@ func TestBansAndMutesKeepTheirTime(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A deleted account is kept: its row still reads (sign-in needs it to
+// bring the account back), its name and email stay taken, and it leaves
+// the staff list until its owner brings it back.
+func TestDeletedAccountsStayButLeaveTheStaffList(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	r := NewRepository(db)
+	mod, err := r.Create(ctx, member("mod_sam", "sam@example.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SetRole(ctx, mod.ID, RoleModerator); err != nil {
+		t.Fatal(err)
+	}
+	when := time.Date(2026, 12, 7, 9, 30, 0, 0, time.UTC)
+	if _, err := db.ExecContext(ctx, `UPDATE users SET deleted_at = ? WHERE id = ?`, when.Format(time.DateTime), mod.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.GetByEmail(ctx, "sam@example.com")
+	if err != nil || !got.IsDeleted() || !got.DeletedAt.Equal(when) {
+		t.Fatalf("GetByEmail = %+v, %v; want the row, deleted at %v", got.DeletedAt, err, when)
+	}
+	if _, err := r.Create(ctx, member("mod_sam", "new@example.com")); !errors.Is(err, ErrNameTaken) {
+		t.Fatalf("a deleted member's name: %v, want ErrNameTaken", err)
+	}
+	if _, err := r.Create(ctx, member("someone", "sam@example.com")); !errors.Is(err, ErrEmailTaken) {
+		t.Fatalf("a deleted member's email: %v, want ErrEmailTaken", err)
+	}
+	if staff, err := r.ListStaff(ctx); err != nil || len(staff) != 0 {
+		t.Fatalf("ListStaff = %+v, %v; a deleted moderator is not staff anyone can turn to", staff, err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE users SET deleted_at = NULL WHERE id = ?`, mod.ID); err != nil {
+		t.Fatal(err)
+	}
+	if staff, err := r.ListStaff(ctx); err != nil || len(staff) != 1 || staff[0].IsDeleted() {
+		t.Fatalf("ListStaff after the account came back = %+v, %v", staff, err)
+	}
+}
+
+// A new password or a saved card that reaches the database after the
+// account was deleted changes nothing: either would hand the switched-off
+// account a way back in other than Keep my account.
+func TestDeletedAccountsTakeNoNewPasswordOrEmail(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	r := NewRepository(db)
+	m, err := r.Create(ctx, member("asha", "asha@example.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := r.Create(ctx, guest("kit"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE users SET deleted_at = CURRENT_TIMESTAMP WHERE id IN (?, ?)`, m.ID, g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SetPassword(ctx, m.ID, "new-hash"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetPassword on a deleted member: %v, want ErrNotFound", err)
+	}
+	if err := r.UpgradeGuest(ctx, g.ID, "kit@example.com", "new-hash"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("UpgradeGuest on a deleted guest: %v, want ErrNotFound", err)
+	}
+	stored, err := r.GetByID(ctx, m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *stored.PasswordHash != "x" || stored.TokenVersion != 0 {
+		t.Errorf("the deleted member after SetPassword: password %q, token version %d; want both unchanged", *stored.PasswordHash, stored.TokenVersion)
+	}
+	if stored, err = r.GetByID(ctx, g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if stored.Kind != KindGuest || stored.Email != nil {
+		t.Errorf("the deleted guest after UpgradeGuest: kind %s, has an email %v; want a guest with none", stored.Kind, stored.Email != nil)
+	}
+}

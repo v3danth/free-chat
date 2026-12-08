@@ -99,9 +99,13 @@ type Deps struct {
 	// flood a peer with frames or the database with writes. Nil uses
 	// defaultCommandRate.
 	CommandLimiter *ratelimit.Limiter
-	Filter         *filter.Live
-	HistoryLimit   int
-	Letters        Letterbox
+	// AnyLimiter caps each person's @any, and RoomCallLimiter each room's
+	// highlighted lines (calls.go). Nil uses anyRate and roomCallRate.
+	AnyLimiter      *ratelimit.Limiter
+	RoomCallLimiter *ratelimit.Limiter
+	Filter          *filter.Live
+	HistoryLimit    int
+	Letters         Letterbox
 	// Choices saves the rooms people left or joined, so a restart keeps
 	// them; nil keeps them in memory only.
 	Choices ChoiceStore
@@ -124,6 +128,11 @@ type Deps struct {
 	// before the person blocked is told it ended. Zero uses
 	// defaultBlockUndo.
 	BlockUndo time.Duration
+	// KeepDeleted is how long a deleted account waits for its owner
+	// before the janitor erases it (DELETED_ACCOUNT_DAYS). hello sends it
+	// in days, so the page's delete words say by when the account can
+	// still come back; 0 never erases it.
+	KeepDeleted time.Duration
 	// Fanout writes every socket from one shared goroutine (fanout.go)
 	// instead of a writer goroutine each; FanoutMode picks io_uring or plain
 	// writes. If the sender cannot start, the hub logs why and uses a
@@ -186,6 +195,8 @@ type Hub struct {
 	// senderLag is the shared sender's Lag, which busy reads; nil without a
 	// sender. Tests replace it to look busy.
 	senderLag func() time.Duration
+	// callMu makes an @any's two limits one decision (spendAny).
+	callMu sync.Mutex
 
 	mu      sync.RWMutex
 	clients map[uint64]*Client
@@ -196,6 +207,12 @@ type Hub struct {
 	roomList []roomView
 	// placeRooms maps a place ("IN", "IN/Mumbai") to its open room.
 	placeRooms map[string]uint64
+	// changedRooms are the rooms with changes waiting in room.changes, each
+	// once, for the next flush (roompeople.go). idScratch is a list of user
+	// ids reused by every room list and change message, so building one
+	// allocates only the message. Both are used under mu for writing only.
+	changedRooms []*room
+	idScratch    []uint64
 	// choices are the rooms each person left or joined (choices.go).
 	choices map[uint64]roomChoice
 	doors   map[pair]*door
@@ -257,6 +274,12 @@ type nameHold struct {
 func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
 	if d.CommandLimiter == nil {
 		d.CommandLimiter = ratelimit.New(defaultCommandRate)
+	}
+	if d.AnyLimiter == nil {
+		d.AnyLimiter = ratelimit.New(anyRate)
+	}
+	if d.RoomCallLimiter == nil {
+		d.RoomCallLimiter = ratelimit.New(roomCallRate)
 	}
 	h := &Hub{
 		Deps:       d,
@@ -339,10 +362,16 @@ func (h *Hub) run(c *Client, cmd command) error {
 			return nil // everyone can always talk in the main room
 		}
 		h.mu.Lock()
-		h.leaveLocked(c, cmd.room)
-		h.rememberChoiceLocked(c.id(), cmd.room, false)
+		left := h.leaveLocked(c, cmd.room)
+		if left {
+			// Only a room c was in, and so may pick (join checks): a leave
+			// for a made-up id costs nothing, and the list stays short.
+			h.rememberChoiceLocked(c.id(), cmd.room, false)
+		}
 		h.mu.Unlock()
-		h.saveChoice(c.id(), cmd.room, false)
+		if left {
+			h.saveChoice(c.id(), cmd.room, false)
+		}
 		return nil
 	case hiddenCmd:
 		if c.fan != nil {

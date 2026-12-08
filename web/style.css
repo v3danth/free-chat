@@ -236,6 +236,8 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 .make-card [data-field="gender"]:has(.field-error) .chip { border-color: var(--error); }
 .make-card [data-field="agree"]:has(.field-error) input { outline: 2px solid var(--error); outline-offset: 1px; }
 .make-card .error-text.note:not(:empty) { color: var(--text-2); border-color: var(--line-2); }
+/* A note with a way forward (Keep my account) puts its button under the words. */
+.make-card .error-text:has(> .btn) { flex-direction: column; }
 .make-card .error-text:not(:empty) { display: flex; gap: 8px; align-items: flex-start; color: var(--error); border: 1px solid var(--error); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
 /* The tag ideas stay on one line and scroll sideways, so the card keeps
    its height and fits one screen. */
@@ -285,6 +287,10 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
   margin: 0 -10px; padding: 6px 10px; background: var(--amber-soft);
   box-shadow: inset 3px 0 0 var(--amber);
 }
+/* A line that called the room (@any, or staff's @all) is marked for
+   everyone in it with a cream edge. It comes before the rule below, so a
+   staff call reaching me still looks like a line aimed at me. */
+.line.call-any, .line.call-all { margin: 0 -10px; padding: 6px 10px; box-shadow: inset 3px 0 0 var(--text); }
 /* A line aimed at me must stand out from every halo, warm and cool alike,
    so it uses no hue at all: a lighter, raised band with a cream edge. The
    sender keeps their colour on the name and the face. */
@@ -340,6 +346,10 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 .mention-opt { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: none; border-radius: 10px; background: transparent; text-align: left; font-weight: 600; }
 .mention-opt small { margin-left: auto; color: var(--muted); font-weight: 400; font-size: 12px; flex: none; }
 .mention-opt[aria-selected="true"], .mention-opt:hover { background: var(--card); }
+/* A room call stands where a face would, as an "@" in a ring, and its hint
+   gives way on a narrow phone. */
+.mention-opt .call-at { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line-2); color: var(--text); }
+.mention-opt.call small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .pane.main { position: relative; }
 .jump { position: absolute; left: 50%; bottom: 88px; transform: translateX(-50%); height: 34px; padding: 0 14px; border-radius: 999px; border: none; background: var(--amber); color: var(--amber-ink); font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 6px 20px rgba(0,0,0,0.4); animation: rise 0.2s ease; z-index: 4; }

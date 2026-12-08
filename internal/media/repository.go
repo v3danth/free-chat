@@ -7,9 +7,12 @@ import (
 	"fmt"
 
 	"github.com/v3danth/free-chat/internal/database"
+	"github.com/v3danth/free-chat/internal/user"
 )
 
 type Repository interface {
+	// Create stores m; user.ErrNotFound when its owner is gone or has
+	// deleted the account.
 	Create(ctx context.Context, m Media) (Media, error)
 	GetByID(ctx context.Context, id uint64) (Media, error)
 	// GetShared is GetByID for an image opened through a message's ticket,
@@ -19,6 +22,8 @@ type Repository interface {
 	// MarkRemoved soft-deletes the row and returns it as it was.
 	MarkRemoved(ctx context.Context, id uint64) (Media, error)
 	// ClearRemoved undoes MarkRemoved, for an image restored after a hide.
+	// It changes nothing, and is user.ErrNotFound, when the image or its
+	// owner is gone, or while the owner's account is deleted.
 	ClearRemoved(ctx context.Context, id uint64) error
 	BanHash(ctx context.Context, sha []byte, actorID uint64) error
 	IsHashBanned(ctx context.Context, sha []byte) (bool, error)
@@ -37,11 +42,22 @@ func NewRepository(db *sql.DB) *SQLiteRepository {
 	return &SQLiteRepository{db: db, stmts: database.NewStmts(db)}
 }
 
+// Create checks the owner in the insert itself. An upload still running
+// when its owner deletes the account (a slow photo, a voice note being
+// encoded, a GIF being fetched) finishes after the delete took their
+// images, and must not leave one behind. SQLite runs one write at a time,
+// so the upload either lands before the delete, which then deletes it, or
+// is refused here, and store deletes its files.
 func (r *SQLiteRepository) Create(ctx context.Context, m Media) (Media, error) {
 	res, err := r.db.ExecContext(ctx, `
 		INSERT INTO media (owner_id, source_id, file_key, sha256, width, height, bytes, duration_ms)
-		VALUES (?, NULLIF(?, 0), ?, ?, ?, ?, ?, ?)`, m.OwnerID, m.SourceID, m.Key, m.SHA256, m.Width, m.Height, m.Bytes, m.DurationMS)
+		SELECT ?, NULLIF(?, 0), ?, ?, ?, ?, ?, ?
+		WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND deleted_at IS NULL)`,
+		m.OwnerID, m.SourceID, m.Key, m.SHA256, m.Width, m.Height, m.Bytes, m.DurationMS, m.OwnerID)
 	if err != nil {
+		return Media{}, err
+	}
+	if err := database.Changed(res, user.ErrNotFound); err != nil {
 		return Media{}, err
 	}
 	id, err := res.LastInsertId()
@@ -96,9 +112,14 @@ func (r *SQLiteRepository) MarkRemoved(ctx context.Context, id uint64) (Media, e
 	return m, err
 }
 
+// ClearRemoved checks the owner in the update itself, as Create does. A
+// dismissal reads the owner before it restores an image (moderation
+// restoreImage), so a delete can land in between; it must still leave the
+// image down.
 func (r *SQLiteRepository) ClearRemoved(ctx context.Context, id uint64) error {
-	_, err := r.db.ExecContext(ctx, `UPDATE media SET removed_at = NULL WHERE id = ?`, id)
-	return err
+	return database.ExecOne(ctx, r.db, user.ErrNotFound, `
+		UPDATE media SET removed_at = NULL
+		WHERE id = ? AND EXISTS (SELECT 1 FROM users u WHERE u.id = media.owner_id AND u.deleted_at IS NULL)`, id)
 }
 
 func (r *SQLiteRepository) BanHash(ctx context.Context, sha []byte, actorID uint64) error {

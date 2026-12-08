@@ -104,8 +104,9 @@ func (h *Hub) introduceLocked(c, peer *Client) {
 	}
 }
 
-// RunPresence sends the waiting presence changes every PresenceEvery
-// until ctx ends, then sends the last batch.
+// RunPresence sends the waiting presence changes, and then who came into
+// and went out of each room, every PresenceEvery until ctx ends, then
+// sends the last batch.
 func (h *Hub) RunPresence(ctx context.Context) {
 	if h.PresenceEvery <= 0 {
 		return
@@ -116,8 +117,10 @@ func (h *Hub) RunPresence(ctx context.Context) {
 		select {
 		case <-t.C:
 			h.flushPresence()
+			h.flushRoomPeople()
 		case <-ctx.Done():
 			h.flushPresence()
+			h.flushRoomPeople()
 			return
 		}
 	}
@@ -209,13 +212,20 @@ func presenceFor(c *Client, changes []presenceChange, frames [][]byte) []byte {
 }
 
 // UpdateUser refreshes a live connection from a freshly read user row,
-// after a profile edit or role change.
+// after a profile edit or role change. A city hidden or a tag taken off
+// the card takes its room away at once, and the page hears its own rooms
+// again, in one message when both change.
 func (h *Hub) UpdateUser(u user.User) {
 	h.mu.Lock()
 	c := h.clients[u.ID]
 	if c != nil {
 		c.user = u
 		c.refreshCardLocked()
+		city := u.Settings.HideCity && h.leaveCityRoomLocked(c)
+		tags := h.leaveDroppedTagRoomsLocked(c)
+		if city || tags {
+			c.deliver(placesFrameLocked(c))
+		}
 		h.peopleChangedLocked()
 	}
 	h.mu.Unlock()

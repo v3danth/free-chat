@@ -3,6 +3,7 @@ package media
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"log/slog"
 	"runtime"
@@ -12,6 +13,7 @@ import (
 	"github.com/v3danth/free-chat/internal/mediapath"
 	"github.com/v3danth/free-chat/internal/mediaticket"
 	"github.com/v3danth/free-chat/internal/ratelimit"
+	"github.com/v3danth/free-chat/internal/user"
 	"golang.org/x/sync/semaphore"
 )
 
@@ -381,7 +383,10 @@ func (s *Service) Hide(ctx context.Context, id uint64) (Media, error) {
 }
 
 // Restore brings back an image Hide took down; false if it was not hidden
-// (never reported enough, or already removed for good by a moderator).
+// (never reported enough, or already removed for good by a moderator), or
+// if its owner has deleted the account. The files move back before the
+// row changes, since the row decides what is served; when the row stays
+// down, the files are hidden again, so the two never disagree.
 func (s *Service) Restore(ctx context.Context, id uint64) (bool, error) {
 	m, err := s.repo.GetByID(ctx, id)
 	if err != nil {
@@ -391,7 +396,15 @@ func (s *Service) Restore(ctx context.Context, id uint64) (bool, error) {
 	if err != nil || !restored {
 		return false, err
 	}
-	return true, s.repo.ClearRemoved(ctx, id)
+	err = s.repo.ClearRemoved(ctx, id)
+	if err == nil {
+		return true, nil
+	}
+	hideErr := s.storage.Hide(m.Key)
+	if errors.Is(err, user.ErrNotFound) {
+		return false, hideErr
+	}
+	return false, errors.Join(err, hideErr)
 }
 
 // Remove takes an image down everywhere: the row is marked removed, the
@@ -412,6 +425,15 @@ func (s *Service) Remove(ctx context.Context, id, actorID uint64, banHash bool) 
 
 // DeleteFiles removes a key's files; used when the rows are already gone.
 func (s *Service) DeleteFiles(key string) { s.deleteFiles(key) }
+
+// HideFiles moves a key's files where nothing serves them, as Hide does,
+// for a row already taken down: an account delete keeps the images a
+// report still needs that way (internal/janitor).
+func (s *Service) HideFiles(key string) {
+	if err := s.storage.Hide(key); err != nil {
+		slog.Error("hide media files", "key", key, "err", err)
+	}
+}
 
 func (s *Service) deleteFiles(key string) {
 	if err := s.storage.DeleteAll(key); err != nil {

@@ -214,7 +214,10 @@ type chatEvent struct {
 	Image     *imageView `json:"image,omitempty"`
 	Timestamp int64      `json:"ts"`
 	Filtered  bool       `json:"filtered,omitempty"`
-	mediaID   uint64     // for moderation lookups; never serialized
+	// Call is what the server let the line ask of its room (calls.go):
+	// "any" highlights it, "all" pings everyone. Empty for a plain line.
+	Call    roomCall `json:"call,omitempty"`
+	mediaID uint64   // for moderation lookups; never serialized
 }
 
 type dmEvent struct {
@@ -239,6 +242,17 @@ type roomView struct {
 type roomsEvent struct {
 	Type  string     `json:"type"`
 	Rooms []roomView `json:"rooms"`
+}
+
+// placesEvent is a person's own rooms after they changed during the
+// visit: hiding the city takes its room away (leaveCityRoomLocked), and so
+// does taking a tag off the card (leaveDroppedTagRoomsLocked). Both lists
+// are always sent whole, with the own rooms the sweep has closed for now,
+// so the page needs no other state to follow them.
+type placesEvent struct {
+	Type     string     `json:"type"`
+	Places   []roomView `json:"places"`
+	TagRooms []roomView `json:"tag_rooms"`
 }
 
 type rateLimitView struct {
@@ -275,6 +289,15 @@ type helloEvent struct {
 	LetterTo []letterToView `json:"letter_to,omitempty"`
 	// Busy is when the first of Places with enough samples is busiest.
 	Busy *busyView `json:"busy,omitempty"`
+	// StaffReady says this connection may use staff powers
+	// (Client.staffReady), so the page offers @all only then. Left out
+	// for everyone else.
+	StaffReady bool `json:"staff_ready,omitempty"`
+	// KeepDeletedDays is how many days a deleted account waits for its
+	// owner before it is erased for good (Deps.KeepDeleted), so the
+	// page's delete words say by when signing in still brings it back.
+	// Left out at 0, which never erases it.
+	KeepDeletedDays int `json:"keep_deleted_days,omitempty"`
 }
 
 // letterToView is someone a letter may still go to after a chat ended,
@@ -522,15 +545,20 @@ func isEmptyField(v any) bool {
 }
 
 // roomLineFrame is a room line as it goes to everyone in the room: a JSON
-// array, ["c", id, room_id, sender_id, name, content, image, filtered],
-// with empty fields at the end left off. Every member gets every line, so
-// key names were multiplied by the room: as an object a line was 165 bytes
-// for 38 of text, as an array it is about 95. There is no time: the id
-// holds it (id.Time), and the browser reads it from there
+// array, ["c", id, room_id, sender_id, name, content, image, filtered,
+// call], with empty fields at the end left off. Every member gets every
+// line, so key names were multiplied by the room: as an object a line was
+// 165 bytes for 38 of text, as an array it is about 95. There is no time:
+// the id holds it (id.Time), and the browser reads it from there
 // (web/core/lines.js). History still sends whole objects; it goes once,
 // to one person.
 func roomLineFrame(ev chatEvent) []byte {
 	fields := []any{"c", ev.ID, ev.RoomID, ev.SenderID, ev.Name, ev.Content, ev.Image, ev.Filtered}
+	if ev.Call != "" {
+		// Only a marked line grows the list, so a plain one costs what it
+		// did before calls.
+		fields = append(fields, string(ev.Call))
+	}
 	last := len(fields)
 	for last > 5 && isEmptyField(fields[last-1]) {
 		last--

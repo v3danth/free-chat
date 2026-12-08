@@ -203,6 +203,8 @@ func run() error {
 	guards := entryGuards(ctx, cfg)
 	guards.TwoStep, guards.StaffTwoStep, guards.Switches = twoStep, cfg.StaffTwoStep, board
 	authSvc := auth.NewService(users, auth.NewTokens(cfg.JWTSecret), ipBans, hub, locator, words, guards, cfg.JWTSecret)
+	authSvc.Accounts = janitor.Accounts{Store: janitor.NewSQLiteStore(db), Files: mediaSvc, Live: hub}
+	authSvc.KeepDeleted = cfg.KeepDeleted
 	devices := device.NewRepository(db)
 	karmaStore := karma.NewStore(db)
 	karmaRec := karma.NewRecorder(karmaStore)
@@ -239,7 +241,7 @@ func run() error {
 	mux := http.NewServeMux()
 	if err := site.Routes(mux, site.Config{
 		PublicURL: cfg.PublicURL, Operator: cfg.SiteOperator, Contact: cfg.SiteContact,
-		Jurisdiction: cfg.SiteJurisdiction, Retention: cfg.Retention,
+		Jurisdiction: cfg.SiteJurisdiction, Retention: cfg.Retention, KeepDeleted: cfg.KeepDeleted,
 	}); err != nil {
 		return err
 	}
@@ -253,7 +255,7 @@ func run() error {
 	mux.HandleFunc("GET /faces", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "./web/faces.html") })
 	avatar.Routes(mux, cfg.AvatarStyle)
 	auth.Routes(mux, authSvc, ipOf)
-	auth.AccountRoutes(mux, authSvc, janitor.Accounts{Store: janitor.NewSQLiteStore(db), Files: mediaSvc, Live: hub}, ipOf)
+	auth.AccountRoutes(mux, authSvc, ipOf)
 	media.Routes(mux, mediaSvc, authSvc, ipOf, media.RoutesConfig{
 		MaxUpload: cfg.MediaMaxUploadSize, Views: hub, Audit: auditImageOpen(modStore), Switches: board,
 	})
@@ -281,7 +283,7 @@ func run() error {
 	admin.Routes(mux, adminSvc, authSvc, ipOf)
 
 	go janitor.Run(ctx, janitor.NewSQLiteStore(db), mediaSvc, hub, janitor.Config{
-		Retention: cfg.Retention, Interval: cfg.JanitorInterval,
+		Retention: cfg.Retention, Interval: cfg.JanitorInterval, KeepDeleted: cfg.KeepDeleted,
 	})
 
 	if cfg.PprofAddr != "" {
@@ -350,6 +352,7 @@ func newHub(ctx context.Context, cfg config.Config, roomStore *rooms.SQLiteStore
 		LetterDelay:   cfg.LetterDelay,
 		RejoinGrace:   cfg.RejoinGrace,
 		NameHoldAfter: cfg.NameHoldAfter,
+		KeepDeleted:   cfg.KeepDeleted,
 		Fanout:        cfg.SendMode != "goroutines",
 		FanoutMode:    fanoutModes[cfg.SendMode],
 		EpollReads:    cfg.EpollReads,

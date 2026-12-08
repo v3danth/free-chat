@@ -130,7 +130,10 @@ type harness struct {
 	// ends. A peer a test no longer mentions would otherwise be garbage
 	// collected, which closes its socket: the server then sees that
 	// person leave mid-test (TestGracePeriodsLeakNoGoroutines flaked on
-	// exactly that, about once in six full runs).
+	// exactly that, about once in six full runs). The harness itself is
+	// kept by its cleanup (closePeers): a test that stopped naming h once
+	// lost all its peers at once (TestFirstRoomNeedsFivePeople, about one
+	// run in 20 with -race).
 	peers []*peer
 }
 
@@ -143,10 +146,16 @@ func newHarness(t *testing.T) *harness {
 }
 
 // newHarnessWithGrace sets RejoinGrace, so a test can watch a grace period
-// end without waiting the default. Every visit is long enough to hold its
-// name (NameHoldAfter), so the name tests need not wait a minute first;
-// the tests of that minimum set their own (setNameHoldAfter).
+// end without waiting the default.
 func newHarnessWithGrace(t *testing.T, grace time.Duration) *harness {
+	return newHarnessWith(t, grace, auth.Guards{})
+}
+
+// newHarnessWith also takes the sign-in guards, for the tests of what
+// staff two-step holds back on the socket. Every visit is long enough to
+// hold its name (NameHoldAfter), so the name tests need not wait a minute
+// first; the tests of that minimum set their own (setNameHoldAfter).
+func newHarnessWith(t *testing.T, grace time.Duration, guards auth.Guards) *harness {
 	users := usertest.NewMemory()
 	words := filter.NewLive(filter.New(100, []filter.Rule{{Word: "darn", Action: filter.Mask}, {Word: "scam", Action: filter.Block}}))
 	writer := &memWriter{}
@@ -164,14 +173,26 @@ func newHarnessWithGrace(t *testing.T, grace time.Duration) *harness {
 		EpollReads: os.Getenv("DRIFT_TEST_SEND") != "", // on Linux the shared-sender runs read through epoll
 	}, []rooms.Room{{ID: rooms.Main, Slug: "main", Name: "Main Room"}},
 		map[uint64][]message.Entry{1: {{Message: seed}}})
-	authSvc := auth.NewService(users, auth.NewTokens("secret-secret-secret-secret-secret"), noBans{}, hub, geo.None{}, words, auth.Guards{}, "k")
+	authSvc := auth.NewService(users, auth.NewTokens("secret-secret-secret-secret-secret"), noBans{}, hub, geo.None{}, words, guards, "k")
+	authSvc.Accounts = deleteInMemory{users: users, hub: hub}
 
 	mux := http.NewServeMux()
 	Routes(mux, hub, authSvc, users, httpx.NewIPResolver(false, nil))
 	srv := httptest.NewServer(mux)
-	t.Cleanup(func() { hub.Close(); srv.Close() })
-	return &harness{t: t, hub: hub, auth: authSvc, users: users, writer: writer, letters: box,
+	h := &harness{t: t, hub: hub, auth: authSvc, users: users, writer: writer, letters: box,
 		wsURL: "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws?token="}
+	// Cleanups run in reverse: the server shuts down, then the peers'
+	// sockets close. Naming h here keeps it reachable until the test ends.
+	t.Cleanup(h.closePeers)
+	t.Cleanup(func() { hub.Close(); srv.Close() })
+	return h
+}
+
+// closePeers closes every peer's socket once the test is over.
+func (h *harness) closePeers() {
+	for _, p := range h.peers {
+		_ = p.conn.Close()
+	}
 }
 
 type peer struct {
@@ -269,13 +290,21 @@ func (p *peer) send(frame map[string]any) {
 	}
 }
 
-// expect skips frames until one of type typ arrives.
+// expect skips frames until one of type typ arrives. If none comes, it
+// names the frames it skipped: a flake that only said "i/o timeout" hid
+// that an error, or someone's leave, had come instead (TD-3, F50).
 func (p *peer) expect(typ string) map[string]any {
 	p.t.Helper()
+	var skipped []string
 	for {
-		if f := p.next(typ); f["type"] == typ {
+		f, err := p.read()
+		if err != nil {
+			p.t.Fatalf("waiting for %q, skipped %v: %v", typ, skipped, err)
+		}
+		if f["type"] == typ {
 			return f
 		}
+		skipped = append(skipped, frameLabel(f))
 	}
 }
 
@@ -283,22 +312,45 @@ func (p *peer) expect(typ string) map[string]any {
 // test is waiting for if none comes.
 func (p *peer) next(waitingFor string) map[string]any {
 	p.t.Helper()
+	f, err := p.read()
+	if err != nil {
+		p.t.Fatalf("waiting for %q: %v", waitingFor, err)
+	}
+	return f
+}
+
+// read is the next frame, or why none came within 3 seconds.
+func (p *peer) read() (map[string]any, error) {
 	if len(p.pending) == 0 {
 		if err := p.conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
-			p.t.Fatal(err)
+			return nil, err
 		}
 		_, msg, err := p.conn.ReadMessage()
 		if err != nil {
-			p.t.Fatalf("waiting for %q: %v", waitingFor, err)
+			return nil, err
 		}
 		p.pending = bytes.Split(msg, []byte{'\n'})
 	}
-	f, err := decodeFrame(p.pending[0])
-	if err != nil {
-		p.t.Fatalf("frame %q: %v", p.pending[0], err)
-	}
+	raw := p.pending[0]
 	p.pending = p.pending[1:]
-	return f
+	f, err := decodeFrame(raw)
+	if err != nil {
+		return nil, fmt.Errorf("frame %q: %w", raw, err)
+	}
+	return f, nil
+}
+
+// frameLabel names a skipped frame in a failure: its type, with an
+// error's code ("error FORBIDDEN") or a presence notice's event
+// ("presence leave").
+func frameLabel(f map[string]any) string {
+	switch f["type"] {
+	case "error":
+		return fmt.Sprint("error ", f["code"])
+	case "presence":
+		return fmt.Sprint("presence ", f["event"])
+	}
+	return fmt.Sprint(f["type"])
 }
 
 func (p *peer) expectError(code string) {
@@ -1154,13 +1206,24 @@ func TestUpgradeShowsOnTheCardAtOnce(t *testing.T) {
 	}
 }
 
-// removeFromMemory deletes accounts from the test users, as
-// janitor.Accounts deletes them from the database.
-type removeFromMemory struct{ users *usertest.Memory }
+// deleteInMemory switches accounts off in the test users and then ends
+// them in the hub, as janitor.Accounts does with the database.
+type deleteInMemory struct {
+	users *usertest.Memory
+	hub   *Hub
+}
 
-func (r removeFromMemory) Remove(_ context.Context, id uint64) error {
-	r.users.Delete(id)
+func (d deleteInMemory) Delete(_ context.Context, id uint64) error {
+	now := time.Now()
+	if err := d.users.SetDeleted(id, &now); err != nil {
+		return err
+	}
+	d.hub.EndAccount(id)
 	return nil
+}
+
+func (d deleteInMemory) Restore(_ context.Context, id uint64) error {
+	return d.users.SetDeleted(id, nil)
 }
 
 // Deleting an account ends the live session: everyone sees them leave and
@@ -1171,7 +1234,7 @@ func TestDeletedAccountLeaves(t *testing.T) {
 	ravi := h.join("ravi")
 	asha.expect("presence") // ravi arriving
 	u, _ := h.hub.OnlineUser(ravi.id)
-	if err := h.auth.DeleteAccount(context.Background(), auth.IdentityOf(u), "RAVI", removeFromMemory{h.users}); err != nil {
+	if err := h.auth.DeleteAccount(context.Background(), auth.IdentityOf(u), "RAVI"); err != nil {
 		t.Fatal(err)
 	}
 	for {

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -26,15 +27,18 @@ var (
 	errConfirmName   = apperr.New(apperr.Invalid, "type your name exactly to delete your account")
 )
 
-// AccountRemover deletes an account and everything that hangs off it
-// (janitor.Accounts): the row, its images on disk, its room lines.
-type AccountRemover interface {
-	Remove(ctx context.Context, userID uint64) error
+// Accounts switches an account off when its owner deletes it, and back on
+// when they sign in to keep it (janitor.Accounts).
+type Accounts interface {
+	// Delete switches the account off: its sessions end, its chats end
+	// for the other side, and its images and letters are deleted.
+	Delete(ctx context.Context, userID uint64) error
+	Restore(ctx context.Context, userID uint64) error
 }
 
-// AccountRoutes are the signed-in account calls. They sit beside Routes
-// because deleting needs the remover, which the sign-in calls do not.
-func AccountRoutes(mux *http.ServeMux, svc *Service, accounts AccountRemover, ipOf httpx.IPResolver) {
+// AccountRoutes are the signed-in account calls: saving a guest's card,
+// a new password, and deleting the account.
+func AccountRoutes(mux *http.ServeMux, svc *Service, ipOf httpx.IPResolver) {
 	mux.Handle("POST /auth/upgrade", svc.RequireBearer(ipOf, func(w http.ResponseWriter, r *http.Request, id Identity) {
 		in, err := decodeParsed(w, r, upgradeRequest.parse)
 		if err != nil {
@@ -69,12 +73,12 @@ func AccountRoutes(mux *http.ServeMux, svc *Service, accounts AccountRemover, ip
 			httpx.Error(w, err)
 			return
 		}
-		if err := svc.DeleteAccount(r.Context(), id, in.Name, accounts); err != nil {
+		if err := svc.DeleteAccount(r.Context(), id, in.Name); err != nil {
 			httpx.Error(w, err)
 			return
 		}
-		// Only once the account is gone: after a refusal, such as a
-		// mistyped name, the person is still signed in and using the cache.
+		// Only once the account is switched off: after a refusal, such as
+		// a mistyped name, the person is still signed in and using the cache.
 		httpx.ClearSiteCache(w)
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -162,7 +166,7 @@ func (s *Service) Upgrade(ctx context.Context, id Identity, in Upgrade, origin O
 		return user.User{}, err
 	}
 	if err := s.users.UpgradeGuest(ctx, id.UserID, in.Email, hash); err != nil {
-		return user.User{}, err
+		return user.User{}, s.explainTakenEmail(ctx, in.Email, err)
 	}
 	u, err := s.users.GetByID(ctx, id.UserID)
 	if err != nil {
@@ -218,20 +222,51 @@ func (s *Service) allowPasswordTry(u user.User) bool {
 	return s.loginsByEmail.Allow(bucket(s.HashIP("email:" + *u.Email)))
 }
 
-// DeleteAccount removes the signed-in account for good once the person
-// types their own name, so a tap by mistake or a borrowed phone cannot do
-// it. The live session ends first, so nothing new is written for an
-// account being removed; the name is free again once the row is gone.
-func (s *Service) DeleteAccount(ctx context.Context, id Identity, typedName string, accounts AccountRemover) error {
+// DeleteAccount switches the signed-in account off once the person types
+// their own name, so a tap by mistake or a borrowed phone cannot do it.
+// People change their minds, so the account is kept: signing in with its
+// email and password brings it back. Meanwhile its email stays taken and
+// no new member can take its name, though a guest can, as with any member
+// who is offline (docs/account-deletion.md).
+func (s *Service) DeleteAccount(ctx context.Context, id Identity, typedName string) error {
 	if !strings.EqualFold(strings.TrimSpace(typedName), id.Name) {
 		return errConfirmName
 	}
-	s.presence.SignOut(id.UserID)
-	if err := accounts.Remove(ctx, id.UserID); err != nil {
-		return fmt.Errorf("remove account %d: %w", id.UserID, err)
+	if err := s.Accounts.Delete(ctx, id.UserID); err != nil {
+		return fmt.Errorf("delete account %d: %w", id.UserID, err)
 	}
 	slog.Info("account deleted", "user", id.UserID)
 	return nil
+}
+
+// restore brings back u, which its owner deleted, and returns it as it
+// now is. Login calls it only after the password, a ban and a staff code
+// were checked, so only the owner can.
+func (s *Service) restore(ctx context.Context, u user.User) (user.User, error) {
+	if err := s.Accounts.Restore(ctx, u.ID); err != nil {
+		return user.User{}, fmt.Errorf("restore account %d: %w", u.ID, err)
+	}
+	slog.Info("account restored", "user", u.ID)
+	u.DeletedAt = nil
+	return u, nil
+}
+
+// explainTakenEmail tells someone whose email belongs to a deleted
+// account that signing in brings it back, rather than only that the
+// email is taken: most often they deleted it themselves and came back.
+// Any other error passes through.
+func (s *Service) explainTakenEmail(ctx context.Context, email string, err error) error {
+	if !errors.Is(err, user.ErrEmailTaken) {
+		return err
+	}
+	owner, lookupErr := s.users.GetByEmail(ctx, email)
+	switch {
+	case lookupErr == nil && owner.IsDeleted():
+		return ErrEmailDeleted
+	case lookupErr != nil && !errors.Is(lookupErr, user.ErrNotFound):
+		return fmt.Errorf("find the owner of a taken email: %w", lookupErr)
+	}
+	return err
 }
 
 // hashPassword is the one place passwords are hashed, so sign-up, upgrade

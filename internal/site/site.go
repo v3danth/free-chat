@@ -33,6 +33,9 @@ type Config struct {
 	Contact      string // an email address for legal and privacy requests
 	Jurisdiction string // whose law governs the terms
 	Retention    time.Duration
+	// KeepDeleted is how long a deleted account waits before it is erased
+	// for good (DELETED_ACCOUNT_DAYS); 0 never erases it.
+	KeepDeleted time.Duration
 }
 
 // Page is one public page.
@@ -116,6 +119,25 @@ func fixedFile(contentType string, body []byte) http.HandlerFunc {
 	}
 }
 
+// daysText is a duration in whole days, as the legal pages say it.
+func daysText(d time.Duration) string {
+	days := int(d / (24 * time.Hour))
+	if days == 1 {
+		return "1 day"
+	}
+	return strconv.Itoa(days) + " days"
+}
+
+// keepDeletedText says how long a deleted account is kept, from
+// DELETED_ACCOUNT_DAYS, so the privacy page never promises a limit the
+// server does not keep, nor hides one it does.
+func keepDeletedText(d time.Duration) string {
+	if d <= 0 {
+		return "How long a deleted account is kept before it is erased for good is not set yet. This page will say before Drift opens to the public."
+	}
+	return "A deleted account is erased for good " + daysText(d) + " after it was deleted. Until then, signing in brings it back."
+}
+
 // filled puts the operator's details into the legal text.
 func filled(pages []Page, cfg Config) []Page {
 	or := func(s string) string {
@@ -124,13 +146,9 @@ func filled(pages []Page, cfg Config) []Page {
 		}
 		return s
 	}
-	days := int(cfg.Retention / (24 * time.Hour))
-	retention := strconv.Itoa(days) + " days"
-	if days == 1 {
-		retention = "1 day"
-	}
 	rep := strings.NewReplacer("{operator}", or(cfg.Operator), "{contact}", or(cfg.Contact),
-		"{jurisdiction}", or(cfg.Jurisdiction), "{retention}", retention)
+		"{jurisdiction}", or(cfg.Jurisdiction), "{retention}", daysText(cfg.Retention),
+		"{keep_deleted}", keepDeletedText(cfg.KeepDeleted))
 	out := make([]Page, len(pages))
 	for i, p := range pages {
 		p.Lede = rep.Replace(p.Lede)

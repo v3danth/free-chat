@@ -34,3 +34,7 @@ export function dayLabel(unix, now = Date.now()) {
   if (isSameDay(unix * 1000, now - DAY_MS)) return 'yesterday';
   return `on ${new Date(unix * 1000).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}`;
 }
+
+// fullDate is the calendar day of an RFC 3339 time, year included, for
+// dates that may be months back (the day an account was deleted).
+export const fullDate = (iso) => new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });

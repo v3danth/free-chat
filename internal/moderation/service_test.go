@@ -509,6 +509,42 @@ func TestImageReportsNeedVisibilityAndOnlyHide(t *testing.T) {
 	}
 }
 
+// A photo a delete kept, taken down, for its open report stays down when
+// the report is dismissed while the account is still deleted: the delete
+// took the owner's photos, and the people they sent it to still hold its
+// ticket. Once the owner kept the account, a dismissal gives it back, as
+// for anyone.
+func TestDismissKeepsADeletedAccountsPhotoDown(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	owner := f.person(t, "owner", user.KindMember, user.RoleUser)
+	mod := f.person(t, "mod", user.KindMember, user.RoleModerator)
+	f.images.byID[5] = media.Media{ID: 5, OwnerID: owner.UserID, Key: "k5"}
+	f.images.hidden[5] = true // the delete took it down and kept it
+	deletedAt := time.Now()
+	if err := f.users.SetDeleted(owner.UserID, &deletedAt); err != nil {
+		t.Fatal(err)
+	}
+	f.store.reports = append(f.store.reports, Report{ID: 1, TargetType: TargetMedia, TargetID: 5, Status: StatusOpen})
+	if err := f.svc.Dismiss(ctx, mod, 1); err != nil {
+		t.Fatal(err)
+	}
+	if !f.images.hidden[5] {
+		t.Fatal("dismissing the report brought back a photo of a deleted account")
+	}
+
+	if err := f.users.SetDeleted(owner.UserID, nil); err != nil { // Keep my account
+		t.Fatal(err)
+	}
+	f.store.reports = append(f.store.reports, Report{ID: 2, TargetType: TargetMedia, TargetID: 5, Status: StatusOpen})
+	if err := f.svc.Dismiss(ctx, mod, 2); err != nil {
+		t.Fatal(err)
+	}
+	if f.images.hidden[5] {
+		t.Fatal("dismissing the report after Keep my account did not give the photo back")
+	}
+}
+
 func TestDismissRestoresAutoHiddenMessageButNotRemovedOnes(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()

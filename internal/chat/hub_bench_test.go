@@ -75,18 +75,26 @@ func fillRoom(b *testing.B, h *Hub, n int, stop <-chan struct{}) []*Client {
 	return clients
 }
 
+// wordLines are n room lines in room 1 that differ in a word, from
+// format with one %s. Lines that differ only in a number are one line to
+// the repeat check (lineShape), which mutes the sender within a few.
+func wordLines(format string, n int) []roomSendCmd {
+	cmds := make([]roomSendCmd, n)
+	for i := range cmds {
+		word := string([]byte{'a' + byte(i%26), 'a' + byte(i/26%26)})
+		cmds[i] = roomSendCmd{room: 1, content: fmt.Sprintf(format, word)}
+	}
+	return cmds
+}
+
 func BenchmarkRoomMessage(b *testing.B) {
 	for _, n := range []int{10, 100, 1000} {
 		b.Run(fmt.Sprintf("members=%d", n), func(b *testing.B) {
 			h, stop := benchHub(), make(chan struct{})
 			defer close(stop)
 			sender := fillRoom(b, h, n, stop)[0]
-			// Distinct lines, as people send: one line repeated would be
-			// muted as spam.
-			cmds := make([]roomSendCmd, 64)
-			for i := range cmds {
-				cmds[i] = roomSendCmd{room: 1, content: fmt.Sprintf("anyone else awake tonight? (%d)", i)}
-			}
+			// Distinct lines, as people send: repeats are muted as spam.
+			cmds := wordLines("anyone else awake tonight, %s?", 64)
 			b.ReportAllocs()
 			b.ResetTimer()
 			i := 0

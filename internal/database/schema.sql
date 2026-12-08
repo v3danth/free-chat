@@ -44,6 +44,9 @@ CREATE TABLE users (
     token_version  INTEGER NOT NULL DEFAULT 0,
     banned_until   DATETIME NULL,
     muted_until    DATETIME NULL,
+    -- When the owner deleted the account. The row is kept, switched off,
+    -- so signing in can bring it back (internal/janitor/accounts.go).
+    deleted_at     DATETIME NULL,
     -- HMAC of the client IP. Used only for IP bans. The raw IP is never stored.
     ip_hash        BLOB NULL,
     -- The terms version the user agreed to, and when. A later change to the
@@ -60,6 +63,8 @@ CREATE UNIQUE INDEX uniq_member_key ON users (member_key);
 CREATE INDEX idx_guest_sweep ON users (kind, last_seen_at);
 -- Claiming a guest name looks up older guests with that name.
 CREATE INDEX idx_guest_name ON users (kind, name_key);
+-- The janitor finds deleted accounts whose time to be erased has come.
+CREATE INDEX idx_users_deleted ON users (deleted_at) WHERE deleted_at IS NOT NULL;
 
 -- A room is made with is_live = 0 and turned on when ready.
 CREATE TABLE rooms (
@@ -183,16 +188,24 @@ CREATE TABLE reports (
 CREATE UNIQUE INDEX uniq_reporter_target ON reports (reporter_id, target_type, target_id);
 CREATE INDEX idx_reports_queue ON reports (status, id);
 CREATE INDEX idx_reports_target ON reports (target_type, target_id, status);
+-- Only the open reports. Reports are never deleted, and the janitor asks
+-- what the open ones need while it holds the write lock
+-- (moderation.MediaReportsNeed), so the closed ones must not slow that down.
+CREATE INDEX idx_reports_open ON reports (target_type, target_id) WHERE status = 'open';
 
--- A log of every moderation action. Rows are only added, never changed.
+-- A log of every moderation action. Rows are only added, never edited,
+-- with one exception: erasing an account for good blanks target_name on
+-- its own delete_account and restore_account rows (internal/janitor,
+-- deleteUsers). A deleted user's ids here become NULL.
 -- view_media: staff opened someone else's image. The room actions keep the
--- room id in target_id.
+-- room id in target_id. delete_account and restore_account are done by the
+-- account's owner, so the actor is the target.
 CREATE TABLE mod_actions (
     id             INTEGER PRIMARY KEY,
     actor_id       INTEGER NULL REFERENCES users (id) ON DELETE SET NULL,
     action         TEXT NOT NULL CHECK (action IN ('remove_message', 'remove_media', 'kick', 'mute', 'ban', 'unban', 'set_role',
                         'add_word', 'remove_word', 'dismiss_report', 'auto_hide', 'view_media', 'unmute',
-                        'open_room', 'rename_room', 'close_room', 'set_switch', 'reset_two_step')),
+                        'open_room', 'rename_room', 'close_room', 'set_switch', 'reset_two_step', 'delete_account', 'restore_account')),
     target_user_id INTEGER NULL REFERENCES users (id) ON DELETE SET NULL,
     target_name    TEXT NOT NULL DEFAULT '',
     target_id      INTEGER NULL,

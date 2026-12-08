@@ -114,10 +114,14 @@ func (h *Hub) unblock(c *Client, cmd unblockCmd) error {
 	peer := h.clients[target]
 	var visible bool
 	var cCard, pCard json.RawMessage
+	var shared []uint64
 	if peer != nil {
 		peer.blocked = theirs
 		visible = !blockedLocked(c, peer)
 		cCard, pCard = c.compact, peer.compact
+		if visible {
+			shared = sharedRoomsLocked(c, peer)
+		}
 	}
 	held := h.takeOwnHoldLocked(k, c.id())
 	kept := cmd.undo && visible && held.isFor(c, peer) && h.clients[c.id()] == c
@@ -137,6 +141,13 @@ func (h *Hub) unblock(c *Client, cmd unblockCmd) error {
 	if visible {
 		c.deliver(presenceFrame("join", target, pCard))
 		peer.deliver(presenceFrame("join", c.id(), cCard))
+		// The block hid each from the other in every room they share (the
+		// leave dropped them from the page's room lists, and no change
+		// about them came since), so each comes back in those rooms.
+		for _, rid := range shared {
+			c.deliver(oneChangeFrame(rid, target, true))
+			peer.deliver(oneChangeFrame(rid, c.id(), true))
+		}
 	}
 	return nil
 }
@@ -173,6 +184,19 @@ func (h *Hub) takeOwnHoldLocked(k pair, uid uint64) *heldDoor {
 		return nil
 	}
 	return h.takeHoldLocked(k)
+}
+
+// takeHoldsLocked removes every chat set aside by a Leave and block that
+// uid made or was the target of, stops their timers and returns them.
+// The caller holds h.mu.
+func (h *Hub) takeHoldsLocked(uid uint64) []*heldDoor {
+	var holds []*heldDoor
+	for k := range h.held {
+		if _, in := k.other(uid); in {
+			holds = append(holds, h.takeHoldLocked(k))
+		}
+	}
+	return holds
 }
 
 // endHold runs when held's Undo time is over: nobody took the block back,

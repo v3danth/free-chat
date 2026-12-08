@@ -142,13 +142,3 @@ export function openChat(peerId) {
   showChat(peerId);
   setTimeout(() => $('#dm-input')?.focus());
 }
-
-// mentionInRoom starts a room message addressed to name.
-export function mentionInRoom(name) {
-  if (state.view !== 'room') showView('room');
-  const input = $('#room-input');
-  if (!input) return;
-  const lead = input.value && !input.value.endsWith(' ') ? ' ' : '';
-  input.value += `${lead}@${name} `;
-  input.focus();
-}

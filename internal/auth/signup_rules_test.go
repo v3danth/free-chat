@@ -25,8 +25,9 @@ func newRulesServer(users *usertest.Memory) (*auth.Service, *http.ServeMux) {
 	guards := auth.Guards{EmailDomains: auth.NewEmailDomains(nil)}
 	svc := auth.NewService(users, auth.NewTokens(secret), fakeIPBans{}, fakePresence{}, fakeGeo{}, words, guards, secret)
 	mux := http.NewServeMux()
+	svc.Accounts = &fakeAccounts{users: users}
 	auth.Routes(mux, svc, httpx.NewIPResolver(false, nil))
-	auth.AccountRoutes(mux, svc, &fakeRemover{users: users}, httpx.NewIPResolver(false, nil))
+	auth.AccountRoutes(mux, svc, httpx.NewIPResolver(false, nil))
 	return svc, mux
 }
 

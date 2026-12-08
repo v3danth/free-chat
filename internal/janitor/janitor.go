@@ -1,6 +1,8 @@
-// Package janitor enforces retention: old messages and letters, guests who
-// left long ago (with their image files), and expired IP bans. It also
-// deletes the letters a ban failed to delete.
+// Package janitor enforces retention: old messages, letters and images,
+// guests who left long ago (with their image files), and expired IP bans. It also
+// deletes the letters a ban failed to delete, switches accounts off and
+// on for their owners (accounts.go), and erases deleted accounts for good
+// once their time is up.
 package janitor
 
 import (
@@ -8,6 +10,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/v3danth/free-chat/internal/database"
@@ -15,6 +18,7 @@ import (
 	"github.com/v3danth/free-chat/internal/id"
 	"github.com/v3danth/free-chat/internal/karma"
 	"github.com/v3danth/free-chat/internal/letters"
+	"github.com/v3danth/free-chat/internal/moderation"
 )
 
 const purgeBatch = 5000
@@ -25,6 +29,9 @@ type Store interface {
 	// ExpireGuests deletes guests last seen before cutoff and returns their
 	// ids and the file keys of their images, whose rows the delete cascades away.
 	ExpireGuests(ctx context.Context, cutoff time.Time, online []uint64) (guests []uint64, keys []string, err error)
+	// EraseDeleted erases for good the accounts deleted before cutoff, as
+	// ExpireGuests deletes guests, and returns their ids and image keys.
+	EraseDeleted(ctx context.Context, cutoff time.Time, online []uint64) (users []uint64, keys []string, err error)
 	PurgeExpiredIPBans(ctx context.Context) (int64, error)
 	// PurgeDevices forgets device signals not seen since cutoff, and device
 	// bans that have ended (internal/device).
@@ -38,9 +45,10 @@ type Store interface {
 	DropLettersFromBanned(ctx context.Context, now time.Time) (int64, error)
 	// PurgeViews forgets who opened view-once images in messages before cutoff.
 	PurgeViews(ctx context.Context, cutoff uint64) (int64, error)
-	// PurgeOriginals deletes unblurred originals made before cutoff, with
-	// their blurred copies, and returns every file key the delete removed.
-	PurgeOriginals(ctx context.Context, cutoff time.Time) ([]string, error)
+	// PurgeMedia deletes up to batch images, voice notes and GIFs made
+	// before cutoff that nothing still needs, oldest first, with their
+	// blurred copies, and returns every file key the delete removed.
+	PurgeMedia(ctx context.Context, cutoff time.Time, batch int) ([]string, error)
 }
 
 type Files interface {
@@ -57,11 +65,15 @@ type Live interface {
 type Config struct {
 	Retention time.Duration
 	Interval  time.Duration
+	// KeepDeleted is how long a deleted account waits for its owner to
+	// bring it back before the sweep erases it for good. 0 never erases
+	// it (DELETED_ACCOUNT_DAYS).
+	KeepDeleted time.Duration
 }
 
 // Run sweeps every cfg.Interval until ctx is cancelled.
 func Run(ctx context.Context, store Store, files Files, online Live, cfg Config) {
-	slog.Info("janitor started", "retention", cfg.Retention, "interval", cfg.Interval)
+	slog.Info("janitor started", "retention", cfg.Retention, "interval", cfg.Interval, "keep_deleted", cfg.KeepDeleted)
 	ticker := time.NewTicker(cfg.Interval)
 	defer ticker.Stop()
 	for {
@@ -69,15 +81,15 @@ func Run(ctx context.Context, store Store, files Files, online Live, cfg Config)
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			Sweep(ctx, store, files, online, cfg.Retention, time.Now())
+			Sweep(ctx, store, files, online, cfg, time.Now())
 		}
 	}
 }
 
-func Sweep(ctx context.Context, store Store, files Files, online Live, retention time.Duration, now time.Time) {
+func Sweep(ctx context.Context, store Store, files Files, online Live, cfg Config, now time.Time) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	cutoff := now.Add(-retention)
+	cutoff := now.Add(-cfg.Retention)
 
 	// Ids are time-ordered, so retention is a primary-key range delete,
 	// done in batches to keep each transaction small.
@@ -94,14 +106,16 @@ func Sweep(ctx context.Context, store Store, files Files, online Live, retention
 		}
 	}
 
-	guests, keys, err := store.ExpireGuests(ctx, cutoff, online.OnlineIDs())
+	here := online.OnlineIDs()
+	guests, keys, err := store.ExpireGuests(ctx, cutoff, here)
 	if err != nil {
 		slog.Error("janitor expire guests", "err", err)
 	}
-	for _, k := range keys {
+	erased, erasedKeys := eraseDeleted(ctx, store, cfg.KeepDeleted, now, here)
+	for _, k := range slices.Concat(keys, erasedKeys) {
 		files.DeleteFiles(k)
 	}
-	online.Forget(id.Floor(cutoff), guests)
+	online.Forget(id.Floor(cutoff), slices.Concat(guests, erased))
 
 	if _, err := store.PurgeExpiredIPBans(ctx); err != nil {
 		slog.Error("janitor purge ip bans", "err", err)
@@ -122,46 +136,54 @@ func Sweep(ctx context.Context, store Store, files Files, online Live, retention
 	if _, err := store.PurgeViews(ctx, id.Floor(cutoff)); err != nil {
 		slog.Error("janitor purge views", "err", err)
 	}
-	// Originals behind blurred photos are the most sensitive files on disk
-	// (they are stored unencrypted), so they never outlive the retention.
-	originals, err := store.PurgeOriginals(ctx, cutoff)
+	images := purgeMedia(ctx, store, files, cutoff)
+	if purged > 0 || len(keys) > 0 || images > 0 || bannedLetters > 0 || len(erased) > 0 {
+		slog.Info("janitor purged", "messages", purged, "guest_images", len(keys), "images", images,
+			"letters_from_banned", bannedLetters, "deleted_accounts_erased", len(erased))
+	}
+}
+
+// mediaBatch caps the images one purge transaction deletes, as purgeBatch
+// does for messages; each takes its blurred copies with it.
+const mediaBatch = 1000
+
+// purgeMedia deletes the old images nothing needs, in batches, and their
+// files after each batch commits. Without it a member's photos and voice
+// notes stayed until the account went (a guest's go with the guest), and
+// the privacy page promises they go after the retention. It returns how
+// many images it deleted, blurred copies included.
+func purgeMedia(ctx context.Context, store Store, files Files, cutoff time.Time) int {
+	var deleted int
+	for {
+		keys, err := store.PurgeMedia(ctx, cutoff, mediaBatch)
+		if err != nil {
+			slog.Error("janitor purge media", "err", err)
+			return deleted
+		}
+		for _, k := range keys {
+			files.DeleteFiles(k)
+		}
+		deleted += len(keys)
+		// Each image deleted brings its own key, so fewer keys than a
+		// batch means none was left.
+		if len(keys) < mediaBatch {
+			return deleted
+		}
+	}
+}
+
+// eraseDeleted erases the accounts deleted more than keep ago and returns
+// their ids and image keys. With keep 0 it erases none: every deleted
+// account waits for its owner.
+func eraseDeleted(ctx context.Context, store Store, keep time.Duration, now time.Time, online []uint64) ([]uint64, []string) {
+	if keep <= 0 {
+		return nil, nil
+	}
+	users, keys, err := store.EraseDeleted(ctx, now.Add(-keep), online)
 	if err != nil {
-		slog.Error("janitor purge originals", "err", err)
+		slog.Error("janitor erase deleted accounts", "err", err)
 	}
-	for _, k := range originals {
-		files.DeleteFiles(k)
-	}
-	if purged > 0 || len(keys) > 0 || len(originals) > 0 || bannedLetters > 0 {
-		slog.Info("janitor purged", "messages", purged, "guest_images", len(keys), "blurred_originals", len(originals),
-			"letters_from_banned", bannedLetters)
-	}
-}
-
-// UserStore deletes one account (SQLiteStore).
-type UserStore interface {
-	DeleteUser(ctx context.Context, userID uint64) (keys []string, err error)
-}
-
-// Accounts removes an account at its owner's request (auth.AccountRemover)
-// the way the sweep removes a guest who left long ago: the row and all
-// that cascades from it, the image files, and their lines in the rooms'
-// in-memory history.
-type Accounts struct {
-	Store UserStore
-	Files Files
-	Live  Live
-}
-
-func (a Accounts) Remove(ctx context.Context, userID uint64) error {
-	keys, err := a.Store.DeleteUser(ctx, userID)
-	if err != nil {
-		return fmt.Errorf("delete user %d: %w", userID, err)
-	}
-	for _, k := range keys {
-		a.Files.DeleteFiles(k)
-	}
-	a.Live.Forget(0, []uint64{userID})
-	return nil
+	return users, keys
 }
 
 // SQLiteStore implements Store.
@@ -175,57 +197,63 @@ func (s *SQLiteStore) PurgeMessages(ctx context.Context, cutoff uint64, batch in
 	return database.Affected(s.db.ExecContext(ctx, `DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE id < ? ORDER BY id LIMIT ?)`, cutoff, batch))
 }
 
-// ExpireGuests finds guests gone past cutoff and deletes them with
-// deleteUsers, in one transaction.
+// ExpireGuests deletes guests gone past cutoff.
 func (s *SQLiteStore) ExpireGuests(ctx context.Context, cutoff time.Time, online []uint64) ([]uint64, []string, error) {
+	return s.deleteWhere(ctx, `kind = 'guest' AND last_seen_at < ?`, cutoff, online)
+}
+
+// EraseDeleted erases accounts deleted before cutoff. A deleted account
+// cannot sign in, but one is left alone while online, as a guest is: a
+// socket that connected as the account was deleted would otherwise
+// outlive its row.
+func (s *SQLiteStore) EraseDeleted(ctx context.Context, cutoff time.Time, online []uint64) ([]uint64, []string, error) {
+	return s.deleteWhere(ctx, `deleted_at < ?`, cutoff, online)
+}
+
+// deleteWhere finds up to 1000 users who match cond, whose one argument is
+// cutoff, leaves out those online, and deletes the rest with deleteUsers,
+// in one transaction. It returns their ids and image keys.
+func (s *SQLiteStore) deleteWhere(ctx context.Context, cond string, cutoff time.Time, online []uint64) ([]uint64, []string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer tx.Rollback()
 
-	query := `SELECT id FROM users WHERE kind = 'guest' AND last_seen_at < ?`
+	query := `SELECT id FROM users WHERE ` + cond
 	args := []any{database.Time(cutoff)}
 	if len(online) > 0 {
 		in, ids := database.In(online)
 		query += ` AND id NOT IN ` + in
 		args = append(args, ids...)
 	}
-	guests, err := database.Collect[uint64](ctx, tx, query+` LIMIT 1000`, args...)
-	if err != nil || len(guests) == 0 {
+	users, err := database.Collect[uint64](ctx, tx, query+` LIMIT 1000`, args...)
+	if err != nil || len(users) == 0 {
 		return nil, nil, err
 	}
 
-	keys, err := deleteUsers(ctx, tx, guests)
+	keys, err := deleteUsers(ctx, tx, users)
 	if err != nil {
 		return nil, nil, err
 	}
-	return guests, keys, tx.Commit()
-}
-
-// DeleteUser deletes one account, as ExpireGuests deletes old guests, and
-// returns the file keys of its images.
-func (s *SQLiteStore) DeleteUser(ctx context.Context, userID uint64) ([]string, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
-	keys, err := deleteUsers(ctx, tx, []uint64{userID})
-	if err != nil {
-		return nil, err
-	}
-	return keys, tx.Commit()
+	return users, keys, tx.Commit()
 }
 
 // deleteUsers reads the image keys of users and deletes the users inside
 // tx, which holds the write lock from the start, so no key is lost to the
-// cascade that takes their media rows, messages, letters and blocks.
+// cascade that takes their media rows, messages, letters and blocks. The
+// audit rows of their own deletes and restores lose the name too, since
+// an erase is for good; bans and other moderation rows keep it, to keep
+// Drift safe (docs/account-deletion.md).
 func deleteUsers(ctx context.Context, tx *sql.Tx, users []uint64) ([]string, error) {
 	in, ids := database.In(users)
 	keys, err := database.Collect[string](ctx, tx, `SELECT file_key FROM media WHERE owner_id IN `+in, ids...)
 	if err != nil {
 		return nil, fmt.Errorf("read image keys: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE mod_actions SET target_name = '' WHERE action IN (?, ?) AND target_user_id IN `+in,
+		append([]any{moderation.ActDeleteAccount, moderation.ActRestoreAccount}, ids...)...); err != nil {
+		return nil, fmt.Errorf("forget names in the audit log: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id IN `+in, ids...); err != nil {
 		return nil, fmt.Errorf("delete users: %w", err)
@@ -245,32 +273,62 @@ func (s *SQLiteStore) PurgeViews(ctx context.Context, cutoff uint64) (int64, err
 	return database.Affected(s.db.ExecContext(ctx, `DELETE FROM message_views WHERE message_id < ?`, cutoff))
 }
 
-// PurgeOriginals reads the keys and deletes in one transaction, which
-// holds the write lock from the start, so no key is lost to the cascade onto blurred copies. An
-// original someone still uses as their profile photo is kept.
-func (s *SQLiteStore) PurgeOriginals(ctx context.Context, cutoff time.Time) ([]string, error) {
+// unneededMedia is SQL for up to ?3 images made before ?1 that nothing
+// still needs, oldest first. An image is still needed when:
+//   - it is taken down: the moderators decide what happens to it;
+//   - an open report needs it (moderation.MediaReportsNeed);
+//   - it, or a blurred copy of it, was made from ?1 on, is a card photo,
+//     or is in a message from ?2 on (the first message id at ?1).
+//
+// Copies count because deleting an original deletes its copies, and
+// messages because an image can be sent again, so an old image can be in
+// a new message. A copy taken down does not keep its original: only a
+// moderator's Remove takes a copy down without its original, and it
+// already deleted the copy's files, while the unblurred original is the
+// most sensitive file on disk.
+const unneededMedia = `
+	SELECT m.id FROM media m
+	WHERE m.created_at < ?1 AND m.removed_at IS NULL
+	  AND m.id NOT IN (` + moderation.MediaReportsNeed + `)
+	  AND NOT EXISTS (
+		SELECT 1 FROM media f
+		WHERE (f.id = m.id OR f.source_id = m.id)
+		  AND (f.created_at >= ?1
+		    OR EXISTS (SELECT 1 FROM users u WHERE u.photo_media_id = f.id)
+		    OR EXISTS (SELECT 1 FROM messages s WHERE s.media_id = f.id AND s.id >= ?2)))
+	ORDER BY m.id
+	LIMIT ?3`
+
+// PurgeMedia picks the images, reads their keys and deletes them in one
+// transaction, which holds the write lock from the start. So no key is
+// lost to the cascade onto blurred copies, and nothing can come to need
+// an image between the pick and the delete: a card photo, a saved message
+// and a report all arrive by writes. The pick reads every image row; on a
+// busy server's database (20,000 card photos among 50,000 images, and
+// 200,000 closed reports) it holds the lock 12 ms, and a full batch 18 ms,
+// once a sweep (BenchmarkPurgeMediaFindsNothing, BenchmarkPurgeMediaFullBatch,
+// M1).
+func (s *SQLiteStore) PurgeMedia(ctx context.Context, cutoff time.Time, batch int) ([]string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
 
-	originals, err := database.Collect[uint64](ctx, tx, `
-		SELECT DISTINCT o.id FROM media o
-		JOIN media b ON b.source_id = o.id
-		WHERE o.created_at < ? AND NOT EXISTS (SELECT 1 FROM users u WHERE u.photo_media_id = o.id)
-		LIMIT 1000`, database.Time(cutoff))
-	if err != nil || len(originals) == 0 {
-		return nil, err
-	}
-	in, ids := database.In(originals)
-	keys, err := database.Collect[string](ctx, tx,
-		`SELECT file_key FROM media WHERE id IN `+in+` OR source_id IN `+in+``, append(ids, ids...)...)
+	images, err := database.Collect[uint64](ctx, tx, unneededMedia, database.Time(cutoff), id.Floor(cutoff), batch)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("pick images: %w", err)
+	}
+	if len(images) == 0 {
+		return nil, nil
+	}
+	in, ids := database.In(images)
+	keys, err := database.Collect[string](ctx, tx, `SELECT file_key FROM media WHERE id IN `+in+` OR source_id IN `+in, append(ids, ids...)...)
+	if err != nil {
+		return nil, fmt.Errorf("read image keys: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM media WHERE id IN `+in, ids...); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("delete images: %w", err)
 	}
 	return keys, tx.Commit()
 }

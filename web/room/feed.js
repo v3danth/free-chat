@@ -28,7 +28,10 @@ function feedLine(ev, prev, atMe = isAtMe(ev)) {
   if (!mine) acts.append(h('button', { class: 'icon-btn bare', type: 'button', title: t('report'), 'aria-label': t('report'), onclick: () => openReport('message', ev.id) }, icon('flag', 16)));
   if (isStaff()) acts.append(h('button', { class: 'icon-btn bare', type: 'button', title: t('remove'), 'aria-label': t('remove'), onclick: () => removeMessage(ev.id) }, icon('trash', 16)));
 
-  const marks = `${mine && FEATURES.myLines ? ' mine' : ''}${atMe && FEATURES.mentionLines ? ' at-me' : ''}`;
+  // call is the server's mark on a line that called the room (@any, or
+  // staff's @all): it is highlighted for everyone in the room.
+  const call = ev.call || '';
+  const marks = `${mine && FEATURES.myLines ? ' mine' : ''}${atMe && FEATURES.mentionLines ? ' at-me' : ''}${call ? ` call-${call}` : ''}`;
   return h('div', { class: `line${cont ? ' cont' : ''}${marks}`, 'data-id': ev.id, 'data-halo': messageHalo(person) },
     cont ? h('span', { class: 'avatar-gap', title: clock(ev.ts) }) : avatar(person, 32),
     h('div', { class: 'body' },
@@ -38,7 +41,7 @@ function feedLine(ev, prev, atMe = isAtMe(ev)) {
         person.age ? ` · ${genderAge(person)}` : '',
         ` · ${clock(ev.ts)}`,
         ev.filtered ? h('span', { class: 'filtered-tag' }, ` · ${t('filtered')}`) : null),
-      ev.content ? h('span', { class: 'text' }, richText(ev.content)) : null,
+      ev.content ? h('span', { class: 'text' }, richText(ev.content, ev.room_id, call)) : null,
       ev.image ? attachment(ev.image, { id: ev.id, mine, veil: !mine, onReport: mine ? null : () => openPhotoReport(ev.image, ev.id) }) : null),
     acts.children.length ? acts : null);
 }

@@ -55,6 +55,37 @@ func (f *fakeChoices) Save(_ context.Context, uid, rid uint64, joined bool) erro
 	return nil
 }
 
+// A leave is remembered only when it took the person out of a room. A
+// leave for a made-up id, or for another place's room, used to grow their
+// list of left rooms with no end: in memory, copied whole under the hub's
+// lock on each leave, with a write to room_choices each time.
+func TestLeavesOfRoomsOneIsNotInAreNotRemembered(t *testing.T) {
+	store := &fakeChoices{}
+	h := NewHub(Deps{Choices: store}, nil, nil)
+	roomOf(h, 5, "IN/Delhi") // another city's room
+	roomOf(h, 6, "IN")
+	c := bareClient(42)
+	c.places = []uint64{6}
+	h.clients[42] = c
+	if err := h.join(c, 6); err != nil {
+		t.Fatal(err)
+	}
+	for _, rid := range []uint64{5, 999, 1 << 40} {
+		if err := h.run(c, leaveCmd{room: rid}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rc, kept := h.choices[42]; kept || len(store.saved) != 0 {
+		t.Fatalf("kept %+v and saved %v for rooms the person was not in", rc, store.saved)
+	}
+	if err := h.run(c, leaveCmd{room: 6}); err != nil {
+		t.Fatal(err)
+	}
+	if left := h.choices[42].left; !slices.Equal(left, []uint64{6}) || !slices.Equal(store.saved, []string{"42 6 false"}) {
+		t.Fatalf("leaving the country room kept %v and saved %v", left, store.saved)
+	}
+}
+
 // After a restart memory is empty: the saved choices load once, on connect.
 func TestSavedChoicesLoadOnce(t *testing.T) {
 	store := &fakeChoices{left: []uint64{5}, joined: []uint64{9}}

@@ -25,6 +25,12 @@ type room struct {
 	// left, for RunPlaceSweep.
 	place      string
 	emptySince time.Time
+	// people is the list of who is in the room, as joiners who block
+	// nobody get it, built once and shared until the room's next changes go
+	// out; nil when out of date. changes are who came in or went out since
+	// the last flush, by user id (roompeople.go).
+	people  *peopleShare
+	changes map[uint64]roomChange
 }
 
 func (r *room) push(ev chatEvent, limit int) {
@@ -37,25 +43,37 @@ func (r *room) push(ev chatEvent, limit int) {
 	r.recent = append(r.recent, ev)
 }
 
+// join puts c in room rid and sends, on a first join, the list of who is
+// in it, then its history. A room c may not pick answers as if it did not
+// exist, so a made-up join learns nothing about the room. So does a socket
+// the person has replaced since: its joins can still be on their way
+// (joinOwnRooms), and once in a room it would never leave it, so its
+// unregister would tell the room the person went out while their live
+// socket is in it.
 func (h *Hub) join(c *Client, rid uint64) error {
 	h.mu.Lock()
 	r, ok := h.rooms[rid]
-	if !ok {
+	if !ok || h.clients[c.id()] != c || !canPickLocked(c, r) {
 		h.mu.Unlock()
 		return errNoRoom
 	}
 	_, already := r.members[c]
 	r.members[c] = struct{}{}
 	c.rooms[rid] = struct{}{}
+	if !already {
+		// The list comes before the history, so the page knows who is in
+		// the room when it draws the history's mentions.
+		h.sendRoomPeopleLocked(c, r)
+	}
 	history := make([]chatEvent, 0, len(r.recent))
 	for _, ev := range r.recent {
 		if _, hidden := c.blocked[ev.SenderID]; !hidden {
 			history = append(history, ev)
 		}
 	}
-	// History is queued before c reads the room's log, under the same
-	// lock as the snapshot, so no line is missed or sent twice and the
-	// history comes first.
+	// History (and the list) is queued before c reads the room's log,
+	// under the same lock as the snapshot, so no line or change is missed
+	// or sent twice, and they come first.
 	c.deliver(historyFrame(rid, history))
 	// Joining a room one is already in (the server puts everyone in their
 	// own rooms on arrival) only sends the history again: subscribing anew
@@ -70,8 +88,20 @@ func (h *Hub) join(c *Client, rid uint64) error {
 	} else {
 		r.plain[c] = struct{}{}
 	}
+	h.noteRoomChangeLocked(r, c, true)
 	h.mu.Unlock()
 	return nil
+}
+
+// canPickLocked reports whether c may be in r: the main room and admins'
+// rooms are for everyone; a place or tag room only for the people from
+// there or with that tag, as hello offers them. Room ids are small
+// counting numbers, so without this check a made-up join could read any
+// city's room and, with room_people, see who is in it. The caller holds
+// h.mu.
+func canPickLocked(c *Client, r *room) bool {
+	isThisRoom := func(t tagRoom) bool { return t.id == r.id }
+	return r.place == "" || slices.Contains(c.places, r.id) || slices.ContainsFunc(c.tagRooms, isThisRoom)
 }
 
 func (h *Hub) sendRoom(c *Client, cmd roomSendCmd) error {
@@ -88,6 +118,10 @@ func (h *Hub) sendRoom(c *Client, cmd roomSendCmd) error {
 	}
 	m := message.NewRoom(h.IDs.Next(), cmd.room, c.id(), out.name, out.body, 0)
 	ev := roomEvent(m, nil, out.filtered)
+	var notice []byte
+	if calls := callsIn(out.body); calls != 0 {
+		ev.Call, notice = h.markCall(c, cmd.room, calls)
+	}
 	frame := roomLineFrame(ev)
 
 	h.mu.Lock()
@@ -96,6 +130,9 @@ func (h *Hub) sendRoom(c *Client, cmd roomSendCmd) error {
 		h.broadcastRoomLocked(r, frame, c)
 	}
 	h.mu.Unlock()
+	if notice != nil {
+		c.deliver(notice) // after the line, which went out plain
+	}
 	h.store(m)
 	return nil
 }

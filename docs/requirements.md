@@ -29,6 +29,7 @@ The API itself is in [SPEC.md](../SPEC.md).
 | 10 | Voice notes | Built |
 | 11 | VIP passes (no ads, faster matching, verified only) | On hold until the market is chosen |
 | 12 | Rooms admins make, rooms people make, gift stickers, room boosts | Admin rooms: built. Rooms people make: next. Paid parts on hold |
+| 13 | Deleting an account that can come back | Built; how long a deleted account is kept: to set before launch |
 
 ---
 
@@ -205,6 +206,29 @@ the first market is chosen.
 
 **Status: partly built.** Block and report work. Not built: the
 one-tap panic button and Safe mode. Safe mode needs items 1 and 8 first.
+
+### 13. Deleting an account that can come back
+
+**Want (2026-12-07):** Delete my account switches the account off
+instead of removing it, because people change their minds. Signing in
+with the email and password brings it back.
+
+**Status: built.** At the delete, the chats end at once for the other
+side, and the photos, voice notes and letters are deleted. An image an
+open report still needs is kept, taken down, for the moderators. The
+card, settings, blocks, room choices, karma, reports and bans stay with
+the switched-off account. The email stays taken, and no new member can
+take the name; a guest still can, as with any member who is offline.
+Signing in says "You deleted this account on (date)." and offers Keep my
+account; once `DELETED_ACCOUNT_DAYS` is set, it also says when the account
+is erased for good.
+Moderators can still ban a deleted account. The research and every
+decision are in [account-deletion.md](account-deletion.md).
+
+**Open:** how long a deleted account is kept before it is erased for
+good (`DELETED_ACCOUNT_DAYS`, 0 keeps it). It must be set before launch:
+the GDPR, UK GDPR, India's DPDP Act and the app stores all want a stated
+limit. 28 days is suggested.
 
 ## 3. Voice
 

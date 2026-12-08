@@ -92,6 +92,18 @@ func (h *Hub) forgetEndedLocked(a, b uint64) {
 	h.dropEndedLocked(b, a)
 }
 
+// forgetAllEndedLocked drops every note of a chat with uid, theirs and
+// everyone else's, so no letter can follow a chat with a deleted account.
+// A note about uid may outlive uid's own (the cap cuts each list on its
+// own), so it reads the whole map, as pruneEnded does; deletes are rare.
+// The caller holds h.mu.
+func (h *Hub) forgetAllEndedLocked(uid uint64) {
+	delete(h.ended, uid)
+	for owner := range h.ended {
+		h.dropEndedLocked(owner, uid)
+	}
+}
+
 // dropEndedLocked removes owner's note about with. The caller holds h.mu.
 func (h *Hub) dropEndedLocked(owner, with uint64) {
 	h.removeEndedLocked(owner, func(e endedChat) bool { return e.with == with })

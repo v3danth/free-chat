@@ -13,18 +13,26 @@ import (
 
 	"github.com/v3danth/free-chat/internal/mediapath"
 	"github.com/v3danth/free-chat/internal/mediaticket"
+	"github.com/v3danth/free-chat/internal/user"
 )
 
 // memRepo is an in-memory Repository.
 type memRepo struct {
-	mu     sync.Mutex
-	rows   map[uint64]Media
-	views  map[[2]uint64]bool
-	hidden map[uint64]bool // message ids
+	mu      sync.Mutex
+	rows    map[uint64]Media
+	views   map[[2]uint64]bool
+	hidden  map[uint64]bool // message ids
+	deleted map[uint64]bool // owners who deleted their account
 }
 
 func newMemRepo() *memRepo {
-	return &memRepo{rows: map[uint64]Media{}, views: map[[2]uint64]bool{}, hidden: map[uint64]bool{}}
+	return &memRepo{rows: map[uint64]Media{}, views: map[[2]uint64]bool{}, hidden: map[uint64]bool{}, deleted: map[uint64]bool{}}
+}
+
+func (r *memRepo) setDeleted(owner uint64, deleted bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.deleted[owner] = deleted
 }
 
 func (r *memRepo) GetShared(ctx context.Context, id, messageID uint64) (Media, bool, error) {
@@ -58,8 +66,33 @@ func (r *memRepo) GetByID(_ context.Context, id uint64) (Media, error) {
 	return m, nil
 }
 
-func (r *memRepo) MarkRemoved(context.Context, uint64) (Media, error) { return Media{}, nil }
-func (r *memRepo) ClearRemoved(context.Context, uint64) error         { return nil }
+func (r *memRepo) MarkRemoved(_ context.Context, id uint64) (Media, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m, ok := r.rows[id]
+	if !ok {
+		return Media{}, ErrNotFound
+	}
+	if m.RemovedAt == nil {
+		removed, now := m, time.Now()
+		removed.RemovedAt = &now
+		r.rows[id] = removed
+	}
+	return m, nil
+}
+
+func (r *memRepo) ClearRemoved(_ context.Context, id uint64) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m, ok := r.rows[id]
+	if !ok || r.deleted[m.OwnerID] {
+		return user.ErrNotFound
+	}
+	m.RemovedAt = nil
+	r.rows[id] = m
+	return nil
+}
+
 func (r *memRepo) BanHash(context.Context, []byte, uint64) error      { return nil }
 func (r *memRepo) IsHashBanned(context.Context, []byte) (bool, error) { return false, nil }
 
@@ -323,6 +356,40 @@ func TestRemovedMessageImageNoLongerOpens(t *testing.T) {
 	other := testTickets.ForRoom(m.ID, messageID+1, 1, false, testNow)
 	if _, err := s.Open(context.Background(), Viewer{ID: stranger, Name: "v"}, other, mediapath.Full, testNow); err != nil {
 		t.Errorf("other message with the same image: %v", err)
+	}
+}
+
+// Restore brings back an image Hide took down, files and row. When the
+// row cannot come back, because its owner deleted the account meanwhile,
+// the files go back where nothing serves them, so the row and the files
+// never disagree.
+func TestRestoreLeavesTheFilesHiddenWhenTheRowStaysDown(t *testing.T) {
+	ctx := context.Background()
+	s, m := newTestService(t)
+	served := func() bool {
+		_, err := s.storage.Read(mediapath.Full, m.Key)
+		return err == nil
+	}
+	if _, err := s.Hide(ctx, m.ID); err != nil || served() {
+		t.Fatalf("Hide = %v; served %v", err, served())
+	}
+	s.repo.(*memRepo).setDeleted(owner, true)
+	if restored, err := s.Restore(ctx, m.ID); restored || err != nil {
+		t.Errorf("Restore for a deleted account = %v, %v; want false, nil", restored, err)
+	}
+	if served() {
+		t.Error("the files are served while the row is down")
+	}
+	if _, err := s.storage.ReadAny(mediapath.Full, m.Key); err != nil {
+		t.Errorf("the hidden files are gone: %v", err)
+	}
+	if got, err := s.Get(ctx, m.ID); err != nil || got.RemovedAt == nil {
+		t.Errorf("the row: %+v, %v; want it still down", got.RemovedAt, err)
+	}
+
+	s.repo.(*memRepo).setDeleted(owner, false) // Keep my account
+	if restored, err := s.Restore(ctx, m.ID); !restored || err != nil || !served() {
+		t.Errorf("Restore after Keep my account = %v, %v; served %v", restored, err, served())
 	}
 }
 

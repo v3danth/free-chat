@@ -79,11 +79,17 @@ func (h *Hub) rememberChoiceLocked(uid, rid uint64, joined bool) {
 }
 
 // startRoomsLocked is the rooms c starts in, its choices applied, keeping
-// only rooms still open. The caller holds h.mu.
+// only rooms still open that c may pick (canPickLocked). A room joined on
+// an earlier visit may not be c's any more: the city room of a place c has
+// left, one c hid its city from, or the room of a tag c took off its card.
+// The caller holds h.mu.
 func (h *Hub) startRoomsLocked(c *Client) []uint64 {
-	own := append(slices.Clone(c.places), c.tagRooms...)
+	own := slices.Concat(c.places, tagRoomIDs(c.tagRooms))
 	ids := h.choices[c.id()].roomsFor(own)
-	return slices.DeleteFunc(ids, func(id uint64) bool { _, open := h.rooms[id]; return !open })
+	return slices.DeleteFunc(ids, func(id uint64) bool {
+		r, open := h.rooms[id]
+		return !open || !canPickLocked(c, r)
+	})
 }
 
 // ChoiceStore keeps room choices across restarts (rooms.ChoiceStore).

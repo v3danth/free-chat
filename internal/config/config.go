@@ -89,9 +89,16 @@ type Config struct {
 	// rooms; empty gives country rooms only, from GeoIPPath.
 	GeoIPCityPath string
 
-	// Retention bounds how long messages and offline guests are kept.
+	// Retention bounds how long messages, letters, images and offline
+	// guests are kept; an image counts from its upload or its last send.
 	Retention       time.Duration
 	JanitorInterval time.Duration
+	// KeepDeleted is how long a deleted account waits for its owner to
+	// sign in and keep it before the janitor erases it for good; 0 never
+	// erases it. The privacy page and the app's delete words say it. Set
+	// before launch: GDPR, UK GDPR, the DPDP Act and the app stores want
+	// a stated limit (docs/account-deletion.md).
+	KeepDeleted time.Duration
 
 	MessageHistoryLimit int
 	MessageMaxLength    int
@@ -218,6 +225,7 @@ func Load() (Config, error) {
 
 		Retention:       get(e, "DATA_RETENTION", 7*24*time.Hour, seconds),
 		JanitorInterval: get(e, "JANITOR_INTERVAL", 10*time.Minute, seconds),
+		KeepDeleted:     get(e, "DELETED_ACCOUNT_DAYS", 0, days),
 
 		MessageHistoryLimit: get(e, "MESSAGE_HISTORY_LIMIT", 20, strconv.Atoi),
 		MessageMaxLength:    get(e, "MESSAGE_MAX_LENGTH", 1000, strconv.Atoi),
@@ -274,6 +282,7 @@ func Load() (Config, error) {
 	e.check(cfg.NameHoldAfter >= time.Second && cfg.NameHoldAfter <= 10*time.Minute, "NAME_HOLD_AFTER must be 1-600 seconds")
 	e.check(cfg.Retention >= time.Hour, "DATA_RETENTION must be at least 3600 seconds")
 	e.check(cfg.JanitorInterval > 0, "JANITOR_INTERVAL must be positive")
+	e.check(cfg.KeepDeleted >= 0 && cfg.KeepDeleted <= 365*24*time.Hour, "DELETED_ACCOUNT_DAYS must be 0 (never erase) or 1-365")
 	e.check(cfg.ReportAutoHideThreshold > 0, "REPORT_AUTOHIDE_THRESHOLD must be positive")
 	e.check(cfg.PowDifficulty >= 0 && cfg.PowDifficulty <= 24, "POW_DIFFICULTY must be 0-24 (0 turns it off)")
 	e.check(cfg.PublicURL == "" || strings.HasPrefix(cfg.PublicURL, "https://") || strings.HasPrefix(cfg.PublicURL, "http://"), "PUBLIC_URL must start with https:// or http://")
@@ -337,4 +346,10 @@ func int64s(s string) (int64, error) { return strconv.ParseInt(s, 10, 64) }
 func seconds(s string) (time.Duration, error) {
 	n, err := strconv.Atoi(s)
 	return time.Duration(n) * time.Second, err
+}
+
+// days reads a setting kept in whole days, which a privacy promise names.
+func days(s string) (time.Duration, error) {
+	n, err := strconv.Atoi(s)
+	return time.Duration(n) * 24 * time.Hour, err
 }

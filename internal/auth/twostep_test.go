@@ -108,6 +108,37 @@ func TestStaffToolsWaitForTheSecondStep(t *testing.T) {
 	}
 }
 
+// IsStaffReady is the one rule for every staff power, on a route, on the
+// socket or on an image: staff only, and with StaffTwoStep only once the
+// second step is on, even for someone whose step stayed on after they
+// stopped being staff.
+func TestIsStaffReady(t *testing.T) {
+	ctx := context.Background()
+	steps := fakeTwoStep{on: map[uint64]bool{1: true, 3: true}}
+	staffWithStep := user.User{ID: 1, Role: user.RoleModerator}
+	staffWithout := user.User{ID: 2, Role: user.RoleAdmin}
+	formerStaff := user.User{ID: 3, Role: user.RoleUser}
+	tests := []struct {
+		name   string
+		guards auth.Guards
+		u      user.User
+		want   bool
+	}{
+		{"staff with the step on", auth.Guards{TwoStep: steps, StaffTwoStep: true}, staffWithStep, true},
+		{"staff without the step", auth.Guards{TwoStep: steps, StaffTwoStep: true}, staffWithout, false},
+		{"not staff, step left on", auth.Guards{TwoStep: steps, StaffTwoStep: true}, formerStaff, false},
+		{"staff, no step asked for", auth.Guards{TwoStep: steps}, staffWithout, true},
+		{"staff, no second step at all", auth.Guards{StaffTwoStep: true}, staffWithout, true},
+		{"not staff, no step asked for", auth.Guards{TwoStep: steps}, formerStaff, false},
+	}
+	for _, tt := range tests {
+		svc, _ := newGuardedService(tt.guards)
+		if got, err := svc.IsStaffReady(ctx, tt.u); err != nil || got != tt.want {
+			t.Errorf("%s: IsStaffReady = %v, %v; want %v", tt.name, got, err, tt.want)
+		}
+	}
+}
+
 func TestSwitchesPauseTheWaysIn(t *testing.T) {
 	ctx := context.Background()
 	board, err := switches.Load(ctx, dbtest.Open(t))

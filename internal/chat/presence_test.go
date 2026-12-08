@@ -145,20 +145,44 @@ func TestIntroduceSendsAWaitingJoinFirst(t *testing.T) {
 	}
 }
 
+// drainSent empties every listener's queue and returns the bytes it held:
+// what a flush puts on the wire before compression.
+func drainSent(clients map[uint64]*Client) int {
+	n := 0
+	for _, c := range clients {
+		for len(c.send) > 0 {
+			n += len(<-c.send)
+		}
+	}
+	return n
+}
+
+// flushSizes are the crowds the flush benchmarks run at. 16,000 is today's
+// capacity on one core with a 2 GB box, and 8,900 was the capacity before
+// the load test retried and the garbage collector was tuned
+// (docs/perf/README.md).
+var flushSizes = []int{1000, 5000, 8900, 16000}
+
+// flushJoiners is how many people arrive in one batch in the flush
+// benchmarks: a second of the soak test's ramp.
+const flushJoiners = 50
+
 // BenchmarkFlushPresence is one batch of 50 joins (a second of the soak
-// test's ramp) sent to everyone online.
+// test's ramp) sent to everyone online. sent-B/op is the bytes queued to
+// all listeners by one flush.
 func BenchmarkFlushPresence(b *testing.B) {
-	for _, online := range []int{1000, 5000} {
+	for _, online := range flushSizes {
 		b.Run(fmt.Sprintf("online=%d", online), func(b *testing.B) {
 			h := NewHub(Deps{PresenceEvery: time.Hour}, nil, nil)
 			for uid := range uint64(online) {
 				h.clients[uid] = bareClient(uid)
 			}
-			joiners := make([]*Client, 50)
+			joiners := make([]*Client, flushJoiners)
 			for i := range joiners {
 				joiners[i] = bareClient(uint64(online + i))
 			}
 			card := json.RawMessage(`{"id":1,"name":"night_owl","gender":"f","age":24,"tags":["music"]}`)
+			sent := 0
 			b.ReportAllocs()
 			for b.Loop() {
 				for _, j := range joiners {
@@ -166,13 +190,77 @@ func BenchmarkFlushPresence(b *testing.B) {
 				}
 				h.flushPresence()
 				b.StopTimer()
-				for _, c := range h.clients {
-					for len(c.send) > 0 {
-						<-c.send
-					}
-				}
+				sent += drainSent(h.clients)
 				b.StartTimer()
 			}
+			b.ReportMetric(float64(sent)/float64(b.N), "sent-B/op")
+		})
+	}
+}
+
+// BenchmarkFlushRoomPeople is what the same batch of 50 joins adds for
+// room_people (roompeople.go): each joiner's list of each room it joins,
+// then the flush that tells every room who came in. Everyone online is
+// from one country, so one room holds them all (a launch in one market,
+// the worst case), split over 20 city rooms, with two of 40 tags each.
+// User ids have seven digits, as after a million sign-ups. Here, as on the
+// goroutine path, each listener gets its own copy; on the shared sender
+// each room's message is one publish. sent-B/op is the bytes queued to
+// everyone by one batch.
+func BenchmarkFlushRoomPeople(b *testing.B) {
+	const cities, tags, firstID = 20, 40, 1_000_000
+	for _, online := range flushSizes {
+		b.Run(fmt.Sprintf("online=%d", online), func(b *testing.B) {
+			h := NewHub(Deps{PresenceEvery: time.Hour}, nil, nil)
+			country := roomOf(h, 2, "IN")
+			cityRooms, tagRooms := make([]*room, cities), make([]*room, tags)
+			for i := range cityRooms {
+				cityRooms[i] = roomOf(h, uint64(100+i), fmt.Sprintf("IN/city%d", i))
+			}
+			for i := range tagRooms {
+				tagRooms[i] = roomOf(h, uint64(200+i), fmt.Sprintf("#tag%d", i))
+			}
+			roomsOf := func(uid uint64) []*room {
+				return []*room{country, cityRooms[uid%cities], tagRooms[uid%tags], tagRooms[(uid+1)%tags]}
+			}
+			everyone := make(map[uint64]*Client, online+flushJoiners)
+			for uid := uint64(firstID); uid < firstID+uint64(online); uid++ {
+				c := bareClient(uid)
+				everyone[uid] = c
+				for _, r := range roomsOf(uid) {
+					r.members[c] = struct{}{}
+				}
+			}
+			joiners := make([]*Client, flushJoiners)
+			joinerRooms := make([][]*room, flushJoiners)
+			for i := range joiners {
+				uid := uint64(firstID + online + i)
+				joiners[i], joinerRooms[i] = bareClient(uid), roomsOf(uid)
+				everyone[uid] = joiners[i]
+			}
+			sent := 0
+			b.ReportAllocs()
+			for b.Loop() {
+				for i, j := range joiners {
+					for _, r := range joinerRooms[i] {
+						h.mu.Lock()
+						r.members[j] = struct{}{}
+						h.sendRoomPeopleLocked(j, r)
+						h.noteRoomChangeLocked(r, j, true)
+						h.mu.Unlock()
+					}
+				}
+				h.flushRoomPeople()
+				b.StopTimer()
+				for i, j := range joiners {
+					for _, r := range joinerRooms[i] {
+						delete(r.members, j)
+					}
+				}
+				sent += drainSent(everyone)
+				b.StartTimer()
+			}
+			b.ReportMetric(float64(sent)/float64(b.N), "sent-B/op")
 		})
 	}
 }

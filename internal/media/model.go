@@ -42,8 +42,10 @@ func AttachmentOf(id uint64, key string, durationMS int) Attachment {
 
 // Viewer is the signed-in person opening an image.
 type Viewer struct {
-	ID    uint64
-	Name  string
+	ID   uint64
+	Name string
+	// Staff opens anyone's image. It is set only for staff whose second
+	// step is on when STAFF_TWO_STEP asks for it (auth.Service.IsStaffReady).
 	Staff bool
 }
 

@@ -86,7 +86,7 @@ func (s *Service) requireRole(ipOf httpx.IPResolver, min user.Role, needsTwoStep
 			return
 		}
 		if needsTwoStep {
-			ready, err := s.isStaffReady(r.Context(), u)
+			ready, err := s.IsStaffReady(r.Context(), u)
 			if err == nil && !ready {
 				err = ErrTwoStepNeeded
 			}
@@ -165,6 +165,7 @@ type loginRequest struct {
 	Password    string `json:"password"`
 	AcceptTerms bool   `json:"accept_terms"`
 	Code        string `json:"code"`
+	Restore     bool   `json:"restore"`
 }
 
 func (r loginRequest) parse() (Credentials, error) {
@@ -172,7 +173,7 @@ func (r loginRequest) parse() (Credentials, error) {
 	if email == "" || r.Password == "" {
 		return Credentials{}, ErrInvalidCredentials
 	}
-	return Credentials{Email: email, Password: r.Password, Code: r.Code}, nil
+	return Credentials{Email: email, Password: r.Password, Code: r.Code, Restore: r.Restore}, nil
 }
 
 func parseEmail(raw string) (string, error) {

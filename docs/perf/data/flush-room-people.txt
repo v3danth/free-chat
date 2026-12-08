@@ -1,0 +1,89 @@
+# BenchmarkFlushPresence before the room people lists (2026-12-07, Apple M1):
+# go test ./internal/chat -run '^$' -bench 'BenchmarkFlushPresence$' -benchtime 200x -count 6
+goos: darwin
+goarch: arm64
+pkg: github.com/v3danth/free-chat/internal/chat
+cpu: Apple M1
+BenchmarkFlushPresence/online=1000-8         	     200	     68776 ns/op	   6199000 sent-B/op	   31597 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=1000-8         	     200	     66683 ns/op	   6199000 sent-B/op	   31583 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=1000-8         	     200	     66386 ns/op	   6199000 sent-B/op	   31586 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=1000-8         	     200	     67822 ns/op	   6199000 sent-B/op	   31583 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=1000-8         	     200	     69601 ns/op	   6199000 sent-B/op	   31581 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=1000-8         	     200	     67564 ns/op	   6199000 sent-B/op	   31580 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=5000-8         	     200	    298934 ns/op	  30995000 sent-B/op	   31578 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=5000-8         	     200	    296027 ns/op	  30995000 sent-B/op	   31578 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=5000-8         	     200	    304840 ns/op	  30995000 sent-B/op	   31578 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=5000-8         	     200	    298801 ns/op	  30995000 sent-B/op	   31583 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=5000-8         	     200	    364835 ns/op	  30995000 sent-B/op	   31580 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=5000-8         	     200	    316970 ns/op	  30995000 sent-B/op	   31580 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=8900-8         	     200	    741667 ns/op	  55171100 sent-B/op	   31572 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=8900-8         	     200	    734789 ns/op	  55171100 sent-B/op	   31574 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=8900-8         	     200	    739967 ns/op	  55171100 sent-B/op	   31574 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=8900-8         	     200	    709517 ns/op	  55171100 sent-B/op	   31574 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=8900-8         	     200	   1192576 ns/op	  55171100 sent-B/op	   31572 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=8900-8         	     200	   1223271 ns/op	  55171100 sent-B/op	   31572 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=16000-8        	     200	   2266819 ns/op	  99984000 sent-B/op	   31572 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=16000-8        	     200	   2660870 ns/op	  99984000 sent-B/op	   31575 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=16000-8        	     200	   2192114 ns/op	  99984000 sent-B/op	   31575 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=16000-8        	     200	   2407784 ns/op	  99984000 sent-B/op	   31577 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=16000-8        	     200	   2215218 ns/op	  99984000 sent-B/op	   31572 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=16000-8        	     200	   1868174 ns/op	  99984000 sent-B/op	   31572 B/op	     156 allocs/op
+PASS
+ok  	github.com/v3danth/free-chat/internal/chat	8.288s
+
+# After: BenchmarkFlushPresence (unchanged code) and BenchmarkFlushRoomPeople (new):
+# go test ./internal/chat -run '^$' -bench 'BenchmarkFlush(Presence|RoomPeople)$' -benchtime 200x -count 6
+goos: darwin
+goarch: arm64
+pkg: github.com/v3danth/free-chat/internal/chat
+cpu: Apple M1
+BenchmarkFlushPresence/online=1000-8         	     200	     75442 ns/op	   6199000 sent-B/op	   31594 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=1000-8         	     200	     66619 ns/op	   6199000 sent-B/op	   31586 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=1000-8         	     200	     68475 ns/op	   6199000 sent-B/op	   31583 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=1000-8         	     200	     72624 ns/op	   6199000 sent-B/op	   31583 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=1000-8         	     200	     69304 ns/op	   6199000 sent-B/op	   31580 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=1000-8         	     200	     73585 ns/op	   6199000 sent-B/op	   31580 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=5000-8         	     200	    325827 ns/op	  30995000 sent-B/op	   31572 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=5000-8         	     200	    321299 ns/op	  30995000 sent-B/op	   31574 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=5000-8         	     200	    309449 ns/op	  30995000 sent-B/op	   31580 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=5000-8         	     200	    301797 ns/op	  30995000 sent-B/op	   31583 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=5000-8         	     200	    317515 ns/op	  30995000 sent-B/op	   31572 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=5000-8         	     200	    310415 ns/op	  30995000 sent-B/op	   31581 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=8900-8         	     200	    634738 ns/op	  55171100 sent-B/op	   31572 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=8900-8         	     200	   1468656 ns/op	  55171100 sent-B/op	   31580 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=8900-8         	     200	    753807 ns/op	  55171100 sent-B/op	   31572 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=8900-8         	     200	   1206178 ns/op	  55171100 sent-B/op	   31572 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=8900-8         	     200	    883786 ns/op	  55171100 sent-B/op	   31580 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=8900-8         	     200	    661914 ns/op	  55171100 sent-B/op	   31572 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=16000-8        	     200	   2156557 ns/op	  99984000 sent-B/op	   31572 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=16000-8        	     200	   2175743 ns/op	  99984000 sent-B/op	   31574 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=16000-8        	     200	   2271279 ns/op	  99984000 sent-B/op	   31572 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=16000-8        	     200	   2641962 ns/op	  99984000 sent-B/op	   31575 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=16000-8        	     200	   2501572 ns/op	  99984000 sent-B/op	   31578 B/op	     156 allocs/op
+BenchmarkFlushPresence/online=16000-8        	     200	   2376471 ns/op	  99984000 sent-B/op	   31575 B/op	     156 allocs/op
+BenchmarkFlushRoomPeople/online=1000-8       	     200	    261114 ns/op	   1132064 sent-B/op	   49650 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=1000-8       	     200	    284981 ns/op	   1132064 sent-B/op	   49649 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=1000-8       	     200	    286224 ns/op	   1132064 sent-B/op	   49649 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=1000-8       	     200	    285302 ns/op	   1132064 sent-B/op	   49649 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=1000-8       	     200	    274809 ns/op	   1132064 sent-B/op	   49649 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=1000-8       	     200	    274077 ns/op	   1132064 sent-B/op	   49649 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=5000-8       	     200	   1417471 ns/op	   5492064 sent-B/op	  192372 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=5000-8       	     200	   1302961 ns/op	   5492064 sent-B/op	  192373 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=5000-8       	     200	   1422091 ns/op	   5492064 sent-B/op	  192372 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=5000-8       	     200	   1396135 ns/op	   5492064 sent-B/op	  192373 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=5000-8       	     200	   1306039 ns/op	   5492064 sent-B/op	  192372 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=5000-8       	     200	   1332232 ns/op	   5492064 sent-B/op	  192372 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=8900-8       	     200	   2669148 ns/op	   9742760 sent-B/op	  333315 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=8900-8       	     200	   2729440 ns/op	   9742760 sent-B/op	  333315 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=8900-8       	     200	   2871471 ns/op	   9742760 sent-B/op	  333315 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=8900-8       	     200	   2828076 ns/op	   9742760 sent-B/op	  333315 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=8900-8       	     200	   2946677 ns/op	   9742760 sent-B/op	  333315 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=8900-8       	     200	   3318621 ns/op	   9742760 sent-B/op	  333315 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=16000-8      	     200	   7523192 ns/op	  17482064 sent-B/op	  537726 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=16000-8      	     200	   7222095 ns/op	  17482064 sent-B/op	  537726 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=16000-8      	     200	   6799359 ns/op	  17482064 sent-B/op	  537726 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=16000-8      	     200	   8010684 ns/op	  17482064 sent-B/op	  537726 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=16000-8      	     200	   6566543 ns/op	  17482064 sent-B/op	  537727 B/op	     244 allocs/op
+BenchmarkFlushRoomPeople/online=16000-8      	     200	   6909032 ns/op	  17482064 sent-B/op	  537726 B/op	     244 allocs/op
+PASS
+ok  	github.com/v3danth/free-chat/internal/chat	30.153s

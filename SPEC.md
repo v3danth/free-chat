@@ -5,11 +5,14 @@ All request and response bodies are JSON. Every error looks like
 something breaks inside the server, it returns `500` with a general message.
 
 Calls that need a login send `Authorization: Bearer <token>`. A token lasts
-24 hours. The server cancels (revokes) a token at once in three cases: when
-the person is banned, when they press Leave (`POST /auth/logout`), or, for
-a guest, when someone else takes their name (see 1). A request with a revoked guest token gets `401` with the message
+24 hours. The server cancels (revokes) a token at once when the person is
+banned, presses Leave (`POST /auth/logout`), changes their password, turns
+on two-step sign-in or deletes their account, or, for a guest, when someone
+else takes their name (see 1). A request with a revoked guest token gets `401` with the message
 "someone took your name while you were away, pick another". Any other
-revoked token gets "session ended, please join again".
+revoked token gets "session ended, please join again". So does every
+token of a deleted account, even one made after the delete, until its
+owner signs in to keep it (see DELETE /me).
 
 The web client keeps the token and the card in `localStorage`. So if you
 close the tab and come back within 24 hours, you are still logged in.
@@ -79,7 +82,7 @@ Each failure returns `400` with a message to show to the user.
 
 | Field | Rule |
 |---|---|
-| name | 2–32 of `A-Z a-z 0-9 . _ -`. No spaces and no other letters or signs: a name is easy to @mention and cannot copy someone with look-alike letters. Spaces around it are dropped. Staff words (admin, moderator, ...) are reserved. If someone here already uses the name (ignoring case and accents), the server returns `409` "someone here is using that name". That is anyone online, and anyone whose connection dropped less than `REJOIN_GRACE` ago (10 minutes) after a visit of at least `NAME_HOLD_AFTER` (1 minute), since they may still come back. A shorter visit holds no name of its own: if it began while the name was held, its drop keeps that hold only until it would have ended anyway. So a reload keeps the name, but connecting for a moment again and again cannot keep it. Leave, a new password, a deleted account, a kick or a ban free the name at once. A guest name becomes free once its owner is gone. The next guest or member who takes it revokes the old owner's token |
+| name | 2–32 of `A-Z a-z 0-9 . _ -`. No spaces and no other letters or signs: a name is easy to @mention and cannot copy someone with look-alike letters. Spaces around it are dropped. Staff words (admin, moderator, ...) are reserved anywhere in a name. So are the words that call a room (see Calling the room), as the whole name: any, all, anyone, anybody, everyone, everybody, here, channel and room, also written with look-alikes (`4ll`, `Every.one`). A capital I, a lower-case l and the digit 1 look alike, so each of them may stand for an i or an l, in each place on its own: `AII`, `channeI`, `OfficiaI`, `Officia1`, `ADMlN` and `Offic1aI` (1 for i, I for l) are refused, and so is `ALI`, which reads as `ALl`, that is `all`. A lower-case i has its dot and a capital L its foot, so neither is a stroke: `Ali` and `admLn` are free. `Sally` and `Al1ce` are free too. If someone here already uses the name (ignoring case and accents), the server returns `409` "someone here is using that name". That is anyone online, and anyone whose connection dropped less than `REJOIN_GRACE` ago (10 minutes) after a visit of at least `NAME_HOLD_AFTER` (1 minute), since they may still come back. A shorter visit holds no name of its own: if it began while the name was held, its drop keeps that hold only until it would have ended anyway. So a reload keeps the name, but connecting for a moment again and again cannot keep it. Leave, a new password, a deleted account, a kick or a ban end this hold at once; no new member can take a deleted member's name, though a guest can (see DELETE /me). A guest name becomes free once its owner is gone. The next guest or member who takes it revokes the old owner's token |
 | gender | male, female, non-binary, femboy, other, couple |
 | age | 18–99 |
 | tags | "Here to": up to 3 tags of your own choice. Each is 1-20 letters, numbers, spaces, `_` or `-`, in any script. Duplicates (ignoring case) are removed. Optional |
@@ -111,17 +114,35 @@ accounts from your network today, try again tomorrow"). Guests come and go,
 but an account is kept, so a bot farm on one clean address stops at 3.
 
 If the email already has an account, register says so ("email already
-registered"). This tells a stranger that the email has an account. We accept
+registered"). If its owner deleted that account, register and upgrade say
+"this email belongs to an account that was deleted. Sign in with it to
+bring the account back" instead (review note 55). This tells a stranger that the email has an account. We accept
 this risk: there is no email check, so a vague message would confuse real
 people, and the limit above keeps anyone from testing many emails.
 
 ### POST /auth/login → 200
-`{ "email": "...", "password": "...", "accept_terms": true, "code": "123456" }` → `{ "token": "...", "user": Self }`
+`{ "email": "...", "password": "...", "accept_terms": true, "code": "123456", "restore": false }` → `{ "token": "...", "user": Self }`
 
 `code` is only for staff who turned two-step sign-in on. Without it, a
 right password gets `401` with `"code": "code_needed"`, and the card shows
 a code box. A wrong or already-used code gets `401`. A code is checked only
 after the password, and each code works once.
+
+`restore` is for an account its owner deleted (see DELETE /me). Once the
+password, a ban and a staff code have been checked, such an account gets
+`403` with `"code": "account_deleted"` and `"at"`, when it was deleted
+(RFC 3339). With `DELETED_ACCOUNT_DAYS` set it also has `"erase_at"`, when
+the account is erased for good (`at` plus that many days); while the
+setting is 0, `erase_at` is left out. The card says "You deleted this
+account on <date>.", then "It is erased for good on <date>." when
+`erase_at` came, and offers
+Keep my account, which signs in again with `"restore": true`: the account
+is switched back on, the audit log gets `restore_account`, and the answer
+is a normal sign-in. A wrong password still gets only "invalid
+credentials", so a stranger learns nothing. Staff whose two-step sign-in
+is on type a fresh code for the second try, since each code works once.
+Staff without it come back with the password alone, and their staff tools
+stay locked until it is on (`STAFF_TWO_STEP`).
 
 `accept_terms` is required. So a member who joined before the current terms
 must agree to them the next time they sign in.
@@ -140,10 +161,12 @@ token names the account, not the kind), so there is no new token. Everyone
 online gets a `presence` `update` with the member flag.
 
 Errors: `409` "you already have an account" (already a member), `409`
-"email already registered" (the same as register), `409` "that name
+"email already registered" (the same as register, with the same words for
+a deleted account's email), `409` "that name
 belongs to a member" (a guest who took an offline member's name cannot
 keep it), `400` a bad email or password, `429` the shared sign-up limit
-below (upgrades count in it too).
+below (upgrades count in it too), `404` "user not found" (the account was
+deleted while the request ran; nothing changes).
 
 ### POST /me/password → 200
 Needs a member's login. Body: `{ "old_password": "...", "new_password": "..." }`.
@@ -154,18 +177,71 @@ Save the new token and reconnect with it.
 
 Errors: `403` "only members have a password" (a guest), `403` "your
 current password is not right", `400` a bad new password, `429` too many
-tries (the same per-email limit as login: 8 in 10 minutes).
+tries (the same per-email limit as login: 8 in 10 minutes), `404` "user
+not found" (the account was deleted while the request ran; nothing
+changes, and no token is made).
 
 ### DELETE /me → 204
 Needs a login, guest or member. Body: `{ "name": "..." }`, the account's
 own name typed again (case and spaces at the ends do not matter). The
-server closes the live connection and deletes the account the same way
-the retention job deletes old guests: the user row and everything that
-hangs off it (messages, letters, blocks, images and their files, karma,
-devices), and their lines in the rooms' recent history. Reports and the
-moderation log keep their rows with the person's id cleared. The name and
-email are free again at once. Everyone online sees a `leave`. The `204`
-has `Clear-Site-Data: "cache"` (see the top); an error does not.
+account is switched off, not removed, so its owner can bring it back by
+signing in (see login; docs/account-deletion.md). In one transaction the
+server sets `deleted_at`, cancels every token, deletes the account's
+images and voice notes (rows and files) except those a report still
+needs (below), deletes every letter to or from it, and writes
+`delete_account` to the moderation log. Then the hub closes
+the live connection, ends every open chat, knock and Leave and block
+waiting for Undo at once for the other side (`door_closed` "left", with
+no `letter_until` and no wait for a rejoin), and forgets the account's
+lines in the rooms' recent history; after a restart the history skips
+them too. Everyone online sees a `leave`. The `204` has
+`Clear-Site-Data: "cache"` (see the top); an error does not.
+
+Images and voice notes that an open report still needs are kept, so a
+reported person cannot wipe the evidence by deleting and then keeping
+the account. These are the image a report names, the image in a message
+a report names, and the original or blurred copy linked to either. Every
+other image is deleted, also one already taken down that no open report
+needs, such as a blurred copy a moderator removed and the original
+behind it. The kept ones are taken down, as reports hide an image: any
+files they still have move where nothing serves them, staff still open
+them at `/media/own`, and the owner and the people they were sent to get
+`403` "this image was removed", also after Keep my account. A
+moderator's Remove deletes their files. Dismissing the reports on such
+an image leaves it down while the account is deleted, also when the
+delete happens during the dismissal, and brings it back once the owner
+has kept it. The original or copy linked to it, and an image kept for a
+report on its message, stay down. The final erase deletes them with the
+account.
+
+A request that passed the login check just before the delete and finishes
+after it changes nothing: an upload (photo, blurred copy, voice note or
+GIF import) gets `404` "user not found" and its files are removed, and so
+does a new password or Save my card.
+
+Kept with the switched-off row: the card and settings, blocks, room
+choices, the staff two-step secret, karma, device signals, reports, room
+messages (for reports, until the data retention) and the moderation log.
+The email stays taken: register or upgrade with it says to sign in
+instead. No new member can take the name; a guest can, as with any member
+who is offline. A deleted
+account gets and sends no letters, leaves `GET /admin/staff`, and is not
+counted in the overview's members. It can come back, so moderators
+still act on its reports: Remove message, Remove photo or voice note (the
+image is kept, above) and the bans work. Its report cards say "Deleted by
+its owner on <date>." and leave out Mute and Kick, which do nothing while
+it is switched off. The retention job
+erases it for good `DELETED_ACCOUNT_DAYS` days after the delete (0, the
+default, never erases it; it must be set before launch,
+docs/production-readiness.md). The page is told, so its words never
+promise more: hello's `keep_deleted_days`, and the `account_deleted`
+answer's `erase_at` (see login). The erase removes the row with all that
+hangs on it, kept images included. The reports about it stay, with their
+evidence, and so does the moderation log, with its name, except on its
+own `delete_account` and `restore_account` rows, which lose the name.
+The page offers Delete to members only; a
+guest deleted through the API is switched off the same way, and the guest
+sweep removes it later.
 
 Errors: `400` "type your name exactly to delete your account".
 
@@ -180,13 +256,15 @@ and the settings below. `photo_id` is an image you uploaded; `null` removes
 it. Fields you do not send keep their value. Name, age and gender cannot
 change during the visit. Only members can set a photo. Guests get `403`, and
 others always see their face instead. Everyone online receives a `presence`
-update.
+update. Taking a tag off works at once: the server takes you out of that
+tag's room and sends you `places`, whose `tag_rooms` no longer has it. A
+tag you add gets its room at the next connect.
 
 | Setting | Values | Effect |
 |---|---|---|
 | knocks_from | anyone (default), members, women, men, nobody | Who can start a private chat with you. `women` lets in only people whose stored gender is female, `men` only male. The server checks the gender given at sign-up, also when the knocker hides it. Everyone else (non-binary, femboy, other, couple) is refused under both |
 | hide_gender | true, false | Cards that strangers see do not include `gender`. People you talk to still see it |
-| hide_city | true, false (default) | Your card leaves out `city`, and the server does not put you in your city's room: only your country's room. The card changes at once; the room change takes effect at the next connect |
+| hide_city | true, false (default) | Your card leaves out `city`, and the server does not put you in your city's room: only your country's room. Turning it on works at once: the server takes you out of your city's room and sends you `places` without it, also when that room is closed at the time. Turning it off puts you back in at the next connect |
 
 ### Card and Self
 A Card is what other people see about you. Self is what you see about
@@ -252,7 +330,9 @@ shows the right way up.
   "width": 1280, "height": 960 }
 ```
 Errors: 413 too large, 415 not an image, 403 a banned image, 429 more than
-20 uploads in 10 minutes. A 415 for a HEIC photo says "HEIC photos are not
+20 uploads in 10 minutes, 404 "user not found" when the account was
+deleted while the upload ran (nothing is kept; the same for every upload
+below). A 415 for a HEIC photo says "HEIC photos are not
 supported yet. Choose a JPEG or PNG." A 415 for a moving (animated) WebP
 says "Moving WebP images are not supported. Send it as a GIF."
 
@@ -318,9 +398,13 @@ cannot run the detector says so, and nothing unblurred is sent instead.
 
 ### GET /media/own/{id}/{full|thumb|original} → 200
 Your own image, without a mark. `original` is the photo behind a blurred
-copy. Staff can open any image, including hidden ones. Their copy has their
-name on it. The server writes each such open to the moderation log as
-`view_media`. Anyone else gets `404`.
+copy. One that is taken down (by reports, by a moderator, or kept for a
+report when you deleted your account) gets `403` "this image was
+removed". Staff can open any image, including hidden ones. While
+`STAFF_TWO_STEP` is on, that waits until their two-step sign-in is on;
+before that they get `404` for anyone else's image, as everyone does.
+A staff copy has their name on it. The server writes each such open to
+the moderation log as `view_media`. Anyone else gets `404`.
 
 ### GET /media/t/{ticket}/{full|thumb} → 200
 An image someone shared. Message events and revealed profile photos include
@@ -369,6 +453,26 @@ Show the provider's name and logo (attribution) in the picker.
 The server downloads that GIF from the library's own media servers. It
 stores it as your upload, with the same limits, rate and response as
 `POST /media/upload`. Send it with its `media_id` like any image.
+
+### How long images are kept
+The retention job deletes a photo, voice note or GIF, rows and files, once
+it was uploaded or last sent more than `DATA_RETENTION` ago (7 days by
+default). So an image sent again stays until `DATA_RETENTION` after that
+send. The job runs every `JANITOR_INTERVAL` (10 minutes) and deletes the
+oldest first, 1,000 at a time. These stay:
+
+- a card photo, while it is on a card;
+- an image an open report still needs: the image a report names, the
+  image in a message a report names, and the original or blurred copy
+  linked to either;
+- an image that is taken down, by reports or by a moderator, or kept for a
+  report when its owner deleted the account (see DELETE /me).
+
+Deleting an original deletes its blurred copies. So an original also stays
+while a copy of it is a card photo, or was made or sent less than
+`DATA_RETENTION` ago. A copy that is taken down does not keep its
+original: it goes with it. A guest's images go with the guest, and a
+deleted account's images go when it is deleted (DELETE /me).
 
 ---
 
@@ -502,34 +606,36 @@ sends that `join` first.
 | type | When | Payload |
 |---|---|---|
 | `people` | on connect, just before `hello` | `people`: everyone online (you included; leave yourself out), each Card in short form: `[id, name, gender, age, online_since, flags, tags?, about?, location?, country?, knocks_from?, city?]`; `flags` adds 1 member, 2 has a photo, 4 moderator, 8 admin; empty fields at the end are left off, and an empty field before a set one keeps its place (`""`, or `null` for tags), so a card with a city and no limit on knocks ends `..., "", "Mumbai"]`; `gender` is "" when hidden. Every newcomer in the same second gets the same message |
-| `hello` | on connect | `you` (Self), `rooms` (`[{id, name}]`), `rate_limit` (`{remaining, reset_in_seconds}`: seconds left in the current window), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this. `places` (`[{id, name}]`, city first, then country; only the country when `hide_city` is on) and `tag_rooms` (`[{id, name}]`, one per tag on your card) are your own rooms, and `first_room` is the room to show first: the most specific place room with 5 people in it, else the main room. Right after hello the server puts you in the rooms listed in `in` (room ids) and sends a `history` for each: do not send `join` for them. `in` is the main room, your places and tag rooms minus any you left, plus other rooms you joined: the server remembers each `leave` and `join` (in memory, and in the `room_choices` table, so across reconnects and restarts). The main room cannot be left; a `leave` for it is ignored. `letter_to` (`[{id, name, until}]`, left out when empty; members only): people whose open chat with you ended less than 24 hours ago, whom you may still send one `letter`; `until` is the Unix second the chance ends. `busy` (`{place_id, from_utc, to_utc}`, left out when there is no data): the busiest 4 hours of the first of your `places` (city, then country) with a week of samples; `place_id` is that room's id from `places`, and the hours are UTC hours of the day (0 to 23) from `from_utc` up to, not including, `to_utc`, which may wrap past midnight (`22` to `2`). See Busy hours |
+| `hello` | on connect | `you` (Self), `rooms` (`[{id, name}]`), `rate_limit` (`{remaining, reset_in_seconds}`: seconds left in the current window), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this. `places` (`[{id, name}]`, city first, then country; only the country when `hide_city` is on) and `tag_rooms` (`[{id, name}]`, one per tag on your card) are your own rooms, and `first_room` is the room to show first: the most specific place room with 5 people in it, else the main room. Right after hello the server puts you in the rooms listed in `in` (room ids) and sends a `history` for each: do not send `join` for them. `in` is the main room, your places and tag rooms minus any you left, plus other rooms you joined: the server remembers each `join`, and each `leave` that took you out of a room (in memory, and in the `room_choices` table, so across reconnects and restarts). The main room cannot be left; a `leave` for it is ignored. `letter_to` (`[{id, name, until}]`, left out when empty; members only): people whose open chat with you ended less than 24 hours ago, whom you may still send one `letter`; `until` is the Unix second the chance ends. `busy` (`{place_id, from_utc, to_utc}`, left out when there is no data): the busiest 4 hours of the first of your `places` (city, then country) with a week of samples; `place_id` is that room's id from `places`, and the hours are UTC hours of the day (0 to 23) from `from_utc` up to, not including, `to_utc`, which may wrap past midnight (`22` to `2`). See Busy hours. `staff_ready` (`true`, left out otherwise): this connection may use staff powers, such as `@all` (see Calling the room). You are staff and, while `STAFF_TWO_STEP` is on, your two-step sign-in is on. It is worked out when you connect: a role taken away counts at once, a role given counts from the next connect. `keep_deleted_days` (a number, left out at 0): how many days a deleted account waits before it is erased for good (`DELETED_ACCOUNT_DAYS`), so the delete sheet and the note after a delete say by when signing in still brings it back |
 | `rooms` | an admin opened, renamed or closed a room | `rooms` (`[{id, name}]`): the main room and every room an admin opened, in order. Place and tag rooms are not in it; each person gets their own in `hello`. If your room is gone, the server has already taken you out of it; show another (the main room) |
 | `presence` | someone joins, edits, leaves (sent in a batch each second) | `event`: `join` (also a reconnect), `update`, `leave`; `user_id`; `user` (the Card in the same short form as `people`, not on leave) |
-| `history` | after `join` | `room_id`, `messages`: up to 20 chat events, **newest first** |
-| `chat` | a room message | Sent as an array to save bytes, since everyone in the room gets it: `["c", id, room_id, sender_id, name, content, image?, filtered?]`, empty fields at the end left off; `image` is `{media_id, url, thumb_url?, once?, animated?}`. There is no time: it is in the id, `(id >> 12)` milliseconds after 2026-01-01 UTC. `history` still lists messages as objects with `ts` |
+| `history` | after `join` | `room_id`, `messages`: up to 20 chat events, **newest first**. A line that called the room keeps its `call`, but history plays no sound and counts no badge |
+| `room_people` | when you join a room, just before its `history`; then in a batch each second, right after `presence` | Who is in a room you are in, so the @ list and the mention marks name only them. `room_id`, then either `ids` (the whole list, sent when you join: who was in the room when the list was built; it may leave out you and others who joined in the same second, who then come in the next batch's `in`) or `in` and `out` (user ids that came in and went out since the last batch; an empty side is left off). Only the people in the room get it, and never for the main room, which everyone online is in. People on either side of a block never see each other in it; lifting the block sends each an `in` for the rooms they share. A `presence` `leave` means out of every room |
+| `places` | your own rooms changed during the visit: you turned on `hide_city`, or took a tag off your card | `places` and `tag_rooms` (`[{id, name}]`, as in `hello`), each the whole list (`[]` when empty). Each list also has your rooms that are closed for now, because nobody was in them for 10 minutes: they are still yours, and open again with the same id. The server has already taken you out of the rooms that are gone; if one was on screen, show another (the main room) |
+| `chat` | a room message | Sent as an array to save bytes, since everyone in the room gets it: `["c", id, room_id, sender_id, name, content, image?, filtered?, call?]`, empty fields at the end left off; `image` is `{media_id, url, thumb_url?, once?, animated?}`; `call` is `any` or `all` when the line called the room (see Calling the room). There is no time: it is in the id, `(id >> 12)` milliseconds after 2026-01-01 UTC. `history` still lists messages as objects with `ts` |
 | `dm` | a private message (the sender gets a copy too) | `id, from, to, content, image?, ts, knock?, filtered?` (`image` as in `chat`) |
 | `door` | someone answered a knock | `with`: the other person's Card, gender included |
-| `door_closed` | someone declined a knock, or a chat ended because they did not come back | `with`, `reason` (`declined` or `left`), `by_me?` (true for the person who declined), `letter_until?` (Unix seconds; only when an open chat between two members ended because they did not come back: you may still send them one `letter` until then, even while they are offline) |
+| `door_closed` | someone declined a knock, or a chat ended because they did not come back or deleted their account (at once, with no `letter_until`) | `with`, `reason` (`declined` or `left`), `by_me?` (true for the person who declined), `letter_until?` (Unix seconds; only when an open chat between two members ended because they did not come back: you may still send them one `letter` until then, even while they are offline) |
 | `closer` | either side asks to get closer | `with`, `asked_by_me?`, `asked_by_them?`, `close?`; once `close`, `peer` is the other's Card plus `photo_url` and `photo_id` |
 | `tomorrow` | the other side wants to continue the chat later | `from` |
 | `letter` | it is time to deliver a letter, and you are online | `id, from, name, content, sent_at` |
 | `letter_sent` | the server saved your letter | `to`, `deliver_at` |
 | `viewed` | someone opened your view-once image (the viewer's own tabs get it too) | `id` (the message), `by` |
 | `removed` | a moderator removed a message | `message_id` |
-| `notice` | you were muted, kicked or banned, or staff acted on a report you sent | `code` (`muted`, `kicked`, `banned`, `report_actioned`), `text, until?` |
+| `notice` | you were muted, kicked or banned, staff acted on a report you sent, or your `@any` went out without its highlight | `code` (`muted`, `kicked`, `banned`, `report_actioned`, `any_plain`), `text, until?` |
 | `error` | a command failed | `error`, `code`: INVALID, FORBIDDEN, NOT_FOUND, RATE_LIMITED, CONFLICT, UNSUPPORTED, RECONSIDER, ... |
 
 ### Client → server
 
 | type | Fields | Notes |
 |---|---|---|
-| `join` / `leave` | `room_id` | Room 1 is the main room, and it cannot be closed. The app is in one room at a time: it leaves the old one before joining the next. A room that is not open answers NOT_FOUND |
-| `chat` | `room_id`, `content`, `confirm?` | You must join the room first. Rooms are text only: a `chat` with `media_id` (a photo, GIF or voice note) is refused with `UNSUPPORTED` "rooms are text only; send photos in a private chat". Old room images in `history` still show |
+| `join` / `leave` | `room_id` | Room 1 is the main room, and it cannot be closed. The app is in several rooms at once (`hello`'s `in`) and stays in each until it leaves it. You may join the main room, the rooms an admin opened, and your own place and tag rooms (`hello`'s `places` and `tag_rooms`, or the last `places` frame's); any other room, or one that is not open, answers NOT_FOUND. A room you hid your city from, or whose tag you took off your card, is no longer yours, even after it closes and opens again. A `leave` for a room you are not in changes nothing, and is not remembered |
+| `chat` | `room_id`, `content`, `confirm?` | You must join the room first. Rooms are text only: a `chat` with `media_id` (a photo, GIF or voice note) is refused with `UNSUPPORTED` "rooms are text only; send photos in a private chat". Old room images in `history` still show. A line may call the room with `@any` or `@all` (see Calling the room) |
 | `dm` | `to`, `content` and/or `media_id`, `view_once?`, `confirm?` | See Knocking |
 | `closer` | `user_id` | Ask to go one step up the reveal ladder. Needs an open chat |
 | `tomorrow` | `user_id` | Tell them you want to continue the chat later. Needs an open chat |
 | `decline` | `user_id` | Say no to their knock. Only the person who was knocked on can do this, and only before the door opens (`NOT_FOUND`) |
-| `letter` | `to`, `content`, `confirm?` | Members only, to a member you have an open chat with, or had one with (the door opened) that ended less than 24 hours ago, even if they are offline now (they are in your `letter_to`). It arrives `LETTER_DELAY` later (default 6 hours). One waiting letter per person (`CONFLICT`). Otherwise `FORBIDDEN`: no open or recent chat, a guest on either side, a block between you (a block also ends the 24 hours), or they stepped away from an open chat for a moment |
+| `letter` | `to`, `content`, `confirm?` | Members only, to a member you have an open chat with, or had one with (the door opened) that ended less than 24 hours ago, even if they are offline now (they are in your `letter_to`). It arrives `LETTER_DELAY` later (default 6 hours). One waiting letter per person (`CONFLICT`). Otherwise `FORBIDDEN`: no open or recent chat, a guest on either side, a block between you (a block also ends the 24 hours), they stepped away from an open chat for a moment, or either of you deleted the account (that ends the 24 hours too) |
 | `block` / `unblock` | `user_id`, `undo?` | Works both ways. The other person is not told. `undo` is for Leave and block: the block works at once, but an open chat or a waiting knock is kept for 15 seconds instead of ending. An `unblock` with `undo` from the same connection in that time brings the chat back as it was. If it cannot (a page on either side reconnected, the other person left or blocked back, or the time ran out), you get `door_closed` (`left`), then their `join` only if they are online and neither of you blocks the other. A kept chat that does not come back ends for the other person with `door_closed` (`left`): when the 15 seconds run out, or at once on any other `unblock` or block between the two |
 | `hidden` | `hidden` (bool) | The tab is hidden (true) or back (false). Send it on every connect. `hidden: false` is answered at once with `{"type": "awake"}`: a page coming back into view that gets no `awake` within 5 seconds treats the socket as dead (it can die without closing while a phone sleeps), closes it and reconnects. While hidden, the server writes to this socket at most once a second, so frames wait and arrive together; coming back sends what waited at once. Nobody is reading a hidden tab, and it would otherwise cost one write per write window |
 
@@ -537,6 +643,42 @@ If a message has a masked word, the server refuses it once with
 `RECONSIDER`. This gives the sender a chance to change it. If they send it
 again with `confirm: true`, the server delivers it with the word masked.
 The server still refuses blocked words outright.
+
+### Calling the room (@any, @all)
+A room line can call everyone in its room. The server decides and marks
+the line with `call` (in `chat` and in `history`). The page draws a call
+only from that mark, never from the words, so a line cannot fake one.
+docs/room-calls.md explains why.
+
+- `@any`, for anyone: the line is highlighted for everyone in the room,
+  with no sound, no badge and no toast. Each person may use it once every
+  10 minutes, and a room shows at most one highlighted line a minute.
+  Over either limit the line still goes out, plain, and the sender gets a
+  `notice` with code `any_plain`, the reason in `text`, and `until` (the
+  Unix second they may try again).
+- `@all`, for moderators and admins (while `STAFF_TWO_STEP` is on, only
+  once their two-step sign-in is on, as for every staff tool; `hello`
+  says so with `staff_ready`): everyone in the room gets what a
+  mention of them gets: the mention chime (as their sound settings
+  allow). Someone not looking at the room also gets a toast that names
+  the room, and the red @ badge on the Lounge tab if it is the room the
+  Lounge shows. Staff have no limit, but their call takes the room's
+  highlight for that minute. `@all` from anyone else is a plain line,
+  with no notice. That includes staff whose two-step sign-in is not on
+  yet, and their `@any` has the limits too.
+- The word may be in any case (`@ANY`). It starts the line or follows a
+  space or sign, and ends at a space, a sign other than "_", or the end;
+  "." or "-" may follow only if no letter or digit comes after them. So
+  `@anya`, `@any_one`, `@all.night` and `me@all` are not calls. A staff line with both is an
+  `@all`.
+- The @ list on the page offers `@any` first while what you typed could
+  still become it. It offers `@all` only with `staff_ready`, only once
+  the whole word "all" is typed, and after the people whose names match,
+  so completing a name such as "Alex" from "@al" never picks it.
+- Private chats have no calls.
+- The limits are kept in memory. The mark is kept in the room's history
+  in memory, but not in the database, so after a restart the lines come
+  back plain.
 
 ### Knocking (private chat)
 1. Your first message to someone is a **knock**. It must be text. A knock
@@ -580,7 +722,8 @@ The server still refuses blocked words outright.
    server keeps only the two ids, the other's name and the end time, in
    memory: a restart forgets them, like the chats themselves. The person
    still online gets `letter_until` on `door_closed`; both find the other
-   in `hello.letter_to` until the 24 hours are up. A block ends it. Each
+   in `hello.letter_to` until the 24 hours are up. A block ends it, and
+   so does deleting either account. Each
    person keeps at most 50 of these (the oldest go first).
 
 ### Busy hours
@@ -674,7 +817,7 @@ instead (internal/chat/pitch.go).
 
 | Method and path | Body | Effect |
 |---|---|---|
-| GET /admin/reports?status=open | | Report list, oldest first |
+| GET /admin/reports?status=open | | Report list, oldest first. `target_deleted_at` is set when the reported person deleted their account. `target_user_id` is null once their account was erased for good; its lines and images went with it, so only Dismiss is left |
 | POST /admin/reports/{id}/dismiss | | |
 | POST /admin/messages/{id}/remove | | Hidden everywhere, right away. Its image stops opening by ticket too |
 | POST /admin/media/{id}/remove | | Files deleted, the image's hash banned forever |
@@ -688,7 +831,7 @@ instead (internal/chat/pitch.go).
 | GET /admin/words | | Banned words |
 | POST /admin/words | `{"word": "...", "action": "mask"}` | `mask` or `block`. Phrases can only use block. Works at once |
 | DELETE /admin/words/{id} | | |
-| GET /admin/audit | | Every moderation action, newest first. `actor_name` is the staff member's name |
+| GET /admin/audit | | Every moderation action, newest first. `actor_name` is the staff member's name. An owner's own `delete_account` and `restore_account` are logged too, with them as the actor |
 
 Nobody can act on themselves, or on someone with the same or a higher role.
 This includes removing their messages and images. `GET /admin/reports`
@@ -704,7 +847,7 @@ lists open reports oldest first, and closed reports newest first.
 | GET /admin/mutes | moderator, admin | Everyone muted now: `[{"user_id": 7, "until": "..."}]`. Only staff see mutes, on the desk's people list and on a person's card sheet, which asks each time it opens; Cards never carry them |
 | GET /admin/karma?ids=1,2,3 | moderator, admin | Trust scores for up to 200 users: `[{"user_id", "points", "band": "low"\|"normal"\|"trusted", "reasons": [{"event", "why", "count", "points"}]}]`, reasons largest first. A score is the last 30 days' karma events, each capped per day, worth what `internal/karma` Rules say now |
 | GET /admin/evasion | moderator, admin | Possible ban evasion: accounts seen in the last 7 days on a device an account with a running ban used. Banned accounts are left out, except the short automatic bans below. `[{"user_id", "name", "last_seen", "banned_user_id", "banned_name", "banned_until", "signal": "id"\|"print", "until"}]`, newest first, at most 200. `id` is the same browser (strong); `print` a similar device (weak: two people with the same phone model can match). `banned_until` is when the banned account's ban ends. The same browser is banned on arrival until then and never listed here. A similar device on the banned account's network is banned on arrival for at most 7 days and listed here against that account, with `until`, its own ban's end, until a moderator bans it themselves; the desk offers "Same ban as X" when `banned_until` is later. The rest are the weak ones, a hint for a moderator, never acted on by itself |
-| GET /admin/staff | admin | Every moderator and admin, with email |
+| GET /admin/staff | admin | Every moderator and admin, with email. One who deleted their account is left out until they bring it back |
 | POST /admin/staff | admin | Creates a staff account. Body: the member sign-up fields plus `"role": "moderator"` or `"admin"`. Written to the audit log |
 | GET /admin/rooms | admin | Open rooms: `[{"id": 1, "slug": "main", "name": "Main Room", "people": 12}]`. `people` is how many are in it now |
 | POST /admin/rooms | admin | `{"name": "Night owls"}` opens a room for everyone at once. A name is 2 to 32 letters, numbers, spaces or & ' -. Two names that differ only in case or punctuation are the same room (409). Opening the name of a closed room brings that room back. At most 30 open rooms. Written to the audit log |
@@ -760,7 +903,10 @@ Staff sign in with a password and a 6-digit code from an authenticator app
 (RFC 6238: 30-second codes, SHA-1, one step of clock drift allowed). With
 `STAFF_TWO_STEP=true` (the default), every moderator and admin route
 answers `403` with `"code": "two_step_needed"` until the person turns it
-on. Only these routes let staff in before that:
+on. The staff powers outside those routes wait for it too: `@all`, and
+`@any` with no limit, on the socket (see Calling the room), and opening
+anyone's image at `/media/own`. Only these routes let staff in before
+that:
 
 | Method and path | Returns |
 |---|---|
@@ -822,7 +968,7 @@ It never makes a new page for each search query.
 | Route | What |
 |---|---|
 | `/chat-with-strangers`, `/anonymous-chat`, `/talk-to-strangers`, `/random-chat` | Landing pages with real content for those searches. Each has a title, description, canonical link, link-preview tags and schema.org data |
-| `/terms`, `/privacy` | Terms of use and privacy policy. `SITE_OPERATOR`, `SITE_CONTACT`, `SITE_JURISDICTION` fill in who runs Drift (if empty, the page shows "[to be added]") |
+| `/terms`, `/privacy` | Terms of use and privacy policy. `SITE_OPERATOR`, `SITE_CONTACT`, `SITE_JURISDICTION` fill in who runs Drift (if empty, the page shows "[to be added]"). `DELETED_ACCOUNT_DAYS` fills in how long a deleted account is kept (while it is 0, the page says this is not set yet) |
 | `/robots.txt` | Allows the pages. Keeps search engine crawlers away from `/auth/`, `/media/`, `/avatar/`, `/admin`, `/me`, `/ws` |
 | `/sitemap.xml` | Home, every page above, and `/faces`, as full URLs from `PUBLIC_URL`. Without `PUBLIC_URL` there is no sitemap (`404`), and `robots.txt` does not name one |
 

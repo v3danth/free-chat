@@ -7,6 +7,7 @@ import { toast } from '../core/dom.js';
 import { spentKey } from '../core/keys.js';
 import { nextState, refuse } from '../core/machine.js';
 import { forgetMentionNames, isAtMe } from '../ui/mentions.js';
+import { changeRoomPeople, forgetPersonInRooms, setRoomPeople } from '../core/roompeople.js';
 import { rememberProfile } from './profile.js';
 import { refreshDeskPeople, renderSignedIn } from '../core/redraw.js';
 import { endSession } from './session.js';
@@ -26,7 +27,21 @@ import { isRoomVisible, isViewing, refreshCounts, renderTabs, restorePlace } fro
 import { keepLetter } from '../room/letters.js';
 import { markPeopleStale, refreshPerson, refreshSheetKnock } from '../room/people.js';
 import { openReconsider } from '../room/reconsider.js';
-import { enterRooms, followRooms, forgetLine, keepHistory, keepLine } from '../room/rooms.js';
+import {
+  enterRooms, followPlaces, followRooms, forgetLine, keepHistory, keepLine, roomTitle,
+} from '../room/rooms.js';
+
+// atMeText is the toast for a room line that reaches me. Staff calling
+// everyone is about a room, so it always names it; a mention names its
+// room only when that is not the one on screen.
+function atMeText(f, onScreen) {
+  if (f.call === 'all') {
+    const room = roomTitle(f.room_id);
+    return room ? t('calledAllIn', { name: f.name, room }) : t('calledAll', { name: f.name });
+  }
+  const room = onScreen ? '' : roomTitle(f.room_id);
+  return room ? t('mentionedIn', { name: f.name, room }) : t('mentioned', { name: f.name });
+}
 
 // GOOD_NOTICES are the notices that bring good news, shown calmly; every
 // other notice is a warning.
@@ -56,6 +71,8 @@ const HANDLERS = {
     if (!conn.send('hello')) return;
     state.me = f.you;
     state.pace = f.pace || null;
+    state.staffReady = !!f.staff_ready;
+    state.keepDeletedDays = f.keep_deleted_days || 0;
     state.spent = new Set(readJSON(spentKey(f.you.id)) || []);
     rememberProfile(f.you);
     // The people list came just before (the people frame); older servers
@@ -91,6 +108,25 @@ const HANDLERS = {
     followRooms(f.rooms);
   },
 
+  // places is my own rooms after they changed during the visit: hiding the
+  // city, or taking a tag off my card, takes its room away (the server
+  // has left it for me). It always carries both lists whole.
+  places(f) {
+    followPlaces(f.places || [], f.tag_rooms || []);
+    // Tonight lists the people of my place, which just changed.
+    markPeopleStale();
+    refreshCounts();
+  },
+
+  // room_people says who is in a room I am in: the whole list when I join
+  // it, then who came in and who went out. The @ list and the mention
+  // highlight read it (docs/room-people.md).
+  room_people(f) {
+    if (f.ids) setRoomPeople(f.room_id, f.ids);
+    else changeRoomPeople(f.room_id, f.in || [], f.out || []);
+    forgetMentionNames();
+  },
+
   history(f) {
     // History arrives newest first; one rebuild and one scroll for all of it.
     const lines = f.messages.toReversed().slice(-FEED_KEEP);
@@ -105,7 +141,7 @@ const HANDLERS = {
       keepLine(f);
       if (atMe && f.sender_id !== state.me?.id) {
         notify('mention');
-        toast(t('mentioned', { name: f.name }), false, 'mention');
+        toast(atMeText(f, false), false, 'mention');
       }
       return;
     }
@@ -118,7 +154,7 @@ const HANDLERS = {
     notify('mention');
     if (!isRoomVisible()) {
       state.mentions++;
-      toast(t('mentioned', { name: f.name }), false, 'mention');
+      toast(atMeText(f, true), false, 'mention');
       renderTabs();
     }
   },
@@ -134,6 +170,7 @@ const HANDLERS = {
     let moved = false;
     if (f.event === 'leave') {
       state.online.delete(f.user_id);
+      forgetPersonInRooms(f.user_id);
       if (c && hasDoor(c)) {
         // The server keeps the chat a short while in case they reload or
         // their connection drops; door_closed 'left' ends it if they do not

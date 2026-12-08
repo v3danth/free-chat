@@ -159,6 +159,10 @@ type Recorder struct {
 // recorderQueue holds a few seconds of events at a busy moment.
 const recorderQueue = 8192
 
+// recorderWait bounds one insert, so a stuck database cannot stall the
+// recorder and fill its queue.
+const recorderWait = 5 * time.Second
+
 func NewRecorder(store *Store) *Recorder {
 	return &Recorder{store: store, in: make(chan record, recorderQueue)}
 }
@@ -189,11 +193,7 @@ func (r *Recorder) Run(ctx context.Context) {
 		if len(batch) == 0 {
 			return
 		}
-		wctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := r.store.insert(wctx, batch); err != nil {
-			slog.Warn("karma write", "events", len(batch), "err", err)
-		}
+		r.write(batch)
 		batch = batch[:0]
 	}
 	for {
@@ -224,4 +224,36 @@ func (r *Recorder) Run(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// write stores batch in one insert. One bad row fails the whole insert:
+// an event for an account erased since it was queued (a guest the sweep
+// removed, a deleted account whose time ran out) points at a user that is
+// gone. Then each event is tried on its own, as message.Writer does, and
+// only the bad ones are lost. Any other failure would fail each event
+// again, so the batch is dropped, as before.
+func (r *Recorder) write(batch []record) {
+	err := r.insertWithin(batch)
+	if err == nil {
+		return
+	}
+	if !database.IsConstraint(err) {
+		slog.Warn("karma write", "events", len(batch), "err", err)
+		return
+	}
+	lost := 0
+	for i := range batch {
+		if r.insertWithin(batch[i:i+1]) != nil {
+			lost++
+		}
+	}
+	slog.Warn("karma batch failed, wrote it one event at a time", "events", len(batch), "lost", lost, "err", err)
+}
+
+// insertWithin is one insert with its own deadline: when the batch timed
+// out, reusing its context would fail every retry at once.
+func (r *Recorder) insertWithin(rs []record) error {
+	ctx, cancel := context.WithTimeout(context.Background(), recorderWait)
+	defer cancel()
+	return r.store.insert(ctx, rs)
 }

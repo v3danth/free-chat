@@ -33,7 +33,13 @@ const openBlocked = (page) => openMe(page, 'Blocked people');
 
 // backgroundOf is the picture a card's face shows: a blob: URL is a
 // photo fetched with the session, an /avatar/ URL is the drawn face.
-const backgroundOf = (page, selector) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).backgroundImage);
+// Any change to a person redraws their card as a new node, and a node
+// already replaced reads as no picture at all (''). So the card is found
+// and read in one step inside the page, again until one is there.
+const backgroundOf = (page, selector) => until(() => page.evaluate((sel) => {
+  const el = document.querySelector(sel);
+  return el ? getComputedStyle(el).backgroundImage : '';
+}, selector), `the picture of ${selector}`);
 
 export default [
   test('closeness: getting closer, and profile photos only once both get closer', [
@@ -47,7 +53,8 @@ export default [
     await enterWithToken(a.page, a.token);
     t.step('before: faces, no photo button, photos refused');
     await cardOf(a.page, b.user.id);
-    assert((await backgroundOf(a.page, `[data-key="card-${b.user.id}"]`)).includes('/avatar/'), 'a photo showed before getting closer');
+    const before = await backgroundOf(a.page, `[data-key="card-${b.user.id}"]`);
+    assert(before.includes('/avatar/'), `a photo showed before getting closer: ${before}`);
     await openDoor(a, b, a.user, b.user);
     assert(!(await a.page.locator('.convo .attach-btn').count()), 'Share showed before getting closer');
     const early = await uploadAs(t.base, a, photoFile(23));

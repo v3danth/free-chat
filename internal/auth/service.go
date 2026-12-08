@@ -31,7 +31,21 @@ var (
 	ErrTerms              = apperr.New(apperr.Invalid, "please agree to the terms of use and privacy policy")
 	ErrCodeNeeded         = apperr.NewCoded(apperr.Unauthorized, "code_needed", "enter the 6-digit code from your authenticator app")
 	ErrTwoStepNeeded      = apperr.NewCoded(apperr.Forbidden, "two_step_needed", "turn on two-step sign-in first: open Me, then Two-step sign-in")
+	ErrEmailDeleted       = apperr.New(apperr.Conflict, "this email belongs to an account that was deleted. Sign in with it to bring the account back")
 )
+
+// accountDeleted answers a right password for an account its owner
+// deleted on at: the sign-in card says when, and offers to bring it back
+// (Credentials.Restore). With keep set (DELETED_ACCOUNT_DAYS) it also says
+// when the janitor erases it for good, the last day that still works.
+func accountDeleted(at time.Time, keep time.Duration) error {
+	e := &apperr.Error{Kind: apperr.Forbidden, Code: "account_deleted", At: at,
+		Msg: "you deleted this account. Sign in again and choose to keep it to bring it back"}
+	if keep > 0 {
+		e.EraseAt = at.Add(keep)
+	}
+	return e
+}
 
 // dummyHash lets Login spend the same bcrypt time whether or not the email
 // exists, so response timing does not reveal registered emails.
@@ -152,9 +166,21 @@ type Credentials struct {
 	AcceptTerms bool
 	// Code is the authenticator code; only staff with two-step on need it.
 	Code string
+	// Restore brings back an account its owner deleted: they chose Keep
+	// my account after sign-in said it was deleted.
+	Restore bool
 }
 
 type Service struct {
+	// Accounts deletes accounts and brings them back. Set before the
+	// server starts (cmd/server).
+	Accounts Accounts
+	// KeepDeleted is how long a deleted account waits for its owner
+	// before the janitor erases it (DELETED_ACCOUNT_DAYS), so the sign-in
+	// card can say by when Keep my account still works; 0 never erases
+	// it. Set before the server starts (cmd/server).
+	KeepDeleted time.Duration
+
 	users    user.Repository
 	tokens   Tokens
 	ipBans   IPBans
@@ -341,7 +367,7 @@ func (s *Service) Register(ctx context.Context, reg Registration) (user.User, er
 	}
 	u, err := s.createMember(ctx, profile, reg.Email, reg.Password, user.RoleUser, s.geo.Country(reg.Origin.IP), ipHash)
 	if err != nil {
-		return user.User{}, err
+		return user.User{}, s.explainTakenEmail(ctx, reg.Email, err)
 	}
 	if u, err = s.withCurrentTerms(ctx, u); err != nil {
 		return user.User{}, err
@@ -395,6 +421,14 @@ func (s *Service) Login(ctx context.Context, c Credentials) (Session, error) {
 	if err := s.checkSecondStep(ctx, u, c.Code); err != nil {
 		return Session{}, err
 	}
+	if u.IsDeleted() {
+		if !c.Restore {
+			return Session{}, accountDeleted(*u.DeletedAt, s.KeepDeleted)
+		}
+		if u, err = s.restore(ctx, u); err != nil {
+			return Session{}, err
+		}
+	}
 	if u.TermsVersion != user.TermsVersion {
 		if u, err = s.withCurrentTerms(ctx, u); err != nil {
 			return Session{}, err
@@ -419,9 +453,15 @@ func (s *Service) checkSecondStep(ctx context.Context, u user.User, code string)
 	return s.guards.TwoStep.Check(ctx, u.ID, code)
 }
 
-// isStaffReady says whether u may use staff tools: with StaffTwoStep, only
-// once their second step is on, so a password alone never reaches them.
-func (s *Service) isStaffReady(ctx context.Context, u user.User) (bool, error) {
+// IsStaffReady reports whether u may use staff tools: u is staff and, with
+// StaffTwoStep, has turned the second step on, so a password alone never
+// reaches them. It is the one rule for every staff power: the staff routes
+// (requireRole), room calls on the socket (internal/chat) and opening
+// anyone's image (internal/media). Only staff cost a database read.
+func (s *Service) IsStaffReady(ctx context.Context, u user.User) (bool, error) {
+	if !u.Role.AtLeast(user.RoleModerator) {
+		return false, nil
+	}
 	if !s.guards.StaffTwoStep || s.guards.TwoStep == nil {
 		return true, nil
 	}
@@ -441,8 +481,10 @@ func (s *Service) withCurrentTerms(ctx context.Context, u user.User) (user.User,
 
 // Resume turns a bearer token into the live user. It is the single check
 // used by HTTP and WebSocket: the token must verify, the account must still
-// exist, the token must not be revoked, and neither the account nor the
-// network may be banned.
+// exist and not be deleted, the token must not be revoked, and neither the
+// account nor the network may be banned. A delete revokes every token, but
+// a write that finished after it (a password change) could sign a token at
+// the new version, so a deleted account is refused whatever its token.
 func (s *Service) Resume(ctx context.Context, token string, origin Origin) (user.User, error) {
 	id, version, err := s.tokens.verify(token)
 	if err != nil {
@@ -463,6 +505,9 @@ func (s *Service) Resume(ctx context.Context, token string, origin Origin) (user
 	}
 	if u.TokenVersion != version {
 		return user.User{}, s.sessionEndReason(ctx, u)
+	}
+	if u.IsDeleted() {
+		return user.User{}, ErrSessionEnded
 	}
 	if u.BannedAt(time.Now()) {
 		return user.User{}, ErrBanned

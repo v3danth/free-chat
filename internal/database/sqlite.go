@@ -23,7 +23,7 @@ import (
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 14
+const schemaVersion = 16
 
 // upgrades bring a database from the version it is keyed by to the next,
 // so a dev database keeps its accounts across a small schema change.
@@ -133,6 +133,22 @@ var upgrades = map[int]string{
 	// An automatic ban on a similar device names the banned account it
 	// matched, so the desk can list it for a moderator (internal/device).
 	13: `ALTER TABLE banned_devices ADD COLUMN matched_user_id INTEGER NULL`,
+	// Deleting an account switches it off and keeps the row, so its owner
+	// can sign in to bring it back (internal/janitor/accounts.go). The
+	// audit log learns the two actions (the CHECK is widened in place, as
+	// in 8).
+	14: `ALTER TABLE users ADD COLUMN deleted_at DATETIME NULL;
+	CREATE INDEX IF NOT EXISTS idx_users_deleted ON users (deleted_at) WHERE deleted_at IS NOT NULL;
+	PRAGMA writable_schema = ON;
+	UPDATE sqlite_schema SET sql = replace(sql, '''set_switch'', ''reset_two_step'')', '''set_switch'', ''reset_two_step'', ''delete_account'', ''restore_account'')')
+	WHERE type = 'table' AND name = 'mod_actions';
+	PRAGMA writable_schema = OFF;`,
+	// The janitor asks what the open reports need while it holds the write
+	// lock (moderation.MediaReportsNeed). Without an index of the open ones
+	// it read every report of a type, and reports are never deleted: with
+	// 200,000 closed ones the retention job's pick took 20 ms, not 12
+	// (docs/perf/README.md).
+	15: `CREATE INDEX IF NOT EXISTS idx_reports_open ON reports (target_type, target_id) WHERE status = 'open'`,
 }
 
 // DefaultMaxConns sizes the pool. WAL lets readers run beside the one
@@ -354,6 +370,15 @@ func IsDuplicateKey(err error) bool {
 // ("users.member_key").
 func IsDuplicateKeyOn(err error, column string) bool {
 	return IsDuplicateKey(err) && strings.Contains(err.Error(), column)
+}
+
+// IsConstraint reports that a table's rules refused a row: it points at
+// a user who is gone, repeats a unique value or fails a CHECK. Only then
+// is a failed batch worth trying again row by row; any other error, such
+// as a locked or full database, would fail every row again.
+func IsConstraint(err error) bool {
+	var se sqlite3.Error
+	return errors.As(err, &se) && se.Code == sqlite3.ErrConstraint
 }
 
 // In builds "(?, ?, ...)" and its args for a non-empty slice.

@@ -17,9 +17,15 @@ import (
 	"github.com/v3danth/free-chat/internal/id"
 )
 
-// ErrPending stops a second letter while the first is still on its way,
-// so a letter stays special and cannot be used to flood someone.
-var ErrPending = apperr.New(apperr.Conflict, "your last letter to them has not arrived yet")
+var (
+	// ErrPending stops a second letter while the first is still on its
+	// way, so a letter stays special and cannot be used to flood someone.
+	ErrPending = apperr.New(apperr.Conflict, "your last letter to them has not arrived yet")
+	// ErrUnavailable refuses a letter to someone who deleted their account:
+	// it could never be read. It says no more than any other way someone
+	// can be out of reach.
+	ErrUnavailable = apperr.New(apperr.NotFound, "this person is not available")
+)
 
 type Letter struct {
 	ID          uint64
@@ -40,21 +46,44 @@ type SQLiteStore struct {
 func NewStore(db *sql.DB) *SQLiteStore { return &SQLiteStore{db: db} }
 
 // Send stores l unless the sender already has one on its way to the same
-// person, or is banned. The checks and the insert are one statement, so
-// two quick sends cannot both get through, and a letter sent while a ban
-// lands is either stored before the ban, where the ban's DropPendingFrom
-// deletes it, or refused. A banned sender gets ErrPending too, but they
-// are being disconnected and never see it.
+// person, is banned or deleted their account, or the recipient deleted
+// theirs. The checks and the insert are one statement, so two quick sends
+// cannot both get through, and a letter sent while a ban or a delete
+// lands is either stored before it, where the ban's DropPendingFrom or
+// the delete removes it, or refused. A banned or deleted sender gets
+// ErrPending too, but they are being disconnected and never see it.
 func (s *SQLiteStore) Send(ctx context.Context, l Letter) error {
-	return database.ExecOne(ctx, s.db, ErrPending, `
+	err := database.ExecOne(ctx, s.db, ErrPending, `
 		INSERT INTO letters (id, sender_id, recipient_id, sender_name, body, deliver_at)
 		SELECT ?, ?, ?, ?, ?, ?
 		WHERE NOT EXISTS (
 			SELECT 1 FROM letters WHERE sender_id = ? AND recipient_id = ? AND delivered_at IS NULL)
 		AND NOT EXISTS (
-			SELECT 1 FROM users WHERE id = ? AND banned_until > CURRENT_TIMESTAMP)`,
+			SELECT 1 FROM users WHERE id = ? AND (banned_until > CURRENT_TIMESTAMP OR deleted_at IS NOT NULL))
+		AND EXISTS (
+			SELECT 1 FROM users WHERE id = ? AND deleted_at IS NULL)`,
 		l.ID, l.SenderID, l.RecipientID, l.SenderName, l.Body, database.Time(l.DeliverAt),
-		l.SenderID, l.RecipientID, l.SenderID)
+		l.SenderID, l.RecipientID, l.SenderID, l.RecipientID)
+	if errors.Is(err, ErrPending) {
+		return s.refusal(ctx, l.RecipientID)
+	}
+	return err
+}
+
+// refusal says why Send stored nothing: the recipient is gone, or a
+// letter is still on its way. It runs only after a refusal, so the send
+// itself stays one statement.
+func (s *SQLiteStore) refusal(ctx context.Context, recipient uint64) error {
+	var reachable bool
+	err := s.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND deleted_at IS NULL)`, recipient).Scan(&reachable)
+	switch {
+	case err != nil:
+		return fmt.Errorf("check letter recipient %d: %w", recipient, err)
+	case !reachable:
+		return ErrUnavailable
+	}
+	return ErrPending
 }
 
 // DropPendingFrom deletes the letters sender wrote that have not arrived.
@@ -84,7 +113,9 @@ func (s *SQLiteStore) DropPendingFromBanned(ctx context.Context, now time.Time) 
 // back letters for people who are here. A letter whose writer is banned
 // at now is held back: a ban deletes them (DropPendingFrom), and if that
 // failed, they must still not arrive before the janitor's next sweep
-// deletes them (DropPendingFromBanned).
+// deletes them (DropPendingFromBanned). So is one whose writer deleted
+// their account, which deletes their letters: none may arrive from an
+// account that is switched off.
 func (s *SQLiteStore) Due(ctx context.Context, now time.Time, recipients []uint64, limit int) ([]Letter, error) {
 	if len(recipients) == 0 {
 		return nil, nil
@@ -95,7 +126,7 @@ func (s *SQLiteStore) Due(ctx context.Context, now time.Time, recipients []uint6
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, sender_id, recipient_id, sender_name, body, deliver_at
 		FROM letters WHERE recipient_id IN `+in+` AND delivered_at IS NULL AND deliver_at <= ?
-		AND NOT EXISTS (SELECT 1 FROM users WHERE id = letters.sender_id AND banned_until > ?)
+		AND NOT EXISTS (SELECT 1 FROM users WHERE id = letters.sender_id AND (banned_until > ? OR deleted_at IS NOT NULL))
 		ORDER BY deliver_at LIMIT ?`, args...)
 	if err != nil {
 		return nil, err

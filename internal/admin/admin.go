@@ -148,10 +148,13 @@ func (s *Service) Overview(ctx context.Context) (Overview, error) {
 	return o, nil
 }
 
+// people counts members whose accounts are on, as a deleted account is
+// kept switched off and is no longer a member; the 24-hour and 7-day
+// counts are sign-ups and keep every one.
 func (s *Service) people(ctx context.Context) (People, error) {
 	var p People
 	err := s.db.QueryRowContext(ctx, `
-		SELECT COALESCE(SUM(kind = 'member'), 0),
+		SELECT COALESCE(SUM(kind = 'member' AND deleted_at IS NULL), 0),
 		       COALESCE(SUM(kind = 'guest'  AND created_at >= datetime('now', '-1 day')), 0),
 		       COALESCE(SUM(kind = 'member' AND created_at >= datetime('now', '-1 day')), 0),
 		       COALESCE(SUM(kind = 'guest'  AND created_at >= datetime('now', '-7 days')), 0),

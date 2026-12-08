@@ -78,9 +78,14 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 			return
 		}
 	}
+	staffReady, err := h.auth.IsStaffReady(r.Context(), u)
+	if err != nil {
+		httpx.Error(w, err)
+		return
+	}
 
 	place := h.hub.placeOf(ipOf(r))
-	places := h.hub.placeRoomsFor(r.Context(), place, u.Settings.HideCity)
+	places, cityRoom := h.hub.placeRoomsFor(r.Context(), place, u.Settings.HideCity)
 	tagRooms := h.hub.tagRoomsFor(r.Context(), u.Profile.Tags)
 	h.hub.loadChoices(r.Context(), u.ID)
 
@@ -96,7 +101,7 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 		return
 	}
 	c := newClient(u, blocked, conn, &h.hub.stats, cityRoomName(place))
-	c.places, c.tagRooms = places, tagRooms
+	c.places, c.cityRoom, c.tagRooms, c.staffReady = places, cityRoom, tagRooms, staffReady
 	fanned := c.attachFanout(h.hub.sender, conn, r)
 	h.hub.register(c)
 	h.hub.joinOwnRooms(c)

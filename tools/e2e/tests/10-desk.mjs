@@ -152,6 +152,47 @@ export default [
     await seen(p.page, deskMain, { text: 'Nothing waiting. Quiet night.' });
   }),
 
+  test('desk: a report about a deleted account offers Remove and Ban, not Mute or Kick; an erased one only Dismiss; the audit log names deletes', onFakeDesk([
+    'DESK-49', 'DESK-50', 'DESK-51',
+  ]), async (t) => {
+    const { p, d } = await staff(t, 'Zoe');
+    const deletedAt = new Date(Date.now() - 6 * 86400000).toISOString();
+    const about = { reporter_id: 11, reason: 'scam', note: '', status: 'open', created_at: new Date().toISOString() };
+    const ofDeleted = { ...about, target_user_id: 40, target_deleted_at: deletedAt };
+    d.reports = [
+      { ...ofDeleted, id: 5, target_type: 'message', target_id: 81, evidence: { message: { id: 81, room_id: 1, sender_id: 40, sender_name: 'gone_guy', body: 'send me money' } } },
+      // The server keeps a photo an open report needs when its owner
+      // deletes the account (F62), so Remove photo still works.
+      { ...ofDeleted, id: 6, target_type: 'media', target_id: 82, evidence: { image: { id: 82, owner_id: 40, url: '/media/own/82/full' } } },
+      // Erased for good: the row is gone, and its lines and images went with it.
+      { ...about, id: 7, target_type: 'media', target_id: 83, target_user_id: null, evidence: { image: { id: 83, owner_id: 41, url: '/media/own/83/full' } } },
+    ];
+    d.audit.unshift(
+      { id: 8, actor_id: 40, actor_name: 'gone_guy', action: 'delete_account', target_user_id: 40, target_name: 'gone_guy', created_at: deletedAt },
+      { id: 9, actor_id: 41, actor_name: 'back_again', action: 'restore_account', target_user_id: 41, target_name: 'back_again', created_at: new Date().toISOString() });
+    await deskTab(p.page, 'Reports');
+    const report = (text) => p.page.locator(`${deskMain} .report`, { hasText: text });
+    const buttonsOn = (text) => report(text).locator('.report-actions button').allInnerTexts();
+    const day = await p.page.evaluate((at) => new Date(at).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }), deletedAt);
+    t.step('a deleted account can come back: Remove and Ban stay, and the card says why Mute and Kick are gone');
+    await seen(report('send me money'), '.fine', { text: `Deleted by its owner on ${day}. They can sign in to bring it back, so what you do here still counts.` });
+    for (const [text, remove] of [['send me money', 'Remove message'], ['Photo #82', 'Remove photo']]) {
+      const buttons = await buttonsOn(text);
+      assert(buttons.includes(remove) && buttons.some((b) => b.includes('Ban 24h')) && !buttons.some((b) => /Mute|Kick/.test(b)),
+        `buttons on a deleted account's report "${text}": ${buttons}`);
+    }
+    await report('Photo #82').locator('button', { hasText: 'Remove photo' }).click();
+    await toastSeen(p.page, 'Photo removed.');
+    t.step('an erased account took its lines and images with it: only the report can be closed');
+    await seen(report('Photo #83'), '.fine', { text: 'This account no longer exists, so only the report can be closed.' });
+    const left = await buttonsOn('Photo #83');
+    assert(left.length === 1 && left[0] === 'Dismiss report', `buttons on an erased account's report: ${left}`);
+    t.step('the audit log names a delete and a bring-back');
+    await deskTab(p.page, 'Audit log');
+    await seen(row(p.page, 'gone_guy'), '.tag', { text: 'Deleted account' });
+    await seen(row(p.page, 'back_again'), '.tag', { text: 'Brought account back' });
+  }),
+
   test('desk: people, banned words, staff and the audit log', onFakeDesk([
     'DESK-15', 'DESK-16', 'DESK-17', 'DESK-18', 'DESK-19', 'DESK-21', 'DESK-22', 'DESK-23', 'DESK-24', 'DESK-31', 'DESK-33',
   ]), async (t) => {

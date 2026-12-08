@@ -113,7 +113,7 @@ export default [
   }),
 
   test('entry: the server refuses a card, then takes the fixed one', [
-    'ENTRY-9', 'ENTRY-10', 'ENTRY-11', 'ENTRY-16',
+    'ENTRY-9', 'ENTRY-10', 'ENTRY-11', 'ENTRY-16', 'ENTRY-35',
   ], async (t) => {
     const here = await t.person({ label: 'Ines' });
     const p = await t.person({ label: 'Joy', kind: 'visitor' });
@@ -125,6 +125,11 @@ export default [
     await expectFieldError(p.page, 'name', 'that name is reserved');
     await seen(p.page, `${form}[data-state=refused]`);
     assert(await p.page.locator(submit).isEnabled(), 'the button stayed locked after a refusal');
+    t.step('a word that would call a room, like @everyone');
+    await fillCard(p.page, { name: 'Everyone' });
+    await unseen(p.page, `${form} [data-error="name"]`, { text: 'that name is reserved' });
+    await p.page.click(submit);
+    await expectFieldError(p.page, 'name', 'that name is reserved');
     t.step('a name someone here uses');
     await fillCard(p.page, { name: here.name.toUpperCase() });
     await p.page.click(submit);

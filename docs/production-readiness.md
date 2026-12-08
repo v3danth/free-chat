@@ -23,7 +23,8 @@ What is already in place (checked in the code):
 ### 1. Accounts have no email check and no password reset
 
 - A member who forgets their password loses the account for good. There
-  is no "Forgot password".
+  is no "Forgot password". The same goes for a deleted account: it comes
+  back only by signing in with the password.
 - A bot can type any unused `@gmail.com` address. The provider rule raises
   the bar, but it does not prove a real inbox (docs/signup-defenses.md).
 - Fix: send a 6-digit code by email. Use it to confirm the address, and
@@ -44,6 +45,13 @@ From docs/go-to-market.md:
 - **UK Online Safety Act:** typing in your age is not enough. Either add
   real age checks, or block the UK at launch. The UK and Australia
   decision is still open.
+- **Deleted accounts:** Delete my account switches an account off and
+  keeps it, so its owner can come back (docs/account-deletion.md).
+  `DELETED_ACCOUNT_DAYS` says when it is erased for good; 0, the default,
+  keeps it for ever. Set it before launch (28 days suggested); the privacy
+  page then says the number. The GDPR (Art. 5(1)(e), Art. 17), UK GDPR,
+  India's DPDP Act (s.8(7)) and the app stores (Apple, Google Play) all
+  want a stated limit.
 
 ### 3. Staff second factor: done (2026-12-06)
 

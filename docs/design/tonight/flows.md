@@ -172,13 +172,24 @@ flowchart TD
   C -->|Tap Stay, or Close| B
   D -->|Tap Come back| E["Enter (enter)"]
   B -->|Member: Account, Delete my account| F["Delete, type your name (delete-account)"]
-  F -->|Name typed, tap Delete my account| G["Done: account deleted"]
-  F -->|Tap Keep my account| B
+  F -->|Name typed, tap Delete my account| G["Done: account switched off, chats ended, photos, voice notes and letters deleted (reported ones kept for the moderators)"]
+  F -->|Tap Cancel| B
+  G -->|Sign in with email and password| H["'You deleted this account on (date).' (deleted-account)"]
+  H -->|Tap Keep my account| I["Done: the account is back, in the room"]
 ```
 
 Leave never fails from the person's side: the device is cleared at once,
 and the server token runs out within 24 hours even if the logout call
 fails (as today).
+
+Delete my account switches the account off instead of removing it. The
+sheet says so before the name is typed: signing in with the email and
+password brings it back, and a forgotten password means it cannot come
+back. Once `DELETED_ACCOUNT_DAYS` is set, the sheet and the note after
+the delete add "within (days)", after which it is erased for good.
+Signing in then shows the date it was deleted (and the day it is erased,
+once that is set) and Keep my account; nothing comes back until that is
+pressed (docs/account-deletion.md).
 
 ## 9. Reconnect after a dropped connection
 

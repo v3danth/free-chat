@@ -33,7 +33,10 @@ knock, they choose, and photos open only when you both say yes.
 **Before any of that, the launch blockers:** fill in the operator, contact
 and jurisdiction (the legal pages still say "[to be added]"). Publish a
 safety page with a takedown form. Decide what to do about the UK and
-Australia (section 6).
+Australia (section 6). Set how long a deleted account is kept before it is
+erased for good (`DELETED_ACCOUNT_DAYS`, 28 days suggested); the privacy
+page then says it. The GDPR, UK GDPR, India's DPDP Act and the app stores
+all want a stated limit (docs/account-deletion.md).
 
 **Top 3 risks**
 
@@ -752,6 +755,9 @@ payment provider's rules before building paid features.
    representative and an Indian grievance officer.
 8. **Trademark:** a check on "Drift" for chat software before you spend on
    the brand.
+9. **Deleted accounts:** how many days a deleted account is kept before it
+   is erased for good (`DELETED_ACCOUNT_DAYS`; 0 keeps it, 28 is
+   suggested). It must be set before launch (docs/account-deletion.md).
 
 ---
 

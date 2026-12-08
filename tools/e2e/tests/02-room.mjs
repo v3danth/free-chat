@@ -18,7 +18,7 @@ const tag = (i) => String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 +
 export default [
   test('room: send a line, mention someone, both see it', [
     'COMPOSER-1', 'COMPOSER-2', 'FEED-1', 'MENTION-1', 'MENTION-2', 'MENTION-3', 'MENTION-4', 'MENTION-5', 'MENTION-6',
-    'MENTION-7', 'MENTION-8', 'PEOPLE-7', 'PERSON-1', 'PERSON-7', 'SCREEN-7', 'ROOM-1', 'ROOM-12',
+    'MENTION-7', 'PEOPLE-7', 'PERSON-1', 'PERSON-7', 'SCREEN-7', 'ROOM-1', 'ROOM-12',
   ], async (t) => {
     const a = await t.person({ label: 'Ada' });
     const b = await t.person({ label: 'Bo' });

@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -62,6 +63,16 @@ func viewIDs(views any) []uint64 {
 		ids = append(ids, uint64(v.(map[string]any)["id"].(float64)))
 	}
 	return ids
+}
+
+// roomViewsOf is a list of rooms from a frame, with their names.
+func roomViewsOf(views any) []roomView {
+	var out []roomView
+	for _, v := range views.([]any) {
+		r := v.(map[string]any)
+		out = append(out, roomView{ID: uint64(r["id"].(float64)), Name: r["name"].(string)})
+	}
+	return out
 }
 
 func TestArrivalJoinsMainCountryAndCity(t *testing.T) {
@@ -172,6 +183,102 @@ func TestTagRooms(t *testing.T) {
 	ravi.expectError("FORBIDDEN") // not his tag
 }
 
+// leaveRoom sends p's leave of room id and waits until the hub has
+// handled it: the history of a join sent right after it comes back. Read
+// the histories of p's own rooms first, or one of them answers instead.
+func leaveRoom(p *peer, id uint64) {
+	p.t.Helper()
+	p.send(map[string]any{"type": "leave", "room_id": id})
+	p.send(map[string]any{"type": "join", "room_id": rooms.Main})
+	p.expect("history")
+}
+
+// sweepRoom closes place room id as RunPlaceSweep does once it has been
+// empty for placeIdle. No other room may close with it.
+func sweepRoom(t *testing.T, h *harness, id uint64) {
+	t.Helper()
+	h.hub.mu.Lock()
+	h.hub.rooms[id].emptySince = time.Now().Add(-time.Hour)
+	h.hub.mu.Unlock()
+	if swept := h.hub.idlePlaceRooms(time.Now()); !slices.Equal(swept, []uint64{id}) {
+		t.Fatalf("the sweep closed %v, want room %d alone", swept, id)
+	}
+}
+
+// isLive reports whether room id is open on h's hub.
+func isLive(h *harness, id uint64) bool {
+	h.hub.mu.RLock()
+	defer h.hub.mu.RUnlock()
+	_, open := h.hub.rooms[id]
+	return open
+}
+
+// Taking a tag off the card takes the person out of its room at once:
+// staying in it would go on telling everyone there, through room_people,
+// that they have the tag. Their page gets its tag rooms without it, and
+// the room cannot be joined back, even one that was closed at the time
+// and opens again later with the same id. A tag added to the card gets
+// its room at the next connect.
+func TestRemovingATagLeavesItsRoom(t *testing.T) {
+	h, _, store := placeHarness(t)
+	asha := h.joinTags("asha", []string{"married", "Music", "chess"})
+	for range 4 {
+		asha.expect("history") // main and her three tag rooms
+	}
+	married, music, chess := store.opened["#married"], store.opened["#music"], store.opened["#chess"]
+	leaveRoom(asha, chess) // nobody else plays chess, so the sweep closes it
+	sweepRoom(t, h, chess)
+	ravi := h.joinTags("ravi", []string{"married"})
+	if got := fullListOf(ravi, married); !slices.Contains(got, asha.id) {
+		t.Fatalf("ravi's list of #married = %v, want asha on it", got)
+	}
+
+	patchMe(t, h, asha, `{"tags":["music","jazz"]}`)
+	awaitRoomChange(ravi, married, "out", asha.id)
+	if got := viewIDs(asha.expect("places")["tag_rooms"]); !slices.Equal(got, []uint64{music}) {
+		t.Fatalf("tag rooms after taking married and chess off = %v, want only #music %d", got, music)
+	}
+	asha.send(map[string]any{"type": "join", "room_id": married})
+	asha.expectError("NOT_FOUND")
+	h.joinTags("mira", []string{"chess"})
+	if !isLive(h, chess) {
+		t.Fatal("#chess did not open again for mira")
+	}
+	asha.send(map[string]any{"type": "join", "room_id": chess})
+	asha.expectError("NOT_FOUND")
+	if got := viewIDs(helloOf(asha)["tag_rooms"]); !slices.Equal(got, []uint64{music, store.opened["#jazz"]}) {
+		t.Fatalf("tag rooms at the next connect = %v, want #music and #jazz", got)
+	}
+}
+
+// The places frame lists every room that is still the person's own, also
+// one the sweep has closed: it opens again with the same id, and they may
+// join it then. Leaving the country room out made the page take the city
+// for the whole country, and a closed tag room left the Rooms sheet until
+// the next connect.
+func TestPlacesFrameKeepsClosedOwnRooms(t *testing.T) {
+	h, where, store := placeHarness(t)
+	*where = mumbai
+	asha := h.joinTags("asha", []string{"Music", "chess"})
+	for range 5 {
+		asha.expect("history") // main, Mumbai, India and her two tag rooms
+	}
+	city, country, chess := store.opened["IN/Mumbai"], store.opened["IN"], store.opened["#chess"]
+	for _, id := range []uint64{country, chess} {
+		leaveRoom(asha, id) // nobody else is there, so the sweep closes it
+		sweepRoom(t, h, id)
+	}
+
+	patchMe(t, h, asha, `{"tags":["chess"]}`)
+	frame := asha.expect("places")
+	if got, want := roomViewsOf(frame["places"]), []roomView{{ID: city, Name: "Mumbai"}, {ID: country, Name: "India"}}; !slices.Equal(got, want) {
+		t.Errorf("places = %v, want %v", got, want)
+	}
+	if got, want := roomViewsOf(frame["tag_rooms"]), []roomView{{ID: chess, Name: "#chess"}}; !slices.Equal(got, want) {
+		t.Errorf("tag rooms = %v, want %v", got, want)
+	}
+}
+
 // cardIn is the card about uid in a presence notice or the people list.
 func cardIn(t *testing.T, p *peer, uid uint64) map[string]any {
 	t.Helper()
@@ -241,4 +348,50 @@ func TestHidingTheCityUpdatesTheCard(t *testing.T) {
 	if err != nil || !u.Settings.HideCity {
 		t.Fatalf("stored settings %+v, %v", u.Settings, err)
 	}
+}
+
+// Turning the setting on also takes the person out of their city's room
+// at once: staying in it would go on telling everyone there, through
+// room_people, that they are from that city. Their page gets its places
+// without the room, and the room cannot be joined back, even when it was
+// closed at the time and opens again later.
+func TestHidingTheCityLeavesTheCityRoom(t *testing.T) {
+	h, where, store := placeHarness(t)
+	*where = mumbai
+	asha := h.join("asha")
+	ravi := h.join("ravi")
+	city, country := store.opened["IN/Mumbai"], store.opened["IN"]
+	awaitRoomChange(asha, city, "in", ravi.id)
+
+	patchMe(t, h, ravi, `{"hide_city":true}`)
+	awaitRoomChange(asha, city, "out", ravi.id)
+	if places := viewIDs(ravi.expect("places")["places"]); len(places) != 1 || places[0] != country {
+		t.Fatalf("places after hiding the city = %v, want the country room only", places)
+	}
+	ravi.send(map[string]any{"type": "chat", "room_id": city, "content": "still here?"})
+	ravi.expectError("FORBIDDEN")
+	ravi.send(map[string]any{"type": "join", "room_id": city})
+	ravi.expectError("NOT_FOUND")
+
+	// Mira left the Delhi room, and nobody else from Delhi is here, so the
+	// sweep closed it. The next person from Delhi opens it again, with the
+	// same id.
+	*where = delhi
+	mira := h.join("mira")
+	for range 3 {
+		mira.expect("history") // main, Delhi and India
+	}
+	delhiRoom := store.opened["IN/Delhi"]
+	leaveRoom(mira, delhiRoom)
+	sweepRoom(t, h, delhiRoom)
+	patchMe(t, h, mira, `{"hide_city":true}`)
+	if places := viewIDs(mira.expect("places")["places"]); len(places) != 1 || places[0] != country {
+		t.Fatalf("places after hiding a closed city room = %v, want the country room only", places)
+	}
+	h.join("kiran")
+	if !isLive(h, delhiRoom) {
+		t.Fatal("the Delhi room did not open again for kiran")
+	}
+	mira.send(map[string]any{"type": "join", "room_id": delhiRoom})
+	mira.expectError("NOT_FOUND")
 }

@@ -220,7 +220,8 @@ The database is also copied once a day while Drift runs. Add this as
 
 It keeps 7 days of copies in `/var/backups/drift`. **Keep backups no longer than
 the data retention** (7 days by default): the privacy page promises that
-messages, letters and images are deleted after it. For a copy away from the
+messages and letters are deleted after it, and photos and voice notes that
+long after they were last sent. For a copy away from the
 server, use an encrypted tool such as restic, with
 `restic forget --keep-within 7d`, for both the backups and
 `/var/lib/drift/uploads*` (the photos and voice notes).

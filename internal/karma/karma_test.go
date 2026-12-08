@@ -141,3 +141,25 @@ func TestDistinctRuleCountsPeople(t *testing.T) {
 		t.Fatalf("three people = %d, want %d", got, 3*Rules[BlockedBy].Points)
 	}
 }
+
+// One event for an account erased while it waited in the queue fails
+// its insert; the rest of the batch must still be stored, not lost with
+// it.
+func TestRecorderKeepsABatchWithOneBadEvent(t *testing.T) {
+	db := dbtest.Open(t)
+	s := NewStore(db)
+	ravi := dbtest.Guest(t, db, "ravi", time.Hour)
+	r := NewRecorder(s)
+	r.Add(ravi, ImageShared)
+	r.Add(ravi+1000, ImageShared) // nobody: erased before the write
+	r.Add(ravi, TimeOnline)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { r.Run(ctx); close(done) }()
+	cancel()
+	<-done
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM karma_events WHERE user_id = ?`, ravi).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("stored %d of ravi's events, %v; want both, whatever happened to the bad one", n, err)
+	}
+}

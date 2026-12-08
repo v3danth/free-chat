@@ -15,7 +15,7 @@ import { renderSignedIn } from '../core/redraw.js';
 import { endSession, setSession } from '../session/session.js';
 import { setSoundSettings, soundSettings } from './sounds.js';
 import { isStaff, photos, state } from '../core/state.js';
-import { asSentence, genderAge, t } from '../core/words.js';
+import { asSentence, deleteHelpText, deletedText, genderAge, t } from '../core/words.js';
 import { countTap } from '../core/events.js';
 
 export function meButton() {
@@ -243,12 +243,13 @@ async function openTwoStep() {
   });
 }
 
-// openDelete asks for the name typed out: deleting cannot be undone, so
-// it takes more than a tap (the GitHub pattern).
+// openDelete asks for the name typed out: the account can come back, but
+// its chats, photos, voice notes and letters cannot, so it takes more
+// than a tap (the GitHub pattern).
 function openDelete() {
   const name = field(t('name'), { autocomplete: 'off' });
-  credentialForm(t('deleteAccount'), t('deleteHelp', { name: state.me.name }), [name], t('deleteBtn'), async () => {
+  credentialForm(t('deleteAccount'), deleteHelpText(state.me.name, state.keepDeletedDays), [name], t('deleteBtn'), async () => {
     await api('DELETE', '/me', { name: valueOf(name).trim() });
-    endSession(t('deleted'), { forget: true });
+    endSession(deletedText(state.keepDeletedDays), { forget: true });
   }, true);
 }

@@ -30,6 +30,8 @@ export const state = {
   ws: null,
   retry: 0,
   pace: null,        // { lines, seconds }: the server's burst limit, from hello
+  staffReady: false, // hello says my connection may use staff powers (isStaffReady)
+  keepDeletedDays: 0, // hello: days a deleted account waits before it is erased for good; 0 never (DELETED_ACCOUNT_DAYS)
   mentions: 0,       // mentions of me not yet seen in the room
   unseenFeed: 0,     // room lines that arrived while scrolled up
   unveiled: new Set(), // room image ids someone tapped to see
@@ -99,6 +101,12 @@ export const LADDER = {
 
 export const isStaff = () => state.me && (state.me.role === 'moderator' || state.me.role === 'admin');
 export const isAdmin = () => state.me?.role === 'admin';
+
+// isStaffReady: my connection may use staff powers, such as @all. The
+// server says so in hello (staff_ready): staff, with two-step sign-in on
+// when the server asks for it. The role is read again, so a role taken
+// away counts at once, as on the server (markCall in internal/chat).
+export const isStaffReady = () => isStaff() && state.staffReady;
 
 // onlineByArrival is everyone here besides me, longest here first.
 export const onlineByArrival = () => [...state.online.values()].sort((a, b) => (a.online_since || 0) - (b.online_since || 0));

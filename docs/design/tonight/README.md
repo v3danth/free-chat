@@ -401,7 +401,8 @@ cards, `hide_city`, `knocks_from` women and men, text-only rooms,
 
 ### Still open
 
-- Turning on "Hide my city" moves you out of the city room only at the
-  next connect.
+- Turning "Hide my city" off, or adding a tag, puts you in that room only
+  at the next connect (docs/review-notes.md, note 45). Turning it on, or
+  taking a tag off, takes you out of the room at once.
 - A guest who saves their card after a chat ended gets no letter chance
   for that chat (docs/tonight-server.md).

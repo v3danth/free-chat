@@ -599,11 +599,34 @@ func (s *Service) restoreIfCleared(ctx context.Context, t TargetType, id uint64)
 	if t == TargetMessage {
 		err = s.Messages.Unhide(ctx, id)
 	} else {
-		_, err = s.Images.Restore(ctx, id)
+		err = s.restoreImage(ctx, id)
 	}
 	if errors.Is(err, message.ErrNotFound) || errors.Is(err, media.ErrNotFound) {
 		return nil // already gone through retention
 	}
+	return err
+}
+
+// restoreImage brings back an image reports hid, unless its owner has
+// deleted the account: the delete took their images and kept this one,
+// taken down, only for the report (janitor.Accounts), while the people
+// they sent it to still hold its ticket. Once the owner keeps the
+// account, a dismissal brings it back, as for anyone. Images.Restore
+// checks the owner again in its write, for a delete that lands after this
+// read; the read only spares moving the files out and back.
+func (s *Service) restoreImage(ctx context.Context, id uint64) error {
+	m, err := s.Images.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	owner, err := s.Users.GetByID(ctx, m.OwnerID)
+	if err != nil {
+		return fmt.Errorf("read the owner of image %d: %w", id, err)
+	}
+	if owner.IsDeleted() {
+		return nil
+	}
+	_, err = s.Images.Restore(ctx, id)
 	return err
 }
 

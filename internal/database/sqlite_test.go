@@ -20,7 +20,7 @@ func TestSchemaAndSettings(t *testing.T) {
 	ctx := context.Background()
 	for pragma, want := range map[string]string{
 		"journal_mode": "wal", "synchronous": "1", "foreign_keys": "1", "temp_store": "2",
-		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "14", "cache_size": "-65536",
+		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "16", "cache_size": "-65536",
 	} {
 		var got string
 		if err := db.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
@@ -58,6 +58,16 @@ func TestTimeIsUTCText(t *testing.T) {
 	}
 }
 
+// undoDeletedAccounts takes a new database back to before upgrade 14, so
+// an upgrade test that starts from an older version runs that step too.
+var undoDeletedAccounts = []string{
+	`DROP INDEX idx_users_deleted`,
+	`ALTER TABLE users DROP COLUMN deleted_at`,
+	`PRAGMA writable_schema = ON`,
+	`UPDATE sqlite_schema SET sql = replace(sql, ', ''delete_account'', ''restore_account''', '') WHERE name = 'mod_actions'`,
+	`PRAGMA writable_schema = OFF`,
+}
+
 // A database made by the version before gets the new column and keeps
 // its rows, rather than refusing to start.
 func TestUpgradeFromVersion1(t *testing.T) {
@@ -67,7 +77,7 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{
+	for _, q := range slices.Concat(undoDeletedAccounts, []string{
 		`INSERT INTO users (kind, name, name_key, gender, age) VALUES ('guest', 'ravi', 'ravi', 'male', 30)`,
 		`ALTER TABLE media DROP COLUMN duration_ms`,
 		`DROP TABLE devices`,
@@ -80,7 +90,7 @@ func TestUpgradeFromVersion1(t *testing.T) {
 		`DROP TABLE staff_two_step`,
 		`DROP TABLE switches`,
 		`PRAGMA user_version = 1`,
-	} {
+	}) {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatal(q, err)
 		}
@@ -93,7 +103,7 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	}
 	defer db.Close()
 	var version, users, durations int
-	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 14 {
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 16 {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil || users != 1 {
@@ -114,7 +124,7 @@ func TestUpgradeWidensKnocksFrom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{
+	for _, q := range slices.Concat(undoDeletedAccounts, []string{
 		`ALTER TABLE users DROP COLUMN hide_city`,
 		`PRAGMA writable_schema = ON`,
 		`UPDATE sqlite_schema SET sql = replace(sql, ', ''women'', ''men'')', ')') WHERE name = 'users'`,
@@ -124,7 +134,7 @@ func TestUpgradeWidensKnocksFrom(t *testing.T) {
 		`DROP TABLE switches`,
 		`ALTER TABLE banned_devices DROP COLUMN matched_user_id`,
 		`PRAGMA user_version = 8`,
-	} {
+	}) {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatal(q, err)
 		}
@@ -159,14 +169,14 @@ func TestUpgradeAddsPlaceHours(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{
+	for _, q := range slices.Concat(undoDeletedAccounts, []string{
 		`INSERT INTO users (kind, name, name_key, gender, age) VALUES ('guest', 'ravi', 'ravi', 'male', 30)`,
 		`DROP TABLE place_hours`,
 		`DROP TABLE staff_two_step`,
 		`DROP TABLE switches`,
 		`ALTER TABLE banned_devices DROP COLUMN matched_user_id`,
 		`PRAGMA user_version = 9`,
-	} {
+	}) {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatal(q, err)
 		}
@@ -223,7 +233,7 @@ func TestUpgradeAddsTwoStepAndSwitches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{
+	for _, q := range slices.Concat(undoDeletedAccounts, []string{
 		`INSERT INTO users (kind, name, name_key, gender, age) VALUES ('guest', 'ravi', 'ravi', 'male', 30)`,
 		`DROP TABLE staff_two_step`,
 		`DROP TABLE switches`,
@@ -232,7 +242,7 @@ func TestUpgradeAddsTwoStepAndSwitches(t *testing.T) {
 		`PRAGMA writable_schema = OFF`,
 		`ALTER TABLE banned_devices DROP COLUMN matched_user_id`,
 		`PRAGMA user_version = 10`,
-	} {
+	}) {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatal(q, err)
 		}
@@ -265,11 +275,11 @@ func TestUpgradeAddsMatchedUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{
+	for _, q := range slices.Concat(undoDeletedAccounts, []string{
 		`ALTER TABLE banned_devices DROP COLUMN matched_user_id`,
 		`INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, expires_at) VALUES ('id', x'01', 30, 'troll', '9999-12-31 00:00:00')`,
 		`PRAGMA user_version = 13`,
-	} {
+	}) {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatal(q, err)
 		}
@@ -289,6 +299,88 @@ func TestUpgradeAddsMatchedUser(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, matched_user_id, expires_at)
 		VALUES ('print', x'02', 45, 'twin', 30, '2026-12-14 00:00:00')`); err != nil {
 		t.Fatalf("matched_user_id after the upgrade: %v", err)
+	}
+}
+
+// A version 14 database learns that a deleted account is kept, switched
+// off, and its audit log takes the owner's delete and restore. One
+// connection, so the one that ran the upgrade must see the new CHECK too.
+func TestUpgradeKeepsDeletedAccounts(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "drift.db")
+	db, err := database.Open(ctx, database.Config{Path: path, MaxConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range slices.Concat(undoDeletedAccounts, []string{
+		`INSERT INTO users (kind, name, name_key, gender, age) VALUES ('guest', 'ravi', 'ravi', 'male', 30)`,
+		`PRAGMA user_version = 14`,
+	}) {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+
+	db, err = database.Open(ctx, database.Config{Path: path, MaxConns: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var kept, deleted int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(deleted_at) FROM users`).Scan(&kept, &deleted); err != nil || kept != 1 || deleted != 0 {
+		t.Fatalf("after the upgrade: %d users, %d deleted, %v; want 1 and 0", kept, deleted, err)
+	}
+	for _, q := range []string{
+		`UPDATE users SET deleted_at = CURRENT_TIMESTAMP WHERE name = 'ravi'`,
+		`INSERT INTO mod_actions (actor_id, action, target_user_id) SELECT id, 'delete_account', id FROM users WHERE name = 'ravi'`,
+		`INSERT INTO mod_actions (actor_id, action, target_user_id) SELECT id, 'restore_account', id FROM users WHERE name = 'ravi'`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s after the upgrade: %v", q, err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO mod_actions (action) VALUES ('erase_account')`); err == nil {
+		t.Fatal("the CHECK must still refuse an unknown action")
+	}
+	var indexed int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_schema WHERE type = 'index' AND name = 'idx_users_deleted'`).Scan(&indexed); err != nil || indexed != 1 {
+		t.Fatalf("idx_users_deleted after the upgrade: %d, %v", indexed, err)
+	}
+}
+
+// A version 15 database gets the index on open reports, so what the
+// janitor does under the write lock stops growing with every report ever
+// closed (moderation.MediaReportsNeed), and keeps its reports.
+func TestUpgradeIndexesOpenReports(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "drift.db")
+	db, err := database.Open(ctx, database.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`DROP INDEX idx_reports_open`,
+		`INSERT INTO reports (target_type, target_id, reason, evidence) VALUES ('media', 5, 'nudity', '{}')`,
+		`PRAGMA user_version = 15`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+
+	db, err = database.Open(ctx, database.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var indexed, kept int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_schema WHERE type = 'index' AND name = 'idx_reports_open'`).Scan(&indexed); err != nil || indexed != 1 {
+		t.Fatalf("idx_reports_open after the upgrade: %d, %v", indexed, err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM reports`).Scan(&kept); err != nil || kept != 1 {
+		t.Fatalf("reports after the upgrade: %d, %v; want 1", kept, err)
 	}
 }
 

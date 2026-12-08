@@ -7,7 +7,9 @@
 
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import { deskMain, installFakeDesk, onFakeDesk } from '../lib/fake-desk.mjs';
-import { dropSocket, helloCount, showSide, waitLive } from '../lib/drift.mjs';
+import {
+  RUN, chimeCount, dropSocket, helloCount, listenForChimes, said, sendRaw, showSide, waitLive,
+} from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
 const MAIN = { id: 1, slug: 'the-room', name: 'The Room', people: 3 };
@@ -24,6 +26,27 @@ async function admin(t, label, { role = 'admin', rooms, own, path = '/#desk', be
 const roomRow = (page, name) => page.locator(`${deskMain} #desk-rooms > *`, { hasText: name }).first();
 const sent = (page) => page.evaluate(() => window.__desk.sent.filter((f) => f.type === 'join' || f.type === 'leave'));
 const feedSays = (page, text) => seen(page, '#feed .line', { text });
+
+// The @ list in the Lounge's box, and a way to ask it for a name: it is
+// drawn as each key is typed, so a check for someone who has just come
+// into a room types again until the list catches up.
+const offered = (page, name) => page.locator('.mention-pop .mention-opt', { hasText: name });
+async function typeAt(page, name) {
+  await page.fill('#room-input', '');
+  await page.type('#room-input', `@${name}`);
+}
+const offeredOnceTyped = (page, name) => until(async () => {
+  await typeAt(page, name);
+  return offered(page, name).count();
+}, `${name} offered`);
+
+// showRoom puts the room labelled label on screen through the Rooms
+// sheet. The label must match whole: every place lounge has "lounge" in it.
+async function showRoom(page, label) {
+  await page.click('#room-head .room-switch');
+  await page.locator('dialog[open] .room-row').filter({ has: page.getByText(label, { exact: true }) }).locator('.room-open').click();
+}
+const isMainOnScreen = async (page) => (await page.locator('#room-head .room-name').textContent()) === 'Lounge';
 
 export default [
   test('rooms: an admin opens, renames and closes a room from the desk', onFakeDesk([
@@ -118,9 +141,67 @@ export default [
     const line = (room, text) => p.page.evaluate((f) => window.__desk.deliver(JSON.stringify(f)), ['c', 6000 + room, room, 11, 'ravi', text]);
     await line(1, 'over in the main room');
     await never(async () => (await p.page.locator('#feed .line', { hasText: 'over in the main room' }).count()) > 0, 'a line from another room showed in the Lounge');
-    t.step('a mention in a room not on screen still reaches them');
+    t.step('a mention in a room not on screen still reaches them, and names the room');
     await line(9, 'hey @staffer who is batting?');
-    await toastSeen(p.page, 'ravi mentioned you');
+    await toastSeen(p.page, 'ravi mentioned you in #cricket');
+  }),
+
+  test('rooms: @ offers the people the server lists for the room; hiding the city or taking off a tag leaves its room', onFakeDesk([
+    'MENTION-9', 'MENTION-10', 'MENTION-11', 'ROOM-20', 'ROOM-22',
+  ]), async (t) => {
+    const own = { places: [{ id: 7, name: 'Mumbai' }, { id: 8, name: 'India' }], tag_rooms: [{ id: 9, name: '#cricket' }], first_room: 7 };
+    const { p } = await admin(t, 'Dev', { own, path: '/' });
+    const deliver = (frame) => p.page.evaluate((f) => window.__desk.deliver(JSON.stringify(f)), frame);
+    await feedSays(p.page, 'hello from room 7');
+    t.step('before its list comes, the city lounge offers nobody');
+    await typeAt(p.page, 'ma');
+    await never(() => offered(p.page, 'maya').count(), 'someone was offered in a room with no list yet');
+    t.step('its list: maya is offered, rahul, online but not in it, is not');
+    await deliver({ type: 'room_people', room_id: 7, ids: [1, 10] });
+    await offeredOnceTyped(p.page, 'maya');
+    await typeAt(p.page, 'ra');
+    await never(() => offered(p.page, 'rahul').count(), 'rahul, not in the room, was offered');
+    t.step('rahul comes in and maya goes out');
+    await deliver({ type: 'room_people', room_id: 7, in: [11], out: [10] });
+    await offeredOnceTyped(p.page, 'rahul');
+    await typeAt(p.page, 'ma');
+    await never(() => offered(p.page, 'maya').count(), 'maya, who went out, was offered');
+    t.step('a line naming maya, now out of the room, does not mark her');
+    await p.page.fill('#room-input', '');
+    await deliver(['c', 6100, 7, 11, 'rahul', 'ask @maya or @staffer']);
+    await seen(p.page, '#feed .line .mention.me', { text: '@staffer' });
+    assert(!(await p.page.locator('#feed .line .mention', { hasText: '@maya' }).count()), 'maya was marked in a room she is not in');
+    t.step('someone who goes offline leaves the list, and coming back online alone does not bring them back');
+    await deliver({ type: 'presence', event: 'leave', user_id: 11 });
+    await deliver({ type: 'presence', event: 'join', user_id: 11, user: { id: 11, kind: 'guest', role: 'user', name: 'rahul', gender: 'male', age: 31, tags: [] } });
+    await typeAt(p.page, 'ra');
+    await never(() => offered(p.page, 'rahul').count(), 'rahul was offered after leaving the room by going offline');
+    t.step('the main room offers everyone online');
+    await p.page.fill('#room-input', '');
+    await showRoom(p.page, 'Lounge');
+    await until(() => isMainOnScreen(p.page), 'the main room on screen');
+    await offeredOnceTyped(p.page, 'maya');
+    t.step('hiding the city: its lounge leaves the sheet, the page moves to the main room, and sends no leave');
+    await p.page.fill('#room-input', '');
+    await showRoom(p.page, 'Mumbai lounge');
+    await seen(p.page, '#room-head', { text: 'Mumbai lounge' });
+    await deliver({ type: 'places', places: [{ id: 8, name: 'India' }], tag_rooms: [{ id: 9, name: '#cricket' }] });
+    await until(() => isMainOnScreen(p.page), 'back in the main room');
+    await feedSays(p.page, 'hello from room 1');
+    await p.page.click('#room-head .room-switch');
+    await seen(p.page, 'dialog[open] .room-row', { text: 'India lounge' });
+    await seen(p.page, 'dialog[open] .room-row', { text: '#cricket' });
+    assert(!(await p.page.locator('dialog[open] .room-row', { hasText: 'Mumbai' }).count()), 'the city lounge is still on the sheet');
+    await p.page.keyboard.press('Escape');
+    t.step('taking #cricket off the card: its room leaves the sheet the same way, with no leave sent');
+    await showRoom(p.page, '#cricket');
+    await seen(p.page, '#room-head', { text: '#cricket' });
+    await deliver({ type: 'places', places: [{ id: 8, name: 'India' }], tag_rooms: [] });
+    await until(() => isMainOnScreen(p.page), 'back in the main room');
+    await p.page.click('#room-head .room-switch');
+    await seen(p.page, 'dialog[open] .room-row', { text: 'India lounge' });
+    assert(!(await p.page.locator('dialog[open] .room-row', { hasText: '#cricket' }).count()), 'the tag room is still on the sheet');
+    assert(!(await sent(p.page)).some((f) => f.type === 'leave'), 'the page sent a leave; the server has already left the rooms');
   }),
   test('rooms: the Rooms sheet switches, leaves and joins a room', [
     'ROOM-13', 'ROOM-14', 'ROOM-15', 'ROOM-16', 'ROOM-17', 'ROOM-18', 'ROOM-19',
@@ -180,5 +261,125 @@ export default [
     await waitLive(p.page, again);
     await p.page.click('#room-head .room-switch');
     await seen(sheetRow('night owl'), 'button.btn', { text: 'Leave' });
+  }),
+
+  test('rooms: @ offers and marks only the people in the room on screen', [
+    'MENTION-9', 'MENTION-10', 'MENTION-11', 'MENTION-12', 'ROOM-21',
+  ], async (t) => {
+    // A tag of this run's own, so its room holds only these people.
+    const tag = `stars ${RUN}`;
+    const tagRoom = `#${tag}`;
+    const rua = await t.person({ label: 'Rua', card: { tags: [tag] } });
+    const sid = await t.person({ label: 'Sid', card: { tags: [tag] } });
+    const tia = await t.person({ label: 'Tia' });
+    await until(() => rua.page.locator(`[data-person="${tia.user.id}"]`).count(), 'Tia on Rua\'s list');
+    t.step('in the tag room, @ offers Sid, who is in it, and never Tia, who is not');
+    await showRoom(rua.page, tagRoom);
+    await seen(rua.page, '#room-head', { text: tagRoom });
+    await offeredOnceTyped(rua.page, sid.name);
+    await typeAt(rua.page, tia.name);
+    await never(() => offered(rua.page, tia.name).count(), 'Tia, who is not in the room, was offered');
+    t.step('a line there marks Sid and not Tia; Sid is told which room, Tia hears nothing');
+    await rua.page.fill('#room-input', `@${sid.name} @${tia.name} ${said('look up')}`);
+    await rua.page.press('#room-input', 'Enter');
+    await seen(rua.page, '#feed .line .mention', { text: `@${sid.name}` });
+    assert(!(await rua.page.locator('#feed .line .mention', { hasText: `@${tia.name}` }).count()), 'Tia was marked in a room she is not in');
+    await toastSeen(sid.page, `${rua.name} mentioned you in ${tagRoom}`);
+    await never(() => tia.page.locator('#toasts .toast', { hasText: 'mentioned you' }).count(), 'Tia was told of a line in a room she is not in');
+    t.step('in the Lounge, everyone online is offered');
+    await showRoom(rua.page, 'Lounge');
+    await until(() => isMainOnScreen(rua.page), 'the main room on screen');
+    await offeredOnceTyped(rua.page, tia.name);
+    t.step('Sid leaves the tag room: there, @ offers him no more');
+    await sid.page.click('#room-head .room-switch');
+    await sid.page.locator('dialog[open] .room-row', { hasText: tag }).locator('button.btn', { hasText: 'Leave' }).click();
+    await seen(sid.page, 'dialog[open] .rooms-title', { text: 'More rooms' });
+    await sid.page.keyboard.press('Escape');
+    await rua.page.fill('#room-input', '');
+    await showRoom(rua.page, tagRoom);
+    await seen(rua.page, '#room-head', { text: tagRoom });
+    await until(async () => {
+      await typeAt(rua.page, sid.name);
+      return !(await offered(rua.page, sid.name).count());
+    }, 'Sid, who left the room, no longer offered');
+    t.step('a join by hand for a tag room that is not yours is refused as if it did not exist');
+    await rua.page.fill('#room-input', '');
+    await rua.page.click('#room-head .room-switch');
+    const tagRoomId = Number(await rua.page.locator('dialog[open] .room-row', { hasText: tag }).getAttribute('data-room'));
+    await rua.page.keyboard.press('Escape');
+    await sendRaw(tia.page, { type: 'join', room_id: tagRoomId });
+    await toastSeen(tia.page, 'that room does not exist');
+  }),
+
+  test('rooms: @any highlights a line for everyone in the room, once in a while', [
+    'MENTION-13', 'MENTION-14', 'MENTION-15', 'MENTION-16', 'MENTION-18', 'MENTION-19',
+  ], async (t) => {
+    // A tag of this run's own, so no other test spends this room's minute.
+    const tag = `calls ${RUN}`;
+    const tagRoom = `#${tag}`;
+    const una = await t.person({ label: 'Una', card: { tags: [tag] } });
+    const vic = await t.person({ label: 'Vic', card: { tags: [tag] } });
+    const wes = await t.person({ label: 'Wes', card: { tags: [tag] } });
+    for (const p of [una, vic, wes]) {
+      // A history per room (main and the tag room) says the server has put
+      // them in it; a line sent before that would not reach them.
+      await until(() => p.page.evaluate(() => (window.__e2e.frames.history || 0) >= 2), 'both room histories');
+      await showRoom(p.page, tagRoom);
+      await seen(p.page, '#room-head', { text: tagRoom });
+    }
+    await showSide(wes.page, 'Tonight');
+    for (const p of [vic, wes]) await listenForChimes(p.page);
+    const highlighted = (page, text) => page.locator('#feed .line.call-any', { hasText: text }).count();
+    const anyChime = async () => (await chimeCount(vic.page)) + (await chimeCount(wes.page)) > 0;
+
+    t.step('the whole word "@all" never offers @all to someone who is not staff');
+    await typeAt(una.page, 'all');
+    await never(async () => await offered(una.page, '@all').count(), '@all offered to someone who is not staff');
+    t.step('"@a" offers @any first, and says what it does');
+    await typeAt(una.page, 'a');
+    await seen(una.page, '.mention-pop .mention-opt.call:first-child', { text: '@any' });
+    await seen(una.page, '.mention-pop .mention-opt.call:first-child', { text: 'Highlight for everyone here' });
+    t.step('Enter picks it; the line is highlighted for everyone in the room, with no chime, badge or toast');
+    await una.page.press('#room-input', 'Enter');
+    assert(await una.page.inputValue('#room-input') === '@any ', 'picking @any did not write "@any "');
+    const first = said('who is up for a walk');
+    await una.page.type('#room-input', first);
+    await una.page.press('#room-input', 'Enter');
+    await seen(vic.page, '#feed .line.call-any .mention.call', { text: '@any' });
+    await seen(vic.page, '#feed .line.call-any', { text: first });
+    await seen(una.page, '#feed .line.call-any', { text: first });
+    await never(async () => await anyChime()
+      || await wes.page.locator('.main-tabs .tab:visible .badge', { hasText: '@' }).count()
+      || await vic.page.locator('#toasts .toast', { hasText: una.name }).count(), '@any rang, counted or toasted');
+
+    t.step('her second @any within ten minutes goes out plain, and she is told why');
+    const second = said('anyone at all');
+    await una.page.fill('#room-input', `@any ${second}`);
+    await una.page.press('#room-input', 'Enter');
+    await seen(vic.page, '#feed .line', { text: second });
+    await toastSeen(una.page, 'You can use @any once every 10 minutes');
+    assert(!(await highlighted(vic.page, second)), 'a second @any within ten minutes was highlighted');
+    t.step('Vic\'s first @any, within a minute of hers, goes out plain: one highlight a minute in a room');
+    const third = said('me too');
+    await vic.page.fill('#room-input', `@any ${third}`);
+    await vic.page.press('#room-input', 'Enter');
+    await seen(una.page, '#feed .line', { text: third });
+    await toastSeen(vic.page, 'This room had one less than a minute ago');
+    assert(!(await highlighted(una.page, third)), 'a second highlight in the room within the minute');
+
+    t.step('@all from someone who is not staff is a plain line: no mark and no chime');
+    const fourth = said('wake up');
+    await una.page.fill('#room-input', `@all ${fourth}`);
+    await una.page.press('#room-input', 'Enter');
+    await seen(vic.page, '#feed .line', { text: fourth });
+    assert(!(await vic.page.locator('#feed .line.call-all, #feed .line.at-me').count()), '@all from someone who is not staff was marked');
+    await never(anyChime, '@all from someone who is not staff rang');
+
+    t.step('a reload: the room\'s history keeps the highlight, quietly');
+    await vic.page.reload();
+    await waitLive(vic.page);
+    await showRoom(vic.page, tagRoom);
+    await seen(vic.page, '#feed .line.call-any', { text: first });
+    await never(async () => (await chimeCount(vic.page)) > 0, 'the history rang');
   }),
 ];

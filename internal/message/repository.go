@@ -52,12 +52,16 @@ func (r *SQLiteRepository) InsertBatch(ctx context.Context, msgs []Message) erro
 	return err
 }
 
+// Recent is a room's newest lines, for the hub to load at start. Lines
+// of an account its owner deleted are kept for reports but left out, as
+// the hub forgot them when the account was deleted.
 func (r *SQLiteRepository) Recent(ctx context.Context, roomID uint64, limit int) ([]Entry, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT m.id, m.room_id, m.sender_id, m.sender_name, m.body, COALESCE(m.media_id, 0), m.view_once, COALESCE(md.file_key, ''), COALESCE(md.duration_ms, 0)
 		FROM messages m
 		LEFT JOIN media md ON md.id = m.media_id AND md.removed_at IS NULL
 		WHERE m.room_id = ? AND m.hidden_at IS NULL
+		  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = m.sender_id AND u.deleted_at IS NOT NULL)
 		ORDER BY m.id DESC
 		LIMIT ?`, roomID, limit)
 	if err != nil {

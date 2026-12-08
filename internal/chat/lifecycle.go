@@ -32,6 +32,7 @@ func (h *Hub) register(c *Client) {
 		}
 	}
 	card := c.compact
+	c.ownNames = h.ownRoomNamesLocked(c)
 	// hello goes out before the lock is released, so nothing sent to this
 	// client (a DM, someone else's join) can arrive ahead of it.
 	c.deliver(encode(helloEvent{
@@ -42,14 +43,16 @@ func (h *Hub) register(c *Client) {
 			Remaining: h.Limiter.Remaining(c.id()),
 			ResetIn:   int64(math.Ceil(h.Limiter.ResetIn(c.id()).Seconds())),
 		},
-		Pace:      h.paceView(),
-		Doors:     doors,
-		Places:    h.placeViewsLocked(c.places),
-		TagRooms:  h.placeViewsLocked(c.tagRooms),
-		In:        h.startRoomsLocked(c),
-		FirstRoom: h.firstRoomLocked(c.places),
-		LetterTo:  h.letterToLocked(c, time.Now()),
-		Busy:      h.busyLocked(c.places),
+		Pace:            h.paceView(),
+		Doors:           doors,
+		Places:          c.ownRoomViews(c.places),
+		TagRooms:        c.ownRoomViews(tagRoomIDs(c.tagRooms)),
+		In:              h.startRoomsLocked(c),
+		FirstRoom:       h.firstRoomLocked(c.places),
+		LetterTo:        h.letterToLocked(c, time.Now()),
+		Busy:            h.busyLocked(c.places),
+		StaffReady:      c.staffReady,
+		KeepDeletedDays: int(h.KeepDeleted / (24 * time.Hour)),
 	}))
 	h.mu.Unlock()
 
@@ -136,13 +139,22 @@ func (h *Hub) hasChatsLocked(uid uint64) bool {
 // their chats go on and their run of repeated lines still counts. The
 // caller holds h.mu.
 func (h *Hub) welcomeBackLocked(c *Client) {
-	a, ok := h.absent[c.id()]
+	if a := h.takeAbsenceLocked(c.id()); a != nil {
+		c.spam = a.last.spam
+	}
+}
+
+// takeAbsenceLocked ends uid's grace period, if they are in one, and
+// returns it, or nil. Its timer is stopped, so the chats it held are the
+// caller's to keep or end. The caller holds h.mu.
+func (h *Hub) takeAbsenceLocked(uid uint64) *absence {
+	a, ok := h.absent[uid]
 	if !ok {
-		return
+		return nil
 	}
 	a.timer.Stop()
-	delete(h.absent, c.id())
-	c.spam = a.last.spam
+	delete(h.absent, uid)
+	return a
 }
 
 // endAbsence runs when a's grace period is over: the person did not come
@@ -250,14 +262,8 @@ type closedDoor struct {
 // the online peers whose door closed, who must be told. The caller holds
 // h.mu.
 func (h *Hub) endChatsLocked(leaver *Client, now time.Time) []closedDoor {
-	uid := leaver.id()
 	var closed []closedDoor
-	for p, d := range h.doors {
-		other, ok := p.other(uid)
-		if !ok {
-			continue
-		}
-		delete(h.doors, p)
+	for other, d := range h.removeChatsLocked(leaver.id()) {
 		var until int64
 		if peer := h.presentLocked(other); d.open && peer != nil {
 			until = h.recordEndedLocked(leaver, peer, now)
@@ -266,12 +272,31 @@ func (h *Hub) endChatsLocked(leaver *Client, now time.Time) []closedDoor {
 			closed = append(closed, closedDoor{peer: peer, letterUntil: until})
 		}
 	}
+	return closed
+}
+
+// removeChatsLocked deletes every door (an open chat or a knock) and
+// declined pair uid is in, and returns the doors, keyed by the other
+// person; nil when there were none. The caller holds h.mu.
+func (h *Hub) removeChatsLocked(uid uint64) map[uint64]*door {
+	var removed map[uint64]*door
+	for p, d := range h.doors {
+		other, ok := p.other(uid)
+		if !ok {
+			continue
+		}
+		delete(h.doors, p)
+		if removed == nil {
+			removed = make(map[uint64]*door)
+		}
+		removed[other] = d
+	}
 	for p := range h.declined {
 		if p.lo == uid || p.hi == uid {
 			delete(h.declined, p)
 		}
 	}
-	return closed
+	return removed
 }
 
 // presentLocked is uid's live connection, or the last one while they are
@@ -300,9 +325,8 @@ func (h *Hub) Close() {
 	for _, c := range h.clients {
 		h.detachLocked(c)
 	}
-	for uid, a := range h.absent {
-		a.timer.Stop()
-		delete(h.absent, uid)
+	for uid := range h.absent {
+		h.takeAbsenceLocked(uid)
 	}
 	for k := range h.held {
 		h.takeHoldLocked(k)
@@ -319,18 +343,30 @@ func (h *Hub) detachLocked(c *Client) {
 	c.close()
 }
 
-func (h *Hub) leaveLocked(c *Client, rid uint64) {
+// leaveLocked takes c out of room rid, tells the room's people with the
+// next flush, and reports whether c was in it. A leave for a room c is not
+// in changes nothing: it once moved an empty room's emptySince, so a
+// script could keep any place room open by leaving it again and again.
+// The caller holds h.mu for writing.
+func (h *Hub) leaveLocked(c *Client, rid uint64) bool {
 	delete(c.rooms, rid)
-	if r, ok := h.rooms[rid]; ok {
-		delete(r.members, c)
-		delete(r.plain, c)
-		if len(r.members) == 0 {
-			r.emptySince = time.Now()
-		}
-		if r.topic != nil && c.fan != nil {
-			r.topic.Unsubscribe(c.fan)
-		}
+	r, ok := h.rooms[rid]
+	if !ok {
+		return false
 	}
+	if _, in := r.members[c]; !in {
+		return false
+	}
+	delete(r.members, c)
+	delete(r.plain, c)
+	if len(r.members) == 0 {
+		r.emptySince = time.Now()
+	}
+	if r.topic != nil && c.fan != nil {
+		r.topic.Unsubscribe(c.fan)
+	}
+	h.noteRoomChangeLocked(r, c, false)
+	return true
 }
 
 // paceView is the burst limit for hello, or nil when there is none.

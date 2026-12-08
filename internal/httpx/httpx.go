@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/v3danth/free-chat/internal/apperr"
 )
@@ -52,7 +53,7 @@ func JSON(w http.ResponseWriter, status int, v any) {
 // anything else is logged and reported as a generic 500.
 func Error(w http.ResponseWriter, err error) {
 	if e, ok := apperr.As(err); ok {
-		JSON(w, statusByKind[e.Kind], errorBody{e.Msg, e.Code})
+		JSON(w, statusByKind[e.Kind], bodyOf(e))
 		return
 	}
 	// A client that hung up cancels its request; that is not the server's
@@ -93,8 +94,23 @@ func NoContent(w http.ResponseWriter, err error) {
 }
 
 type errorBody struct {
-	Error string `json:"error"`
-	Code  string `json:"code,omitempty"`
+	Error   string     `json:"error"`
+	Code    string     `json:"code,omitempty"`
+	At      *time.Time `json:"at,omitempty"`
+	EraseAt *time.Time `json:"erase_at,omitempty"`
+}
+
+// bodyOf is e as a client reads it; a date goes only with an error that
+// has one.
+func bodyOf(e *apperr.Error) errorBody {
+	body := errorBody{Error: e.Msg, Code: e.Code}
+	if !e.At.IsZero() {
+		body.At = &e.At
+	}
+	if !e.EraseAt.IsZero() {
+		body.EraseAt = &e.EraseAt
+	}
+	return body
 }
 
 var errBadID = apperr.New(apperr.Invalid, "invalid id")

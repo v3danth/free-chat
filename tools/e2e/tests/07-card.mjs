@@ -1,17 +1,20 @@
 // Me: my card (two switches that save at once; about and tags saved with
 // Save; a member's photo), who can knock (the bar on Tonight and the same
 // choices in Me), sounds, and the account: saving a guest card, a new
-// password, deleting the account and Leave Drift.
+// password, deleting the account and bringing it back, and Leave Drift.
 
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, dialogOpen, dropSocket, helloCount, openChatWith, openDoor, openMe, signUpGuest, showSide, waitLive, waitPhase, writeInChat,
+  cardOf, dialogOpen, dropSocket, helloCount, meName, openChatWith, openDoor, openEnterTab, openMe, showSide, signIn, waitLive, waitPhase,
+  writeInChat,
 } from '../lib/drift.mjs';
 import { notAnImage, photoFile } from '../lib/images.mjs';
+import { SUITE_KEEP_DELETED_DAYS } from '../lib/server.mjs';
 import { test } from '../lib/suite.mjs';
 
 const card = 'dialog[open] form.dlg';
 const sheet = 'dialog[open] form';
+const enterCard = 'form.make-card';
 const reach = '#reach';
 
 async function openCard(page) {
@@ -245,24 +248,58 @@ export default [
     assert(old.status === 401, `the old token still works (${old.status})`);
   }),
 
-  test('account: delete needs the name typed; then the name is free', ['ACCOUNT-5', 'ACCOUNT-6'], async (t) => {
+  test('account: delete needs the name typed, says how long it can come back, and switches the account off; Keep my account brings it back', [
+    'ACCOUNT-5', 'ACCOUNT-6', 'ACCOUNT-10', 'ACCOUNT-11', 'ACCOUNT-12', 'ENTRY-36', 'ENTRY-37',
+  ], async (t) => {
     const m = await t.person({ label: 'Wes', kind: 'member' });
-    m.expectHttpError('/me');
-    m.expectHttpError('/ws');
-    m.expectHttpError('/auth/logout');
+    const b = await t.person({ label: 'Xia', kind: 'member' });
+    for (const url of ['/me', '/ws', '/auth/logout', '/auth/register', '/auth/login']) m.expectHttpError(url);
+    await openDoor(m, b, m.user, b.user);
     const deleteAs = async (typed) => {
       await m.page.fill(`${sheet} input`, typed);
-      await m.page.locator(`${sheet} button[type=submit]`, { hasText: 'Delete for good' }).click();
+      await m.page.locator(`${sheet} button[type=submit]`, { hasText: 'Delete my account' }).click();
     };
+    // The suite's server erases a deleted account after
+    // SUITE_KEEP_DELETED_DAYS (lib/server.mjs), so every delete word names
+    // the days; at 0 they name none (tools/e2e/unit/words.test.mjs).
+    const within = `within ${SUITE_KEEP_DELETED_DAYS} days`;
     await openMe(m.page, 'Account');
     await m.page.locator('dialog[open] .sheet-item', { hasText: 'Delete my account' }).click();
     await dialogOpen(m.page, `Type your name, ${m.name}`);
+    await dialogOpen(m.page, `sign in with your email and password ${within}. After that it is erased for good. If you forget your password, it cannot come back.`);
+    await dialogOpen(m.page, 'A photo or voice note that a report still needs is kept, hidden, for the moderators.');
     await deleteAs('someone else');
     await seen(m.page, `${sheet} .error-text`, { text: 'type your name exactly' });
     await deleteAs(m.name.toUpperCase());
-    await seen(m.page, 'form.make-card .error-text', { text: 'Your account is deleted.' });
-    const again = await signUpGuest(t.base, '10.251.3.7', { name: m.name });
-    assert(again.user.name === m.name, 'the name was not free again');
+    await seen(m.page, `${enterCard} .error-text`,
+      { text: `Your account is switched off. Sign in with your email and password ${within} to bring it back. After that it is erased for good.` });
+
+    t.step('the chat ends for the other side at once, with no letter to write');
+    await waitPhase(b.page, m.user.id, 'gone');
+    await seen(b.page, `.convo[data-peer="${m.user.id}"] .composer.ended`);
+    assert(!(await b.page.locator(`.convo[data-peer="${m.user.id}"] .composer.ended button`, { hasText: 'Write a letter' }).count()),
+      'the chat with a deleted account offers a letter');
+
+    t.step('its email stays taken: Create account says to sign in instead');
+    await openEnterTab(m.page, 'join');
+    await m.page.fill(`${enterCard} input[name=name]`, `${m.name}_2`);
+    await m.page.fill(`${enterCard} input[name=age]`, '30');
+    await m.page.locator(`${enterCard} .chips .chip`, { hasText: /^Man$/ }).click();
+    await m.page.fill(`${enterCard} input[name=email]`, m.email);
+    await m.page.fill(`${enterCard} input[name=password]`, 'another long pw');
+    await m.page.setChecked(`${enterCard} input[name=agree]`, true);
+    await m.page.click(`${enterCard} button[type=submit]`);
+    await seen(m.page, `${enterCard} [data-error="email"]`, { text: 'Sign in with it to bring the account back', timeout: 15000 });
+
+    t.step('signing in says when it was deleted and when it is erased, and brings it back only on Keep my account');
+    await signIn(m.page, m.email, m.password);
+    const [today, erased] = await m.page.evaluate((days) => [0, days].map((n) => new Date(Date.now() + n * 86400000)
+      .toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })), SUITE_KEEP_DELETED_DAYS);
+    await seen(m.page, `${enterCard} .error-text.note`, { text: `You deleted this account on ${today}. It is erased for good on ${erased}.` });
+    const hellos = await helloCount(m.page);
+    await m.page.locator(`${enterCard} .error-text button`, { hasText: 'Keep my account' }).click();
+    await waitLive(m.page, hellos);
+    assert(await meName(m.page) === m.name, 'the account came back under another name');
   }),
   test('sounds: two switches, kept after a reload', [
     'SOUNDS-1', 'SOUNDS-2', 'SOUNDS-3', 'SOUNDS-4', 'SOUNDS-6', 'SOUNDS-7',

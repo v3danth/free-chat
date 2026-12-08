@@ -2,6 +2,7 @@ package user
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -88,7 +89,11 @@ type User struct {
 	TokenVersion uint32
 	BannedUntil  *time.Time
 	MutedUntil   *time.Time
-	IPHash       []byte
+	// DeletedAt is when the owner deleted the account; nil while it is in
+	// use. A deleted account is switched off but kept, so its owner can
+	// sign in to bring it back (internal/janitor/accounts.go).
+	DeletedAt *time.Time
+	IPHash    []byte
 	// TermsVersion is the terms of use the user last agreed to; "" if none.
 	TermsVersion string
 	LastSeenAt   time.Time
@@ -100,6 +105,10 @@ type User struct {
 const TermsVersion = "2026-11-19"
 
 func (u User) BannedAt(now time.Time) bool { return u.BannedUntil != nil && now.Before(*u.BannedUntil) }
+
+// IsDeleted reports whether the owner deleted the account and has not
+// brought it back.
+func (u User) IsDeleted() bool { return u.DeletedAt != nil }
 
 // Limits mirror the column checks in internal/database/schema.sql.
 const (
@@ -124,6 +133,13 @@ var locationPattern = regexp.MustCompile(`^[\p{L}\p{M}\p{N} .,'()-]*$`)
 // reserved stops anyone but staff from looking like staff.
 var reserved = []string{"admin", "moderator", "official", "staff", "support", "system"}
 
+// callWords are the words that call a whole room: Drift's own, "@any" and
+// staff's "@all" (internal/chat/calls.go), and the ones people know from
+// other apps or would write for the same. A person with one of them as a
+// name would look like a call in the @ list and in every line naming
+// them. Only the whole name counts: "Sally" and "Danny" stay free.
+var callWords = []string{"all", "any", "anybody", "anyone", "channel", "everybody", "everyone", "here", "room"}
+
 var (
 	errName     = apperr.New(apperr.Invalid, "name must be 2-32 letters, numbers, dots, dashes or underscores, with no spaces")
 	errReserved = apperr.New(apperr.Invalid, "that name is reserved")
@@ -147,22 +163,63 @@ func ParseName(raw string) (string, error) {
 	return name, nil
 }
 
-// isReserved reports whether name spells a staff word, compared by
-// skeleton so look-alikes such as "\u0430dmin" (Cyrillic a), "\uff41dmin"
-// (full-width a), "adm\u0301in" or "adm1n" count too.
+// isReserved reports whether name spells a staff word anywhere in it, or
+// is a word that calls a room, compared by skeleton so look-alikes such as
+// "\u0430dmin" (Cyrillic a), "\uff41dmin" (full-width a), "adm\u0301in",
+// "adm1n", "4ll" or "every.one" count too. In the app's font a capital I
+// and a lower-case l are the same upright stroke, and a 1 is close to
+// them, so each of them may stand for an i or an l, in each place on its
+// own: "AII", "ADMlN" and "Offic1aI" (1 for i, I for l) are refused. A
+// lower-case i has its dot and a capital L its foot, so neither is a
+// stroke: "Ali" and "admLn" stay free, while "ALI" reads as "ALl", which
+// is "all".
 func isReserved(name string) bool {
-	letters := strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) {
+	letters := strokeLetters(name)
+	for _, word := range reserved {
+		for at := 0; at+len(word) <= len(letters); at++ {
+			if readsAs(letters[at:at+len(word)], word) {
+				return true
+			}
+		}
+	}
+	return slices.ContainsFunc(callWords, func(word string) bool { return readsAs(letters, word) })
+}
+
+// stroke marks an I, l or 1 in strokeLetters. namePattern never lets a
+// "|" into a name, and the skeleton keeps it as it is.
+const stroke = '|'
+
+// strokeLetters is the letters of name's skeleton, each I, l and 1 marked
+// as a stroke first. The skeleton alone reads I and 1 as i and keeps l as
+// l, so it would lose which letters could be read the other way.
+func strokeLetters(name string) string {
+	marked := strings.Map(func(r rune) rune {
+		if r == 'I' || r == 'l' || r == '1' {
+			return stroke
+		}
+		return r
+	}, name)
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || r == stroke {
 			return r
 		}
 		return -1
-	}, string(text.AppendSkeleton(nil, name)))
-	for _, word := range reserved {
-		if strings.Contains(letters, word) {
-			return true
+	}, string(text.AppendSkeleton(nil, marked)))
+}
+
+// readsAs reports whether letters, from strokeLetters, spell word, each
+// stroke read as an i or an l, whichever word has in its place.
+func readsAs(letters, word string) bool {
+	if len(letters) != len(word) {
+		return false
+	}
+	for i := range len(word) {
+		c, w := letters[i], word[i]
+		if c != w && (c != stroke || (w != 'i' && w != 'l')) {
+			return false
 		}
 	}
-	return false
+	return true
 }
 
 // NameKey is the form in which two names are the same name: case and

@@ -3,9 +3,10 @@
 // (lib/server.mjs SUITE_ADMIN); the codes come from lib/totp.mjs, the same
 // maths an authenticator app runs.
 
-import { assert, seen, toastSeen, until } from '../lib/check.mjs';
+import { assert, never, seen, toastSeen, until } from '../lib/check.mjs';
 import {
-  RUN, apiFor, enterWithToken, meName, openDoor, openMe, stayForNameHold, uniqueName, waitLive, waitPhase,
+  RUN, apiFor, cardOf, chimeCount, enterWithToken, listenForChimes, meName, openDoor, openMe, said, showSide, signIn,
+  stayForNameHold, uniqueName, waitLive, waitPhase,
 } from '../lib/drift.mjs';
 import { SUITE_ADMIN } from '../lib/server.mjs';
 import { test } from '../lib/suite.mjs';
@@ -48,6 +49,7 @@ const login = (api, who, code) => api('POST', '/auth/login', { email: who.email,
 export default [
   test('staff: two-step sign-in and the attack switches', [
     'DESK-34', 'DESK-35', 'DESK-36', 'DESK-37', 'DESK-38', 'DESK-39', 'DESK-40', 'DESK-41', 'DESK-42', 'DESK-43', 'DESK-44',
+    'MENTION-21',
   ], async (t) => {
     const p = await t.person({ label: 'Ada', kind: 'visitor' });
     const api = apiFor(t.base, p.ip);
@@ -61,6 +63,13 @@ export default [
     const before = await apiFor(t.base, p.ip, first.data.token)('GET', '/admin/overview');
     assert(before.status === 403 && before.data.code === 'two_step_needed', `overview before two-step: ${before.status} ${JSON.stringify(before.data)}`);
     await enterWithToken(p.page, first.data.token);
+    t.step('the @ list offers no @all yet: the server would send it as a plain line');
+    await showSide(p.page, 'Lounge');
+    await p.page.type('#room-input', '@a');
+    await seen(p.page, '.mention-pop .mention-opt.call', { text: '@any' });
+    await p.page.type('#room-input', 'll');
+    await never(async () => await p.page.locator('.mention-pop .mention-opt.call', { hasText: '@all' }).count(), '@all offered before two-step');
+    await p.page.fill('#room-input', '');
     await p.page.goto('/#desk');
     await seen(p.page, `${deskMain} .error-state`, { text: 'two-step sign-in first' });
 
@@ -213,4 +222,88 @@ export default [
       return (after.rooms_open || 0) > (before.rooms_open || 0);
     }, 'the tap on the overview');
   }),
+
+  test('staff: @all calls everyone in the room, with the chime, the @ badge and a toast', [
+    'MENTION-13', 'MENTION-17', 'MENTION-19', 'MENTION-20',
+  ], async (t) => {
+    const p = await t.person({ label: 'Gus', tab: 'Tonight' });
+    await listenForChimes(p.page);
+    await adminApi(t, '198.18.9.12');
+    const alex = await t.bot('Alex');
+    const a = await t.person({ label: 'Ada', kind: 'visitor' });
+    await enterWithToken(a.page, adminToken);
+    // The people list a page gets first can be up to a second old, so
+    // Alex may come in the next presence batch: wait for his card.
+    await cardOf(a.page, alex.user.id);
+    await showSide(a.page, 'Lounge');
+    t.step('"@al" offers Alex first and no @all, so Tab writes his name');
+    await a.page.type('#room-input', '@al');
+    await seen(a.page, '.mention-pop .mention-opt:first-child', { text: alex.name });
+    assert(!(await a.page.locator('.mention-pop .mention-opt.call', { hasText: '@all' }).count()), '"@al" offered @all');
+    await a.page.press('#room-input', 'Tab');
+    const written = await a.page.inputValue('#room-input');
+    assert(written === `@${alex.name} `, `Tab wrote "${written}", want "@${alex.name} "`);
+    await a.page.fill('#room-input', '');
+    t.step('the whole word "@all" offers @all, and Enter picks it');
+    await a.page.type('#room-input', '@all');
+    await seen(a.page, '.mention-pop .mention-opt.call[aria-selected="true"]', { text: '@all' });
+    await a.page.press('#room-input', 'Enter');
+    const line = said('the Lounge closes for five minutes');
+    await a.page.type('#room-input', line);
+    await a.page.press('#room-input', 'Enter');
+    t.step('on Tonight: the chime, @1 on the Lounge tab, and a toast that names the room');
+    await toastSeen(p.page, `${SUITE_ADMIN.name} called everyone in Lounge`);
+    await seen(p.page, '.main-tabs .tab:visible .badge', { text: '@1' });
+    await until(async () => (await chimeCount(p.page)) === 1, 'the mention chime');
+    t.step('in the Lounge the line is marked as one for them');
+    await showSide(p.page, 'Lounge');
+    await seen(p.page, '#feed .line.at-me.call-all', { text: line });
+    t.step('a reload on Tonight: the history keeps the mark, with no chime and no badge');
+    await showSide(p.page, 'Tonight');
+    await p.page.reload();
+    await waitLive(p.page);
+    await never(async () => (await chimeCount(p.page)) > 0
+      || await p.page.locator('.main-tabs .tab:visible .badge', { hasText: '@' }).count(), 'the history rang or counted');
+    await showSide(p.page, 'Lounge');
+    await seen(p.page, '#feed .line.at-me.call-all', { text: line });
+  }),
+
+  test('staff: a deleted moderator comes back only with the next code', ['ENTRY-38', 'DESK-50'], async (t) => {
+    const ip = '198.18.9.13';
+    const admin = await adminApi(t, ip);
+    const api = apiFor(t.base, ip);
+    const mod = { name: uniqueName('mod'), email: `${uniqueName('mod')}@e2e.example.test`, password: 'a-good-password' };
+    const made = await admin('POST', '/admin/staff', { name: mod.name, gender: 'male', age: 30, email: mod.email, password: mod.password, role: 'moderator', accept_terms: true });
+    assert(made.status === 201, `create moderator: ${made.status} ${JSON.stringify(made.data)}`);
+    const before = apiFor(t.base, ip, (await login(api, mod)).data.token);
+    const app = createAuthenticator((await before('POST', '/staff/two-step/start')).data.secret);
+    const on = await before('POST', '/staff/two-step/on', { code: await app.nextCode() });
+    assert(on.status === 204, `two-step on: ${on.status} ${JSON.stringify(on.data)}`);
+    const modApi = apiFor(t.base, ip, (await login(api, mod, await app.nextCode())).data.token);
+    const gone = await modApi('DELETE', '/me', { name: mod.name });
+    assert(gone.status === 204, `delete: ${gone.status} ${JSON.stringify(gone.data)}`);
+    const staffNames = async () => (await admin('GET', '/admin/staff')).data.map((s) => s.name);
+    assert(!(await staffNames()).includes(mod.name), 'a deleted moderator is still on the staff list');
+
+    t.step('password, then code, then the note; Keep my account asks for the next code, as each works once');
+    const p = await t.person({ label: 'Moe', kind: 'visitor' });
+    p.expectHttpError('/auth/login');
+    await p.page.goto('/');
+    await signIn(p.page, mod.email, mod.password);
+    await seen(p.page, `${form} input[name=code]`);
+    await p.page.fill(`${form} input[name=code]`, await app.nextCode());
+    await p.page.click(submit);
+    await seen(p.page, `${form} .error-text.note`, { text: 'You deleted this account on' });
+    await p.page.locator(`${form} .error-text button`, { hasText: 'Keep my account' }).click();
+    await seen(p.page, `${form} .error-text`, { text: 'Each code works once.' });
+    assert(await p.page.inputValue(`${form} input[name=code]`) === '', 'the used code is still in the box');
+    await p.page.fill(`${form} input[name=code]`, await app.nextCode());
+    await p.page.click(submit);
+    await seen(p.page, '.me-pill');
+
+    t.step('back on the staff list; the audit log has the delete and the bring-back');
+    assert((await staffNames()).includes(mod.name), 'the moderator did not come back to the staff list');
+    const kinds = (await admin('GET', '/admin/audit')).data.filter((a) => a.target_user_id === made.data.id).map((a) => a.action);
+    assert(kinds.includes('delete_account') && kinds.includes('restore_account'), `audit for the moderator: ${kinds}`);
+  }, { timeout: 150000, background: true }), // it waits for two fresh codes
 ];

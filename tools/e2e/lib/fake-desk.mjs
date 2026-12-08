@@ -204,12 +204,16 @@ function fakeSocket({ me, online, rooms, own }) {
         }, 100);
       }, 0);
     }
-    // send keeps what the page sent, and answers a join with that room's
-    // history: one line naming the room, so a test can see which it is in.
+    // send keeps what the page sent, and answers as the hub does: a join
+    // with that room's history (one line naming the room, so a test can
+    // see which it is in), and a tab in view with awake. Without awake the
+    // page took the socket for dead 5 seconds after it opened and closed
+    // it, so frames a longer test handed the page were dropped.
     send(text) {
       const f = JSON.parse(text);
       sent.push(f);
       if (f.type === 'join') reply(history(f.room_id));
+      if (f.type === 'hidden' && !f.hidden) reply({ type: 'awake' });
     }
     close() { this.readyState = 3; }
   }

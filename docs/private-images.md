@@ -11,8 +11,8 @@ Goals:
 - Let a sender blur faces before a photo leaves their device.
 
 The server keeps the original next to the blurred copy, for the sender and
-staff. It deletes both at the end of the retention time (how long we keep
-data).
+staff. It deletes both once the retention time (how long we keep data) has
+passed since the photo was uploaded or last sent.
 
 What we can promise, and what we cannot:
 
@@ -67,7 +67,9 @@ Who might try to misuse photos, and what stops them:
   once cannot slow down chat. Blur and watermark share this limit.
 - Photos in private chats need the reveal ladder at `close`. That rule
   stays.
-- Retention is 7 days (`DATA_RETENTION`). Every new file follows it.
+- Retention is 7 days (`DATA_RETENTION`), counted from when a file was
+  uploaded or last sent. Every file follows it, except a card photo, what
+  a report still needs, and what is taken down (see As built).
 
 ## Design
 
@@ -383,6 +385,19 @@ CREATE TABLE media_vault_reads (
 - **No vault.** We followed decision 1. A blurred copy is its own media row,
   with `source_id` pointing to the original. There is no separate encrypted
   store and no `MEDIA_VAULT_KEY`.
+- **Every image follows the retention, counted from its last use**
+  (2026-12-07). The janitor deletes a photo, voice note or GIF, with its
+  blurred copies and its files, once it was uploaded or last sent more
+  than `DATA_RETENTION` ago (`PurgeMedia` in `internal/janitor`). It keeps
+  a card photo, what an open report still needs
+  (`moderation.MediaReportsNeed`), and what is taken down. An original
+  also stays while a blurred copy of it is newer, a card photo, or in a
+  newer message, since deleting the original deletes the copy. A copy a
+  moderator removed does not keep its original: its files are already
+  gone, and the original is the most sensitive file on disk. Before this,
+  the janitor deleted only originals that had a blurred copy (with every
+  copy, reported ones too), so a member's other photos, voice notes and
+  GIFs stayed until the account was deleted (finding F64).
 - **The served file is kept after a view-once open.** The claim row in
   `message_views` is what stops a second open. So the sender can still open
   their own photo, and staff can still review a report.
@@ -452,3 +467,23 @@ history.
 The detector is about 4 MB to download (gzipped). The app loads it only
 the first time someone turns blur on, never when the page opens.
 
+
+## How to test the retention
+
+**Automatic.** `make ci` and every push on GitHub run these. To run them
+alone:
+
+| What | Command |
+|---|---|
+| Old images nothing needs are deleted; card photos, reported and taken-down images stay | `go test -race -run 'TestSweep\|TestStoreSQL\|TestDeleteKeepsWhatReportsNeed' ./internal/janitor/` |
+| The cost of a sweep, with 200,000 closed reports | `go test -run '^$' -bench PurgeMedia -benchmem ./internal/janitor/` |
+
+**By hand** on the dev server. The shortest retention is an hour:
+
+1. Start the server with `DATA_RETENTION=3600 LETTER_DELAY=60
+   JANITOR_INTERVAL=60` (a letter must wait less than the retention).
+2. Give a member a card photo. In a close chat, send a photo and a voice
+   note.
+3. An hour later the log says `janitor purged` with `images` above 0.
+   The chat photo and the voice note no longer open. The card photo
+   still shows.

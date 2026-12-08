@@ -30,6 +30,11 @@ export async function api(method, path, body) {
     // code names a refusal the page reacts to, such as code_needed: the
     // sign-in card then asks for a two-step code.
     err.code = data?.code || '';
+    // at dates a refusal, such as when an account_deleted account was
+    // deleted, for the page to show; eraseAt is when that account is
+    // erased for good, once the server has a limit.
+    err.at = data?.at || '';
+    err.eraseAt = data?.erase_at || '';
     throw err;
   }
   return data;

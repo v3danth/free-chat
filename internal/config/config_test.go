@@ -49,3 +49,39 @@ func TestNameHoldAfter(t *testing.T) {
 		})
 	}
 }
+
+// DELETED_ACCOUNT_DAYS is how long a deleted account waits for its owner
+// before the janitor erases it. Unset never erases it;
+// the cap stops a typo from keeping deleted accounts for years.
+func TestDeletedAccountDays(t *testing.T) {
+	for _, tc := range []struct {
+		name, raw string
+		want      time.Duration
+		ok        bool
+	}{
+		{"unset keeps them", "", 0, true},
+		{"zero keeps them", "0", 0, true},
+		{"whole days", "28", 28 * 24 * time.Hour, true},
+		{"the longest", "365", 365 * 24 * time.Hour, true},
+		{"over a year is refused", "366", 0, false},
+		{"below zero is refused", "-1", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setRequired(t)
+			t.Setenv("DELETED_ACCOUNT_DAYS", tc.raw)
+			cfg, err := Load()
+			if !tc.ok {
+				if err == nil || !strings.Contains(err.Error(), "DELETED_ACCOUNT_DAYS must be 0") {
+					t.Fatalf("DELETED_ACCOUNT_DAYS=%s: err = %v, want the 0 or 1-365 refusal", tc.raw, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("DELETED_ACCOUNT_DAYS=%s: %v", tc.raw, err)
+			}
+			if cfg.KeepDeleted != tc.want {
+				t.Fatalf("DELETED_ACCOUNT_DAYS=%s gave %v, want %v", tc.raw, cfg.KeepDeleted, tc.want)
+			}
+		})
+	}
+}

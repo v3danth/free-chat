@@ -18,8 +18,15 @@ const WORDS = {
   saveCardBtn: 'Save my card', cardSaved: 'Your card is saved. Sign in with this email next time.',
   changePassword: 'Change password', oldPassword: 'Current password', newPassword: 'New password',
   passwordChanged: 'Password changed.',
-  deleteAccount: 'Delete my account', deleteHelp: 'This cannot be undone. Type your name, {name}, to delete your account.',
-  deleteBtn: 'Delete for good', deleted: 'Your account is deleted.',
+  deleteAccount: 'Delete my account',
+  deleteHelp: 'Your account is switched off at once. Your chats end, and your photos, voice notes and letters are deleted. A photo or voice note that a report still needs is kept, hidden, for the moderators. {comeBack} If you forget your password, it cannot come back. Type your name, {name}, to delete your account.',
+  comeBack: 'To bring the account back, sign in with your email and password.',
+  comeBackWithin: 'To bring the account back, sign in with your email and password within {days}. After that it is erased for good.',
+  deleteBtn: 'Delete my account', deleted: 'Your account is switched off. Sign in with your email and password to bring it back.',
+  deletedWithin: 'Your account is switched off. Sign in with your email and password within {days} to bring it back. After that it is erased for good.',
+  deletedOn: 'You deleted this account on {date}.', erasedOn: 'It is erased for good on {date}.', keepAccount: 'Keep my account',
+  keepNextCode: 'Each code works once. Type the next code from your authenticator app, then sign in to keep your account.',
+  deletedByOwner: 'Deleted by its owner on {date}. They can sign in to bring it back, so what you do here still counts. Mute and Kick are not offered: they do nothing while it is switched off.',
   signInTitle: 'Sign in', forStaff: 'Staff accounts are created by the admin.',
   twoStepCode: 'Code from your authenticator app',
   twoStep: 'Two-step sign-in',
@@ -39,7 +46,7 @@ const WORDS = {
   share: 'Share', sharePhoto: 'Photo', shareVoice: 'Voice note',
   voiceNeedsHttps: 'Needs a secure (https) page to use the microphone', voiceUnsupported: 'This browser cannot record',
   guestFace: 'Guests wear the mask drawn from their name. Save your card to add your own photo.',
-  hideCity: 'Hide my city', hideCityHelp: 'You show under your country only.',
+  hideCity: 'Hide my city', hideCityHelp: 'You show under your country only, and leave your city lounge.',
   name: 'Name',
   age: 'Age', gender: 'I am', tags: 'Here to',
   about: 'About', aboutPh: 'One line about you (optional)',
@@ -72,7 +79,9 @@ const WORDS = {
   doorOpen: 'You are talking now.',
   gone: '{name} left. This chat ends when either of you leaves.',
   ended: '{name} left. This chat has ended.',
-  mentioned: '{name} mentioned you in the room',
+  mentioned: '{name} mentioned you in the room', mentionedIn: '{name} mentioned you in {room}',
+  calledAll: '{name} called everyone in the room', calledAllIn: '{name} called everyone in {room}',
+  callAnyHint: 'Highlight for everyone here', callAllHint: 'Alert everyone here',
   newLines: '{n} new messages', newLine: '1 new message',
   knocked: 'Knocked',
   decline: 'Pass', declined: '{name} passed on this chat.', declinedHelp: 'No hard feelings. Plenty of people are up tonight.',
@@ -199,7 +208,7 @@ export const AUDIT_ACTIONS = {
   remove_message: 'Removed message', remove_media: 'Removed photo', kick: 'Kicked', mute: 'Muted', unmute: 'Unmuted', ban: 'Banned', unban: 'Unbanned',
   set_role: 'Changed role', add_word: 'Added word', remove_word: 'Removed word', dismiss_report: 'Dismissed report',
   auto_hide: 'Hidden by reports', view_media: 'Opened photo', open_room: 'Opened room', rename_room: 'Renamed room', close_room: 'Closed room',
-  set_switch: 'Switch', reset_two_step: 'Reset two-step',
+  set_switch: 'Switch', reset_two_step: 'Reset two-step', delete_account: 'Deleted account', restore_account: 'Brought account back',
 };
 
 // SWITCHES are the ways in staff can pause during an attack
@@ -222,6 +231,22 @@ export const asSentence = (text) => {
   if (!s) return '';
   return `${s[0].toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? '' : '.'}`;
 };
+
+// daysText is a number of days as the delete words say it.
+const daysText = (days) => (days === 1 ? '1 day' : `${days} days`);
+
+// deleteHelpText is the delete sheet's text. keepDays is how long the
+// server keeps a deleted account before it is erased for good
+// (DELETED_ACCOUNT_DAYS, sent in hello): when it is set, the sheet says by
+// when signing in still brings the account back; 0 keeps it for good, and
+// the sheet names no limit.
+export const deleteHelpText = (name, keepDays) => t('deleteHelp', {
+  name, comeBack: keepDays > 0 ? t('comeBackWithin', { days: daysText(keepDays) }) : t('comeBack'),
+});
+
+// deletedText is the note the page shows once the account is deleted,
+// with the same limit as the sheet.
+export const deletedText = (keepDays) => (keepDays > 0 ? t('deletedWithin', { days: daysText(keepDays) }) : t('deleted'));
 
 // genderAge reads "Woman, 25", or "25" for someone who hides their gender.
 export const genderAge = (person) => [genderLabel(person.gender), person.age].filter(Boolean).join(', ');

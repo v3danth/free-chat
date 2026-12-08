@@ -97,9 +97,26 @@ func (r *SQLiteRepository) activeIPBans(ctx context.Context) (map[string]time.Ti
 // --- reports ---
 
 const selectReport = `
-	SELECT id, reporter_id, target_type, target_id, target_user_id, reason, note, evidence,
-	       status, handled_by, handled_at, created_at
-	FROM reports `
+	SELECT r.id, r.reporter_id, r.target_type, r.target_id, r.target_user_id, u.deleted_at, r.reason, r.note,
+	       r.evidence, r.status, r.handled_by, r.handled_at, r.created_at
+	FROM reports r LEFT JOIN users u ON u.id = r.target_user_id `
+
+// MediaReportsNeed is SQL for the ids of the media an open report still
+// needs, so whatever deletes media can leave them out (`id IN` or
+// `id NOT IN` it): a report must not lose what it is about before a
+// moderator decides. That is the image a report names, the image of a
+// message a report names (read from the evidence, which outlives the
+// message), and the original or blurred copy linked to either: deleting
+// an original deletes its copies, and staff open the original behind a
+// copy. It never yields NULL.
+const MediaReportsNeed = `
+	WITH named(id) AS (
+		SELECT target_id FROM reports WHERE target_type = 'media' AND status = 'open'
+		UNION
+		SELECT json_extract(evidence, '$.message.media_id') FROM reports WHERE target_type = 'message' AND status = 'open')
+	SELECT id FROM named WHERE id IS NOT NULL
+	UNION SELECT source_id FROM media WHERE id IN named AND source_id IS NOT NULL
+	UNION SELECT id FROM media WHERE source_id IN named`
 
 func (r *SQLiteRepository) CreateReport(ctx context.Context, rep Report) error {
 	_, err := r.db.ExecContext(ctx, `
@@ -135,11 +152,11 @@ func (r *SQLiteRepository) CountTrustedOpen(ctx context.Context, t TargetType, t
 func (r *SQLiteRepository) ListReports(ctx context.Context, status Status, limit int) ([]Report, error) {
 	// The open queue is worked oldest first; closed reports are history,
 	// where the latest matter most.
-	order := "id"
+	order := "r.id"
 	if status != StatusOpen {
-		order = "id DESC"
+		order = "r.id DESC"
 	}
-	rows, err := r.db.QueryContext(ctx, selectReport+`WHERE status = ? ORDER BY `+order+` LIMIT ?`, status, limit)
+	rows, err := r.db.QueryContext(ctx, selectReport+`WHERE r.status = ? ORDER BY `+order+` LIMIT ?`, status, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -209,21 +226,27 @@ func (r *SQLiteRepository) ResolveTarget(ctx context.Context, t TargetType, targ
 
 func scanReport(row interface{ Scan(...any) error }) (Report, error) {
 	var (
-		rep       Report
-		evidence  []byte
-		handledAt sql.NullTime
+		rep                Report
+		evidence           []byte
+		deleted, handledAt sql.NullTime
 	)
-	err := row.Scan(&rep.ID, &rep.ReporterID, &rep.TargetType, &rep.TargetID, &rep.TargetUserID, &rep.Reason,
+	err := row.Scan(&rep.ID, &rep.ReporterID, &rep.TargetType, &rep.TargetID, &rep.TargetUserID, &deleted, &rep.Reason,
 		&rep.Note, &evidence, &rep.Status, &rep.HandledBy, &handledAt, &rep.CreatedAt)
 	rep.Evidence = evidence
+	rep.TargetDeletedAt = database.TimePtr(deleted)
 	rep.HandledAt = database.TimePtr(handledAt)
 	return rep, err
 }
 
 // --- audit log ---
 
-func (r *SQLiteRepository) Log(ctx context.Context, a Action) error {
-	_, err := r.db.ExecContext(ctx, `
+func (r *SQLiteRepository) Log(ctx context.Context, a Action) error { return LogTo(ctx, r.db, a) }
+
+// LogTo adds a to the audit log through db, so a change and its audit row
+// can be one transaction: deleting an account (internal/janitor) must
+// not happen without its row, nor leave a row for a delete that failed.
+func LogTo(ctx context.Context, db database.Execer, a Action) error {
+	_, err := db.ExecContext(ctx, `
 		INSERT INTO mod_actions (actor_id, action, target_user_id, target_name, target_id, detail)
 		VALUES (NULLIF(?, 0), ?, NULLIF(?, 0), ?, NULLIF(?, 0), ?)`,
 		a.ActorID, a.Action, a.TargetUserID, a.TargetName, a.TargetID, a.Detail)

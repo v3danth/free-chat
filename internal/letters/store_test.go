@@ -182,3 +182,53 @@ func banUntil(t *testing.T, db *sql.DB, user uint64, until time.Time) {
 		t.Fatal(err)
 	}
 }
+
+// setDeleted switches user's account off (deleted) or back on, as its
+// owner deleting it and signing in to keep it do.
+func setDeleted(t *testing.T, db *sql.DB, user uint64, deleted bool) {
+	t.Helper()
+	if _, err := db.ExecContext(context.Background(), `UPDATE users SET deleted_at = CASE WHEN ? THEN CURRENT_TIMESTAMP END WHERE id = ?`, deleted, user); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Nobody can write to an account its owner deleted, which could never
+// read it, and the refusal says so rather than that a letter is on its
+// way. A deleted account cannot write, and a letter from one that is
+// still stored never arrives. Once the owner brings it back, letters
+// work again.
+func TestLettersAndDeletedAccounts(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	s := NewStore(db)
+	ann, bo, cy := dbtest.Guest(t, db, "ann", 0), dbtest.Guest(t, db, "bo", 0), dbtest.Guest(t, db, "cy", 0)
+	ids := &id.Generator{}
+	at := time.Now().Add(-time.Minute) // due at once
+	send := func(from, to uint64) error {
+		return s.Send(ctx, Letter{ID: ids.Next(), SenderID: from, RecipientID: to, SenderName: "x", Body: "hello", DeliverAt: at})
+	}
+	if err := send(cy, bo); err != nil {
+		t.Fatal(err)
+	}
+	setDeleted(t, db, ann, true)
+	setDeleted(t, db, cy, true)
+
+	if err := send(bo, ann); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("a letter to a deleted account: %v, want ErrUnavailable", err)
+	}
+	if err := send(ann, bo); err == nil {
+		t.Fatal("a deleted account wrote a letter")
+	}
+	var fromAnn int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM letters WHERE ? IN (sender_id, recipient_id)`, ann).Scan(&fromAnn); err != nil || fromAnn != 0 {
+		t.Fatalf("letters to or from the deleted account = %d, %v; want none stored", fromAnn, err)
+	}
+	if due, err := s.Due(ctx, time.Now(), []uint64{bo}, 10); err != nil || len(due) != 0 {
+		t.Fatalf("due = %+v, %v; a deleted writer's letter must not arrive", due, err)
+	}
+
+	setDeleted(t, db, ann, false)
+	if err := send(bo, ann); err != nil {
+		t.Fatalf("a letter to an account brought back: %v", err)
+	}
+}

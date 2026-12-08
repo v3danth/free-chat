@@ -13,7 +13,7 @@ import { banLike, banUser, dismissReports, fetchMutes, kickUser, muteEnd, muteUs
 import { avatar, flag, keepPictures, staffBadge, staffRole } from '../ui/person.js';
 import { fetchImage } from '../media/private-image.js';
 import { MAIN_ROOM, conn, isAdmin, onlineByArrival, screen, state } from '../core/state.js';
-import { clock, hereFor } from '../core/time.js';
+import { clock, fullDate, hereFor } from '../core/time.js';
 import { topbar } from '../ui/topbar.js';
 import { AUDIT_ACTIONS, GENDERS, KINDS, REASONS, STAFF_ROLES, SWITCHES, asSentence, genderLabel, t } from '../core/words.js';
 import { countTap } from '../core/events.js';
@@ -607,12 +607,17 @@ function reportCard(group) {
   const button = (cls, label, action) => h('button', { class: `btn sm ${cls}`.trim(), type: 'button', onclick: withDeskReload(action) }, label);
 
   const actions = h('div', { class: 'report-actions' });
-  if (r.target_type === 'message') actions.append(button('primary', 'Remove message', () => removeMessage(r.target_id)));
-  if (r.target_type === 'media') actions.append(button('primary', ev.image?.voice ? 'Remove voice note' : 'Remove photo', () => removeMedia(r.target_id)));
+  // With no person the account was erased for good, and its lines and
+  // images went with it, so there is nothing left to remove.
+  if (person && r.target_type === 'message') actions.append(button('primary', 'Remove message', () => removeMessage(r.target_id)));
+  if (person && r.target_type === 'media') actions.append(button('primary', ev.image?.voice ? 'Remove voice note' : 'Remove photo', () => removeMedia(r.target_id)));
+  // An account its owner deleted is offline and silent, so mute and kick
+  // do nothing. It can come back, so its lines still matter, the images a
+  // report needs are kept for Remove (janitor.keepForReports), and a ban
+  // keeps it out.
+  if (person && !r.target_deleted_at) actions.append(button('', t('mute30'), () => muteUser(person)), button('', t('kick'), () => kickUser(person)));
   if (person) {
     actions.append(
-      button('', t('mute30'), () => muteUser(person)),
-      button('', t('kick'), () => kickUser(person)),
       button('danger', t('ban24'), () => banUser(person, { ip: false, reason: r.reason })),
       button('danger', t('banIP'), () => banUser(person, { ip: true, reason: r.reason })));
   }
@@ -626,6 +631,7 @@ function reportCard(group) {
       waitedLabel(group)),
     reportEvidence(ev, notes),
     person ? null : h('p', { class: 'fine' }, 'This account no longer exists, so only the report can be closed.'),
+    r.target_deleted_at && h('p', { class: 'fine' }, t('deletedByOwner', { date: fullDate(r.target_deleted_at) })),
     actions);
 }
 

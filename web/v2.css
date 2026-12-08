@@ -100,6 +100,10 @@ a.btn, a.btn:hover { text-decoration: none; }
 /* My lines are marked by the word "you"; a line aimed at me by a 1px white
    rule down the left and heavier text. No bands, no fills. */
 .line.mine { background: none; box-shadow: none; }
+/* A room call (@any, staff's @all) gets a white rule for everyone; it does
+   not need each of them, so no red. A staff call reaching me turns red by
+   the next rule. */
+.line.call-any, .line.call-all { box-shadow: inset 2px 0 0 var(--text); }
 .line.at-me { background: none; box-shadow: inset 2px 0 0 var(--accent); }
 .line.at-me + .line.at-me.cont, .line.at-me:has(+ .line.at-me.cont) { box-shadow: inset 2px 0 0 var(--accent); }
 /* A mention is highlighted like a marker pen; a mention of me in red. */

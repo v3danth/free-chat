@@ -279,9 +279,9 @@ func ReadFrames(conn *websocket.Conn) ([][]byte, error) {
 }
 
 // ExpandLine turns a room line in its short form, ["c", id, room_id,
-// sender_id, name, content, image, filtered] (see SPEC.md, chat), back
-// into the chat object, so bots read every frame the same way. Any other
-// frame is returned as it is.
+// sender_id, name, content, image, filtered, call] (see SPEC.md, chat),
+// back into the chat object, so bots read every frame the same way. Any
+// other frame is returned as it is.
 func ExpandLine(frame []byte) []byte {
 	if !bytes.HasPrefix(frame, []byte(`["c",`)) {
 		return frame
@@ -291,7 +291,7 @@ func ExpandLine(frame []byte) []byte {
 		return frame
 	}
 	line := map[string]json.RawMessage{"type": json.RawMessage(`"chat"`), "id": a[1], "room_id": a[2], "sender_id": a[3], "name": a[4]}
-	for i, key := range []string{5: "content", 6: "image", 7: "filtered"} {
+	for i, key := range []string{5: "content", 6: "image", 7: "filtered", 8: "call"} {
 		if key != "" && i < len(a) {
 			line[key] = a[i]
 		}

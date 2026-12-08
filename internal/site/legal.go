@@ -4,8 +4,8 @@ package site
 // actually does; when the code changes what is collected or kept, change
 // them too, and bump user.TermsVersion if the terms themselves change.
 //
-// {operator}, {contact}, {jurisdiction} and {retention} are filled from
-// Config. This text is a careful starting point, not legal advice: have a
+// {operator}, {contact}, {jurisdiction}, {retention} and {keep_deleted}
+// are filled from Config. This text is a careful starting point, not legal advice: have a
 // lawyer in your jurisdiction review it before launch.
 func legal() []Page {
 	return []Page{terms(), privacy()}
@@ -77,7 +77,7 @@ func terms() Page {
 
 func privacy() Page {
 	return Page{
-		Path: "/privacy", Nav: "Privacy policy", Legal: true, Updated: "2026-12-07",
+		Path: "/privacy", Nav: "Privacy policy", Legal: true, Updated: "2026-12-08",
 		Title:       "Privacy policy | Drift",
 		Description: "What Drift collects, why, how long it keeps it, who can see it, and how to ask for your data to be deleted.",
 		H1:          "Privacy policy",
@@ -100,9 +100,12 @@ func privacy() Page {
 				"Where laws such as the GDPR apply, we rely on providing the service you asked for and on our legitimate interest in keeping people safe. We never use your data for advertising.",
 			}},
 			{H2: "How long we keep it", Items: []string{
-				"Messages, letters and images: deleted automatically after {retention}.",
+				"Messages and letters: deleted automatically after {retention}.",
+				"Photos, voice notes and GIFs: deleted automatically {retention} after they were uploaded or last sent, whichever is later. Your card photo is kept while it is on your card, and one that a report still needs is kept until the moderators decide.",
 				"Guest cards: deleted after {retention} without a visit.",
-				"Member accounts: kept until you ask us to delete yours.",
+				"Member accounts: kept until you delete yours in Me (see A deleted account below) or ask us to.",
+				"A deleted account: when you delete your account in Me, it is switched off at once. Your chats end, nobody can see your card or write to you, your room messages leave the room, and your photos, voice notes and letters (sent and received) are deleted at once. A photo or voice note that a report still needs is kept, hidden, for the moderators: it is deleted when they remove it, or when the account is erased for good. Your card, settings, blocks, room choices, the record of what you do, reports and bans stay with the switched-off account, so signing in with your email and password brings it back. No new member can take its name, and its email stays taken meanwhile. If you forget your password, it cannot come back.",
+				"{keep_deleted}",
 				"Reports and moderation records: kept as long as needed to keep Drift safe, including evidence attached to a report.",
 				"Bans by network: only the keyed hash of the IP address, until the ban ends. These bans are always short, because many people can share one address.",
 				"Device signals: deleted {retention} after the browser was last seen.",
@@ -148,7 +151,7 @@ func privacy() Page {
 				"To learn which parts of Drift people use, the page counts taps on some buttons and tabs by name only (for example \"opened the Rooms list\"), and reports errors in its own code. These counts say nothing about who you are: no account, no IP address, no cookie, and nothing you typed. They are kept for at most a day for taps, and until our server restarts for errors.",
 			}},
 			{H2: "Your choices and rights", Body: []string{
-				"You can edit your card at any time, hide your gender from strangers, and choose who may knock. You can ask for a copy of your data, a correction, or for your account and data to be deleted by writing to {contact}. When we delete an account on request, we remove its card, messages and images; only evidence attached to open reports and active bans stays, for as long as they are needed. Depending on where you live, you may have further rights under laws such as the GDPR, and you may complain to your data protection authority.",
+				"You can edit your card at any time, hide your gender from strangers, and choose who may knock. You can delete your account yourself in Me (see How long we keep it for what that does). You can ask for a copy of your data, a correction, or for your account and data to be deleted by writing to {contact}. When we delete an account on request, we remove its card, messages and images; only evidence attached to open reports and active bans stays, for as long as they are needed. Depending on where you live, you may have further rights under laws such as the GDPR, and you may complain to your data protection authority.",
 			}},
 			{H2: "Adults only", Body: []string{
 				"Drift is for people aged 18 and over. If we learn that someone under 18 is using Drift, we remove their account and data.",

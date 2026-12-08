@@ -169,6 +169,31 @@ export async function sayInRoom(page, text) {
 // lineId is the server id of the room line with this text.
 export const lineId = (page, text) => page.locator('#feed .line', { hasText: text }).last().getAttribute('data-id');
 
+// countChimes runs in the page. The mention chime is Web Audio, which a
+// test cannot hear, so it counts the buzz played with it instead
+// (web/ui/sounds.js fire): same call, same settings, and no other sound
+// buzzes 20-40-20.
+function countChimes() {
+  window.__chimes = 0;
+  Object.defineProperty(navigator, 'vibrate', {
+    configurable: true,
+    value: (pattern) => {
+      if (String(pattern) === '20,40,20') window.__chimes += 1;
+      return true;
+    },
+  });
+}
+
+// listenForChimes counts the mention chimes page plays from now on, across
+// reloads too, so a room's history can be checked to stay quiet.
+export async function listenForChimes(page) {
+  await page.addInitScript(countChimes);
+  await page.evaluate(countChimes);
+}
+
+// chimeCount is how many mention chimes page played since it last loaded.
+export const chimeCount = (page) => page.evaluate(() => window.__chimes);
+
 // showSide shows the Tonight, Lounge or Chats tab: in the top bar on a
 // wide screen, along the bottom on a phone.
 export async function showSide(page, label) {

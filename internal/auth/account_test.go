@@ -6,44 +6,54 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/v3danth/free-chat/internal/apperr"
 	"github.com/v3danth/free-chat/internal/auth"
 	"github.com/v3danth/free-chat/internal/httpx"
 	"github.com/v3danth/free-chat/internal/user"
 	"github.com/v3danth/free-chat/internal/user/usertest"
 )
 
-// fakeRemover deletes from the in-memory users, as janitor.Accounts does
-// from the database.
-type fakeRemover struct {
-	users   *usertest.Memory
-	removed []uint64
+// fakeAccounts switches accounts off and on in the in-memory users, as
+// janitor.Accounts does in the database, and remembers whose.
+type fakeAccounts struct {
+	users    *usertest.Memory
+	deleted  []uint64
+	restored []uint64
 }
 
-func (f *fakeRemover) Remove(_ context.Context, id uint64) error {
-	f.removed = append(f.removed, id)
-	f.users.Delete(id)
-	return nil
+func (f *fakeAccounts) Delete(_ context.Context, id uint64) error {
+	f.deleted = append(f.deleted, id)
+	now := time.Now()
+	return f.users.SetDeleted(id, &now)
+}
+
+func (f *fakeAccounts) Restore(_ context.Context, id uint64) error {
+	f.restored = append(f.restored, id)
+	return f.users.SetDeleted(id, nil)
 }
 
 // accountServer serves the account calls over a fresh service.
 type accountServer struct {
-	t       *testing.T
-	svc     *auth.Service
-	users   *usertest.Memory
-	remover *fakeRemover
-	mux     *http.ServeMux
+	t        *testing.T
+	svc      *auth.Service
+	users    *usertest.Memory
+	accounts *fakeAccounts
+	mux      *http.ServeMux
 }
 
 func newAccountServer(t *testing.T) *accountServer {
 	svc, users, _ := newService()
+	accounts := &fakeAccounts{users: users}
+	svc.Accounts = accounts
 	mux := http.NewServeMux()
 	auth.Routes(mux, svc, httpx.NewIPResolver(false, nil))
-	remover := &fakeRemover{users: users}
-	auth.AccountRoutes(mux, svc, remover, httpx.NewIPResolver(false, nil))
-	return &accountServer{t: t, svc: svc, users: users, remover: remover, mux: mux}
+	auth.AccountRoutes(mux, svc, httpx.NewIPResolver(false, nil))
+	return &accountServer{t: t, svc: svc, users: users, accounts: accounts, mux: mux}
 }
 
 // send sends body to method path as the holder of token and returns the
@@ -179,14 +189,14 @@ func TestChangePassword(t *testing.T) {
 // Deleting needs the account's own name typed (case does not matter), and
 // ends the session. Like Leave, it empties the browser's cache, which
 // keeps a face, named in its address, for everyone the person saw; but
-// only once the account is gone, since after a refusal they are still
-// signed in.
+// only once the account is switched off, since after a refusal they are
+// still signed in.
 func TestDeleteAccount(t *testing.T) {
 	a := newAccountServer(t)
 	g := a.guest("Ravi")
 	rec := a.send(http.MethodDelete, "/me", g.Token, `{"name":"rav"}`)
-	if rec.Code != http.StatusBadRequest || len(a.remover.removed) != 0 {
-		t.Fatalf("a wrong name = %d, removed %v", rec.Code, a.remover.removed)
+	if rec.Code != http.StatusBadRequest || len(a.accounts.deleted) != 0 {
+		t.Fatalf("a wrong name = %d, deleted %v", rec.Code, a.accounts.deleted)
 	}
 	if csd := rec.Result().Header.Get("Clear-Site-Data"); csd != "" {
 		t.Errorf("a refused delete: Clear-Site-Data = %q, want none: they are still signed in", csd)
@@ -198,17 +208,246 @@ func TestDeleteAccount(t *testing.T) {
 	if csd := rec.Result().Header.Get("Clear-Site-Data"); csd != `"cache"` {
 		t.Errorf(`Clear-Site-Data = %q, want "cache"`, csd)
 	}
-	if len(a.remover.removed) != 1 || a.remover.removed[0] != g.User.ID {
-		t.Fatalf("removed %v", a.remover.removed)
+	if !slices.Equal(a.accounts.deleted, []uint64{g.User.ID}) {
+		t.Fatalf("deleted %v", a.accounts.deleted)
 	}
 	if _, err := a.svc.Resume(context.Background(), g.Token, home); !errors.Is(err, auth.ErrSessionEnded) {
 		t.Fatalf("token after delete: %v", err)
 	}
+}
+
+// A password change can pass its bearer check just before the owner
+// deletes the account on another device, and finish after the delete.
+// It must not leave the switched-off account a session that works: the
+// change is refused and the old password stays, and even a token signed
+// at the account's version after the delete gets nobody in.
+func TestPasswordChangeFinishingAfterDeleteStaysOff(t *testing.T) {
+	a := newAccountServer(t)
+	m := a.member("asha", "asha@example.com")
+	checked := auth.IdentityOf(m.User) // the bearer check, before the delete
+	if code, _ := a.call(http.MethodDelete, "/me", m.Token, `{"name":"asha"}`); code != http.StatusNoContent {
+		t.Fatalf("delete = %d", code)
+	}
+	ctx := context.Background()
+	s, err := a.svc.ChangePassword(ctx, checked, auth.PasswordChange{Old: "hunter22!", New: "newpass99"})
+	if err == nil {
+		_, resumed := a.svc.Resume(ctx, s.Token, home)
+		t.Fatalf("a password change after the delete went through, and its token resumes with %v", resumed)
+	}
+	_, err = a.svc.Login(ctx, auth.Credentials{Email: "asha@example.com", Password: "hunter22!", Origin: home, AcceptTerms: true})
+	if e, ok := apperr.As(err); !ok || e.Code != "account_deleted" {
+		t.Fatalf("signing in with the old password: %v, want account_deleted", err)
+	}
+	stored, err := a.users.GetByID(ctx, m.User.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := auth.NewTokens(secret).Issue(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.svc.Resume(ctx, token, home); !errors.Is(err, auth.ErrSessionEnded) {
+		t.Fatalf("a token at the deleted account's version: %v, want session ended", err)
+	}
+}
+
+// Save my card can finish after its guest card was deleted the same way.
+// It must change nothing: a deleted guest that became a member would
+// have a password that brings it back, and would escape the guest sweep.
+func TestSaveMyCardFinishingAfterDeleteChangesNothing(t *testing.T) {
+	a := newAccountServer(t)
+	g := a.guest("kit")
+	checked := auth.IdentityOf(g.User)
+	if code, _ := a.call(http.MethodDelete, "/me", g.Token, `{"name":"kit"}`); code != http.StatusNoContent {
+		t.Fatalf("delete = %d", code)
+	}
+	ctx := context.Background()
+	if _, err := a.svc.Upgrade(ctx, checked, auth.Upgrade{Email: "kit@example.com", Password: "hunter22!"}, home); err == nil {
+		t.Fatal("Save my card after the delete went through")
+	}
+	if stored, err := a.users.GetByID(ctx, g.User.ID); err != nil || stored.Kind != user.KindGuest || stored.Email != nil {
+		t.Fatalf("the deleted guest after Save my card: %+v, %v; want a guest with no email", stored, err)
+	}
+}
+
+// A deleted account is kept for its owner, so its name and email stay
+// taken; a new account or a saved card with that email is told the
+// account was deleted and that signing in brings it back.
+func TestDeletedAccountKeepsItsNameAndEmail(t *testing.T) {
+	a := newAccountServer(t)
 	m := a.member("asha", "asha@example.com")
 	if code, _ := a.call(http.MethodDelete, "/me", m.Token, `{"name":"asha"}`); code != http.StatusNoContent {
 		t.Fatalf("a member deleting = %d", code)
 	}
-	if _, err := a.svc.Register(context.Background(), auth.Registration{Profile: profile("asha"), Email: "asha@example.com", Password: "hunter22!", Origin: home, Entry: agreed}); err != nil {
-		t.Fatalf("the name and email must be free again: %v", err)
+	g := a.guest("kit")
+	code, out := a.call(http.MethodPost, "/auth/upgrade", g.Token, `{"email":"ASHA@example.com","password":"hunter22!"}`)
+	if code != http.StatusConflict || out["error"] != auth.ErrEmailDeleted.Msg {
+		t.Fatalf("saving a card with the deleted account's email = %d %v", code, out)
+	}
+	register := func(name, email, ip string) error {
+		_, err := a.svc.Register(context.Background(), auth.Registration{Profile: profile(name), Email: email, Password: "hunter22!", Origin: auth.Origin{IP: ip}, Entry: agreed})
+		return err
+	}
+	if err := register("asha_two", "asha@example.com", "198.51.100.1"); !errors.Is(err, auth.ErrEmailDeleted) {
+		t.Fatalf("a new account with the deleted account's email: %v, want ErrEmailDeleted", err)
+	}
+	if err := register("Asha", "new@example.com", "198.51.100.2"); !errors.Is(err, user.ErrNameTaken) {
+		t.Fatalf("a new account with the deleted account's name: %v, want ErrNameTaken", err)
+	}
+}
+
+// Signing in to a deleted account says when it was deleted, only after
+// the right password, so a stranger learns nothing; it brings the account
+// back only when asked (Keep my account), and then it is as it was.
+func TestSignInBringsADeletedAccountBack(t *testing.T) {
+	a := newAccountServer(t)
+	m := a.member("asha", "asha@example.com")
+	if code, _ := a.call(http.MethodDelete, "/me", m.Token, `{"name":"asha"}`); code != http.StatusNoContent {
+		t.Fatalf("delete = %d", code)
+	}
+	ctx := context.Background()
+	wrong := auth.Credentials{Email: "asha@example.com", Password: "not-hers-at-all", Origin: home, AcceptTerms: true, Restore: true}
+	if _, err := a.svc.Login(ctx, wrong); !errors.Is(err, auth.ErrInvalidCredentials) {
+		t.Fatalf("a wrong password for a deleted account: %v, want invalid credentials", err)
+	}
+	stored, err := a.users.GetByID(ctx, m.User.ID)
+	if err != nil || !stored.IsDeleted() {
+		t.Fatalf("stored = %+v, %v", stored, err)
+	}
+
+	code, out := a.call(http.MethodPost, "/auth/login", "", `{"email":"asha@example.com","password":"hunter22!","accept_terms":true}`)
+	atText, _ := out["at"].(string)
+	at, _ := time.Parse(time.RFC3339Nano, atText)
+	if code != http.StatusForbidden || out["code"] != "account_deleted" || !at.Equal(*stored.DeletedAt) {
+		t.Fatalf("sign-in to a deleted account = %d %v; want account_deleted at %v", code, out, stored.DeletedAt)
+	}
+	if len(a.accounts.restored) != 0 {
+		t.Fatalf("restored %v without being asked", a.accounts.restored)
+	}
+
+	code, out = a.call(http.MethodPost, "/auth/login", "", `{"email":"asha@example.com","password":"hunter22!","accept_terms":true,"restore":true}`)
+	if code != http.StatusOK || out["user"].(map[string]any)["id"] != float64(m.User.ID) {
+		t.Fatalf("Keep my account = %d %v", code, out)
+	}
+	if !slices.Equal(a.accounts.restored, []uint64{m.User.ID}) {
+		t.Fatalf("restored %v, want %d", a.accounts.restored, m.User.ID)
+	}
+	if _, err := a.svc.Resume(ctx, out["token"].(string), home); err != nil {
+		t.Fatalf("the new session: %v", err)
+	}
+	if _, err := a.svc.Login(ctx, auth.Credentials{Email: "asha@example.com", Password: "hunter22!", Origin: home, AcceptTerms: true}); err != nil {
+		t.Fatalf("a plain sign-in once it is back: %v", err)
+	}
+}
+
+// Once DELETED_ACCOUNT_DAYS is set, the janitor erases a deleted account
+// that long after the delete, and Keep my account stops working. The
+// sign-in card must say when, or the page promises a way back the server
+// does not keep (web-client F6). At 0 the account waits for good, and the
+// answer names no date.
+func TestDeletedSignInSaysWhenTheAccountIsErased(t *testing.T) {
+	for _, keep := range []time.Duration{0, 28 * 24 * time.Hour} {
+		a := newAccountServer(t)
+		a.svc.KeepDeleted = keep
+		m := a.member("asha", "asha@example.com")
+		if code, _ := a.call(http.MethodDelete, "/me", m.Token, `{"name":"asha"}`); code != http.StatusNoContent {
+			t.Fatalf("delete = %d", code)
+		}
+		stored, err := a.users.GetByID(context.Background(), m.User.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		code, out := a.call(http.MethodPost, "/auth/login", "", `{"email":"asha@example.com","password":"hunter22!","accept_terms":true}`)
+		if code != http.StatusForbidden || out["code"] != "account_deleted" {
+			t.Fatalf("keep %v: sign-in to a deleted account = %d %v", keep, code, out)
+		}
+		eraseText, named := out["erase_at"].(string)
+		if keep == 0 {
+			if named {
+				t.Fatalf("erase_at %q while DELETED_ACCOUNT_DAYS is 0, which never erases", eraseText)
+			}
+			continue
+		}
+		eraseAt, _ := time.Parse(time.RFC3339Nano, eraseText)
+		if want := stored.DeletedAt.Add(keep); !eraseAt.Equal(want) {
+			t.Fatalf("keep %v: erase_at = %q, want %v (%v)", keep, eraseText, want, out)
+		}
+	}
+}
+
+// Sign-in asks for a code only once two-step is on, and staff the admin
+// makes start without it. So a deleted moderator without it comes back
+// with the password alone, and their staff tools stay locked until it is
+// on (STAFF_TWO_STEP), as docs/account-deletion.md says (tests-docs TD-5).
+func TestDeletedStaffWithoutTwoStepComeBackWithThePasswordAlone(t *testing.T) {
+	ctx := context.Background()
+	svc, users := newGuardedService(auth.Guards{TwoStep: fakeTwoStep{on: map[uint64]bool{}}, StaffTwoStep: true})
+	accounts := &fakeAccounts{users: users}
+	svc.Accounts = accounts
+	mod, err := svc.CreateStaff(ctx, auth.Registration{Profile: profile("mod_sam"), Email: "sam@example.com", Password: "a-good-password"}, user.RoleModerator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteAccount(ctx, auth.IdentityOf(mod), "mod_sam"); err != nil {
+		t.Fatal(err)
+	}
+	back, err := svc.Login(ctx, auth.Credentials{Email: "sam@example.com", Password: "a-good-password", Origin: home, AcceptTerms: true, Restore: true})
+	if err != nil || !slices.Equal(accounts.restored, []uint64{mod.ID}) || back.User.Role != user.RoleModerator {
+		t.Fatalf("the password alone: %v, restored %v, role %q; want the moderator back", err, accounts.restored, back.User.Role)
+	}
+	if ready, err := svc.IsStaffReady(ctx, back.User); err != nil || ready {
+		t.Fatalf("staff tools ready = %v, %v before two-step is on", ready, err)
+	}
+}
+
+// A deleted account comes back only past every check a sign-in makes:
+// staff with two-step on give their code first, and a ban still refuses.
+func TestDeletedAccountComesBackOnlyPastEveryCheck(t *testing.T) {
+	ctx := context.Background()
+	steps := fakeTwoStep{on: map[uint64]bool{}}
+	svc, users := newGuardedService(auth.Guards{TwoStep: steps})
+	accounts := &fakeAccounts{users: users}
+	svc.Accounts = accounts
+	mod, err := svc.CreateStaff(ctx, auth.Registration{Profile: profile("mod_sam"), Email: "sam@example.com", Password: "a-good-password"}, user.RoleModerator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps.on[mod.ID] = true
+	if err := svc.DeleteAccount(ctx, auth.IdentityOf(mod), "mod_sam"); err != nil {
+		t.Fatal(err)
+	}
+	creds := auth.Credentials{Email: "sam@example.com", Password: "a-good-password", Origin: home, AcceptTerms: true, Restore: true}
+	if _, err := svc.Login(ctx, creds); !errors.Is(err, auth.ErrCodeNeeded) {
+		t.Fatalf("no code: %v, want ErrCodeNeeded before anything about the account", err)
+	}
+	creds.Code = "222222"
+	if _, err := svc.Login(ctx, creds); err == nil {
+		t.Fatal("a wrong code brought the account back")
+	}
+	if len(accounts.restored) != 0 {
+		t.Fatalf("restored %v before the code was right", accounts.restored)
+	}
+	creds.Code = "111111"
+	if _, err := svc.Login(ctx, creds); err != nil || !slices.Equal(accounts.restored, []uint64{mod.ID}) {
+		t.Fatalf("the right code: %v, restored %v", err, accounts.restored)
+	}
+
+	m, err := svc.Register(ctx, auth.Registration{Profile: profile("kit"), Email: "kit@example.com", Password: "hunter22!", Origin: home, Entry: agreed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteAccount(ctx, auth.IdentityOf(m), "kit"); err != nil {
+		t.Fatal(err)
+	}
+	until := time.Now().Add(time.Hour)
+	if err := users.SetBan(ctx, m.ID, &until); err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.Login(ctx, auth.Credentials{Email: "kit@example.com", Password: "hunter22!", Origin: home, AcceptTerms: true, Restore: true})
+	if !errors.Is(err, auth.ErrBanned) || len(accounts.restored) != 1 {
+		t.Fatalf("a banned deleted account: %v, restored %v; want banned, not brought back", err, accounts.restored)
+	}
+	if e, ok := apperr.As(err); !ok || e.Code == "account_deleted" {
+		t.Fatalf("a banned account must not learn it was deleted first: %v", err)
 	}
 }

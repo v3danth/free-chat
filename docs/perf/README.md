@@ -14,6 +14,111 @@ To open a profile as a flame graph (a picture of where CPU time goes):
 go tool pprof -http=localhost:0 docs/perf/profiles/flame-room-final.pb.gz
 ```
 
+## Who is in each room (2026-12-07, Apple M1)
+
+The people in a room now get its list of who is in it: the whole list
+when they join, then who came in and who went out, one message per room
+that changed, each second (`room_people`, docs/room-people.md). Nobody
+outside a room gets its list.
+
+`BenchmarkFlushRoomPeople` (internal/chat/presence_test.go) is one
+second's batch: 50 people arrive (a second of the soak test's ramp), each
+into their country's room, one of 20 city rooms and two of 40 tag rooms.
+Everyone online is from one country, so one room holds them all (the
+worst case), and user ids have seven digits. It counts the lists the
+newcomers get and the changes every room gets. `BenchmarkFlushPresence` is
+the same 50 arrivals told to everyone online: before this change, that
+was the whole batch.
+
+| People online | Before: presence | After: presence and room lists | Added by the lists |
+|---|---|---|---|
+| 8,900 | 0.74 ms, 55.2 MB | 3.7 ms, 64.9 MB | 2.85 ms, 9.7 MB (+18%) |
+| 16,000 | 2.24 ms, 100.0 MB | 9.4 ms, 117.5 MB | 7.07 ms, 17.5 MB (+17%) |
+
+Times are the middle of 6 runs. MB is the bytes queued to everyone by one
+batch, before compression. Raw output: `data/flush-room-people.txt`.
+
+- The batch runs once a second, so the added time is 0.3% of one core at
+  8,900 people and 0.7% at 16,000.
+- Almost all of it is queueing each message on each listener, about 80 ns
+  each, the same as for presence. A person is in four rooms besides the
+  main one, so a second's changes reach them four times where presence
+  reaches them once. That is the goroutine path, which these benchmarks
+  run. On the shared sender (the default) a room's message is one publish
+  to the room's log, whatever its size, and it goes out in the write the
+  listener already gets for presence, so no write is added.
+- The biggest part of the bytes is the country room's list: 71 KB for each
+  newcomer at 8,900 people. It is built once and shared by every newcomer
+  until the room's next changes go out, and the shared sender compresses
+  it once.
+- One batch allocates 333 KB in 244 pieces at 8,900 people: the lists and
+  messages themselves, each made once at its exact size, since they wait
+  in queues. The id lists are built in one buffer the hub keeps, and the
+  maps of changes are emptied and reused, so nothing else is made.
+
+## Room calls, @any and @all (2026-12-07, Apple M1)
+
+Every room line is now checked for "@any" and "@all" (docs/room-calls.md).
+The rule was: a line without a call must cost what it did before.
+
+| Benchmark | Before | After |
+|---|---|---|
+| `BenchmarkRoomLineCalls/plain`: a line in a room of 100 | 1,642 B, 21 allocations | 1,642 B, 21 allocations |
+| `BenchmarkRoomLineCalls/mention`: a line with "@name" | 1,771 B, 22 allocations | 1,771 B, 22 allocations |
+| `BenchmarkRoomLineCalls/staff_any`: a staff "@any" line | (no calls yet) | 2,002 B, 27 allocations |
+| `BenchmarkCallsIn`: the check alone, no "@" / a mention / a call | (none) | 4 ns / 16 ns / 19 ns, 0 allocations |
+
+Raw output: `data/room-calls.txt`. The time of a whole room line swings
+from 9 to 36 microseconds between runs (100 goroutines drain the queues),
+so the bytes and allocations are what to compare; they do not move.
+
+- The check runs on the stack: one search for "@", and for each "@" a
+  compare that ignores case. It makes nothing for the garbage collector.
+- Only a line with a call pays more: the limits (two map lookups under a
+  lock), the mark in the line, and for a call held back, the notice.
+- The mark adds `,null,false,"any"` to the line only when there is a call.
+
+## Deleting old images (2026-12-07, Apple M1)
+
+The retention job now deletes every image nothing needs once it was
+uploaded or last sent before the retention (`PurgeMedia` in
+internal/janitor, SPEC.md "How long images are kept"). It picks the
+images and deletes them in one transaction, which holds the database's
+write lock, so every other write waits for it.
+
+The test database is sized like docs/perf/database-indexes.md: 20,000
+accounts whose card photos are older than the retention, 30,000 images
+sent since, and 100,000 private messages, a third with an image. It also
+has 200,000 closed reports, since reports are never deleted. An account
+delete (`DeleteAccount`) holds the write lock too, and asks the same
+question: which images do the open reports still need.
+
+| Benchmark (write lock held) | Before `idx_reports_open` | With it |
+|---|---|---|
+| `BenchmarkPurgeMediaFindsNothing`: a sweep with nothing to delete | 20.4 ms | 11.6 ms |
+| `BenchmarkPurgeMediaFullBatch`: deleting a full batch of 1,000 images | 26.9 ms | 18.4 ms |
+| `BenchmarkDeleteAccount`: deleting an account with 20 images | 27.0 ms | 0.46 ms |
+
+Times are the middle of 6 runs (2026-12-08). Raw output, both columns:
+`data/purge-media.txt`.
+
+- The pick reads every image row: there is no index on `created_at`. The
+  other lookups it makes (card photos, messages, blurred copies, open
+  reports) use an index (`EXPLAIN QUERY PLAN`).
+- The open reports have their own partial index, `idx_reports_open`
+  (upgrade 15). Before it, the lookup used `idx_reports_target` by type
+  alone and read every closed report of that type too: about 44 ns each
+  under the lock, so the cost grew with every report ever closed (finding
+  F73). A delete asks three times, so it paid that three times. With the
+  index, closed reports cost nothing here, and
+  `TestMediaReportsNeedReadsOnlyOpenReports` fails if the plan stops using
+  it.
+- The pick runs once every `JANITOR_INTERVAL` (10 minutes), plus one more
+  transaction for each full batch. A message batch waits at most this long
+  to be saved, and chat itself never waits for the database.
+- Picking outside the lock and checking again inside would shorten the
+  hold, at the cost of a second query. Not worth it at these numbers.
+
 ## Epoll reads: tried, kept off (2026-12-03, Linux)
 
 `EPOLL_READS=true` reads every socket from one epoll loop instead of a
