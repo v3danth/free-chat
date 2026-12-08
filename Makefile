@@ -112,10 +112,10 @@ mediapipe: ## Download the browser face detector for photo blur
 	@rm -rf $(MEDIAPIPE_DIR) && mv $(MEDIAPIPE_DIR).tmp/package $(MEDIAPIPE_DIR) && rm -rf $(MEDIAPIPE_DIR).tmp
 	$(call done,Saved $(MEDIAPIPE_DIR))
 
-ci: ## Run every check CI runs: Go, JavaScript and the browser suite (about 5 minutes)
+ci: ## Run every check CI runs: Go with the race detector, benchmarks once, JavaScript and the browser suite (about 10 minutes)
 	@scripts/ci.sh all
 
-ci-quick: ## Run the Go and JavaScript checks only (about a minute; the pre-push hook)
+ci-quick: ## Run the Go and JavaScript checks, without the race detector or benchmarks (about a minute; the pre-push hook)
 	@scripts/ci.sh quick
 
 hooks: ## Run ci-quick before every git push (skip once with git push --no-verify)

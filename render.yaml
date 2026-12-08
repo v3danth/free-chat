@@ -7,6 +7,9 @@ services:
     # A paid plan: the free plan has no disk (everything is wiped on each
     # deploy) and sleeps after 15 idle minutes, which drops live chats.
     plan: starter
+    # Deploy a commit only once every GitHub check on it has passed
+    # (.github/workflows/ci.yml): a commit whose tests fail never goes live.
+    autoDeployTrigger: checksPass
     # The face detector for photo blur is downloaded and checked (SHA-256)
     # at build time. cgo is required: the SQLite driver is C.
     buildCommand: make mediapipe geoip && CGO_ENABLED=1 go build -tags netgo -ldflags '-s -w' -o app ./cmd/server
@@ -36,6 +39,10 @@ services:
         value: /var/data/uploads
       - key: ANONYMIZER_DIR
         value: /var/data/anonymizer
+      # The country database `make geoip` downloads in the build. The server
+      # has no default path: without this, flags are off.
+      - key: GEOIP_DB_PATH
+        value: ./data/dbip-country-lite.mmdb
       - key: STAFF_TWO_STEP
         value: "true"
       # Starter is 0.5 CPU and 512 MB: one Go thread, and a heap kept under

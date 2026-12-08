@@ -19,11 +19,37 @@ blueprint (Render dashboard: New, Blueprint).
 - `make mediapipe` downloads the face detector for photo blur and checks
   its SHA-256. Without it, blur says it cannot run.
 - `make geoip` downloads the free DB-IP country database for flags, into
-  `./data/`. Leave `GEOIP_DB_PATH` at its default (`./data/dbip-country-lite.mmdb`)
-  or unset. If the file is missing the server now starts with flags off
-  (first seen on Render: it stopped with "open geoip database").
+  `./data/`. Set `GEOIP_DB_PATH` to `./data/dbip-country-lite.mmdb`
+  (`render.yaml` and `deploy/render-free.env` do). The server has no default
+  path: without it, flags are off. If the file is missing the server starts
+  with flags off (first seen on Render: it stopped with "open geoip database").
 - The server reads `./web` at start, so run it from the repo root (Render's
   default).
+
+## Deploy only when the tests pass
+
+By default Render deploys every push to `main` at once, even a push whose
+tests fail on GitHub (that happened on 2026-12-07). Turn that off:
+
+1. Open the service in the Render dashboard, then Settings.
+2. Under Auto-Deploy, choose **After CI Checks Pass**.
+
+`render.yaml` sets the same thing (`autoDeployTrigger: checksPass`) for a
+service made from the blueprint. A service made by hand needs the
+dashboard step.
+
+What it does (render.com/docs/deploys):
+
+- Render waits until every GitHub check on the commit has finished: the
+  Go, JavaScript and browser suite jobs (docs/ci.md). That takes about
+  10 minutes, so a push goes live about 10 minutes later.
+- Only success, neutral or skipped count as passed. A failed check means
+  no deploy. So does a run cancelled by a newer push: the newer commit
+  deploys once its own checks pass.
+- A commit with no checks at all is not deployed either.
+- `[skip render]` in a commit message skips its deploy.
+- A manual deploy of a chosen commit turns auto-deploy off. Turn it back
+  on in Settings afterwards.
 
 ## Settings (Environment tab)
 
@@ -39,6 +65,7 @@ blueprint (Render dashboard: New, Blueprint).
 | `DATABASE_PATH` | `/var/data/drift.db` (on the disk) |
 | `MEDIA_STORAGE_PATH` | `/var/data/uploads` |
 | `ANONYMIZER_DIR` | `/var/data/anonymizer` |
+| `GEOIP_DB_PATH` | `./data/dbip-country-lite.mmdb` (country flags; downloaded by `make geoip` in the build) |
 
 ## Free plan settings (0.1 CPU, 512 MB)
 
@@ -57,7 +84,7 @@ Why the values differ from a big server:
 | Photo decodes | half of the limit (175 MB) | Set from `MEMORY_LIMIT_MB` (FitDecodes). The old fixed 384 MB was sized for a 2 GB server. One big photo at a time; phones shrink photos to 1280 px before sending, so most are small |
 | Decodes at once | one per Go thread | Counted from GOMAXPROCS, not NumCPU: a container with a CPU limit can still see all of the host's cores |
 | `DATABASE_CONNS` | `2` | Each connection may cache up to 64 MB of the database |
-| `CAPACITY_USERS` | `500` | One core held 8,900 people; a tenth of one, with room to spare |
+| `CAPACITY_USERS` | `500` | One core held 16,000 people in our tests (docs/perf/README.md); a tenth of one, on a slower shared CPU, with room to spare |
 | `STAGING` | `true` | The free copy is wiped often: keep it out of search results (noindex). Set it to false on the real site |
 
 Measured on a laptop with these settings: start-up takes 0.37 s of CPU
@@ -94,6 +121,7 @@ first, near 3,900 people.
   Litestream (docs/deploy.md, section 6a) as a separate worker with the
   same disk, or move to your own server.
 
-Not yet tried on Render: written from Render's settings and Drift's own
-needs. After the first deploy check the log for "server running", the
-health check, a sign-up, and a WebSocket chat between two browsers.
+Tried on Render: the free plan (`deploy/render-free.env`). Not tried yet:
+a paid plan with a disk, and a Litestream worker. After the first deploy
+of one, check the log for "server running", the health check, a sign-up,
+and a WebSocket chat between two browsers.

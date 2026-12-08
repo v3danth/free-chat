@@ -1,8 +1,10 @@
 # Every check run by hand before a commit (CLAUDE.md, "Before finishing a
-# change"), on every push and pull request: Go format, vet, lint and tests;
-# ESLint and the JavaScript unit tests; and the browser suite against a real
-# server built from this commit. The commands live in scripts/ci.sh, which
-# `make ci` runs locally, so both run exactly the same checks.
+# change"), on every push and pull request: Go format, vet, lint, the tests
+# with the race detector and every benchmark once; ESLint and the
+# JavaScript unit tests; and the browser suite against a real server built
+# from this commit (e2e.yml). The commands live in scripts/ci.sh, which
+# `make ci` runs locally, so both run exactly the same checks. Render
+# deploys a commit only once all of these pass (docs/deploy-render.md).
 name: CI
 
 on:
@@ -21,7 +23,7 @@ concurrency:
 
 jobs:
   go:
-    name: Go (gofmt, vet, golangci-lint, test)
+    name: Go (gofmt, vet, golangci-lint, race tests, benchmarks once)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
@@ -49,51 +51,5 @@ jobs:
       - run: scripts/ci.sh web
 
   e2e:
-    name: Browser suite (tools/e2e)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: 26
-          cache: npm
-          cache-dependency-path: tools/e2e/package-lock.json
-      # The photo-blur tests need the face detector; make checks its SHA-256.
-      - uses: actions/cache@v6.1.0
-        with:
-          path: data/mediapipe
-          key: mediapipe-${{ hashFiles('Makefile') }}
-      - run: make mediapipe
-      - run: npm ci --prefix tools/e2e
-      - uses: actions/cache@v6.1.0
-        id: browsers
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-shell-${{ hashFiles('tools/e2e/package-lock.json') }}
-      - name: Install headless Chromium
-        if: steps.browsers.outputs.cache-hit != 'true'
-        run: node tools/e2e/node_modules/playwright-core/cli.js install --with-deps --only-shell chromium
-      - name: Install Chromium's system libraries
-        if: steps.browsers.outputs.cache-hit == 'true'
-        run: node tools/e2e/node_modules/playwright-core/cli.js install-deps chromium
-      # A fresh secret each run: the suite's server makes its own admin
-      # (tools/e2e/lib/server.mjs) and needs nothing else from .env.
-      - name: Run the suite
-        env:
-          CI_E2E_LOG: ${{ runner.temp }}/drift-e2e-server.log
-          CI_E2E_OUT: ${{ runner.temp }}/e2e-coverage.md
-        run: scripts/ci.sh e2e
-      - name: Keep the server log and coverage
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: e2e-${{ github.run_id }}
-          path: |
-            ${{ runner.temp }}/drift-e2e-server.log
-            ${{ runner.temp }}/e2e-coverage.md
-          if-no-files-found: ignore
-          retention-days: 7
+    name: Browser suite
+    uses: ./.github/workflows/e2e.yml

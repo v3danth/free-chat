@@ -84,9 +84,26 @@ inside works only with those values. Views decide what data goes out.
 
 ## Tests
 
-```sh
-make test
-```
+| Command | What it runs | Time on a laptop |
+|---|---|---|
+| `make test` | the Go tests, with the race detector | about a minute and a half |
+| `make ci-quick` | Go format, vet, lint and tests; ESLint; the JavaScript unit tests | about a minute |
+| `make ci` | what a push runs on GitHub: `ci-quick` with the race detector, every benchmark once, and the browser suite | about 10 minutes |
+| `make hooks` | runs `make ci-quick` before every `git push` | |
 
-`internal/avatar/testdata/golden.json` stores every face. If a change would
-draw an existing face differently, the test fails.
+- **On GitHub:** every push and pull request runs the same checks as
+  `make ci` (`scripts/ci.sh`). A nightly run repeats the Go tests and the
+  browser suite many times, to catch tests that fail only now and then.
+  Render deploys a commit only once its checks pass. See docs/ci.md.
+- **Browser suite:** `tools/e2e` presses every button in real Chromium,
+  against a real server. docs/test-plan.md lists every move it walks, and
+  every bug found with the test that proves it fixed. To run it alone, see
+  tools/e2e/README.md.
+- **Faces:** `internal/avatar/testdata/golden_v3.json` stores every face
+  the app draws. If a change would draw an existing face differently, the
+  test fails. `golden.json` and `golden_v2.json` do the same for the two
+  older styles.
+- **By hand:** `cmd/simulate` fills a local server with scripted guests, so
+  you meet every chat state; `cmd/loadtest` measures many people at once;
+  `cmd/spambot` attacks your own server like a spammer would;
+  `tools/uibench` times the web app.

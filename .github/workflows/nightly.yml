@@ -1,0 +1,38 @@
+# The slow checks no push waits for: the Go tests many times over in random
+# order with the race detector, and the browser suite three times at once.
+# A test that fails only now and then shows up here (docs/ci.md). GitHub
+# emails whoever last changed the schedule below when a run fails.
+name: Nightly
+
+on:
+  schedule:
+    # 03:17 UTC: off the hour, when GitHub is busiest and may drop runs.
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go tests, many runs (race detector)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: scripts/ci.sh repeat
+        env:
+          REPEAT_COUNT: '10'
+
+  e2e:
+    name: Browser suite, run ${{ matrix.run }}
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ['1', '2', '3']
+    uses: ./.github/workflows/e2e.yml
+    with:
+      run: ${{ matrix.run }}
