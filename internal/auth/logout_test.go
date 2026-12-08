@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/v3danth/free-chat/internal/auth"
@@ -74,5 +75,38 @@ func TestRegisterIsLimitedPerNetwork(t *testing.T) {
 	}
 	if !errors.Is(err, auth.ErrTooManyAccounts) {
 		t.Fatalf("4th account: %v, want too many accounts", err)
+	}
+}
+
+// Turning two-step on and an admin's two-step reset end every session, but
+// the person signs straight back in, so their chats wait as after a
+// dropped connection; only Leave ends them at once (finding F102).
+func TestEndSessionsLeavesTheChatsWaiting(t *testing.T) {
+	left, signedOut := new([]uint64), new([]uint64)
+	svc, _, _ := newServiceWith(signOutPresence{leavePresence{left: left}, signedOut})
+	ctx := context.Background()
+	staff, err := svc.CreateGuest(ctx, auth.GuestSignup{Profile: profile("mod"), Origin: home, Entry: agreed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.EndSessions(ctx, staff.User.ID); err != nil {
+		t.Fatalf("EndSessions: %v", err)
+	}
+	if _, err := svc.Resume(ctx, staff.Token, home); err == nil {
+		t.Fatal("the token still works after EndSessions")
+	}
+	if len(*left) != 0 || !slices.Equal(*signedOut, []uint64{staff.User.ID}) {
+		t.Fatalf("EndSessions: left %v, signed out %v; want the chats waiting (SignOut only)", *left, *signedOut)
+	}
+
+	leaver, err := svc.CreateGuest(ctx, auth.GuestSignup{Profile: profile("kim"), Origin: home, Entry: agreed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Logout(ctx, leaver.User.ID); err != nil {
+		t.Fatalf("Logout: %v", err)
+	}
+	if !slices.Equal(*left, []uint64{leaver.User.ID}) || len(*signedOut) != 1 {
+		t.Fatalf("Logout: left %v, signed out %v; want the chats ended (Leave)", *left, *signedOut)
 	}
 }

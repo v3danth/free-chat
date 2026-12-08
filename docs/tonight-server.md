@@ -107,7 +107,9 @@ format.
   A test with a single connection checks this.
 - Tokens do not hold the account kind, so an upgrade needs no new token.
 - A guest cannot pick the name of a member, online or not, deleted or
-  not (409 "that name belongs to a member"; review note 65). A guest who
+  not (409; review note 65). The message is "someone here is using that
+  name" while the member is here or their name is held, and "that name
+  belongs to a member" otherwise. A guest who
   took one before that rule cannot upgrade with it, and loses it when the
   member signs in.
 - Upgrade shares the sign-up limit, because it says when an email is

@@ -125,12 +125,14 @@ needed.
   that network are banned for at most 7 days, like a network ban,
   because two people with the same phone model can share one address,
   and only in the first 7 days of the first ban; after that they are a
-  hint (review note 31).
+  hint (review note 31). Coming back on the same browser never starts
+  those 7 days again; only a moderator's ban does.
   The desk's People page lists that short ban with "Same ban as X", so a
   moderator who sees it is the same person can make it as long as the
   first ban. Its own devices join the list, so a chain of new accounts is
   caught too. The audit log marks it automatic. Staff are never banned
-  this way.
+  this way, once their two-step sign-in is on (staff must turn it on
+  first, while the server asks for it).
 - **Hint only:** the same traits from another network ban no one (it could
   be another person with the same phone). The desk's People page lists
   these as "Similar device to banned X".

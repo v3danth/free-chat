@@ -80,11 +80,12 @@ type Client struct {
 	// call, @any with no limit): its person was staff when it connected
 	// and, with STAFF_TWO_STEP, had the second step on
 	// (auth.Service.IsStaffReady), so a password alone never reaches
-	// them. Set before the client is registered and never changed:
-	// turning two-step on and an admin's reset both end every session,
-	// so the next connect asks again. markCall still checks the live
-	// role, so a role taken away counts at once; a role given counts from
-	// the next connect.
+	// them. Set before the client is registered, and only cleared after
+	// that, under Hub.mu, when the session is ended on purpose
+	// (signOutLocked): turning two-step on and an admin's reset both end
+	// every session, so the next connect asks again. markCall still
+	// checks the live role, so a role taken away counts at once; a role
+	// given counts from the next connect.
 	staffReady bool
 	// fan writes this socket from the hub's shared sender (fanout.go)
 	// instead of send and writePump; nil on the goroutine path.

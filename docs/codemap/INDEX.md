@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 3015319 (plus uncommitted changes). If the code changed since, run the
+Generated at commit 3dda7f1 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -59,18 +59,18 @@ The output is sorted, so the same code gives the same files.
 | [internal/admin](go/internal-admin.md) | 22 | Package admin is the control panel's backend: live and recent numbers, and staff accounts, which only the admin can create. |
 | [internal/anonymizer](go/internal-anonymizer.md) | 18 | Package anonymizer tells whether an IP belongs to a VPN, proxy, Tor exit or hosting provider, so Drift can refuse anonymous networks: a person banned here should not be back a minute later on a fresh ... |
 | [internal/apperr](go/internal-apperr.md) | 4 | Package apperr defines the client-safe error vocabulary shared by every boundary (HTTP and WebSocket). |
-| [internal/auth](go/internal-auth.md) | 62 | (no doc comment) |
+| [internal/auth](go/internal-auth.md) | 64 | (no doc comment) |
 | [internal/avatar](go/internal-avatar.md) | 87 | Package avatar draws a pixel-art animal face from a name. |
 | [internal/block](go/internal-block.md) | 4 | Package block stores who has blocked whom. |
 | [internal/botclient](go/internal-botclient.md) | 16 | Package botclient is the client side of Drift's API for programs that act as people: the simulator and the load tester. |
 | [internal/busy](go/internal-busy.md) | 14 | Package busy learns when each place is busy. |
 | [internal/capacity](go/internal-capacity.md) | 7 | Package capacity watches how close Drift is to the most people it was measured to hold. |
-| [internal/chat](go/internal-chat.md) | 255 | (no doc comment) |
+| [internal/chat](go/internal-chat.md) | 256 | (no doc comment) |
 | [internal/clienterrors](go/internal-clienterrors.md) | 7 | Package clienterrors counts the JavaScript errors browsers report, so a bug that breaks the page for some people shows on the control panel before anyone writes in. |
 | [internal/config](go/internal-config.md) | 10 | (no doc comment) |
 | [internal/database](go/internal-database.md) | 23 | Package database opens the app's SQLite database and holds the small helpers every repository shares. |
 | [internal/database/dbtest](go/internal-database-dbtest.md) | 2 | Package dbtest gives each test its own fresh database file, so database tests need no server and no setup and run in plain `go test`. |
-| [internal/device](go/internal-device.md) | 17 | Package device recognises a browser that comes back after its account was banned (docs/requirements.md item 4). |
+| [internal/device](go/internal-device.md) | 19 | Package device recognises a browser that comes back after its account was banned (docs/requirements.md item 4). |
 | [internal/dictcomp](go/internal-dictcomp.md) | 8 | Package dictcomp sends an updated app bundle as the difference from the version the browser already has (Compression Dictionary Transport, RFC 9842: Chrome 130, Firefox 161). |
 | [internal/fanout](go/internal-fanout.md) | 72 | Package fanout writes WebSocket messages to thousands of connections from one goroutine. |
 | [internal/filter](go/internal-filter.md) | 43 | Package filter is a pure content filter. |

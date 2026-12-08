@@ -20,7 +20,10 @@ The browser suite needs nothing secret. It makes a fresh `JWT_SECRET` each
 run, and its server creates its own admin (`tools/e2e/lib/server.mjs`). It
 downloads the face detector with `make mediapipe`, which checks its SHA-256.
 The server log and the coverage table are kept 7 days as an artifact of
-the run, so a failure can be read.
+the run, so a failure can be read. Saving them never fails the run: on
+2026-12-08 the upload timed out after the suite passed, the run was marked
+failed, and Render did not deploy the commit until the job was run again
+(`continue-on-error` on that step in `.github/workflows/e2e.yml`).
 
 A newer push to the same branch cancels the older run.
 

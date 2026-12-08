@@ -130,22 +130,17 @@ func (r *Repository) Seen(ctx context.Context, user uint64, s Signals) error {
 }
 
 // Ban copies user's device hashes, with their network (ipHash, may be
-// nil), to the banned list until until, so the signal outlives the
-// account (guests are deleted after the retention). matched is the banned
-// account an automatic ban on a similar device matched: that ban is short,
-// so Suspects keeps listing it for a moderator. Any other ban passes 0,
-// which also clears an earlier match.
+// nil), to the banned list on terms t (ModeratorTerms, AutoTerms), so the
+// signal outlives the account (guests are deleted after the retention).
+// A ban that names no match also clears an earlier one.
 //
 // The new terms reach every row the account already has on the list, not
 // only the devices still recorded: an earlier ban copied browsers seen up
 // to a week before it, which Purge may have forgotten since. Otherwise
 // such a row would keep naming a match after a moderator's ban, and
 // outlive a shorter one.
-//
-// Each ban starts its own time for a similar device on the network
-// (networkMatchEnd), so a moderator's later ban starts it again.
-func (r *Repository) Ban(ctx context.Context, user uint64, name string, ipHash []byte, until time.Time, matched uint64) error {
-	network := networkMatchEnd(until, matched, time.Now())
+func (r *Repository) Ban(ctx context.Context, user uint64, name string, ipHash []byte, t Terms) error {
+	until, network := database.Time(t.Until), database.NullTime(t.NetworkUntil)
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("ban devices of %d: %w", user, err)
@@ -154,14 +149,14 @@ func (r *Repository) Ban(ctx context.Context, user uint64, name string, ipHash [
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE banned_devices SET banned_name = ?, ip_hash = ?, matched_user_id = NULLIF(?, 0), expires_at = ?, network_until = ?
 		WHERE banned_user_id = ?`,
-		name, ipHash, matched, database.Time(until), network, user); err != nil {
+		name, ipHash, t.Matched, until, network, user); err != nil {
 		return fmt.Errorf("ban listed devices of %d: %w", user, err)
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, ip_hash, matched_user_id, expires_at, network_until)
 		SELECT kind, hash, user_id, ?, ?, NULLIF(?, 0), ?, ? FROM devices WHERE user_id = ?
 		ON CONFLICT (kind, hash, banned_user_id) DO NOTHING`,
-		name, ipHash, matched, database.Time(until), network, user); err != nil {
+		name, ipHash, t.Matched, until, network, user); err != nil {
 		return fmt.Errorf("ban devices of %d: %w", user, err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -170,25 +165,62 @@ func (r *Repository) Ban(ctx context.Context, user uint64, name string, ipHash [
 	return nil
 }
 
-// networkMatchEnd is when a similar device on the network of a ban made
-// now stops counting as the banned person: NetworkMatchFor from now, never
-// after the ban, and nil, never, for an automatic ban on a similar device
-// (matched). That ban matched the very network and device whose time is
-// already running, so giving it a time of its own would only stretch that
-// time, and ban the next stranger with the same phone.
-func networkMatchEnd(until time.Time, matched uint64, now time.Time) any {
-	if matched != 0 {
-		return nil
-	}
-	end := now.Add(NetworkMatchFor)
-	if until.Before(end) {
-		end = until
-	}
-	return database.Time(end)
+// Terms are how a ban lists an account's devices.
+type Terms struct {
+	Until time.Time
+	// Matched is the banned account an automatic ban on a similar device
+	// matched, or 0. That ban is short, so Suspects keeps listing it for
+	// a moderator to make longer.
+	Matched uint64
+	// NetworkUntil is when a similar device on the account's network
+	// stops counting as the banned person (Match); nil, never.
+	NetworkUntil *time.Time
 }
 
-// Match is a running ban a connecting browser matches strongly enough to
-// ban it without asking anyone.
+// ModeratorTerms are the terms of a moderator's ban that ends at until,
+// made at now. A moderator has looked, so the ban names no match, and it
+// starts NetworkMatchFor of its own, never past the ban: a moderator's
+// later ban starts it again.
+func ModeratorTerms(until, now time.Time) Terms {
+	network := earliest(now.Add(NetworkMatchFor), until)
+	return Terms{Until: until, NetworkUntil: &network}
+}
+
+// AutoTerms are the terms of an automatic ban on m that ends at until.
+//
+// The same browser is the same person, so the ban keeps the network time
+// of the ban it matched, and none if that had none. A time of its own
+// would start again each time they came back, and keep banning
+// strangers with the same phone on a shared network for the whole ban
+// (finding F106).
+//
+// A similar device may be a stranger, so the ban names the account it
+// matched and starts no time: it matched the very network and device
+// whose time already runs, and its own would only stretch that time. Any
+// kind other than the same browser counts as a similar device, so a new
+// kind fails safe.
+func AutoTerms(m Match, until time.Time) Terms {
+	if m.Kind != KindID {
+		return Terms{Until: until, Matched: m.BannedID}
+	}
+	t := Terms{Until: until}
+	if m.NetworkUntil != nil {
+		network := earliest(*m.NetworkUntil, until)
+		t.NetworkUntil = &network
+	}
+	return t
+}
+
+// earliest is the earlier of a and b.
+func earliest(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
+}
+
+// Match is a running ban that an arriving browser matches strongly
+// (Repository.Match).
 type Match struct {
 	BannedID   uint64
 	BannedName string
@@ -196,6 +228,9 @@ type Match struct {
 	// Kind is KindID (the same browser), or KindPrint for a similar device
 	// on the banned account's own network: two weak signals together.
 	Kind Kind
+	// NetworkUntil is the matched ban's network time (Terms), which an
+	// automatic ban on the same browser keeps (AutoTerms).
+	NetworkUntil *time.Time
 }
 
 // Match finds the running ban that user, connecting with s from ipHash
@@ -209,25 +244,26 @@ func (r *Repository) Match(ctx context.Context, user uint64, s Signals, ipHash [
 		return Match{}, false, nil
 	}
 	var (
-		m    Match
-		kind string
+		m       Match
+		kind    string
+		network sql.NullTime
 	)
 	err := r.stmts.QueryRowContext(ctx, `
-		SELECT banned_user_id, banned_name, expires_at, kind FROM banned_devices
+		SELECT banned_user_id, banned_name, expires_at, kind, network_until FROM banned_devices
 		WHERE expires_at > ?1 AND (
 			(kind = 'id' AND hash = ?2) OR
 			(kind = 'print' AND hash = ?3 AND ip_hash IS NOT NULL AND ip_hash = ?4 AND network_until > ?1
 			 AND NOT EXISTS (SELECT 1 FROM devices_cleared WHERE user_id = ?5)))
 		ORDER BY kind = 'id' DESC, expires_at DESC
 		LIMIT 1`,
-		database.Time(time.Now()), s[KindID], s[KindPrint], ipHash, user).Scan(&m.BannedID, &m.BannedName, &m.Until, &kind)
+		database.Time(time.Now()), s[KindID], s[KindPrint], ipHash, user).Scan(&m.BannedID, &m.BannedName, &m.Until, &kind, &network)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Match{}, false, nil
 	}
 	if err != nil {
 		return Match{}, false, fmt.Errorf("match device: %w", err)
 	}
-	m.Kind = Kind(kind)
+	m.Kind, m.NetworkUntil = Kind(kind), database.TimePtr(network)
 	return m, true, nil
 }
 

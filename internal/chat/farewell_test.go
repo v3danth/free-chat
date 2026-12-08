@@ -54,6 +54,67 @@ func TestLeaveAndKickEndChatsAtOnceWithALetter(t *testing.T) {
 	}
 }
 
+// A ban marks the live copy of the banned person's row banned, with its
+// token version moved on as SetBan moved the table's: until the banned
+// socket closes, Resume answers from that copy, and a socket opened on
+// the same token meanwhile was let in (finding F107).
+func TestBanRetiresTheLiveRow(t *testing.T) {
+	h := NewHub(Deps{}, nil, nil)
+	h.clients[7] = bareClient(7) // no socket, so it stays as a closing one does
+	until := time.Now().Add(time.Hour)
+	h.Ban(7, "You have been banned.", until)
+	u, online := h.OnlineUser(7)
+	if !online {
+		t.Fatal("the closing connection is gone from the hub; this test needs it there")
+	}
+	if !u.BannedAt(time.Now()) || u.TokenVersion != 1 {
+		t.Fatalf("live row after the ban: banned until %v, token version %d; want banned, version 1", u.BannedUntil, u.TokenVersion)
+	}
+}
+
+// A run of repeated lines still counts after Leave or a kick, also when
+// the socket dropped first and the logout or kick came in the grace:
+// otherwise leaving would wipe the count, and a script could choose that
+// order (finding F105).
+func TestRepeatRunSurvivesLeaveAndKick(t *testing.T) {
+	logout := func(h *harness, p *peer) {
+		if err := h.auth.Logout(context.Background(), p.id); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	kick := func(h *harness, p *peer) {
+		h.hub.Kick(p.id, "kicked", "A moderator removed you from the chat.", time.Time{})
+	}
+	tests := []struct {
+		name  string
+		leave func(h *harness, p *peer)
+	}{
+		{"logout", logout},
+		{"kick", kick},
+		{"logout after a drop", func(h *harness, p *peer) { h.drop(p); logout(h, p) }},
+		{"kick after a drop", func(h *harness, p *peer) { h.drop(p); kick(h, p) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarnessWithGrace(t, time.Minute)
+			ravi := h.joinMember("ravi", user.Settings{})
+			joinRoom(ravi)
+			for range repeatLimit {
+				ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": "buy now"})
+				ravi.expect("chat")
+			}
+			tt.leave(h, ravi)
+			h.waitOffline(ravi)
+			ravi = h.signIn("ravi")
+			joinRoom(ravi)
+			ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": "buy now"})
+			if n := ravi.expect("notice"); n["code"] != "muted" {
+				t.Fatalf("after %s the repeat count started again: %v", tt.name, n)
+			}
+		})
+	}
+}
+
 // A new password signs the old tab out, but that tab comes straight back,
 // so its chats wait for it as after a dropped connection.
 func TestNewPasswordKeepsTheChats(t *testing.T) {

@@ -5,8 +5,8 @@
 
 import { assert, never, seen, toastSeen, until } from '../lib/check.mjs';
 import {
-  RUN, apiFor, cardOf, chimeCount, dialogOpen, enterWithToken, listenForChimes, meName, openDoor, openLeave, openMe, said, sheetItem, showSide,
-  signIn, stayForNameHold, uniqueName, waitLive, waitPhase,
+  RUN, apiFor, cardOf, chimeCount, dialogOpen, enterWithToken, listenForChimes, meName, openDoor, openLeave, openMe, phaseOf, said, sheetItem,
+  showSide, signIn, stayForNameHold, uniqueName, waitLive, waitPhase,
 } from '../lib/drift.mjs';
 import { SUITE_ADMIN } from '../lib/server.mjs';
 import { test } from '../lib/suite.mjs';
@@ -45,6 +45,28 @@ async function adminApi(t, ip) {
 }
 
 const login = (api, who, code) => api('POST', '/auth/login', { email: who.email, password: who.password, accept_terms: true, code });
+
+// moderatorInAChat opens a chat between two new members, then has the
+// admin make the second a moderator, whose two-step sign-in is not on yet.
+async function moderatorInAChat(t, admin) {
+  const a = await t.person({ label: 'Ida', kind: 'member' });
+  const mod = await t.person({ label: 'Mod', kind: 'member' });
+  await openDoor(a, mod, a.user, mod.user);
+  const role = await admin('PUT', `/admin/users/${mod.user.id}/role`, { role: 'moderator' });
+  assert(role.status === 204, `make a moderator: ${role.status} ${JSON.stringify(role.data)}`);
+  // Signed out: the page's reconnect and saved login are refused.
+  mod.expectHttpError('/ws');
+  mod.expectHttpError('/me');
+  return { a, mod };
+}
+
+// chatWaitsFor checks that a's chat with who waits for them, as after a
+// dropped connection, instead of ending at once as after Leave.
+async function chatWaitsFor(a, who) {
+  await toastSeen(a.page, `${who.name} stepped away`);
+  const phase = await phaseOf(a.page, who.user.id);
+  assert(phase === 'open', `the chat with ${who.name} is ${phase}: it ended at once, as after Leave`);
+}
 
 // removeWord takes word off the banned list the way the desk's Banned
 // words page does. It returns why it could not ('' once the word is gone)
@@ -355,4 +377,23 @@ export default [
     const kinds = (await admin('GET', '/admin/audit')).data.filter((a) => a.target_user_id === made.data.id).map((a) => a.action);
     assert(kinds.includes('delete_account') && kinds.includes('restore_account'), `audit for the moderator: ${kinds}`);
   }, { timeout: 150000, background: true }), // it waits for two fresh codes
+
+  test('staff: turning two-step on keeps the chats waiting', ['SESSION-15'], async (t) => {
+    const admin = await adminApi(t, '198.18.9.15');
+    const { a, mod } = await moderatorInAChat(t, admin);
+    t.step('the moderator turns two-step on: signed out, but they sign straight back in, so the chat waits');
+    const app = createAuthenticator((await mod.api('POST', '/staff/two-step/start')).data.secret);
+    const on = await mod.api('POST', '/staff/two-step/on', { code: await app.nextCode() });
+    assert(on.status === 204, `two-step on: ${on.status} ${JSON.stringify(on.data)}`);
+    await chatWaitsFor(a, mod);
+  }),
+
+  test('staff: an admin\'s two-step reset keeps the chats waiting', ['SESSION-16'], async (t) => {
+    const admin = await adminApi(t, '198.18.9.16');
+    const { a, mod } = await moderatorInAChat(t, admin);
+    t.step('the admin resets the moderator\'s two-step: signed out, and the chat waits for them');
+    const reset = await admin('POST', `/admin/users/${mod.user.id}/two-step/reset`);
+    assert(reset.status === 204, `reset: ${reset.status} ${JSON.stringify(reset.data)}`);
+    await chatWaitsFor(a, mod);
+  }),
 ];

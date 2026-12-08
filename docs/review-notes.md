@@ -4,6 +4,44 @@ A review of what Drift does today. Every item below was checked against
 the code, or seen in the running app; nothing here is a guess. Each says
 what is wrong, why it matters, and the fix.
 
+## Review of the 2026-12-08 fixes
+
+A review of the two commits that fixed notes 20 to 31, 59, 64, 65 and 68
+(3015319 and 3dda7f1) kept 25 findings, each checked by a second reader
+against the code, most with a scratch test. What became of them:
+
+- Fixed, server: the door card showed the staff badge before two-step
+  (F103); a ban left the live row unbanned while its socket closed
+  (F107); a Leave or kick after a drop wiped the repeat count (F105);
+  turning two-step on, or its reset, ended staff chats (F102); the email
+  ban was answered before the sign-up limits, and no test ran the real
+  lookup (F104); password tries were keyed by the email as stored (F108);
+  the same browser started the 7 days for a similar device again (F106).
+- Fixed, words: SPEC.md and requirements said staff are never banned on
+  arrival, never hidden by reports and never acted on, which now holds
+  only once their two-step is on; SPEC.md said a guest asking for an
+  online member's name hears "that name belongs to a member" (it hears
+  "someone here is using that name"); the `BanCache` comment said bans
+  come only through `BanIP`; a test comment said a guest may use a
+  deleted member's name; the test plan's move counts were old.
+- Added to note 54: two more cases of the same gap.
+- The page's findings (tabs, the saved login, roles, the privacy words)
+  are listed with their own fixes below once made.
+
+A review of those server fixes, before they were committed, kept five
+more findings, each checked by a second reader with a scratch test:
+
+- Fixed: after an admin's two-step reset, the card heading the staff
+  member's waiting chats still showed the badge (F109); the network time
+  the moderation service hands the device store had no test (the F106
+  row names the new one).
+- Fixed, words: note 54's new paragraph said a socket that passed
+  `Resume` before a ban was fixed; SPEC.md said nobody can ask about
+  emails without end.
+- New notes: 78 (a same-browser copy keeps a ban a moderator later
+  shortened or lifted; the owner decides, with note 76) and 79 (on IPv6
+  the sign-up limits count each address; the fix is planned next).
+
 ## Fixed (2026-12-08)
 
 Items keep their numbers from the lists below.
@@ -25,11 +63,13 @@ Items keep their numbers from the lists below.
     again and again.** The owner chose both fixes on 2026-12-08. (a) A
     similar device on a banned account's network now bans on arrival only
     in the first 7 days of the ban, or until the ban ends if that is
-    sooner (`network_until` on `banned_devices`; `NetworkMatchFor` and
-    `networkMatchEnd` in `internal/device/device.go`). After that it is
-    only a hint on the desk. An automatic ban on a similar device starts
-    no 7 days of its own, so a chain of look-alikes cannot stretch the
-    first; a moderator's ban starts them again. Bans that were already
+    sooner (`network_until` on `banned_devices`; `NetworkMatchFor`,
+    `ModeratorTerms` and `AutoTerms` in `internal/device/device.go`).
+    After that it is only a hint on the desk. An automatic ban on a
+    similar device starts no 7 days of its own, so a chain of look-alikes
+    cannot stretch the first, and one on the same browser keeps the 7
+    days of the ban it matched (F106); a moderator's ban starts them
+    again. Bans that were already
     running got their 7 days from the upgrade (schema version 17). (b) A
     moderator's Unban now keeps that account from being banned on arrival
     for a similar device again (table `devices_cleared`, written by
@@ -441,6 +481,38 @@ Items keep their numbers from the lists below.
     now. Fix, if it is seen: pass the connecting address to `Match` (the
     socket handler has it), instead of or as well as the sign-up one.
 
+78. **A same-browser copy keeps a ban a moderator later shortened or
+    lifted** (`Repository.Ban` and `Match` in `internal/device/device.go`,
+    `AutoTerms`). An automatic ban on the same browser copies the end and
+    the 7 days of the ban it matched onto the new account's own list. A
+    moderator's later, shorter ban of the first account, or an Unban,
+    changes only that account's list, never the copies. So the next
+    arrival on that browser, the first account's owner too once the
+    shorter ban ends, matches the copy and is banned again until the copy
+    ends, maybe for good; and a stranger with the same phone on that
+    network is banned on arrival for up to 7 days after the moderator
+    ended it. Neither account shows on the evasion list, since a
+    same-browser ban names no match. It was so before F106 too (found by
+    the review of the 2026-12-08 fixes). Fix, if the owner wants it,
+    together with note 76: record which ban a copy came from (a new
+    `source_user_id` on `banned_devices`, not `matched_user_id`, so the
+    evasion list stays as it is), and let a moderator's ban or Unban of
+    that account carry its new end to the copies, or drop them.
+
+79. **On IPv6 the sign-up limits count each address, not the network**
+    (`allowNewMember` and `CreateGuest` in `internal/auth`). The limits
+    (30 new profiles per 10 minutes, 3 new accounts a day) are keyed by
+    the hash of the whole address. A home line, or a cheap server, gets
+    a whole IPv6 /64 and can send from any address in it, so each
+    address starts with an empty limit. The anonymizer lists hold no
+    IPv6 ranges, so nothing else stops it. A review of the 2026-12-08
+    fixes showed it: 300 sign-ups from one /64, each from a new address,
+    were all answered, none limited. So on IPv6 a bot farm does not stop
+    at 3 accounts a day, and anyone can ask whether many emails belong
+    to an account (note 55) or to a banned, erased one (F104). Fix
+    (planned next): count the limits by the /64 for IPv6, and by the
+    address for IPv4; the stored `ip_hash` and IP bans stay as they are.
+
 ## Improve
 
 13. **Karma can be farmed, or turned on someone, with extra accounts.**
@@ -746,6 +818,17 @@ Items keep their numbers from the lists below.
     check the token version again when the hub registers a connection,
     under the hub lock, or let the hub remember ended accounts for a
     minute.
+
+    The review of the 2026-12-08 fixes found two more cases of the same
+    gap. A member who signs in takes their name back from a guest
+    (`claimName`, note 65), but a guest whose reconnect passed `Resume`
+    just before the revoke registers after `Leave` ran, and stays online
+    with the name until that socket drops. And any ban, Leave or name
+    take-back that lands between a socket's `Resume` and its `register`
+    is lost the same way. The fix above covers all of them. A `Resume`
+    that comes after a ban, while the banned socket is still closing, is
+    now refused (F107). A socket that passed `Resume` before the ban
+    still gets in, as above.
 
 55. **Create account and Save my card tell anyone that an email belongs
     to a deleted account** (`explainTakenEmail` in

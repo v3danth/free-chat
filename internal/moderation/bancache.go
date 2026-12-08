@@ -9,10 +9,13 @@ import (
 
 // BanCache keeps the active IP bans in memory. Every signed-in request
 // checks the caller's network, and a query for it was a third of the
-// database round trips behind GET /me. Bans are added only through BanIP
-// and leave only by expiring, so a write-through set, refreshed from the
-// table now and then, stays exact for this process. Its size is the
-// number of active bans.
+// database round trips behind GET /me. A ban made through BanIP counts at
+// once. The final erase of a banned account (internal/janitor) writes its
+// network ban straight to the table, and that counts from the next
+// Refresh: main runs one a minute, which SPEC's "within a minute" relies
+// on (review note 64). Bans leave only by expiring, and an erase only
+// makes one longer, so merging the table in stays correct. Its size is
+// the number of active bans.
 type BanCache struct {
 	*SQLiteRepository
 

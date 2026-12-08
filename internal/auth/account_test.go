@@ -451,3 +451,30 @@ func TestDeletedAccountComesBackOnlyPastEveryCheck(t *testing.T) {
 		t.Fatalf("a banned account must not learn it was deleted first: %v", err)
 	}
 }
+
+// A password check after sign-in, for a new password, counts against the
+// same per-email limit as sign-in, whatever case the email was typed in
+// at sign-up: two limits would give a guesser twice the tries (finding
+// F108).
+func TestPasswordTriesShareTheSignInLimit(t *testing.T) {
+	svc, _, _ := newService()
+	ctx := context.Background()
+	reg := auth.Registration{Profile: profile("asha"), Email: "Asha@Example.com", Password: "hunter22!", Origin: home, Entry: agreed}
+	u, err := svc.Register(ctx, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; ; i++ {
+		_, err := svc.Login(ctx, auth.Credentials{Email: "asha@example.com", Password: "wrong-one", Origin: home, AcceptTerms: true})
+		if errors.Is(err, auth.ErrTooManyLogins) {
+			break
+		}
+		if i == 20 {
+			t.Fatalf("sign-in never limited: %v", err)
+		}
+	}
+	id := auth.Identity{UserID: u.ID, Kind: user.KindMember, Name: "asha"}
+	if _, err := svc.ChangePassword(ctx, id, auth.PasswordChange{Old: "hunter22!", New: "another-one1"}); !errors.Is(err, auth.ErrTooManyLogins) {
+		t.Fatalf("a new password once sign-in is limited: %v, want ErrTooManyLogins", err)
+	}
+}

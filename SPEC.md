@@ -89,7 +89,7 @@ Each failure returns `400` with a message to show to the user.
 
 | Field | Rule |
 |---|---|
-| name | 2–32 of `A-Z a-z 0-9 . _ -`. No spaces and no other letters or signs: a name is easy to @mention and cannot copy someone with look-alike letters. Spaces around it are dropped. Staff words (admin, moderator, ...) are reserved anywhere in a name. So are the words that call a room (see Calling the room), as the whole name: any, all, anyone, anybody, everyone, everybody, here, channel and room, also written with look-alikes (`4ll`, `Every.one`). A capital I, a lower-case l and the digit 1 look alike, so each of them may stand for an i or an l, in each place on its own: `AII`, `channeI`, `OfficiaI`, `Officia1`, `ADMlN` and `Offic1aI` (1 for i, I for l) are refused, and so is `ALI`, which reads as `ALl`, that is `all`. A lower-case i has its dot and a capital L its foot, so neither is a stroke: `Ali` and `admLn` are free. `Sally` and `Al1ce` are free too. If someone here already uses the name (ignoring case and accents), the server returns `409` "someone here is using that name". That is anyone online, and anyone whose connection dropped less than `REJOIN_GRACE` ago (10 minutes) after a visit of at least `NAME_HOLD_AFTER` (1 minute), since they may still come back. A shorter visit holds no name of its own: if it began while the name was held, its drop keeps that hold only until it would have ended anyway. So a reload keeps the name, but connecting for a moment again and again cannot keep it. Leave, a new password, a deleted account, a kick or a ban end this hold at once. A member's name is theirs while the account exists, deleted or not, online or not: a guest who asks for it gets `409` "that name belongs to a member" (review note 65). A guest name becomes free once its owner is gone. The next guest or member who takes it revokes the old owner's token, and the old owner leaves at once. A member who signs in takes their name back the same way from a guest still using it, one who joined before members' names were kept (see login). A guest keeps a name across devices by saving the card (`POST /auth/upgrade`) |
+| name | 2–32 of `A-Z a-z 0-9 . _ -`. No spaces and no other letters or signs: a name is easy to @mention and cannot copy someone with look-alike letters. Spaces around it are dropped. Staff words (admin, moderator, ...) are reserved anywhere in a name. So are the words that call a room (see Calling the room), as the whole name: any, all, anyone, anybody, everyone, everybody, here, channel and room, also written with look-alikes (`4ll`, `Every.one`). A capital I, a lower-case l and the digit 1 look alike, so each of them may stand for an i or an l, in each place on its own: `AII`, `channeI`, `OfficiaI`, `Officia1`, `ADMlN` and `Offic1aI` (1 for i, I for l) are refused, and so is `ALI`, which reads as `ALl`, that is `all`. A lower-case i has its dot and a capital L its foot, so neither is a stroke: `Ali` and `admLn` are free. `Sally` and `Al1ce` are free too. If someone here already uses the name (ignoring case and accents), the server returns `409` "someone here is using that name". That is anyone online, and anyone whose connection dropped less than `REJOIN_GRACE` ago (10 minutes) after a visit of at least `NAME_HOLD_AFTER` (1 minute), since they may still come back. A shorter visit holds no name of its own: if it began while the name was held, its drop keeps that hold only until it would have ended anyway. So a reload keeps the name, but connecting for a moment again and again cannot keep it. Leave, a new password, a deleted account, a kick or a ban end this hold at once. A member's name is theirs while the account exists, deleted or not, online or not: a guest who asks for it gets `409`, "someone here is using that name" while the member is here or their name is held, and "that name belongs to a member" otherwise (review note 65). A guest name becomes free once its owner is gone. The next guest or member who takes it revokes the old owner's token, and the old owner leaves at once. A member who signs in takes their name back the same way from a guest still using it, one who joined before members' names were kept (see login). A guest keeps a name across devices by saving the card (`POST /auth/upgrade`) |
 | gender | male, female, non-binary, femboy, other, couple |
 | age | 18–99 |
 | tags | "Here to": up to 3 tags of your own choice. Each is 1-20 letters, numbers, spaces, `_` or `-`, in any script. Duplicates (ignoring case) are removed. Optional |
@@ -119,17 +119,22 @@ Register, guest sign-up and upgrade share one limit: 30 new profiles per network
 or upgrade) also has a tighter limit: 3 per network per day ("too many new
 accounts from your network today, try again tomorrow"). Guests come and go,
 but an account is kept, so a bot farm on one clean address stops at 3.
+Today both limits count each address, which on IPv6 is not the network:
+there one line can send from many addresses (review note 79).
 
 The email of a banned account that was erased for good while its ban
 ran cannot sign up again until the ban ends: register and upgrade answer
-`403` "you are banned" (see DELETE /me, review note 64).
+`403` "you are banned" (see DELETE /me, review note 64). They ask only
+after the limits above, so each answer uses one of the address's 3
+accounts for the day (on IPv6, see review note 79).
 
 If the email already has an account, register says so ("email already
 registered"). If its owner deleted that account, register and upgrade say
 "this email belongs to an account that was deleted. Sign in with it to
 bring the account back" instead (review note 55). This tells a stranger that the email has an account. We accept
 this risk: there is no email check, so a vague message would confuse real
-people, and the limit above keeps anyone from testing many emails.
+people, and the limit above keeps anyone from testing many emails from
+one address (on IPv6, see review note 79).
 
 ### POST /auth/login → 200
 `{ "email": "...", "password": "...", "accept_terms": true, "code": "123456", "restore": false }` → `{ "token": "...", "user": Self }`
@@ -594,7 +599,14 @@ two people with the same phone model can share one address; after that
 it is only listed, like a match from another network. Its ban lasts at
 most 7 days, like a network ban, and starts no 7 days of its own, so a
 chain of look-alikes cannot stretch the first; it is listed in `GET /admin/evasion` so a
-moderator can make it longer. The audit log records it as automatic (no
+moderator can make it longer. A ban on the same `device` keeps the 7 days
+of the ban it matched, and none if that had none, so coming back on the
+same browser, one's own or a look-alike's, never starts them again; only
+a moderator's ban does. Such a ban is a copy: a moderator who later
+shortens or lifts the ban it copied changes only that account's own
+list, so the copy keeps its end, and the same browser, the first
+account's owner included, is banned on arrival again until the copy
+ends (review note 78). The audit log records it as automatic (no
 actor), and the account's own devices join the list, so the next account
 is caught too. As with any
 ban, its letters that have not arrived are deleted. If that delete
@@ -602,7 +614,8 @@ fails, the ban still stands, and the retention job deletes them on its
 next run (every `JANITOR_INTERVAL`, 10 minutes). Until then they are
 held back while the ban runs; a ban that ends or is lifted before that
 run lets them through (review note 41). Staff are
-never banned this way. A `print` match from another network bans no one; it
+never banned this way, once their two-step sign-in is on while
+`STAFF_TWO_STEP` is on (see Two-step sign-in for staff). A `print` match from another network bans no one; it
 is listed for moderators (`GET /admin/evasion`).
 
 When the server is too busy to take more people (its sender is a second or
@@ -742,9 +755,12 @@ docs/room-calls.md explains why.
      letter either side could still write after an earlier chat: someone
      banned for harassing a person must not write to them once the ban
      ends. A new password signs the other tabs out, but they come
-     straight back, so their chats wait as after a drop. Only the repeat-
-     spam count is still kept for `REJOIN_GRACE` after Leave or a kick,
-     so leaving does not wipe it.
+     straight back, so their chats wait as after a drop. So do turning
+     two-step sign-in on and an admin's two-step reset: the staff member
+     signs straight back in with a code. Only the repeat-spam count is
+     still kept for `REJOIN_GRACE` after Leave or a kick, so leaving does
+     not wipe it, also when the socket closed before the Leave or kick
+     arrived.
 
    You get `NOT_FOUND` when you message someone who is offline with no
    chat waiting, or someone on either side of a block. Blocking ends the
@@ -838,7 +854,8 @@ trusted person is a member, or a guest whose account is at least 30 minutes
 old. This stops a few new guests from hiding anything they like. Reports
 from new guests still go to the moderators. It is not deleted. If the
 moderator removes it, it stays removed. If the moderator dismisses every
-report, it comes back. Staff content is never hidden automatically. When a
+report, it comes back. Staff content is never hidden automatically, once
+their two-step sign-in is on while `STAFF_TWO_STEP` is on. When a
 moderator acts on a target, everyone online who reported it gets a
 `report_actioned` notice.
 
@@ -874,7 +891,8 @@ instead (internal/chat/pitch.go).
 | GET /admin/audit | | Every moderation action, newest first. `actor_name` is the staff member's name. An owner's own `delete_account` and `restore_account` are logged too, with them as the actor |
 
 Nobody can act on themselves, or on someone with the same or a higher role.
-This includes removing their messages and images. `GET /admin/reports`
+This includes removing their messages and images. While `STAFF_TWO_STEP` is
+on, staff whose two-step sign-in is not on yet count as users here. `GET /admin/reports`
 lists open reports oldest first, and closed reports newest first.
 
 ---
@@ -895,7 +913,7 @@ lists open reports oldest first, and closed reports newest first.
 | DELETE /admin/rooms/{id} | admin | Closes it; the people in it move to the main room. The main room cannot be closed (403). Written to the audit log |
 | GET /admin/switches | moderator, admin | `[{"name": "signups"\|"guests"\|"photos", "off": false, "changed_by": "name", "changed_at": "..."}]` |
 | PUT /admin/switches/{name} | moderator, admin | `{"off": true}` pauses that way in at once, no restart; `false` turns it back on. Saved, so a restart keeps it. Written to the audit log. Paused: `signups` stops new accounts and guests saving their card; `guests` stops new guest cards; `photos` stops photo and voice uploads. The refused request gets `503` with a plain "paused for a short while" (no reason) |
-| POST /admin/users/{id}/two-step/reset | admin | Removes that person's two-step secret (lost phone) and signs them out. Written to the audit log |
+| POST /admin/users/{id}/two-step/reset | admin | Removes that person's two-step secret (lost phone) and signs them out; their chats wait for them, as after a drop. Written to the audit log |
 
 ### Bundle updates as a difference (internal/dictcomp)
 
@@ -945,7 +963,10 @@ Staff sign in with a password and a 6-digit code from an authenticator app
 answers `403` with `"code": "two_step_needed"` until the person turns it
 on. The staff powers outside those routes wait for it too: `@all`, and
 `@any` with no limit, on the socket (see Calling the room), opening
-anyone's image at `/media/own`, the staff badge on their card, and the
+anyone's image at `/media/own`, the staff badge on their card (in every
+card others get, the one that heads a private chat too, and the one held
+for their waiting chats after their session was ended, as by a two-step
+reset), and the
 shield staff have from moderation: until it is on, a moderator may mute,
 kick or ban them like anyone else, reports hide their lines, and they
 are banned on arrival on a banned person's browser like anyone else.
@@ -955,7 +976,7 @@ Only these routes let staff in before that:
 |---|---|
 | GET /staff/two-step | `{"on": false}` |
 | POST /staff/two-step/start | `{"secret": "BASE32", "link": "otpauth://totp/Drift:email?..."}`. A new secret each time, until it is on (409 after) |
-| POST /staff/two-step/on | `{"code": "123456"}` turns it on, then signs out every session, so the next sign-in uses the code. `204` |
+| POST /staff/two-step/on | `{"code": "123456"}` turns it on, then signs out every session, so the next sign-in uses the code; their chats wait for them, as after a drop. `204` |
 
 The secret is kept in the `staff_two_step` table, not in `users`.
 

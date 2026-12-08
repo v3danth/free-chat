@@ -201,9 +201,9 @@ type KarmaScores interface {
 // Devices is the device-signal store moderation needs.
 type Devices interface {
 	Seen(ctx context.Context, user uint64, s device.Signals) error
-	// Ban lists user's devices until until. matched is the banned account
-	// an automatic ban on a similar device matched, or 0.
-	Ban(ctx context.Context, user uint64, name string, ipHash []byte, until time.Time, matched uint64) error
+	// Ban lists user's devices on terms t (device.ModeratorTerms,
+	// device.AutoTerms).
+	Ban(ctx context.Context, user uint64, name string, ipHash []byte, t device.Terms) error
 	Unban(ctx context.Context, user uint64) error
 	Suspects(ctx context.Context) ([]device.Suspect, error)
 	// Match is the running ban that user's browser matches strongly, if
@@ -354,8 +354,9 @@ func (s *Service) imageSeenBy(ctx context.Context, m media.Media, viewer uint64)
 
 // maybeAutoHide takes reported content down pending review once enough
 // trusted people report it. It hides, never deletes: dismissing the reports
-// brings it back. Users and staff content are never auto-actioned; that
-// needs a human.
+// brings it back. Reports against a user, and content by staff who may
+// use staff powers (actingRole: two-step on, while it is needed), are
+// never auto-actioned; that needs a human.
 func (s *Service) maybeAutoHide(ctx context.Context, in ReportInput, ev Evidence, author uint64) error {
 	if in.TargetType == TargetUser {
 		return nil
@@ -492,7 +493,7 @@ func (s *Service) Ban(ctx context.Context, actor auth.Identity, userID uint64, d
 		// the retention, but their device stays on the list until the ban
 		// ends. A moderator has now decided, so the ban names no match and
 		// leaves the evasion list (AutoBan).
-		if err := s.Devices.Ban(ctx, u.ID, u.Profile.Name, u.IPHash, until, 0); err != nil {
+		if err := s.Devices.Ban(ctx, u.ID, u.Profile.Name, u.IPHash, device.ModeratorTerms(until, time.Now())); err != nil {
 			return err
 		}
 	}
@@ -546,7 +547,7 @@ func (s *Service) AutoBan(ctx context.Context, u user.User, signals device.Signa
 	if role, err := s.actingRole(ctx, u); err != nil || role.AtLeast(user.RoleModerator) {
 		return false, err
 	}
-	until, matched, why := autoBanTerms(m, time.Now())
+	until, why := autoBanTerms(m, time.Now())
 	if err := s.Users.SetBan(ctx, u.ID, &until); err != nil {
 		return false, err
 	}
@@ -555,7 +556,7 @@ func (s *Service) AutoBan(ctx context.Context, u user.User, signals device.Signa
 	if err := s.Devices.Seen(ctx, u.ID, signals); err != nil {
 		return true, err
 	}
-	if err := s.Devices.Ban(ctx, u.ID, u.Profile.Name, u.IPHash, until, matched); err != nil {
+	if err := s.Devices.Ban(ctx, u.ID, u.Profile.Name, u.IPHash, device.AutoTerms(m, until)); err != nil {
 		return true, err
 	}
 	s.Live.Ban(u.ID, "You have been banned.", until)
@@ -565,23 +566,23 @@ func (s *Service) AutoBan(ctx context.Context, u user.User, signals device.Signa
 		Detail: "automatic: " + why + "; until " + until.UTC().Format(time.DateTime)})
 }
 
-// autoBanTerms is how an automatic ban on m goes: when it ends, the banned
-// account it names for the desk (0 for none), and why, for the audit log.
-// The same browser is the same person, so its ban ends with the old one.
-// A similar device on the banned network may be a stranger with the same
-// phone behind the same shared address, so, like a network ban, its ban
-// lasts at most MaxIPBan, and it names the account it matched, so
-// EvasionSuspects lists it for a moderator to make longer. Any kind other
-// than the same browser gets the short ban, so a new kind fails safe.
-func autoBanTerms(m device.Match, now time.Time) (until time.Time, matched uint64, why string) {
+// autoBanTerms is how long an automatic ban on m lasts, and why, for the
+// audit log. The same browser is the same person, so its ban ends with
+// the old one. A similar device on the banned network may be a stranger
+// with the same phone behind the same shared address, so, like a network
+// ban, its ban lasts at most MaxIPBan, and its devices name the account it
+// matched (device.AutoTerms), so EvasionSuspects lists it for a moderator
+// to make longer. Any kind other than the same browser gets the short
+// ban, so a new kind fails safe.
+func autoBanTerms(m device.Match, now time.Time) (until time.Time, why string) {
 	if m.Kind == device.KindID {
-		return m.Until, 0, "same browser as banned " + m.BannedName
+		return m.Until, "same browser as banned " + m.BannedName
 	}
 	until = m.Until
 	if capped := now.Add(MaxIPBan); capped.Before(until) {
 		until = capped
 	}
-	return until, m.BannedID, "similar device on the same network as banned " + m.BannedName
+	return until, "similar device on the same network as banned " + m.BannedName
 }
 
 // EvasionSuspects lists recent accounts on a device a banned account used:

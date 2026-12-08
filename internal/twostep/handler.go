@@ -8,7 +8,8 @@ import (
 	"github.com/v3danth/free-chat/internal/httpx"
 )
 
-// SignOut ends every session a user holds (auth.Service.Logout).
+// SignOut ends every session a user holds, but keeps their chats waiting:
+// they sign straight back in with the code (auth.Service.EndSessions).
 type SignOut func(ctx context.Context, userID uint64) error
 
 // Status is whether the caller's second step is on.

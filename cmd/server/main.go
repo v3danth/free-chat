@@ -147,7 +147,7 @@ func run() error {
 	if err := ipBans.Refresh(ctx); err != nil {
 		return fmt.Errorf("load IP bans: %w", err)
 	}
-	go ipBans.Run(ctx, time.Minute)
+	go ipBans.Run(ctx, time.Minute) // the erase's network bans count within a minute (BanCache)
 	blocks := block.NewRepository(db)
 
 	storage, err := media.NewStorage(cfg.MediaStoragePath)
@@ -260,7 +260,7 @@ func run() error {
 	media.Routes(mux, mediaSvc, authSvc, ipOf, media.RoutesConfig{
 		MaxUpload: cfg.MediaMaxUploadSize, Views: hub, Audit: auditImageOpen(modStore), Switches: board,
 	})
-	twostep.Routes(mux, twoStep, authSvc, ipOf, authSvc.Logout)
+	twostep.Routes(mux, twoStep, authSvc, ipOf, authSvc.EndSessions)
 	gifs.Routes(mux, gifLib, mediaSvc, authSvc, ipOf, cfg.MediaMaxUploadSize)
 	chat.Routes(mux, hub, authSvc, users, ipOf)
 	moderation.Routes(mux, modSvc, authSvc, ipOf)
@@ -279,7 +279,7 @@ func run() error {
 	pageErrors, taps := clienterrors.NewCounter(), uievents.NewCounter()
 	clienterrors.Routes(mux, pageErrors, networkKey)
 	uievents.Routes(mux, taps, networkKey)
-	adminSvc.Board, adminSvc.TwoStep, adminSvc.SignOut = board, twoStep, authSvc.Logout
+	adminSvc.Board, adminSvc.TwoStep, adminSvc.SignOut = board, twoStep, authSvc.EndSessions
 	adminSvc.PageErrors, adminSvc.Taps = pageErrors.Top, taps.Last24h
 	admin.Routes(mux, adminSvc, authSvc, ipOf)
 

@@ -119,6 +119,8 @@ usual letter offer between members. A ban sends it at once with no letter
 offer, and takes back every letter either side could still write after
 an earlier chat. A new password is not a leave: the other tabs it signs
 out come straight back, so their chats wait as after a dropped connection.
+Nor is turning two-step sign-in on, or an admin's two-step reset: the
+staff member signs straight back in with a code, so their chats wait too.
 
 A chat with no door (none, declined, gone) ends at once on a leave, as
 before. A decline and the count of repeated lines also wait for the person

@@ -123,8 +123,8 @@ func (h *Hub) sendDM(c *Client, cmd dmCmd) error {
 	peer.deliver(frame)
 	c.deliver(frame) // echo: the sender learns the id and the filtered text
 	if opened {
-		c.deliver(encode(doorEvent{Type: "door", With: user.ToKnown(peer.user, peer.since)}))
-		peer.deliver(encode(doorEvent{Type: "door", With: user.ToKnown(c.user, c.since)}))
+		c.deliver(encode(doorEvent{Type: "door", With: user.ToKnown(peer.shownUser(), peer.since)}))
+		peer.deliver(encode(doorEvent{Type: "door", With: user.ToKnown(c.shownUser(), c.since)}))
 	}
 	long := !knock && !opened && h.doors[pairOf(c.id(), cmd.to)].countLineLocked(c.id())
 	h.mu.Unlock()

@@ -102,6 +102,9 @@ type Service struct {
 	// Set by main before the server starts.
 	Board   SwitchBoard
 	TwoStep TwoStepReset
+	// SignOut ends a user's sessions after a two-step reset, but keeps
+	// their chats waiting: they sign straight back in
+	// (auth.Service.EndSessions).
 	SignOut func(ctx context.Context, userID uint64) error
 	// PageErrors lists the most reported page errors; nil shows none.
 	PageErrors func(n int) []clienterrors.Count

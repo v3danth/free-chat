@@ -284,7 +284,9 @@ func (s *Service) checkEntry(e Entry) error {
 
 // checkEmailBan refuses an email whose account was banned, then erased
 // for good while the ban ran: the erase must not end the ban (review note
-// 64).
+// 64). Callers ask it only after allowNewMember, since each answer says
+// whether an email was banned: past the limit, that address learns
+// nothing more (on IPv6 the limit counts each address: review note 79).
 func (s *Service) checkEmailBan(ctx context.Context, email string) error {
 	if s.EmailBans == nil {
 		return nil
@@ -412,10 +414,10 @@ func (s *Service) Register(ctx context.Context, reg Registration) (user.User, er
 	if err != nil {
 		return user.User{}, err
 	}
-	if err := s.checkEmailBan(ctx, reg.Email); err != nil {
+	if err := s.allowNewMember(ipHash); err != nil {
 		return user.User{}, err
 	}
-	if err := s.allowNewMember(ipHash); err != nil {
+	if err := s.checkEmailBan(ctx, reg.Email); err != nil {
 		return user.User{}, err
 	}
 	profile, err := s.screenedFreeName(ctx, reg.Profile)
@@ -583,11 +585,26 @@ func (s *Service) Resume(ctx context.Context, token string, origin Origin) (user
 
 // Logout revokes every token the user holds. Without it a token taken from
 // a shared computer keeps working for its whole 24 hours after Leave.
+// Nobody is coming back to their chats, so those end at once.
 func (s *Service) Logout(ctx context.Context, userID uint64) error {
+	return s.endSessions(ctx, userID, s.presence.Leave)
+}
+
+// EndSessions revokes every token the user holds, but their chats wait for
+// them, as after a dropped connection. Turning two-step sign-in on and an
+// admin's two-step reset use it: the person signs straight back in, and
+// ending their chats at once would lose them (finding F102).
+func (s *Service) EndSessions(ctx context.Context, userID uint64) error {
+	return s.endSessions(ctx, userID, s.presence.SignOut)
+}
+
+// endSessions revokes userID's tokens, then closes their connection with
+// signOut, which decides what becomes of their chats.
+func (s *Service) endSessions(ctx context.Context, userID uint64, signOut func(uint64)) error {
 	if err := s.users.RevokeTokens(ctx, userID); err != nil {
 		return fmt.Errorf("revoke tokens of user %d: %w", userID, err)
 	}
-	s.presence.Leave(userID)
+	signOut(userID)
 	return nil
 }
 

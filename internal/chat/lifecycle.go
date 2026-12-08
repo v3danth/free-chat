@@ -202,9 +202,12 @@ const (
 // connected or in their grace period after a drop, as how says, and
 // returns the online peers to tell. leaver is uid's connection, or the
 // last one while away (presentLocked); nil when they are gone, and then
-// no letter can be noted. The caller holds h.mu.
+// no letter can be noted. A run of repeated lines held for them while
+// away still counts for the grace after Leave or a kick, as it does when
+// the socket closes after them: otherwise leaving, with the socket closed
+// first, would wipe the count (finding F105). The caller holds h.mu.
 func (h *Hub) endChatsNowLocked(leaver *Client, uid uint64, how farewell, now time.Time) []closedDoor {
-	h.takeAbsenceLocked(uid)
+	away := h.takeAbsenceLocked(uid)
 	if how == chatsEndQuietly {
 		h.forgetAllEndedLocked(uid)
 		return h.closedQuietlyLocked(h.removeChatsLocked(uid))
@@ -212,7 +215,11 @@ func (h *Hub) endChatsNowLocked(leaver *Client, uid uint64, how farewell, now ti
 	if leaver == nil {
 		return nil
 	}
-	return h.endChatsLocked(leaver, now)
+	closed := h.endChatsLocked(leaver, now)
+	if away != nil {
+		h.holdChatsLocked(away.last)
+	}
+	return closed
 }
 
 // closedQuietlyLocked is the peers to tell about chats that ended with no

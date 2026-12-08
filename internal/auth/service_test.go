@@ -50,6 +50,15 @@ type leavePresence struct {
 
 func (p leavePresence) Leave(id uint64) { *p.left = append(*p.left, id) }
 
+// signOutPresence is leavePresence that also records whom SignOut sent
+// away, whose chats wait for them.
+type signOutPresence struct {
+	leavePresence
+	signedOut *[]uint64
+}
+
+func (p signOutPresence) SignOut(id uint64) { *p.signedOut = append(*p.signedOut, id) }
+
 // fakeEmailBans is the set of banned email hashes (auth.EmailBans).
 type fakeEmailBans map[string]bool
 
@@ -255,6 +264,31 @@ func TestAnErasedBannedEmailCannotSignUpAgain(t *testing.T) {
 	reg.Email = "new@example.com"
 	if _, err := svc.Register(ctx, reg); err != nil {
 		t.Fatalf("Register with another email: %v", err)
+	}
+}
+
+// Whether an email was banned is answered only within the sign-up limits:
+// each try uses one of the address's three accounts a day (finding F104).
+func TestTheEmailBanIsAnsweredOnlyWithinTheSignUpLimit(t *testing.T) {
+	svc, _, _ := newService()
+	svc.EmailBans = fakeEmailBans{string(svc.HashEmail("gone@example.com")): true}
+	ctx := context.Background()
+	g, err := svc.CreateGuest(ctx, auth.GuestSignup{Profile: profile("kit"), Origin: home, Entry: agreed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := auth.Registration{Profile: profile("back"), Email: "gone@example.com", Password: "hunter22!", Origin: home, Entry: agreed}
+	for i := range 3 {
+		if _, err := svc.Register(ctx, reg); !errors.Is(err, auth.ErrBanned) {
+			t.Fatalf("try %d: %v, want ErrBanned", i+1, err)
+		}
+	}
+	if _, err := svc.Register(ctx, reg); !errors.Is(err, auth.ErrTooManyAccounts) {
+		t.Fatalf("Register past the limit: %v, want ErrTooManyAccounts and no word on the email", err)
+	}
+	id := auth.Identity{UserID: g.User.ID, Kind: user.KindGuest, Name: "kit"}
+	if _, err := svc.Upgrade(ctx, id, auth.Upgrade{Email: "gone@example.com", Password: "hunter22!"}, home); !errors.Is(err, auth.ErrTooManyAccounts) {
+		t.Fatalf("Upgrade past the limit: %v, want ErrTooManyAccounts and no word on the email", err)
 	}
 }
 

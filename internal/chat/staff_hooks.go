@@ -39,6 +39,14 @@ func (h *Hub) signOutLocked(uid uint64) *Client {
 	if c != nil {
 		c.user.TokenVersion++
 	}
+	// What the session proved ends with it, also for someone already away:
+	// the card held for the chats that wait shows no staff badge, since an
+	// admin's reset may have just turned two-step off. The next socket
+	// works it out again.
+	if held := h.presentLocked(uid); held != nil {
+		held.staffReady = false
+		held.refreshCardLocked()
+	}
 	return c
 }
 

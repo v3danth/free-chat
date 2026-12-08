@@ -12,22 +12,40 @@ import (
 // it ("Continue as"). Their chats end at once rather than wait for a
 // return, and a letter may follow, as after Leave (review note 23).
 func (h *Hub) Kick(userID uint64, code, text string, until time.Time) {
-	h.sendAway(userID, chatsEndWithLetters, noticeFrame(code, text, until))
+	h.sendAway(userID, chatsEndWithLetters, noticeFrame(code, text, until), h.dismissLocked)
 }
 
 // Ban is Kick for a ban: the chats end at once with no letter, and any
 // letter either side could still write the other is off, so a ban for
 // harassing someone cannot end in a letter to them (review note 22). A
-// banned person cannot come back on this session.
+// banned person cannot come back on this session (banLocked).
 func (h *Hub) Ban(userID uint64, text string, until time.Time) {
-	h.sendAway(userID, chatsEndQuietly, noticeFrame("banned", text, until))
+	h.sendAway(userID, chatsEndQuietly, noticeFrame("banned", text, until), func(uid uint64) *Client {
+		return h.banLocked(uid, until)
+	})
+}
+
+// banLocked ends uid's visit for a ban until until, and returns their
+// connection (nil when offline). Their live row is banned too, and its
+// token version moves on, as SetBan did to the table's: Resume answers
+// from the live row until the banned socket has closed, which a client
+// that stops reading can stretch to seconds, and a socket opened
+// meanwhile on the same token was let in (finding F107). The caller
+// holds h.mu.
+func (h *Hub) banLocked(uid uint64, until time.Time) *Client {
+	c := h.dismissLocked(uid)
+	if c != nil {
+		c.user.TokenVersion++
+		c.user.BannedUntil = &until
+	}
+	return c
 }
 
 // sendAway ends userID's visit on purpose with notice, and their chats as
-// how says.
-func (h *Hub) sendAway(userID uint64, how farewell, notice []byte) {
+// how says. dismiss ends the visit under h.mu and returns the connection.
+func (h *Hub) sendAway(userID uint64, how farewell, notice []byte, dismiss func(uint64) *Client) {
 	h.mu.Lock()
-	c := h.dismissLocked(userID)
+	c := dismiss(userID)
 	closed := h.endVisitLocked(c, userID, how)
 	h.mu.Unlock()
 	if c != nil {

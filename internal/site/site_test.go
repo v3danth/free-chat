@@ -133,8 +133,8 @@ func TestPrivacySaysASimilarDeviceBanIsShort(t *testing.T) {
 // rather than removing it (internal/janitor.Accounts). The page must say
 // what goes at once, what stays and how it comes back, and how long a
 // deleted account is kept as DELETED_ACCOUNT_DAYS says: not set yet while
-// it is 0 (docs/account-deletion.md). Only the unique member name keeps a
-// deleted member's name, so a guest can still use it (server-accounts F4).
+// it is 0 (docs/account-deletion.md). A deleted member's name stays
+// taken, from guests too (review note 65).
 // Nothing erases a member who stops coming, so a member account is kept
 // until its owner deletes it or asks (tests-docs TD-2).
 func TestPrivacySaysWhatDeletingAnAccountDoes(t *testing.T) {

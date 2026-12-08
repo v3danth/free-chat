@@ -291,3 +291,29 @@ func TestMediaReportsNeedReadsOnlyOpenReports(t *testing.T) {
 		t.Errorf("%d lookups in reports, want 2 (media and message reports); plan:\n%s", lookups, strings.Join(plan, "\n"))
 	}
 }
+
+// The erase keeps a banned email's hash until its ban ends (internal
+// janitor); sign-up asks this lookup, so only a hash whose ban still runs
+// may refuse it (finding F104).
+func TestIsEmailBannedOnlyWhileTheBanRuns(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	r := NewRepository(db)
+	for _, row := range []struct {
+		hash  string
+		until time.Time
+	}{
+		{"running", time.Now().Add(time.Hour)},
+		{"ended", time.Now().Add(-time.Minute)},
+	} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO banned_emails (email_hash, expires_at) VALUES (?, ?)`, []byte(row.hash), database.Time(row.until)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for hash, want := range map[string]bool{"running": true, "ended": false, "unknown": false} {
+		got, err := r.IsEmailBanned(ctx, []byte(hash))
+		if err != nil || got != want {
+			t.Errorf("IsEmailBanned(%s) = %v, %v; want %v", hash, got, err, want)
+		}
+	}
+}

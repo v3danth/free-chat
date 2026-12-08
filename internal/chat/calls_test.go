@@ -115,6 +115,12 @@ func (f *fakeTwoStep) turnOn(id uint64) {
 	f.on[id] = true
 }
 
+func (f *fakeTwoStep) turnOff(id uint64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.on, id)
+}
+
 // setCallLimits replaces the @any limits, so a test can watch them open
 // again without waiting 10 minutes. markCall reads them after taking
 // h.mu, so they are set under it.
@@ -363,12 +369,91 @@ func TestStaffBadgeNeedsTwoStep(t *testing.T) {
 	if flags := joinedFlags(asha, maya.id); flags&cardModerator != 0 {
 		t.Fatalf("card flags %b show the moderator badge before two-step is on", flags)
 	}
+	// The cards in the door frame head the chat, so they hide the badge
+	// too, whichever side answered (finding F103).
+	if _, shown := doorRoles(maya, asha); shown != user.RoleUser {
+		t.Fatalf("door card role %q to the person she knocked on, before two-step is on", shown)
+	}
+	ravi := h.join("ravi")
+	if shown, _ := doorRoles(ravi, maya); shown != user.RoleUser {
+		t.Fatalf("door card role %q to the person who knocked on her, before two-step is on", shown)
+	}
 
 	steps.turnOn(maya.id)
 	maya.reconnect()
 	if flags := joinedFlags(asha, maya.id); flags&cardModerator == 0 {
 		t.Fatalf("card flags %b miss the moderator badge with two-step on", flags)
 	}
+	if _, shown := doorRoles(maya, h.join("kira")); shown != user.RoleModerator {
+		t.Fatalf("door card role %q with two-step on, want moderator", shown)
+	}
+}
+
+// An admin's two-step reset signs the staff member out (auth.EndSessions),
+// and their chats wait for them. The card that heads such a chat
+// meanwhile, and the card a close chat reveals, came from the session
+// that proved two-step, which is off now: they show no badge either,
+// whether the reset found the staff member online or already away
+// (finding F109).
+func TestTwoStepResetHidesTheBadgeOnWaitingChats(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		away bool
+	}{{"online at the reset", false}, {"already away at the reset", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			steps := &fakeTwoStep{on: map[uint64]bool{}}
+			h := newHarnessWith(t, 0, auth.Guards{TwoStep: steps, StaffTwoStep: true})
+			maya := h.joinStaff("maya", user.RoleModerator)
+			steps.turnOn(maya.id)
+			maya.reconnect()
+			kira := h.joinMember("kira", user.Settings{})
+			openDoor(maya, kira)
+			getCloser(maya, kira)
+			if tc.away {
+				h.drop(maya)
+			}
+			steps.turnOff(maya.id)
+			if err := h.auth.EndSessions(context.Background(), maya.id); err != nil {
+				t.Fatal(err)
+			}
+			h.waitOffline(maya)
+			door := doorWith(kira.reconnect(), maya.id)
+			if door["away"] != true {
+				t.Fatalf("the chat does not wait for her: %v", door)
+			}
+			for _, key := range []string{"card", "peer"} {
+				if role, _ := door[key].(map[string]any)["role"].(string); role != string(user.RoleUser) {
+					t.Fatalf("the %s that heads the waiting chat says %q, want user", key, role)
+				}
+			}
+		})
+	}
+}
+
+// doorWith is the door with who in a hello, or nil.
+func doorWith(hello map[string]any, who uint64) map[string]any {
+	for _, d := range hello["doors"].([]any) {
+		if door := d.(map[string]any); uint64(door["with"].(float64)) == who {
+			return door
+		}
+	}
+	return nil
+}
+
+// doorRoles has from knock and to answer, and returns the roles on the
+// cards their door frames carry: to's card as from gets it, and from's
+// card as to gets it.
+func doorRoles(from, to *peer) (toShown, fromShown user.Role) {
+	from.t.Helper()
+	from.send(map[string]any{"type": "dm", "to": to.id, "content": "hi"})
+	to.expect("dm")
+	to.send(map[string]any{"type": "dm", "to": from.id, "content": "hey"})
+	return doorCardRole(from.expect("door")), doorCardRole(to.expect("door"))
+}
+
+func doorCardRole(door map[string]any) user.Role {
+	role, _ := door["with"].(map[string]any)["role"].(string)
+	return user.Role(role)
 }
 
 // joinedFlags reads p's frames until who's presence join, and returns the

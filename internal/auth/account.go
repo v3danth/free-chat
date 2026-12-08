@@ -158,10 +158,10 @@ func (s *Service) Upgrade(ctx context.Context, id Identity, in Upgrade, origin O
 	if err := s.checkEmailProvider(in.Email); err != nil {
 		return user.User{}, err
 	}
-	if err := s.checkEmailBan(ctx, in.Email); err != nil {
+	if err := s.allowNewMember(s.HashIP(origin.IP)); err != nil {
 		return user.User{}, err
 	}
-	if err := s.allowNewMember(s.HashIP(origin.IP)); err != nil {
+	if err := s.checkEmailBan(ctx, in.Email); err != nil {
 		return user.User{}, err
 	}
 	hash, err := hashPassword(in.Password)
@@ -220,13 +220,15 @@ func (s *Service) ChangePassword(ctx context.Context, id Identity, in PasswordCh
 	return s.session(u)
 }
 
-// allowPasswordTry counts one password check against u's email limit. The
-// network limit is left to sign-in: the caller is already signed in.
+// allowPasswordTry counts one password check against u's email limit, the
+// one sign-in uses, keyed the same way whatever case the email was stored
+// in. The network limit is left to sign-in: the caller is already signed
+// in.
 func (s *Service) allowPasswordTry(u user.User) bool {
 	if u.Email == nil {
 		return false
 	}
-	return s.loginsByEmail.Allow(bucket(s.HashIP("email:" + *u.Email)))
+	return s.loginsByEmail.Allow(bucket(s.HashEmail(*u.Email)))
 }
 
 // DeleteAccount switches the signed-in account off once the person types

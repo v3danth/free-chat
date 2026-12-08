@@ -269,14 +269,16 @@ func (l *memLetters) DropPendingFrom(ctx context.Context, sender uint64) error {
 type memDevices struct {
 	banned  map[uint64]time.Time
 	matched map[uint64]uint64
+	network map[uint64]*time.Time // until when a similar device bans on arrival
 	match   *device.Match
 	seen    []uint64
 	asked   []uint64 // the arriving accounts Match was asked about
 }
 
-func (d *memDevices) Ban(_ context.Context, user uint64, _ string, _ []byte, until time.Time, matched uint64) error {
-	d.banned[user] = until
-	d.matched[user] = matched
+func (d *memDevices) Ban(_ context.Context, user uint64, _ string, _ []byte, t device.Terms) error {
+	d.banned[user] = t.Until
+	d.matched[user] = t.Matched
+	d.network[user] = t.NetworkUntil
 	return nil
 }
 
@@ -311,7 +313,7 @@ func newFixture(t *testing.T) *fixture {
 		live:    &liveLog{shared: map[[2]uint64]bool{}},
 		users:   users,
 		words:   filter.NewLive(filter.New(100, nil)),
-		devices: &memDevices{banned: map[uint64]time.Time{}, matched: map[uint64]uint64{}},
+		devices: &memDevices{banned: map[uint64]time.Time{}, matched: map[uint64]uint64{}, network: map[uint64]*time.Time{}},
 		letters: &memLetters{users: users},
 		karma:   &memKarma{},
 	}
@@ -868,6 +870,72 @@ func TestAutoBanCopiesTheWholeBanOnlyForTheSameBrowser(t *testing.T) {
 			last := f.store.actions[len(f.store.actions)-1]
 			if want := tc.why + "; until " + got.UTC().Format(time.DateTime); last.ActorID != 0 || last.Detail != want {
 				t.Fatalf("audit = %+v, want detail %q", last, want)
+			}
+		})
+	}
+}
+
+// The network time a ban lists is how long a similar device on the
+// banned network is banned on arrival (SPEC 3). A moderator's ban starts
+// it, never past the ban's end; an automatic ban on the same browser keeps
+// the time of the ban it matched; one on a similar device starts none, so
+// a chain of look-alikes cannot stretch it (findings F98 and F106).
+func TestBansListTheirNetworkTime(t *testing.T) {
+	ctx := context.Background()
+	soon := time.Now().Add(3 * time.Hour).Truncate(time.Second)
+	later := time.Now().Add(72 * time.Hour).Truncate(time.Second)
+	t.Run("a moderator's ban starts it, never past the ban's end", func(t *testing.T) {
+		for _, d := range []time.Duration{0, time.Hour} { // 0 is permanent
+			f := newFixture(t)
+			mod := f.person(t, "mod1", user.KindMember, user.RoleModerator)
+			troll := f.person(t, "troll", user.KindGuest, user.RoleUser)
+			start := time.Now()
+			if err := f.svc.Ban(ctx, mod, troll.UserID, d, false, "spam"); err != nil {
+				t.Fatal(err)
+			}
+			got := f.devices.network[troll.UserID]
+			if got == nil {
+				t.Fatalf("a %v ban lists no network time", d)
+			}
+			if u, _ := f.users.GetByID(ctx, troll.UserID); d > 0 && !got.Equal(*u.BannedUntil) {
+				t.Fatalf("a %v ban lists network time until %v, want its end %v", d, got, u.BannedUntil)
+			}
+			if d == 0 && (got.Before(start.Add(device.NetworkMatchFor)) || got.After(time.Now().Add(device.NetworkMatchFor))) {
+				t.Fatalf("a permanent ban lists network time until %v, want %v from now", got, device.NetworkMatchFor)
+			}
+		}
+	})
+	for _, tc := range []struct {
+		name    string
+		match   device.Match
+		want    *time.Time
+		matched uint64
+	}{
+		{"the same browser keeps the matched ban's time",
+			device.Match{BannedID: 30, Kind: device.KindID, Until: forever, NetworkUntil: &later}, &later, 0},
+		{"the same browser keeps it only until its own ban ends",
+			device.Match{BannedID: 30, Kind: device.KindID, Until: soon, NetworkUntil: &later}, &soon, 0},
+		{"the same browser after the time ended lists none",
+			device.Match{BannedID: 30, Kind: device.KindID, Until: forever}, nil, 0},
+		{"a similar device starts none",
+			device.Match{BannedID: 30, Kind: device.KindPrint, Until: forever, NetworkUntil: &later}, nil, 30},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			twin := f.person(t, "twin", user.KindGuest, user.RoleUser)
+			u, _ := f.users.GetByID(ctx, twin.UserID)
+			m := tc.match
+			m.BannedName = "troll"
+			f.devices.match = &m
+			if banned, err := f.svc.AutoBan(ctx, u, device.Signals{m.Kind: []byte("signal")}); err != nil || !banned {
+				t.Fatalf("banned=%v, %v", banned, err)
+			}
+			got := f.devices.network[twin.UserID]
+			if (got == nil) != (tc.want == nil) || (got != nil && !got.Equal(*tc.want)) {
+				t.Fatalf("network time until %v, want %v", got, tc.want)
+			}
+			if f.devices.matched[twin.UserID] != tc.matched {
+				t.Fatalf("the ban names %d, want %d", f.devices.matched[twin.UserID], tc.matched)
 			}
 		})
 	}

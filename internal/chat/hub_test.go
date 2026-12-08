@@ -264,7 +264,13 @@ func (h *harness) joinMember(name string, settings user.Settings) *peer {
 	if err := h.users.UpdateSettings(ctx, u.ID, settings); err != nil {
 		h.t.Fatal(err)
 	}
-	s, err := h.auth.Login(ctx, auth.Credentials{Email: email, Password: "password1", AcceptTerms: true})
+	return h.signIn(name)
+}
+
+// signIn signs in the member joinMember made as name, and connects.
+func (h *harness) signIn(name string) *peer {
+	h.t.Helper()
+	s, err := h.auth.Login(context.Background(), auth.Credentials{Email: name + "@example.com", Password: "password1", AcceptTerms: true})
 	if err != nil {
 		h.t.Fatal(err)
 	}
