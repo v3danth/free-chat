@@ -13,7 +13,7 @@ const WORDS = {
   knockedToast: '{name} knocked', see: 'See',
   deskLoadFailed: 'Could not open the control panel. Check your connection and try again.',
   me: 'Me', myCard: 'My card', saveCard: 'Save my card', account: 'Account', leaveDrift: 'Leave Drift',
-  leaveDriftHelp: 'Your chats end for everyone. A guest card is gone for good.',
+  leaveDriftHelp: 'Your chats end for everyone. A guest can\'t come back to this card, and Drift deletes it later.',
   saveCardHelp: 'Keep your name and card for next time. Your chats stay open.',
   saveCardBtn: 'Save my card', cardSaved: 'Your card is saved. Sign in with this email next time.',
   changePassword: 'Change password', oldPassword: 'Current password', newPassword: 'New password',
@@ -38,7 +38,7 @@ const WORDS = {
   twoStepDone: 'Two-step sign-in is on. Sign in again with your password and a code.',
   heroTonight: 'Flirt on your terms.', heroTonightP: 'People in your city tonight. You choose who can knock.',
   tabGuest: 'Guest', tabSignIn: 'Sign in', tabJoin: 'Create account', enterWays: 'Ways in',
-  guestHelp: 'No email needed. Your card is gone when you leave.',
+  guestHelp: 'No email needed. If you stop visiting, your card is deleted.',
   joinHelp: 'Use Gmail, Outlook, Yahoo, iCloud or AOL. Add tags later in My card.',
   createAccount: 'Create account', tagsOptional: 'Here to (up to 3, optional)', emailPh: 'you@gmail.com',
   agreeBox: 'I am 18+ and agree to the ', signInAgree: 'By signing in you agree to the ',
@@ -52,7 +52,6 @@ const WORDS = {
   about: 'About', aboutPh: 'One line about you (optional)',
   photo: 'Add a photo',
   enter: 'Enter',
-  fine: 'Adults 18+ only. Kink-friendly, consent first: block or report anyone, any time. Reports are read by real people.',
   email: 'Email', password: 'Password', signIn: 'Sign in', back: 'Back',
   room: 'The Room',
   roomClosed: '{name} closed. You are back in {main}.',
@@ -96,7 +95,6 @@ const WORDS = {
   note: 'Anything else (optional)', submit: 'Send report', reported: 'Thanks. A moderator will look at it.',
   reportFailed: 'Your report was not sent. {why} Your answers are still here.',
   blocked: 'Blocked. You will not see each other. Undo it in Me, Blocked people.',
-  panic: 'Leave and block: one tap, no questions',
   panicDone: '{name} is blocked and this chat is gone.',
   leaveChat: 'Leave this chat?', leaveAndBlock: 'Leave and block {name}', reportName: 'Report {name}',
   leaveHelp: 'They will not see you again. You can undo it for a few seconds.',
@@ -156,7 +154,10 @@ const WORDS = {
   captured: '{name} may have taken a screenshot of your photo',
   sendPhotoBtn: 'Send photo', sendTo: 'Send to {name}', cancel: 'Cancel',
   blurFaces: 'Blur faces',
-  onceHelp: 'View once: they can open it one time, for 10 seconds. Screenshots can\'t be blocked on the web, so every copy carries their name.',
+  onceHelp: 'View once: they can open it one time, for 10 seconds.',
+  keepHelp: 'They can look again: it stays blurred in the chat and shows while held.',
+  copiesNamed: 'Screenshots can\'t be blocked on the web, so every copy carries their name.',
+  gifNotNamed: 'Screenshots can\'t be blocked on the web, and a moving GIF does not carry their name.',
   openOnce: 'Open once', uploading: 'Uploading...',
   penStart: 'Blur by hand', penHelp: 'Paint over anything to hide.', penUndo: 'Undo stroke', penDiscard: 'Discard', penDone: 'Blurred where you painted. Check nothing was missed.', done: 'Done',
   passedToast: 'You passed on {name}. {left}s to undo.',
@@ -164,7 +165,6 @@ const WORDS = {
   nickname: 'Nickname', nicknameAdd: 'Add nickname', nicknameChange: 'Change nickname', nicknameRemove: 'Remove',
   nicknameTitle: 'Nickname for {name}', nicknameHelp: 'Only you see it, on this device. Their real name stays beside it.',
   blurUnavailable: 'This browser can\'t blur photos. Send without blur, or try another browser.',
-  keepHelp: 'They can look again: it stays blurred in the chat and shows while held. Screenshots can\'t be blocked on the web, so every copy carries their name.',
   findingFaces: 'Finding faces...', facesBlurred: '{n} faces blurred. Check nothing was missed.',
   faceBlurred: '1 face blurred. Check nothing was missed.', noFaces: 'No faces found.',
   blurWhole: 'Blur the whole photo', wholeBlurred: 'Whole photo blurred.',
@@ -247,6 +247,12 @@ export const deleteHelpText = (name, keepDays) => t('deleteHelp', {
 // deletedText is the note the page shows once the account is deleted,
 // with the same limit as the sheet.
 export const deletedText = (keepDays) => (keepDays > 0 ? t('deletedWithin', { days: daysText(keepDays) }) : t('deleted'));
+
+// onceHelpText is the line under Open once on the send sheet. The server
+// puts the viewer's name on every copy of a still photo, but not on a
+// moving GIF (serve in internal/media/service.go), so only a still photo
+// may promise the name.
+export const onceHelpText = (once, moving) => `${t(once ? 'onceHelp' : 'keepHelp')} ${t(moving ? 'gifNotNamed' : 'copiesNamed')}`;
 
 // genderAge reads "Woman, 25", or "25" for someone who hides their gender.
 export const genderAge = (person) => [genderLabel(person.gender), person.age].filter(Boolean).join(', ');

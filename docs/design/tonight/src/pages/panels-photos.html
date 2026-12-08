@@ -10,78 +10,112 @@
 .rec { display: flex; align-items: center; gap: var(--space-12); }
 .rec__dot { width: 12px; height: 12px; border-radius: 50%; background: var(--color-text-primary); flex: none; }
 .frame__body .thread { flex: 1; justify-content: flex-end; }
+.send-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.send-status p { flex: 1 1 100%; }
+.kept { position: relative; display: block; width: 220px; padding: 0; border: var(--line-1) solid var(--color-line-hairline); border-radius: var(--radius-16); overflow: hidden; background: var(--color-raise); }
+.kept img { display: block; width: 100%; filter: blur(18px); transform: scale(1.1); }
+.kept__tag { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: var(--type-14); font-weight: 600; }
+.hold { width: 100%; aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; gap: var(--space-8); border: 0; border-radius: var(--radius-12); background: var(--color-raise); font-weight: 600; }
+.viewer { justify-content: center; align-items: center; }
+.viewer__foot { display: flex; gap: var(--space-12); align-items: center; flex-wrap: wrap; justify-content: center; color: var(--color-text-secondary); font-size: var(--type-14); }
+.viewer__count { min-width: 36px; height: 36px; border-radius: 50%; border: var(--line-1) solid var(--color-text-primary); display: inline-flex; align-items: center; justify-content: center; font-weight: 600; color: var(--color-text-primary); }
+.send-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-12); padding-bottom: var(--space-8); border-bottom: var(--line-1) solid var(--color-line-hairline); }
+.dialog__actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+.audio { display: flex; align-items: center; gap: var(--space-12); height: 40px; padding: 0 var(--space-12); border: var(--line-1) solid var(--color-line-hairline); border-radius: var(--radius-pill); color: var(--color-text-secondary); font-size: var(--type-14); }
+.audio i { flex: 1; height: 3px; border-radius: 2px; background: var(--color-line-edge); }
+.frame__body > .toast { margin: var(--space-12) var(--space-16) 0; }
+.menu-list--muted { color: var(--color-text-muted); }
 </style>
 <body>
 <main class="board">
-  <header class="board__title"><h1 class="text-heading-l">Panels: photos and voice</h1><p class="note">Only in a close chat. Every photo is view once and carries the viewer's name. Opening is a tap, not a long press. Share is a word button next to the message box.</p></header>
+  <header class="board__title"><h1 class="text-heading-l">Panels: photos and voice</h1><p class="note">Only in a close chat. Share is a word button next to the message box. Every still photo carries the viewer's name; a moving GIF does not, and the send sheet says so. Open once is on at first, and the send sheet remembers the choice. On: the photo opens once, with a tap, and closes after 10 seconds. Off: the photo stays in the chat, blurred, and shows only while held. The send sheet is the only sheet with a close X.</p></header>
   <div class="board__frames">
 
     <section class="frame" data-shot="share-sheet"><p class="frame__name">Share / Choose</p>
       <div class="frame__body"><div class="frame__ghost" style="flex:1"></div>
-        <div class="sheet">
-          <span class="sheet__grab" aria-hidden="true"></span>
-          <div class="sheet__head"><h2 class="text-heading-m">Share with amara</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
-          <div class="sheet__actions">
-            <button class="button button--wide" type="button">Photo</button>
-            <button class="button button--wide" type="button">Voice note</button>
-          </div>
-          <p class="meta">Both open once. Drift gives amara no way to download them, and any screenshot carries her name.</p>
+        <div class="sheet" role="dialog" aria-label="Share">
+          <p class="send-head"><b>Send to amara</b></p>
+          <ul class="menu-list">
+            <li><button type="button">Photo</button></li>
+            <li><button type="button">Voice note</button></li>
+            <li><button type="button">Cancel</button></li>
+          </ul>
         </div>
       </div>
     </section>
 
     <section class="frame" data-shot="send-photo"><p class="frame__name">Share / Send photo</p>
       <div class="frame__body">
-        <div class="sheet preview">
-          <span class="sheet__grab" aria-hidden="true"></span>
-          <div class="sheet__head"><h2 class="text-heading-m">Send to amara</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+        <div class="sheet preview" role="dialog" aria-label="Send to amara">
+          <div class="send-head"><b>Send to amara</b><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
           <img src="media/sample-photo.svg" alt="The photo you picked">
-          <div class="switch-row"><span class="switch-row__text"><span>Blur faces</span><span class="meta">No faces found</span></span><span class="switch switch--on"><span class="switch__track"></span>On</span></div>
-          <button class="button button--primary button--wide" type="button">Send photo</button>
-          <p class="meta">Opens once for amara, marked with her name.</p>
+          <div class="send-status"><p class="meta">No faces found.</p><button class="button button--s" type="button">Blur the whole photo</button><button class="button button--s" type="button">Blur by hand</button></div>
+          <div class="switch-row"><span>Blur faces</span><span class="switch switch--on" role="switch" aria-checked="true"><span class="switch__track"></span></span></div>
+          <div class="switch-row"><span>Open once</span><span class="switch switch--on" role="switch" aria-checked="true"><span class="switch__track"></span></span></div>
+          <p class="meta">View once: they can open it one time, for 10 seconds. Screenshots can't be blocked on the web, so every copy carries their name.</p>
+          <div class="dialog__actions"><button class="button button--s button--quiet" type="button">Cancel</button><button class="button button--s button--primary" type="button">Send photo</button></div>
         </div>
       </div>
     </section>
 
     <section class="frame" data-shot="photo-sealed"><p class="frame__name">Photo / In the chat</p>
       <div class="frame__body">
-        <div class="closer-bar closer-bar--close"><p>{{i:check 16}} Close. Photos and voice notes are open.</p></div>
+        <div class="closer-bar closer-bar--close" role="group" aria-label="Getting closer"><p>You are close. Photos and voice notes are open.</p></div>
         <div class="thread">
-          <div class="message message--first"><button class="bubble--sealed" type="button">{{i:eye 24}}<b>Photo from amara</b><span class="meta">Tap to open. Once only.</span></button></div>
-          <div class="message message--mine message--first"><span class="bubble--opened">{{i:check 16}} Your photo was opened</span></div>
-          <div class="message message--mine"><div class="bubble bubble--voice"><button class="icon-button icon-button--ring" type="button" aria-label="Play voice note">{{i:play 16}}</button><span class="voice-wave" aria-hidden="true"><i style="height:30%"></i><i style="height:70%"></i><i style="height:45%"></i><i style="height:90%"></i><i style="height:60%"></i><i style="height:35%"></i><i style="height:75%"></i><i style="height:50%"></i><i style="height:25%"></i><i style="height:65%"></i></span><span class="meta">0:12</span></div><span class="stamp">Plays once</span></div>
+          <div class="marker">{{i:photo}}<span>You both chose to get closer. Photos are open.</span></div>
+          <div class="message message--first"><button class="once" type="button">{{i:eye}}<span><b>Photo, view once</b><small>Tap to open</small></span></button></div>
+          <div class="message message--mine message--first"><span class="once once--done">{{i:check}}<span><b>Photo, view once</b><small>Opened</small></span></span></div>
+          <div class="message message--first"><div class="voice"><button class="icon-button icon-button--ring" type="button" aria-label="Play voice note">{{i:play 16}}</button><span class="voice__mid"><span class="voice__bar"></span><small>Plays once</small></span><span class="meta">0:12</span></div><span class="stamp">00:04</span></div>
         </div>
-        <form class="composer"><button class="button button--s" type="button">Share</button><input class="input" placeholder="Message amara" aria-label="Message amara"><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form>
+        <form class="composer"><button class="button button--s" type="button">Share</button><input class="input" placeholder="Message..." aria-label="Message..."><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form>
       </div>
     </section>
 
     <section class="frame" data-shot="photo-open"><p class="frame__name">Photo / Open</p>
       <div class="frame__body">
         <div class="viewer">
-          <div class="viewer__top"><p class="text-strong">From amara <span class="meta">closes in 8 s</span></p><button class="icon-button icon-button--ring" type="button" aria-label="Close">{{i:close}}</button></div>
-          <div class="viewer__photo"><img src="media/sample-photo.svg" alt="Photo from amara"><div class="viewer__mark" aria-hidden="true"><span>silk_and_ash</span><span>silk_and_ash</span><span>silk_and_ash</span><span>silk_and_ash</span><span>silk_and_ash</span><span>silk_and_ash</span></div></div>
-          <p class="meta" style="text-align:center">Marked with your name. amara is told if a screenshot is likely.</p>
+          <div class="viewer__photo"><img src="media/sample-photo.svg" alt="Photo"><div class="viewer__mark" aria-hidden="true"><span>silk_and_ash</span><span>silk_and_ash</span><span>silk_and_ash</span><span>silk_and_ash</span><span>silk_and_ash</span><span>silk_and_ash</span></div></div>
+          <div class="viewer__foot"><small>Marked with your name</small><span class="viewer__count" aria-hidden="true">8</span><button class="button button--s button--quiet" type="button">Report photo</button><button class="button button--s" type="button">Close</button></div>
         </div>
       </div>
     </section>
 
-    <section class="frame" data-shot="voice-record"><p class="frame__name">Share / Voice note</p>
+    <section class="frame" data-shot="photo-kept"><p class="frame__name">Photo / Kept in the chat, Open once off</p>
+      <div class="frame__body">
+        <div class="thread">
+          <div class="message message--first"><button class="kept" type="button" aria-label="Photo. Hold to view"><img src="media/sample-photo.svg" alt=""><span class="kept__tag">Hold to view</span></button><span class="stamp">00:06</span></div>
+        </div>
+        <form class="composer"><button class="button button--s" type="button">Share</button><input class="input" placeholder="Message..." aria-label="Message..."><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="photo-held"><p class="frame__name">Photo / Kept, hold to view</p>
+      <div class="frame__body">
+        <div class="viewer">
+          <button class="hold" type="button">{{i:eye}} Press and hold to view</button>
+          <div class="viewer__foot"><small>Marked with your name</small><button class="button button--s button--quiet" type="button">Report photo</button><button class="button button--s" type="button">Close</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="voice-record"><p class="frame__name">Share / Voice note, after Stop</p>
       <div class="frame__body"><div class="frame__ghost" style="flex:1"></div>
-        <div class="sheet">
-          <span class="sheet__grab" aria-hidden="true"></span>
-          <div class="sheet__head"><h2 class="text-heading-m">Voice note to amara</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
-          <p class="rec"><span class="rec__dot" aria-hidden="true"></span><b>Recording 0:12</b><span class="meta">up to 60 s</span></p>
-          <button class="button button--primary button--wide" type="button">Stop and send</button>
-          <div class="sheet__quiet"><button class="button button--quiet" type="button">Cancel</button></div>
+        <div class="sheet" role="dialog" aria-label="Send to amara">
+          <p class="send-head"><b>Send to amara</b></p>
+          <p class="rec"><span class="rec__dot" aria-hidden="true"></span><b>0:12</b></p>
+          <p class="meta">Listen back before you send.</p>
+          <div class="audio" aria-label="Your voice note">{{i:play 16}}<i></i><span>0:12</span></div>
+          <div class="switch-row"><span class="switch-row__text"><span>Play once</span><span class="meta">They can play it one time.</span></span><span class="switch" role="switch" aria-checked="false"><span class="switch__track"></span></span></div>
+          <div class="dialog__actions"><button class="button button--s button--quiet" type="button">Cancel</button><button class="button button--s button--primary" type="button">Send voice note</button></div>
         </div>
       </div>
     </section>
 
     <section class="frame" data-shot="photo-screenshot"><p class="frame__name">Photo / Screenshot warning</p>
-      <div class="frame__body" style="justify-content:space-between">
-        <div class="banner" role="alert">{{i:alert}}<span>amara may have taken a screenshot of your photo. It carries her name.</span></div>
-        <div class="thread"><div class="message message--mine message--first"><span class="bubble--opened">{{i:check 16}} Your photo was opened</span></div></div>
-        <div class="sheet__quiet" style="padding:var(--space-16)"><button class="button" type="button">Leave</button><button class="button button--quiet" type="button">Report amara</button></div>
+      <div class="frame__body" style="justify-content:flex-start">
+        <div class="toast toast--bad" role="alert"><span>amara may have taken a screenshot of your photo</span></div>
+        <div class="thread" style="flex:1"><div class="message message--mine message--first"><span class="once once--done">{{i:check}}<span><b>Photo, view once</b><small>Opened</small></span></span></div></div>
+        <form class="composer"><button class="button button--s" type="button">Share</button><input class="input" placeholder="Message..." aria-label="Message..."><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form>
       </div>
     </section>
 

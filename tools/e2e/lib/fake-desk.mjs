@@ -1,9 +1,11 @@
-// A fake staff session for the desk. There is no staff account to test
-// with, and the suite may not make one, so /me and the socket's hello say
-// the person is staff, and every /admin/* request is answered here, in the
+// A fake staff session for the desk: /me and the socket's hello say the
+// person is staff, and every /admin/* request is answered here, in the
 // shapes the Go handlers send (user.Card, moderation.Report, moderation.Word,
 // moderation.Action, admin.Overview). The page's files still come from the
-// real server.
+// real server. It lets a test be a moderator or an admin and find reports,
+// words and log rows already there. Real staff sign-in is tested in
+// tests/13-staff.mjs, with the admin the suite's server makes each run
+// (SUITE_ADMIN in server.mjs).
 
 // onFakeDesk marks plan moves as walked against this fake, not the real
 // server, so the coverage table says so.
@@ -11,6 +13,11 @@ export const onFakeDesk = (ids) => ids.map((id) => `${id} (fake server)`);
 
 // deskMain is the desk's page area.
 export const deskMain = '.desk main';
+
+// deliverFakeFrame hands the page one frame as the server would send it,
+// through the fake socket (window.__desk.deliver). drift.mjs's deliverFrame
+// is the same for a page on the real server's socket.
+export const deliverFakeFrame = (page, frame) => page.evaluate((f) => window.__desk.deliver(JSON.stringify(f)), frame);
 
 const NOW = Math.floor(Date.now() / 1000);
 const iso = (s) => new Date(s * 1000).toISOString();

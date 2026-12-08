@@ -3,7 +3,7 @@
 // chat). Selectors live here, so a markup change is fixed in one place.
 
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { assert, seen, until } from './check.mjs';
+import { assert, seen, toastSeen, until } from './check.mjs';
 import { photoFile } from './images.mjs';
 import { NAME_HOLD_AFTER_MS } from './server.mjs';
 
@@ -257,8 +257,49 @@ export async function getCloser(a, b, aUser, bUser) {
   for (const page of [a.page, b.page]) await seen(page, '.closer-bar', { text: 'You are close' });
 }
 
+// sheetItem is the item labelled label in the open action sheet.
+export const sheetItem = (page, label) => page.locator('dialog[open] .sheet-item', { hasText: label });
+
+// openLeave opens the Leave sheet of the chat on screen.
+export async function openLeave(page) {
+  await page.locator('.convo-head button', { hasText: 'Leave' }).click();
+  await seen(page, 'dialog[open] .leave-sheet');
+}
+
 // dialogOpen is the open dialog (sheets are dialogs too).
 export const dialogOpen = (page, text) => seen(page, 'dialog[open]', text == null ? {} : { text });
+
+// ERROR_RED is --error in web/style.css, the red of every form refusal
+// (docs/design/form-states.md).
+const ERROR_RED = 'rgb(255, 107, 97)';
+
+// formErrorSeen waits until the form error box at selector says text, and
+// checks it is drawn as a refusal: red, with the alert icon, so it never
+// rests on colour alone. Every form but the enter card once drew it as
+// plain white text (finding F81). With exact, the box must say text and
+// nothing else, capital letter and full stop included: the server's
+// reasons come lower-case with no full stop (finding F85).
+export async function formErrorSeen(page, selector, text, { exact = false } = {}) {
+  const box = await seen(page, selector, { text: exact ? withoutFullStop(text) : text });
+  const look = await box.evaluate((el) => ({ color: getComputedStyle(el).color, icon: !!el.querySelector('svg'), said: el.textContent }));
+  assert(look.color === ERROR_RED && look.icon, `the error "${text}" is drawn ${look.color}${look.icon ? '' : ' with no alert icon'}; want ${ERROR_RED} with the icon`);
+  assert(!exact || look.said === text, `the error box says "${look.said}"; want "${text}"`);
+  return box;
+}
+
+// exactToastSeen waits for the toast with text's words, then checks it
+// says text exactly. toastSeen ignores case, and a server reason toasted
+// as it came is lower-case with no full stop (finding F85).
+export async function exactToastSeen(page, text) {
+  const toast = await toastSeen(page, withoutFullStop(text));
+  const said = await toast.textContent();
+  assert(said === text, `the toast says "${said}"; want "${text}"`);
+  return toast;
+}
+
+// withoutFullStop is text to wait for, so the wait also finds the words
+// shown without their full stop, and the exact check says what was shown.
+const withoutFullStop = (text) => text.replace(/\.$/, '');
 
 // createBot is a guest with a socket and no browser: a cheap other person
 // for a test that needs someone to knock, or to be knocked on. It keeps

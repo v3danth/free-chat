@@ -8,31 +8,32 @@
 //   {{i:name}}                      icon (only back, close, send and a few status marks)
 //   {{f:name}}                      face file path
 //   {{m:name size [square]}}        Mask
-//   {{pc:name action}}              Person card (knock|knocked|open|women|members|nobody)
+//   {{pc:name action}}              Person card (knock|open|women|men|members|nobody|gone)
 //   {{top:page}}                    Top bar (tonight|lounge|chats|none)
 //   {{tabs:page}}                   Tab bar (phone)
 //   {{reach:value}}                 Reach bar, closed (anyone|women|men|members|nobody)
-//   {{row:name|kind|preview|time|count|current}}  Chat row
+//   {{row:name|kind|preview|count|current}}  Chat row (kind: knock|unread|read|ended)
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
 const here = new URL('.', import.meta.url).pathname;
 const out = new URL('../', import.meta.url).pathname;
 const css = readFileSync(here + 'base.css', 'utf8');
 
-// Thin-stroke icons, 24 grid, 1.5px, currentColor. Buttons carry words; icons
-// appear alone only for back, close and send.
+// The app's own icons (web/core/dom.js): 24 grid, 1.8px stroke,
+// currentColor. Buttons carry words; icons appear alone only for back,
+// close and send.
 const ICONS = {
-  back: '<path d="M15 5l-7 7 7 7"/>',
+  back: '<path d="M15 6l-6 6 6 6"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
-  send: '<path d="M5 12h13M13 6l6 6-6 6"/>',
-  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/>',
-  alert: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.5M12 16.2v.1"/>',
-  wifi: '<path d="M3 9.5a13 13 0 0118 0M6.5 13a8 8 0 0111 0M10 16.5a3 3 0 014 0"/><path d="M4 4l16 16"/>',
-  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
-  moon: '<path d="M19 14.5A7.5 7.5 0 019.5 5a7.5 7.5 0 109.5 9.5z"/>',
-  play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+  send: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  check: '<path d="M5 12l4 4 10-10"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5h.01"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  play: '<path d="M8 5l11 7-11 7z"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  door: '<path d="M6 21V4h10v17M4 21h16M13 12h.01"/>',
+  photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/>',
 };
 const icon = (name, size = '') => `<svg class="icon ${size ? 'icon--' + size : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
@@ -65,17 +66,22 @@ const genderAge = (name) => { const [g, age] = PEOPLE[name]; return [GENDER_WORD
 const mask = (name, size = '40', shape = '') =>
   `<img class="mask mask--${size}${shape ? ' mask--square' : ''}" src="faces/${name}.svg" alt="" width="${size === 'fill' ? 160 : size}" height="${size === 'fill' ? 160 : size}">`;
 
+// ACTIONS are the card's one button as the app labels it (knockButton in
+// web/room/people.js): Knock, Open chat once a chat has started, or a
+// dashed button whose words say why not.
+const offButton = (words) => `<button class="button button--s button--off" type="button" aria-disabled="true">${words}</button>`;
 const ACTIONS = {
-  knock: (n) => `<button class="button button--s" type="button">Knock</button>`,
-  knocked: () => `<button class="button button--s button--done" type="button" aria-disabled="true">${icon('check', '16')} Knocked</button>`,
+  knock: () => `<button class="button button--s" type="button">Knock</button>`,
   open: () => `<button class="button button--s" type="button">Open chat</button>`,
-  women: () => `<button class="button button--s button--off" type="button" aria-disabled="true">Takes knocks from women</button>`,
-  men: () => `<button class="button button--s button--off" type="button" aria-disabled="true">Takes knocks from men</button>`,
-  members: () => `<button class="button button--s button--off" type="button" aria-disabled="true">Takes knocks from members</button>`,
+  women: () => offButton('Takes knocks from women'),
+  men: () => offButton('Takes knocks from men'),
+  members: () => offButton('Takes knocks from members'),
+  nobody: () => offButton('Not taking knocks'),
+  gone: () => offButton('Not here now'),
 };
 const personCard = (name, action = 'knock') => {
   const [, , about] = PEOPLE[name];
-  const off = !['knock', 'knocked', 'open'].includes(action);
+  const off = !['knock', 'open'].includes(action);
   return `<article class="person-card${off ? ' person-card--off' : ''}" aria-label="${name}">
   <button class="person-card__face" type="button" aria-label="See ${name}'s card">${mask(name, 'fill', 'square')}</button>
   <div><p class="person-card__name">${name}</p><p class="person-card__sub">${genderAge(name)}</p></div>
@@ -90,26 +96,30 @@ const navLink = ([key, label, href], page) =>
   `<a href="${href}"${key === page ? ' aria-current="page"' : ''}>${label}${key === 'chats' ? ` <span class="count" aria-label="${CHAT_COUNT} need you">${CHAT_COUNT}</span>` : ''}</a>`;
 const topBar = (page) => `<header class="top-bar">
   <div class="top-bar__left"><a class="brand" href="tonight.html">Drift<b>.</b></a>${page === 'none' ? '' : `<nav class="top-bar__nav desk-flex desk-only" aria-label="Main">${NAV.map((n) => navLink(n, page)).join('')}</nav>`}</div>
-  <div class="top-bar__right"><button class="button button--quiet me-button" type="button">${mask('silk_and_ash', '32')} Me</button></div>
+  <div class="top-bar__right"><button class="button me-button" type="button" aria-label="Me: silk_and_ash">${mask('silk_and_ash', '32')} silk_and_ash</button></div>
 </header>`;
 const tabBar = (page) => `<nav class="tab-bar phone-only" aria-label="Main">${NAV.map((n) => navLink(n, page)).join('')}</nav>`;
 
+// REACH is each setting as the one sentence on top of Tonight (REACH in
+// web/core/words.js).
 const REACH = {
-  anyone: ['Anyone can knock on you', 'You are on Tonight in London'],
-  women: ['Only women can knock on you', 'You are on Tonight in London'],
-  men: ['Only men can knock on you', 'You are on Tonight in London'],
-  members: ['Only members can knock on you', 'You are on Tonight in London'],
-  nobody: ['Nobody can knock on you', 'You are hidden from Tonight'],
+  anyone: 'Anyone can knock on you.',
+  women: 'Only women can knock on you.',
+  men: 'Only men can knock on you.',
+  members: 'Only members can knock on you.',
+  nobody: 'Nobody can knock on you. You are off Tonight.',
 };
 const reachBar = (value) => `<div class="reach-bar">
-  <p class="reach-bar__text"><b>${REACH[value][0]}</b><span>${REACH[value][1]}</span></p>
+  <p class="reach-bar__text">${REACH[value]}</p>
   <button class="button button--s" type="button">Change</button>
 </div>`;
 
-const ROW_KIND = { knock: 'knocked you', unread: '', read: '', waiting: 'waiting for reply', close: 'close', ended: 'left' };
-const chatRow = (name, kind, preview, time, count, current) => `<a class="chat-row chat-row--${kind}" href="chat.html"${current === 'current' ? ' aria-current="true"' : ''}>
-  ${mask(name, '48')}
-  <span class="chat-row__text"><span class="chat-row__top"><span class="chat-row__name">${name}</span>${ROW_KIND[kind] ? `<span class="chat-row__state">${ROW_KIND[kind]}</span>` : ''}<span class="chat-row__time">${time}</span></span>
+// chatRow is one row of Chats as the app draws it (convoItem in
+// web/room/chats.js): mask, name, one line and the red count. No state
+// word and no time.
+const chatRow = (name, kind, preview, count, current) => `<a class="chat-row chat-row--${kind}" href="chat.html"${current === 'current' ? ' aria-current="true"' : ''}>
+  ${mask(name, '44')}
+  <span class="chat-row__text"><span class="chat-row__name">${name}</span>
   <span class="chat-row__preview">${preview}</span></span>
   ${count ? `<span class="count">${count}</span>` : ''}
 </a>`;
@@ -141,7 +151,7 @@ const fill = (html) => html
 for (const file of readdirSync(here + 'pages')) {
   const src = readFileSync(here + 'pages/' + file, 'utf8');
   const [, title] = src.match(/^<!--\s*(.+?)\s*-->/);
-  const style = (src.match(/<style>([\s\S]*?)<\/style>/) || [, ''])[1];
+  const style = src.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
   const body = fill(src.replace(/^<!--.*?-->\n/, '').replace(/<style>[\s\S]*?<\/style>\n?/, ''));
   writeFileSync(out + file, `<!doctype html>
 <html lang="en">

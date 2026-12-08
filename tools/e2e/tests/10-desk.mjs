@@ -1,6 +1,7 @@
-// The control panel. There is no staff account to test with, so these run
-// against canned /admin/* answers (lib/fake-desk.mjs); the page itself is
-// the real one, served by the real server.
+// The control panel, against canned /admin/* answers (lib/fake-desk.mjs),
+// so each test starts as a moderator or an admin with known reports, words
+// and log rows; the page itself is the real one, served by the real server.
+// Real staff sign-in, against the real server, is in 13-staff.mjs.
 
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import { deskMain, installFakeDesk, onFakeDesk } from '../lib/fake-desk.mjs';

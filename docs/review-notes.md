@@ -4,6 +4,38 @@ A review of what Drift does today. Every item below was checked against
 the code, or seen in the running app; nothing here is a guess. Each says
 what is wrong, why it matters, and the fix.
 
+## Fixed (2026-12-08)
+
+Items keep their numbers from the lists below.
+
+52. **The Rooms sheet did not count a line that came while it was
+    open.** `openRooms` in `web/room/rooms.js` drew the rows once, when
+    the sheet opened. The browser test `rooms: the Rooms sheet switches,
+    leaves and joins a room` hit it once in a full run on 2026-12-07,
+    and again in the second nightly run on GitHub on 2026-12-08. Now a
+    line updates its row's count while the sheet is open, and the sheet
+    draws itself again when rooms open or close, when places or tags
+    change, and after a reconnect, keeping focus where it was. The test
+    opens the sheet before the line is sent, so the old code fails it
+    every time (finding F83).
+
+69. **An ended chat in the Chats list was too faint to read.** The whole
+    row was drawn at 55% opacity (`.convo-item.gone` in `web/style.css`).
+    So its grey line ("amara left. This chat ends when either of you
+    leaves.") came out rgb(79, 79, 79) on the black page, 2.55:1, and
+    2.43:1 when the chat was open. Its red unread count was 2.42:1. WCAG
+    AA needs 4.5:1, and the row is still a button that opens the chat.
+    Now only the face fades, to grey, as in the chat's header, and the
+    name turns grey (`--muted`), so the row still looks ended. Every text
+    in it is 4.5:1 or more: the name and the line 6.49:1 (5.91:1 when the
+    chat is open), the unread count 6.16:1. The new browser check
+    `readable` (tools/e2e/lib/check.mjs) works out the colour each text
+    is drawn in, with every opacity and background, and checks it. Two
+    tests run it on an ended row (finding F89, tests CHATS-10
+    `chats: two knocks head the list; a knocker who leaves` and
+    `chats: they leave, the chat ends and stays readable; they come
+    back`).
+
 ## Fixed (2026-12-07)
 
 Items keep their numbers from the lists below.
@@ -170,10 +202,11 @@ Items keep their numbers from the lists below.
     rejoin grace is 10 minutes. flows.md, README.md and figma-handoff.md
     in docs/design/tonight now say 10 minutes, and so do the mockup pages
     flows.html and states.html (rebuilt with `node build.mjs`). Their
-    .png pictures still show 45 seconds until someone runs
-    `node shot.mjs`; it was not run now, because it changes every picture
-    in the folder, not only these. SPEC.md gave 45 seconds as the default
-    of `REJOIN_GRACE` too; it now says 10 minutes.
+    .png pictures were shot again with `node shot.mjs` on 2026-12-08, and
+    they show 10 minutes too: flows and states at 375 and 1280 px, and
+    thumbs/away.png. SPEC.md gave 45 seconds as the default of
+    `REJOIN_GRACE` too; it now says 10 minutes, as the code does
+    (`internal/config/config.go`).
 
 41. **Letters a failed delete left behind arrived once the ban ended.**
     When deleting a banned person's letters failed, the ban still ran
@@ -436,7 +469,9 @@ Items keep their numbers from the lists below.
 
 30. **The Leave Drift sheet does not say what this browser forgets**
     (`leaveDriftHelp` in `web/core/words.js`). It says "Your chats end
-    for everyone. A guest card is gone for good." But Leave also removes
+    for everyone. A guest can't come back to this card, and Drift deletes
+    it later." (until F87 on 2026-12-08 it said the card was "gone for
+    good", which was not true). But Leave also removes
     past chats, nicknames, the blocked list and the letters a member
     received, which the server never sends again. Since item 12 it does
     so for every card kept in this browser, so someone who shares a
@@ -629,17 +664,6 @@ Items keep their numbers from the lists below.
     frame with `strconv.AppendUint` and a JSON string writer into a
     buffer the hub reuses, and test it against `encode` for every kind
     of text; measure with `BenchmarkRoomLineCalls`.
-
-52. **The Rooms sheet does not count a line that comes while it is
-    open** (`openRooms` in `web/room/rooms.js` draws the rows once). The
-    browser test `rooms: the Rooms sheet switches, leaves and joins a
-    room` races with it: it opens the sheet right after the other person
-    sends, without waiting for the line to arrive. It failed once in a
-    full run on 2026-12-07 ("never saw dialog[open] .room-row .room-new
-    with "1 new" (8000 ms)", step "a line in the tag room stays quiet and
-    is counted"), and passed in five runs on its own. Fix: redraw the
-    open sheet's counts when a line is kept (`keepLine`), and in the test
-    wait for the line to reach the page before opening the sheet.
 
 53. **The audit log calls an erased account's actions automatic**
     (`actorName` in `web/desk/desk.js`; `mod_actions.actor_id` is `ON
@@ -849,13 +873,93 @@ Items keep their numbers from the lists below.
     empty room's `emptySince` to now when it hands the room out, so the
     sweep waits.
 
+68. **The server still takes a "tomorrow" frame that no client sends**
+    (`promiseTomorrow` in `internal/chat/private.go`, `tomorrowCmd` in
+    `internal/chat/protocol.go`). The app's "Pick this up tomorrow" menu
+    item used to send `tomorrow`, and the server passes it on to the other
+    person in an open chat. The Tonight design cut it
+    (docs/design/tonight/README.md: "A browser-only promise; letters do
+    this for members"), and since commit f144bcc (2026-12-06) the app
+    neither sends `tomorrow` nor reads one: `handleFrame` in
+    `web/session/frames.js` ignores types it does not know, so a
+    `tomorrow` from any other client is dropped without a word. The bots
+    (`cmd/simulate`, `cmd/loadtest`, `cmd/spambot`) do not send it
+    either. Yet the server still accepts it and passes it on; SPEC.md
+    lists it both ways, and among what is refused while the other person
+    stepped away; and karma still has `PromiseKept` ("came back as
+    promised", `internal/karma/rules.go`), which nothing records
+    (docs/requirements.md, item 1). Four tests still send it
+    (`TestTomorrowIsPassedOnInAnOpenChat`,
+    `TestReconnectInGraceKeepsDoorsKnockAndLadder`,
+    `TestPeerCommandsAreRateLimited` and `FuzzParseCommand` in
+    internal/chat), and they pass. For the owner to choose: (a) drop it:
+    remove the command, its event, `PromiseKept`, its three mentions in
+    SPEC.md and the tests' use of it; or (b) bring it back: a way to send
+    it in a chat, and a line in the chat when one arrives. For karma to
+    count a kept promise, the server would also have to keep the promise
+    (who, to whom, when); today it keeps nothing.
+
+70. **A removed message still counts in "N new".** `forgetLine` in
+    `web/room/rooms.js` takes a removed line out of the rooms not on
+    screen, but does not lower `unseen`. So the Rooms sheet keeps saying
+    "1 new" for a line that is gone, also after it is opened again. The
+    review of F83 found it (a line to #cricket, then a `removed` frame
+    for it). Fix: when a removed line is one of the counted ones (the
+    newest `unseen` lines of that room), lower the count and redraw that
+    row's note with `showUnseen`.
+
+71. **The page does not undo a Leave or Join the server refuses.**
+    `leaveRoom` and `join` in `web/room/rooms.js` change `joined` before
+    the server answers. When the server refuses one (for example "slow
+    down" above 20 commands in 10 seconds), the page and the server
+    disagree: the sheet shows a room as joined that the server has left,
+    and a line sent there gets "join the room before sending to it". A
+    held Enter on Leave made this easy until the F83 fix; fast tapping
+    can still do it. Fix: send them with `sendForReply`
+    (`web/core/socket.js`) and put the room back when the answer is a
+    refusal.
+
+72. **Socket refusals show the server's words as they come.**
+    `web/session/frames.js` shows an `error` frame with `toast(f.error,
+    true)`, so a refusal reads in lower case with no full stop ("rooms
+    are text only; send photos in a private chat", "they only take knocks
+    from members"). F85 fixed the same for photos, voice notes and the
+    desk with `toastError`. Fix: pass the words through `asSentence`, and
+    check one refusal's exact words in a browser test (Playwright's
+    `hasText` ignores case; use `exactToastSeen`).
+
+73. **A photo that cannot be fetched says "Failed to fetch."**
+    `fetchImage` in `web/media/private-image.js` does not catch a network
+    failure, so the browser's own words reach the toast. `web/core/api.js`
+    says "Could not reach Drift. Check your internet connection and try
+    again." for the same case. Fix: catch it the same way.
+
+74. **The Blur faces help for GIFs is not in words.js.** `media.js` has
+    "GIFs can't be blurred" written in the code and picks it by file type.
+    For a GIF the server turns into a still photo, blur works, but the
+    help still says it cannot. Fix: move the words to `web/core/words.js`
+    and pick them by the upload's `animated`, as F86 does for the Open
+    once line.
+
+75. **The design boards have no moving-GIF case.** The send-sheet board
+    (docs/design/tonight, panels-photos) shows only a still photo, with
+    "every copy carries their name". Since F86 a moving GIF says it does
+    not carry their name, and the viewer says "Marked with your name"
+    only on a still photo someone else sent. Fix: add the GIF state to the
+    board when it is next redrawn.
+
 ## Checked and fine
 
 - The new `/admin/karma` endpoint is staff-only, and its ids are checked.
   Scores appear nowhere else.
 - Every new query uses placeholders; the desk builds the karma tag as
   text, so nothing from the server can run as script.
-- Text contrast passes everywhere (the dimmest text is 7.5:1 on the page).
+- Text colours pass WCAG AA (4.5:1) on the black page. The lowest are
+  the red accent, 6.2:1 (the dot in "Drift." and the black numbers on
+  the red unread badges), and the grey `--muted` (#8F8F8F), 6.5:1. The
+  7.5:1 first written here was the old grey on the old dark background
+  (#0E0F13), before the black look of 2026-12-06. One place drew text
+  fainter than its colour, an ended chat's row; that is fixed (item 69).
 - Every karma event was seen working live with bots; a guest and a member
   doing the same thing get the same score.
 - Every staff page and action needs a moderator or admin, nobody can act

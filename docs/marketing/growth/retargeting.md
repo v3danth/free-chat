@@ -15,8 +15,10 @@ Drift's privacy page promises no tracking scripts, so retargeting uses
   tonight, 9 pm." Asked for after a good first visit, never on arrival.
 - **Members' email** (members give an email; guests do not): a weekly "who's
   new in your city" or "your letters" note, easy to switch off.
-- **In-app promises**, already built: "pick this up tomorrow" and letters
-  bring people back by design.
+- **Letters**, already built: slow mail between members that arrives hours
+  later, so it brings people back by design. ("Pick this up tomorrow" was
+  cut with the Tonight design on 2026-12-06; review note 68 asks whether it
+  comes back.)
 - **Paid retargeting** on Meta or Snapchat only with consent-based audiences
   (people who agreed), never a hidden pixel that breaks the privacy promise.
 

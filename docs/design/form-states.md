@@ -29,6 +29,12 @@ stateDiagram-v2
 | refused | The server's reason, under the field it is about, or in a red box above the button | Fix and submit again |
 | done | The form closes, or the room opens | - |
 
+Outside the enter card, a form puts every refusal in the red box above
+its button, with the alert icon (`showFormError` in
+`web/ui/controls.js`). The desk's forms do the same. The design boards
+draw the box as `Card message/Variant=Error`
+([tonight/02-components.html](tonight/02-components.html)).
+
 A move nobody designed (for example "done" with no request out) is
 refused and reported, like every other machine (`web/core/machine.js`).
 
@@ -54,8 +60,9 @@ The card checks every field before it asks the server
 | Terms box not ticked | Tick the box to agree to the Terms of Service. |
 
 Server refusals go under the field they name (name, age, email,
-password). "invalid credentials" reads "Wrong email or password." Others
-(too many tries, server down, no network) show in the red box.
+password). "invalid credentials" reads "Wrong email or password." and
+shows in the red box, like the others (too many tries, server down, no
+network).
 
 ## Tests
 

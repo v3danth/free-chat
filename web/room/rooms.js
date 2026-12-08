@@ -6,7 +6,7 @@
 // opened, and leave the ones they do not want. The room on screen is
 // state.feed; the others keep their lines here and count what was missed.
 
-import { $, h, icon, toast } from '../core/dom.js';
+import { $, focusedKey, h, icon, refocus, toast } from '../core/dom.js';
 import { sheet } from '../ui/controls.js';
 import { send } from '../core/socket.js';
 import { FEED_KEEP, MAIN_ROOM, state } from '../core/state.js';
@@ -26,6 +26,12 @@ const joined = new Set();
 const feeds = new Map();
 // unseen counts lines that came to a joined room while another was shown.
 const unseen = new Map();
+// roomsSheet is the open Rooms sheet (its list, and how to draw it), or
+// null. A line or a room change that comes while it is open shows on it at
+// once: drawn only on opening, it missed a line that arrived a moment
+// later, and kept offering a room an admin had closed (F83 in
+// docs/test-plan.md).
+let roomsSheet = null;
 
 // allRooms is every room this person can pick: their own first (city,
 // country, tags), then the main room and admins' rooms.
@@ -51,6 +57,7 @@ export function enterRooms(f) {
   state.feed = [];
   if (!joined.has(state.roomId)) join(state.roomId);
   redrawRoomHead();
+  redrawRoomsSheet();
 }
 
 function join(id) {
@@ -92,6 +99,7 @@ export function keepLine(ev) {
   if (lines.length > FEED_KEEP) lines.shift();
   feeds.set(ev.room_id, lines);
   unseen.set(ev.room_id, (unseen.get(ev.room_id) || 0) + 1);
+  if (roomsSheet) showUnseen(roomsSheet.list, ev.room_id);
 }
 
 // forgetLine drops a removed message from the rooms not on screen.
@@ -118,12 +126,13 @@ function forgetRoomsGone() {
 export function followRooms(rooms) {
   const name = nameOf(state.roomId);
   state.rooms = rooms;
-  if (!forgetRoomsGone()) {
+  if (forgetRoomsGone()) {
+    showRoom(MAIN_ROOM);
+    toast(t('roomClosed', { name, main: nameOf(MAIN_ROOM) }), false, 'room-closed');
+  } else {
     redrawRoomHead();
-    return;
   }
-  showRoom(MAIN_ROOM);
-  toast(t('roomClosed', { name, main: nameOf(MAIN_ROOM) }), false, 'room-closed');
+  redrawRoomsSheet();
 }
 
 // followPlaces takes this person's new own rooms (the places frame):
@@ -136,6 +145,7 @@ export function followPlaces(places, tags) {
   own = [...places, ...tags];
   if (forgetRoomsGone()) showRoom(MAIN_ROOM);
   else redrawRoomHead();
+  redrawRoomsSheet();
 }
 
 // roomHead is the Lounge's title: which public room this is. It is also
@@ -165,6 +175,7 @@ function leaveRoom(id) {
 function openRooms() {
   countTap('rooms_open');
   const draw = () => {
+    const focus = focusedKey(list);
     // The main room first: it is the one everyone shares.
     const rooms = [...state.rooms.filter((r) => r.id === MAIN_ROOM), ...own, ...state.rooms.filter((r) => r.id !== MAIN_ROOM)];
     const mine = rooms.filter((r) => joined.has(r.id));
@@ -173,19 +184,25 @@ function openRooms() {
       h('h4', { class: 'rooms-title' }, t('roomsIn')),
       ...mine.map((r) => roomRow(r, true)),
       ...(others.length ? [h('h4', { class: 'rooms-title' }, t('roomsMore')), ...others.map((r) => roomRow(r, false))] : []));
+    if (focus) keepFocus(list, focus);
   };
   const roomRow = (room, isIn) => {
     const n = unseen.get(room.id) || 0;
     const here = room.id === state.roomId;
     return h('div', { class: `room-row${here ? ' here' : ''}`, 'data-room': room.id },
       h('button', {
-        class: 'room-open', type: 'button', 'aria-current': here ? 'true' : null,
+        class: 'room-open', type: 'button', 'aria-current': here ? 'true' : null, 'data-key': `open-room-${room.id}`,
         onclick: () => { d.close(); showRoom(room.id); },
       },
       h('span', { class: 'room-label' }, roomLabel(room)),
-      here ? h('small', {}, t('roomHere')) : n ? h('small', { class: 'room-new' }, t('roomNew', { n })) : null),
+      here ? h('small', {}, t('roomHere')) : n ? unseenNote(n) : null),
       room.id === MAIN_ROOM ? null : h('button', {
-        class: 'btn sm', type: 'button', 'data-key': `${isIn ? 'leave' : 'join'}-room-${room.id}`,
+        // One key for Leave and Join: focus stays on this room's button
+        // when a press moves the row to the other list.
+        class: 'btn sm', type: 'button', 'data-key': `leave-join-room-${room.id}`,
+        // A held Enter repeats, and focus stays here: each repeat would
+        // turn the room over again and send one more leave or join.
+        onkeydown: (e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); },
         onclick: () => {
           if (isIn) leaveRoom(room.id);
           else join(room.id);
@@ -196,8 +213,42 @@ function openRooms() {
   };
   const list = h('div', { class: 'rooms-list' });
   const d = sheet(h('div', { class: 'dlg rooms-sheet' }, h('h3', {}, t('rooms')), h('p', { class: 'fine' }, t('roomsHelp')), list));
+  roomsSheet = { list, draw };
+  d.addEventListener('close', () => { if (roomsSheet?.list === list) roomsSheet = null; });
   draw();
 }
+
+// keepFocus gives focus back to the control with key after the sheet's
+// list was drawn again. When that control's room is gone (closed, or no
+// longer the person's own), focus goes to the room on screen instead of
+// falling out of the sheet. Either way it is scrolled into view: Leave and
+// Join move a row to the other list, and a long list scrolls.
+function keepFocus(list, key) {
+  refocus(list, key);
+  if (!list.contains(document.activeElement)) list.querySelector('.room-row.here .room-open')?.focus({ preventScroll: true });
+  if (list.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: 'nearest' });
+}
+
+// unseenNote is a row's count of the lines its room had while not shown.
+const unseenNote = (n) => h('small', { class: 'room-new' }, t('roomNew', { n }));
+
+// showUnseen puts room id's count on its row of the open sheet in place.
+// Only that row changes: drawing the whole list for every line would build
+// every row again and give focus to a new node each time, which a screen
+// reader announces again.
+function showUnseen(list, id) {
+  const open = list.querySelector(`[data-room="${CSS.escape(String(id))}"] .room-open`);
+  if (!open) return;
+  const note = unseenNote(unseen.get(id));
+  const old = open.querySelector('.room-new');
+  if (old) old.replaceWith(note);
+  else open.append(note);
+}
+
+// redrawRoomsSheet draws the open Rooms sheet again after its rooms
+// changed under it: one opened or closed, the person's places or tags, or
+// a reconnect.
+const redrawRoomsSheet = () => roomsSheet?.draw();
 
 // roomLabel is a room's name as the sheet shows it: the main room by its
 // Lounge name, places as "London lounge", tags and admin rooms as named.

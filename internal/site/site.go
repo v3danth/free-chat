@@ -1,7 +1,9 @@
 // Package site serves Drift's public pages for people and search engines:
 // landing pages for what people actually search for, the terms of use, the
 // privacy policy, robots.txt and sitemap.xml. Pages are rendered once at
-// startup from the tables in pages.go and legal.go.
+// startup from the tables in pages.go and legal.go. The one exception is
+// the face maker (FacesPage): the sitemap lists /faces, but the page is
+// web/faces.html, sent from disk as it is.
 //
 // No page is generated per search query: thin pages made for searches are
 // what Google calls doorway pages, and they can get a whole site removed.
@@ -14,6 +16,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -247,6 +250,14 @@ func Sitemap(base string, pages []Page) string {
 	url("/faces", "")
 	b.WriteString("</urlset>\n")
 	return b.String()
+}
+
+// FacesPage serves the face maker, faces.html in the web client at
+// webRoot. It lives beside the sitemap that lists /faces, so the server
+// and the test of every listed page run the same handler.
+func FacesPage(webRoot string) http.HandlerFunc {
+	page := filepath.Join(webRoot, "faces.html")
+	return func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, page) }
 }
 
 // newestUpdate is the latest Updated date in pages. Dates are YYYY-MM-DD,

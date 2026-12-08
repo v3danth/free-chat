@@ -109,8 +109,9 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 	if !fanned {
 		go c.writePump()
 	}
-	// On Linux the shared sender's sockets are read from one epoll loop
-	// (docs/perf/design-epoll-reads.md); elsewhere each has a reader.
+	// With EPOLL_READS on (Linux only, off by default), the shared sender's
+	// sockets are read from one epoll loop (docs/perf/design-epoll-reads.md);
+	// otherwise each socket has a reader goroutine.
 	if fanned && h.hub.reader != nil && h.hub.reader.Add(c.fan, epollClient{h: h.hub, c: c}) == nil {
 		return
 	}

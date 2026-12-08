@@ -5,7 +5,10 @@
 
 import { api } from '../core/api.js';
 import { blockedList } from './blocks.js';
-import { closeButton, createFormMachine, dialog, labelledSwitch, sheet, switchRow, tagEditor } from './controls.js';
+import {
+  clearFormError, closeButton, createFormMachine, dialog, labelledSwitch, sheet, showFormError, showFormFailure, switchRow, tagEditor,
+  toastError,
+} from './controls.js';
 import { h, toast } from '../core/dom.js';
 import { filePicker } from '../media/media.js';
 import { avatar, pictureStyle } from './person.js';
@@ -63,8 +66,10 @@ function openSounds() {
     'vibrate' in navigator ? switchRow(t('vibrate'), null, s.vibrate, (vibrate) => setSoundSettings({ vibrate })) : null);
 }
 
-// openLeaveDrift asks once: leaving ends every chat and, for a guest, the
-// card itself.
+// openLeaveDrift asks once, and says what leaving means. Leave only signs
+// out (POST /auth/logout): a guest has no password, so the card cannot be
+// opened again, and the janitor deletes it DATA_RETENTION after the last
+// visit. The page does not know that time, so the words name none.
 function openLeaveDrift() {
   const d = sheet(h('div', { class: 'dlg' },
     h('h3', {}, t('leaveDrift')),
@@ -81,13 +86,13 @@ const savedSettings = (me) => ({ hide_gender: !!me.hide_gender, hide_city: !!me.
 // failed save puts it back to what the server has and says why.
 function saveSwitch(key, box, err) {
   return async () => {
-    err.textContent = '';
+    clearFormError(err);
     try {
       state.me = await api('PATCH', '/me', { [key]: box.checked });
       toast(t('saved'), false, 'setting');
     } catch (ex) {
       box.checked = savedSettings(state.me)[key];
-      err.textContent = t('settingFailed', { why: asSentence(ex.message) });
+      showFormError(err, t('settingFailed', { why: asSentence(ex.message) }));
     }
   };
 }
@@ -108,11 +113,12 @@ function openEditCard() {
   const preview = h('div', { class: 'sheet-photo', style: { height: '180px', ...pictureStyle(me) } });
   const about = h('input', { class: 'input', maxlength: 140, value: me.about || '', placeholder: t('aboutPh') });
   const photoIn = filePicker('edit-photo', (up) => {
+    clearFormError(err); // the refusal of an earlier file no longer holds
     photoId = up.id;
     // Photos need the session token, which a CSS url() cannot send.
     photos.get(up.url).then((src) => { preview.style.backgroundImage = `url("${src}")`; },
-      () => { err.textContent = t('photoFailed'); });
-  }, (msg) => { err.textContent = msg; });
+      () => { showFormError(err, t('photoFailed')); });
+  }, (ex) => { showFormFailure(err, ex); });
   const d = dialog(h('form', {
     class: 'dlg',
     onsubmit: async (e) => {
@@ -125,7 +131,7 @@ function openEditCard() {
         d.close();
         toast(t('saved'));
         renderSignedIn();
-      } catch (ex) { err.textContent = ex.message; }
+      } catch (ex) { showFormFailure(err, ex); }
     },
   },
     h('h3', {}, t('myCard')),
@@ -157,13 +163,13 @@ function credentialForm(title, help, fields, submitLabel, onSubmit, danger = fal
     onsubmit: async (e) => {
       e.preventDefault();
       if (!machine.send('send')) return;
-      err.textContent = '';
+      clearFormError(err);
       try {
         await onSubmit();
         machine.send('done');
         d.close();
       } catch (ex) {
-        err.textContent = asSentence(ex.message);
+        showFormFailure(err, ex);
         machine.send('refused');
       }
     },
@@ -228,7 +234,7 @@ async function openTwoStep() {
     if (on) { panel(t('twoStep'), h('p', { class: 'fine' }, t('twoStepOn'))); return; }
     setup = await api('POST', '/staff/two-step/start');
   } catch (ex) {
-    toast(asSentence(ex.message), true);
+    toastError(ex);
     return;
   }
   const code = field(t('twoStepCode'), { name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 7 });

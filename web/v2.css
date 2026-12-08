@@ -39,8 +39,9 @@
   --rose: #B3B3B3;
   --peach: #B3B3B3;
   --radius: 12px;
-  /* The one accent: 5.6:1 on black, and black text on it is 3.8:1, so it
-     carries bold numbers only, never body text. */
+  /* The one accent (see the top of this file). It is 6.2:1 on black, for
+     the brand dot and the rule beside a line that mentions you. Unread
+     counts are black on it, also 6.2:1; white on it would be only 3.4:1. */
   --accent: #FF453A;
   --r-pill: 999px;
 }
@@ -87,7 +88,6 @@ a.btn, a.btn:hover { text-decoration: none; }
 }
 .tag-chip { background: transparent; border: 1px solid var(--line-2); color: var(--text); }
 .tag-chip button:hover { background: var(--hover); }
-.error-text { color: var(--text); }
 
 /* ---------- Top bar ---------- */
 .live-dot::before { content: none; }
@@ -288,8 +288,6 @@ dialog { border-radius: 20px; }
 .hero { position: static; padding-top: 0; }
 .make-card { padding: 18px 24px; gap: 10px; border-radius: 20px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .make-card > * { grid-column: 1 / -1; }
-/* Location and About are short and optional: side by side. */
-.make-card > .field:has(input[name="location"]), .make-card > .field:has(input[name="about"]) { grid-column: auto; }
 .make-card h2 { font-size: 22px; }
 .make-card .fine { font-size: 13px; }
 .make-card .field { gap: 4px; }

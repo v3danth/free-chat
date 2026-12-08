@@ -7,12 +7,14 @@ import { IMAGE_TYPES, uploadPhoto } from '../core/api.js';
 import { BlurUnavailable, blurByHand, blurInBrowser, warmBlur } from './blur.js';
 import { fetchImage, paintBlob } from './private-image.js';
 import { state } from '../core/state.js';
-import { closeButton, closeIconButton, labelledSwitch, sheet } from '../ui/controls.js';
-import { h, toast } from '../core/dom.js';
+import {
+  clearFormError, closeButton, closeIconButton, labelledSwitch, sheet, showFormFailure, toastError,
+} from '../ui/controls.js';
+import { h } from '../core/dom.js';
 import { SEND_PREFS_KEY } from '../core/keys.js';
 import { blockSaving, wipe } from './private-image.js';
 import { readJSON, writeJSON } from '../core/store.js';
-import { t } from '../core/words.js';
+import { onceHelpText, t } from '../core/words.js';
 import { canRecord, recordVoice } from './voice.js';
 import { countTap } from '../core/events.js';
 
@@ -68,17 +70,24 @@ async function blurredCopy(upload, whole) {
 // preview shows exactly what will be sent.
 // Blur fails closed: if it cannot run, the switch turns off and says so.
 // Open once is on by default: the sender chooses to let a photo stay.
+// status says what the sheet is doing; a refusal goes in the red box
+// above the buttons, as in every form (showFormError).
 function openSendSheet(file, title, deliver) {
   const prefs = { blur: false, once: true, ...readJSON(SEND_PREFS_KEY) };
   const gif = file.type === 'image/gif';
+  // moving: a moving GIF carries no name. A GIF of one frame, or one too
+  // big to keep moving, arrives as a still photo, so the upload decides.
+  let moving = gif;
   let upload = null; // the original on the server, once uploaded
   let current = null; // what Send sends: the original or a blurred copy
   let seq = 0; // a newer blur request wins over a slower older one
   const canvas = h('canvas', { class: 'send-preview', role: 'img', 'aria-label': t('sendPhotoBtn') });
   blockSaving(canvas);
   const status = h('p', { class: 'send-status', role: 'status' });
+  const err = h('div', { class: 'error-text', role: 'alert' });
   const wholeBtn = h('button', { class: 'btn sm', type: 'button', hidden: true, onclick: () => blur(true) }, t('blurWhole'));
-  const pen = penTool(canvas, () => current, (v, words) => show(v, words, false), (on) => { sendBtn.disabled = on || !upload; }, () => upload);
+  const pen = penTool(canvas, () => current, (v, words) => show(v, words, false), (on) => { sendBtn.disabled = on || !upload; }, () => upload,
+    (ex) => showFormFailure(err, ex));
   const sendBtn = h('button', { class: 'btn primary', type: 'button', disabled: true, onclick: () => { d.close(); deliver(current, { once: onceBox.checked }); } }, t('sendPhotoBtn'));
   const savePrefs = () => writeJSON(SEND_PREFS_KEY, { blur: blurBox.checked, once: onceBox.checked });
   const blurBox = h('input', {
@@ -86,7 +95,7 @@ function openSendSheet(file, title, deliver) {
     onchange: () => { savePrefs(); if (blurBox.checked) blur(false); else show(upload, ''); },
   });
   const onceHelp = h('p', { class: 'fine' });
-  const sayOnce = () => { onceHelp.textContent = onceBox.checked ? t('onceHelp') : t('keepHelp'); };
+  const sayOnce = () => { onceHelp.textContent = onceHelpText(onceBox.checked, moving); };
   const onceBox = h('input', {
     type: 'checkbox', role: 'switch', class: 'switch', checked: prefs.once !== false,
     onchange: () => { savePrefs(); sayOnce(); },
@@ -104,18 +113,22 @@ function openSendSheet(file, title, deliver) {
     status.textContent = words;
     status.classList.add('working');
   };
+  // show puts v on the sheet as what Send sends. Anything refused before
+  // it is old news, so the red box empties.
   const show = (v, words, offerWhole = false) => {
     current = v;
     status.textContent = words;
     status.classList.remove('working');
+    clearFormError(err);
     wholeBtn.hidden = !offerWhole;
     sendBtn.disabled = false;
-    blobOf(v).then((b) => paintBlob(canvas, b, PREVIEW_MAX_SIDE)).catch((ex) => { status.textContent = ex.message; });
+    blobOf(v).then((b) => paintBlob(canvas, b, PREVIEW_MAX_SIDE)).catch((ex) => showFormFailure(err, ex));
   };
   const blur = async (whole) => {
     const mine = ++seq;
     sendBtn.disabled = true;
     wholeBtn.hidden = true;
+    clearFormError(err);
     working(t('findingFaces'));
     try {
       const v = await blurredCopy(upload, whole);
@@ -127,7 +140,8 @@ function openSendSheet(file, title, deliver) {
     } catch (ex) {
       if (mine !== seq) return;
       blurBox.checked = false;
-      show(upload, ex.message);
+      show(upload, '');
+      showFormFailure(err, ex);
     }
   };
 
@@ -139,6 +153,7 @@ function openSendSheet(file, title, deliver) {
     labelledSwitch(t('blurFaces'), gif ? 'GIFs can\'t be blurred' : '', blurBox),
     labelledSwitch(t('openOnce'), '', onceBox),
     onceHelp,
+    err,
     h('div', { class: 'actions' }, closeButton('btn ghost', t('cancel')), sendBtn)));
   d.addEventListener('close', () => { wipe(canvas); blobs.clear(); });
 
@@ -149,15 +164,17 @@ function openSendSheet(file, title, deliver) {
     if (!d.open) return; // closed while uploading
     upload = m;
     blobs.set(m.url, file);
-    blurBox.disabled = Boolean(m.animated);
-    pen.button.hidden = Boolean(m.animated);
-    if (blurBox.checked && !m.animated) blur(false);
+    moving = Boolean(m.animated);
+    sayOnce();
+    blurBox.disabled = moving;
+    pen.button.hidden = moving;
+    if (blurBox.checked && !moving) blur(false);
     else show(m, '');
   }).catch((ex) => {
     // As before the sheet opened early: a refused upload closes it and
     // says why, so nothing half-done can be sent.
     d.close();
-    toast(ex.message, true);
+    toastError(ex);
   });
 }
 
@@ -167,8 +184,9 @@ function openSendSheet(file, title, deliver) {
 // the real blur runs once, on Done, never per move. Pointer events cover
 // touch, pen and mouse; touch-action: none (style.css) stops the page
 // scrolling under the finger. The canvas is measured once per stroke, not
-// per move, so painting causes no layout.
-function penTool(canvas, getCurrent, onDone, onBusy, getUpload) {
+// per move, so painting causes no layout. onFail gets the error when the
+// copy cannot be made or stored, for the sheet to say why.
+function penTool(canvas, getCurrent, onDone, onBusy, getUpload, onFail) {
   let strokes = [];
   let stroke = null;
   let box = null; // the canvas on screen, measured when a stroke starts
@@ -230,8 +248,8 @@ function penTool(canvas, getCurrent, onDone, onBusy, getUpload) {
       onDone(v, t('penDone'));
     } catch (ex) {
       stop();
+      onFail(ex);
       await redraw();
-      toast(ex.message, true);
     } finally {
       doneBtn.disabled = false;
     }
@@ -291,8 +309,9 @@ function photoInput(id, onFile) {
   });
 }
 
-// filePicker is a hidden file input that uploads what is chosen.
-export function filePicker(id, onUploaded, onError = (msg) => toast(msg, true)) {
+// filePicker is a hidden file input that uploads what is chosen. onError
+// gets the error of a refused upload.
+export function filePicker(id, onUploaded, onError = toastError) {
   return h('input', {
     type: 'file', accept: IMAGE_TYPES, class: 'sr', id,
     onchange: async (e) => {
@@ -300,7 +319,7 @@ export function filePicker(id, onUploaded, onError = (msg) => toast(msg, true)) 
       e.target.value = '';
       if (!file) return;
       countTap('photo_pick');
-      try { onUploaded(await uploadPhoto(file)); } catch (ex) { onError(ex.message); }
+      try { onUploaded(await uploadPhoto(file)); } catch (ex) { onError(ex); }
     },
   });
 }

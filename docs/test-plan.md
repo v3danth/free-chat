@@ -17,8 +17,11 @@ prints which ids passed, failed or are not covered yet.
 ## Constraints
 
 - Tests run against a real server and a real database wherever they can.
-  Fakes are used only where a real path needs something we may not make in
-  a test, like a staff account.
+  A fake is used only where a test needs a set starting point, like a desk
+  that already holds known reports, banned words and log rows
+  (`tools/e2e/lib/fake-desk.mjs`). The suite's server makes a fresh admin
+  each run, so staff sign-in is tested against the real server
+  (`tools/e2e/tests/13-staff.mjs`).
 - A test checks the page (the DOM), not screenshots.
 - Any console error or page error fails the test. A refused state machine
   move logs a console error, so it fails the test too.
@@ -46,10 +49,10 @@ All findings are listed together at the end.
 | 3 | CHAT | web/core/state.js | code | 7 | 20 |
 | 4 | LADDER | web/core/state.js | code | 4 | 10 |
 | 5 | ONCE | web/media/private-image.js | code | 4 | 8 |
-| 6 | ENTRY | web/session/enter.js, app.js | doc only | 5 | 38 |
+| 6 | ENTRY | web/session/enter.js, app.js | doc only | 5 | 39 |
 | 7 | COMPOSER | web/room/shell.js | doc only | 3 | 14 |
 | 8 | FEED | web/room/feed.js | doc only | 2 | 9 |
-| 9 | MENTION | web/ui/mentions.js, web/core/roompeople.js | doc only | 2 | 20 |
+| 9 | MENTION | web/ui/mentions.js, web/core/roompeople.js | doc only | 2 | 21 |
 | 10 | UPLOAD | web/media/media.js | doc only | 5 | 18 |
 | 11 | SHARE | web/media/media.js | doc only | 3 | 6 |
 | 12 | PHOTO | web/media/shots.js | doc only | 6 | 16 |
@@ -69,10 +72,10 @@ All findings are listed together at the end.
 | 26 | DESK | web/desk/desk.js, overview.js | doc only | 5 | 51 |
 | 27 | PUBLIC | internal/site, web/faces.* | doc only | 2 | 14 |
 | 28 | PHONE | web/room/layout.js | doc only | 3 | 14 |
-| 29 | ROOM | web/room/rooms.js | doc only | 2 | 15 |
+| 29 | ROOM | web/room/rooms.js | doc only | 2 | 17 |
 | 30 | VOICE | web/media/voice.js | doc only | 5 | 8 |
 
-30 machines, 449 moves. Each move has an id below. The PROMISE and NOTE
+30 machines, 452 moves. Each move has an id below. The PROMISE and NOTE
 machines, the knock tray and the chat menu were cut with the Tonight design
 (docs/design/tonight/README.md); REACH and ACCOUNT are new. The GIF picker
 was cut from chats too; SHARE (Photo, Voice note) took its place.
@@ -298,8 +301,8 @@ A view-once photo, recipient side. The table is `ONCE` in
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
 | ONCE-1 | sealed | open | opening | tap the bubble |
-| ONCE-3 | opening | shown | open | the server gave the photo |
-| ONCE-4 | opening | gone | spent | 410 already opened, or removed |
+| ONCE-3 | opening | shown | open | the server gave the photo; the viewer says "Marked with your name", but not on a moving GIF, which carries no name (F86) |
+| ONCE-4 | opening | gone | spent | 410 already opened, or removed; the toast is the server's words as a sentence: "Already opened. View-once photos and play-once voice notes open one time." (F85) |
 | ONCE-5 | opening | failed | sealed | no answer; nothing was claimed |
 | ONCE-6 | open | close | spent | Close |
 | ONCE-7 | open | expose | spent | focus lost, tab hidden, screenshot keys, print |
@@ -372,6 +375,7 @@ docs/design/form-states.md) and shows it as `data-state`.
 | ENTRY-36 | Sign in tab | right password for an account its owner deleted | failed | a grey note, not a red error: "You deleted this account on <date>." with Keep my account; nothing comes back until it is pressed. With `DELETED_ACCOUNT_DAYS` set the note goes on: "It is erased for good on <date>." A wrong password still says only "Wrong email or password." |
 | ENTRY-37 | deleted-account note | Keep my account | room | signs in again and asks to keep it (`restore`); the account is back with its name, card and settings; the audit log says "Brought account back" |
 | ENTRY-38 | deleted-account note, staff with two-step on | Keep my account | code asked | the code just used is emptied (each code works once) and the note asks for the next one; signing in with it brings the account back, and back onto the staff list |
+| ENTRY-39 | guest tab | read the line under the tabs | editing | "No email needed. If you stop visiting, your card is deleted." It names no time, as `DATA_RETENTION` can be as short as an hour; the privacy page gives it. It once said "Your card is gone when you leave", but Leave Drift only signs the device out, and the server deletes a guest card that long after the last visit (finding F80) |
 
 ```mermaid
 stateDiagram-v2
@@ -504,22 +508,22 @@ in a private chat is view once.
 | --- | --- | --- | --- | --- |
 | UPLOAD-1 | idle | pick a file | uploading | |
 | UPLOAD-2 | uploading | 201 | preview | the send sheet shows the photo |
-| UPLOAD-3 | uploading | 415 not an image | idle | toast, server words |
-| UPLOAD-4 | uploading | 413, 403, 429 | idle | toast, server words |
+| UPLOAD-3 | uploading | 415 not an image | idle | toast, the server's words as a sentence (F85) |
+| UPLOAD-4 | uploading | 413, 403, 429 | idle | toast, the server's words as a sentence (F85) |
 | UPLOAD-5 | uploading | 5xx or network | idle | toast, plain words |
 | UPLOAD-6 | preview | Send photo | idle | frame sent, view once |
 | UPLOAD-7 | preview | Cancel, x or outside | idle | nothing sent |
 | UPLOAD-8 | preview | Blur faces on | blurring | |
 | UPLOAD-9 | blurring | the detector is done (in the browser) | blurred | "n faces blurred", or "No faces found." |
-| UPLOAD-10 | blurring | the browser cannot run the detector, or it fails | preview | switch turns off, says why |
+| UPLOAD-10 | blurring | the browser cannot run the detector, or it fails | preview | switch turns off; the sheet's red box says why (F88) |
 | UPLOAD-11 | blurred | Blur the whole photo | blurring | |
 | UPLOAD-12 | blurred | Blur faces off | preview | the original again |
-| UPLOAD-13 | preview | look at the sheet | preview | an Open once switch, on by default (the choice is remembered); on, the line says it opens once for 10 seconds; off, that it stays blurred in the chat and shows while held |
+| UPLOAD-13 | preview | look at the sheet | preview | an Open once switch, on by default (the choice is remembered); on, the line says it opens once for 10 seconds; off, that it stays blurred in the chat and shows while held. Then, for a still photo, that every copy carries their name; for a moving GIF, that it does not (F86) |
 | UPLOAD-14 | preview (GIF) | Blur faces | preview | the switch is disabled |
 | UPLOAD-15 | uploading | an iPhone HEIC photo | idle | toast: "HEIC photos are not supported yet. Choose a JPEG or PNG." |
 | UPLOAD-16 | preview | the send sheet opens, then Blur faces | blurring | the detector loads and runs in a worker (/blur-worker.js): the page keeps drawing frames (a 12 MP photo froze it 83 ms on a laptop, 2-3 s on an iPhone 12); the status pulses; turning blur off or on again redraws from memory, no download |
 | UPLOAD-17 | idle | pick a photo | uploading | the sheet opens at once with the photo drawn from the file and a pulsing "Uploading..."; Send waits; the photo is shrunk to 1280 px on the phone first (a 3-5 MB camera photo uploads as a few hundred KB); a refused upload closes the sheet with the server's words |
-| UPLOAD-18 | preview | Blur by hand, paint, Done | blurred | the photo blurs only where painted (a pixel far from the stroke is unchanged), on top of any face blur; the copy is stored; Send waits while painting; Undo stroke and Cancel |
+| UPLOAD-18 | preview | Blur by hand, paint, Done | blurred | the photo blurs only where painted (a pixel far from the stroke is unchanged), on top of any face blur; the copy is stored; Send waits while painting; Undo stroke and Cancel. A refused copy says why in the sheet's red box, not in a toast hidden under the sheet (F88) |
 
 ```mermaid
 stateDiagram-v2
@@ -565,10 +569,10 @@ it veiled until tapped, so that code stays, untested here.)
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| PHOTO-3 | mine | tap | viewer | never veiled |
+| PHOTO-3 | mine | tap | viewer | never veiled; no "Marked with your name", as the server sends the owner the photo as it is (F86) |
 | PHOTO-4 | viewer | Close | closed | the canvas is wiped |
 | PHOTO-5 | viewer | Report | report sheet | reports the message |
-| PHOTO-6 | viewer | load fails | closed | toast |
+| PHOTO-6 | viewer | load fails | closed | toast, the server's words as a sentence ("Image not found.", F85) |
 | PHOTO-7 | thumbnail | load fails | broken | a placeholder |
 | PHOTO-8 | held | tap | viewer (hold) | a private photo that is not view once (only a raw frame sends one now) |
 | PHOTO-9 | viewer (hold) | press | shown | |
@@ -801,8 +805,8 @@ Drift.
 | ACCOUNT-3 | member | Change password | member | a new login; the socket reconnects; the old token stops working |
 | ACCOUNT-4 | change password | wrong current password | open | "your current password is not right" |
 | ACCOUNT-5 | member | Delete my account, wrong name | open | "type your name exactly..." |
-| ACCOUNT-6 | member | Delete my account, the name typed | enter | the sheet first says the account is switched off at once, that its photos, voice notes and letters are deleted but a photo or voice note a report still needs is kept, hidden, for the moderators, that signing in with the email and password brings it back, and that a forgotten password means it cannot come back; then "Your account is switched off. Sign in with your email and password to bring it back." and the browser forgets it. With `DELETED_ACCOUNT_DAYS` set, both also name the days (ACCOUNT-12). A guest has no Delete: Leave Drift ends a guest card |
-| ACCOUNT-7 | open | Leave Drift | asking | one question: Cancel or Leave Drift |
+| ACCOUNT-6 | member | Delete my account, the name typed | enter | the sheet first says the account is switched off at once, that its photos, voice notes and letters are deleted but a photo or voice note a report still needs is kept, hidden, for the moderators, that signing in with the email and password brings it back, and that a forgotten password means it cannot come back; then "Your account is switched off. Sign in with your email and password to bring it back." and the browser forgets it. With `DELETED_ACCOUNT_DAYS` set, both also name the days (ACCOUNT-12). A guest has no Delete: after Leave Drift a guest cannot come back to the card, and the server deletes it `DATA_RETENTION` after the last visit |
+| ACCOUNT-7 | open | Leave Drift | asking | one question: Cancel or Leave Drift. It says "Your chats end for everyone. A guest can't come back to this card, and Drift deletes it later." (F87) |
 | ACCOUNT-8 | asking | Cancel | room | nothing changes |
 | ACCOUNT-9 | Save my card open, a slow device | tap the password box before the sheet finished opening, type | open | the typing stays in the password box. The first box is focused inside showModal (autofocus), never by a late timer. Found 2026-12-07: under load a late focus() moved the password into the email box, "a valid email is required" |
 | ACCOUNT-10 | member in an open chat | Delete my account, the name typed | enter | the other side's chat ends at once, as a leave, with no wait for a rejoin and no letter either way; knocks and a Leave and block waiting for Undo end too. Its photos, voice notes and letters (both ways) are deleted, except an image an open report still needs, which is kept, taken down (F62), and its room lines leave the history, also after a restart |
@@ -832,8 +836,8 @@ save with Save.
 | CARD-5 | saving | 200 | open | toast "Saved" |
 | CARD-6 | saving | error | open | "Not saved. ... Your old choice is back."; the switch shows the saved value |
 | CARD-7 | open (member) | Change photo | uploading | |
-| CARD-8 | uploading | 201 | open | the preview shows the photo |
-| CARD-9 | uploading | error | open | error in words |
+| CARD-8 | uploading | 201 | open | the preview shows the photo; the refusal of an earlier file goes (F84) |
+| CARD-9 | uploading | error | open | the red box says why, the server's words as a sentence (F85) |
 | CARD-10 | open (member) | Remove photo | open | face shown; saved on Save |
 | CARD-11 | open (guest) | photo | open | no buttons; "Save your card to add your own photo" |
 | CARD-12 | open | Save | closed | toast "Saved" |
@@ -1059,7 +1063,7 @@ Pages anyone can open without a card.
 | PUBLIC-6 | /terms | load | page | |
 | PUBLIC-7 | /privacy | load | page | "Stored in your browser" names everything the browser keeps (past chats with their caps, letters, nicknames, blocked people, opened view-once photos, settings, the tab's place, the device number) and says Leave removes it, earlier visits too. Go test: TestPrivacyNamesWhatTheBrowserKeeps (internal/site) |
 | PUBLIC-8 | /robots.txt | load | text | keeps crawlers out of /admin, /media, /ws |
-| PUBLIC-9 | /sitemap.xml | load | xml | lists every page; with no `PUBLIC_URL` there is none (404) and robots.txt names none |
+| PUBLIC-9 | /sitemap.xml | load | xml | lists every page; with no `PUBLIC_URL` there is none (404) and robots.txt names none. Every page it lists says it is for adults (`<meta name="rating" content="adult">`). Go test: TestEverySitemapPageSaysItIsForAdults (internal/site, finding F82) |
 | PUBLIC-10 | /faces | load | faces | a face for the default name |
 | PUBLIC-11 | /faces | type a name | faces | the face changes |
 | PUBLIC-12 | /faces | pick a gender | faces | the face changes |
@@ -1124,7 +1128,7 @@ close rooms on the desk. The Lounge is text only.
 | ROOM-12 | lounge | look at the composer | lounge | no Share, file input or microphone |
 | ROOM-13 | lounge | tap the room title | rooms sheet | your rooms first (Lounge, places, tags), then rooms you could join; the room on screen says Showing |
 | ROOM-14 | rooms sheet | tap another room | lounge | that room is on screen, titled with its name; its lines show |
-| ROOM-15 | rooms sheet | Leave a room | rooms sheet | it moves to More rooms; its lines stop; leaving the room on screen goes back to the main room |
+| ROOM-15 | rooms sheet | Leave a room | rooms sheet | it moves to More rooms; its lines stop; leaving the room on screen goes back to the main room. Focus stays on that room's button, which now says Join, and is scrolled into view (F83) |
 | ROOM-16 | rooms sheet | Join a room | rooms sheet | it moves to Your rooms; its history arrives |
 | ROOM-17 | rooms sheet | look at the main room | rooms sheet | no Leave: the main room is always there |
 | ROOM-18 | lounge | lines in a room not on screen | lounge | quiet; the sheet shows "N new" on that room |
@@ -1132,6 +1136,8 @@ close rooms on the desk. The Lounge is text only.
 | ROOM-20 | lounge | turn on Hide my city | lounge | the server takes me out of my city lounge at once (the `places` frame); the Rooms sheet drops it, and if it was on screen the main room shows, with no toast |
 | ROOM-21 | any | a join for a place or tag room that is not mine (raw frame) | refused | NOT_FOUND "that room does not exist", as for a closed room |
 | ROOM-22 | lounge | take a tag off my card | lounge | the server takes me out of that tag's room at once (the `places` frame, whose `tag_rooms` no longer has it); the Rooms sheet drops it, and if it was on screen the main room shows, with no toast. A tag I add gets its room at the next connect |
+| ROOM-23 | rooms sheet | a line comes to a room I am in but not looking at, while the sheet is open | rooms sheet | its row says "N new" at once, with no need to open the sheet again; focus stays where it was (F83) |
+| ROOM-24 | rooms sheet | the rooms change while the sheet is open: an admin opens or closes one, my places or tags change, or the socket reconnects | rooms sheet | the open sheet is drawn again at once, so a closed room cannot be picked and the counts are the ones the page now has. Focus stays on the same button; if that button's room is gone, it moves to the room on screen. A held Enter on Leave or Join turns the room over once (F83) |
 
 ```mermaid
 stateDiagram-v2
@@ -1150,8 +1156,8 @@ ffmpeg and measures it.
 | --- | --- | --- | --- | --- |
 | VOICE-1 | idle | Share, Voice note | recording | the browser asks for the microphone; refused: toast, stay idle |
 | VOICE-2 | recording | Cancel or close | idle | nothing is sent; the microphone is let go |
-| VOICE-3 | recording | Stop, or 60 seconds | listening | the sender hears it back; under 0.7 s: "too short", nothing to send |
-| VOICE-4 | listening | Send voice note | sent | uploads, then sends `media_id`; a refusal stays in the sheet |
+| VOICE-3 | recording | Stop, or 60 seconds | listening | the sender hears it back; under 0.7 s the red box says "That was too short to send. Close and try again.", and there is nothing to send (F88) |
+| VOICE-4 | listening | Send voice note | sent | uploads, then sends `media_id`; a refusal stays in the sheet: the red box says why, as a sentence, and Send works again (F88) |
 | VOICE-5 | open chat, not close | look for Share | none | no button; a note sent anyway is refused by the server |
 | VOICE-6 | received | tap play | playing | fetched with the token on the first tap, shown with its length before |
 | VOICE-7 | received, play once | tap play | played | plays one time; "Played", the button goes off |
@@ -1183,8 +1189,10 @@ test('report a room message', ['REPORT-1', 'REPORT-2', 'REPORT-3', 'REPORT-4', '
 At the end the runner prints every id with one of:
 
 - **passed**: a test walked it and saw the next state on the page.
-- **passed (fake server)**: walked against canned `/admin/*` answers,
-  because there is no staff account to test with.
+- **passed (fake server)**: walked against canned `/admin/*` answers
+  (`tools/e2e/lib/fake-desk.mjs`), so the desk starts with known reports,
+  words and log rows. Real staff sign-in is tested against the real
+  server (`tools/e2e/tests/13-staff.mjs`).
 - **passed (fake frame)**: the page got a frame the real server only sends
   after a staff action (kick, ban), given to it by the test.
 - **failed**: a test walked it and the page was wrong.
@@ -1279,6 +1287,16 @@ fix was small, and a test failed before it and passes after it.
 | F77 | The browser suite failed on GitHub at 21b2d40, though it passed here: "a photo showed before getting closer". No photo showed. Any change to a person draws their card on Tonight again, as a new node. Playwright's `locator.evaluate` finds the node in one call and reads it in a second; a redraw between the two left the test reading the replaced node. A node no longer in the page has no computed style in Chrome, so its picture read as `''`, not the face's `/avatar/` address. GitHub's slower machines let a redraw land in between more often. The closeness test now finds and reads the card in one step inside the page (`backgroundOf`), waits until a card is there, and prints what it read when it fails. | tools/e2e/tests/04-closeness.mjs, docs/ci.md | 1 | fixed; a replaced node reads `''` in the suite's Chromium (checked), and the test passes |
 | F78 | The first nightly run (GitHub run 47990143947) failed in the Go test `TestFullQueueDrops`: "sent 7, drops 1; want 4 then a drop". The sender was right; the test was not. A queue that gets half full wakes the sender at once (a burst should not wait out the window). On a busy machine with the race detector, that pass could run in the middle of the test's 10 quick sends and empty the queue, so 7 went in before the queue was full. The test assumed no pass could run during the burst, and slept 50 ms instead of waiting for its first message. Now each try uses a new sender (after a pass, the next one waits out the hour-long window), reads the first message instead of sleeping, and a try that a pass ran during is made again, up to 10 times. A pass counts itself before it takes any queue, so `Stats.Passes` shows it. The test now also checks that the 4 queued messages arrive before the close, and that `OnDrop` is not told of a queue drop, which its comment said but nothing checked. | internal/fanout/sender_test.go | 1 | fixed: test only. 9,000 runs each with the race detector and CPU load (`-count 3000 -cpu 1,2,8`): the old test failed 18 times, the new one never; 65 tries saw a pass in the burst and were made again |
 | F79 | The same nightly run failed in browser run 2 of 3: the mention test never saw the picked name in the @ list (`never saw .mention-pop .mention-opt[aria-selected="true"]`). A real bug, though small. Leaving the message box closes the @ list 100 ms later, and that close ran even when the box had focus again and the list was open anew. The test taps the Lounge tab (`sayInRoom`), which takes focus from the box, then types "hey @bo..." within 100 ms; the close from the tap then shut the new list. A person who taps away and straight back, then types "@", lost the list the same way, and Enter then sent the line instead of picking the name. Now focus coming back cancels the close (`mentionBox` in web/ui/mentions.js; MENTION-22). Found by running the test four at a time with CPU load (5 failures in 40 runs), with a probe that recorded every change to the list's hidden flag and the code that made it: each failure was the timer's close, with no reconnect and no focus change after the typing began. A failed browser test now also prints, for each person, how many sockets their page opened, how many hellos it got and what had focus (`pageNote` in tools/e2e/run.mjs). | web/ui/mentions.js, tools/e2e/tests/02-room.mjs, tools/e2e/run.mjs | 2 | fixed; the new step in the mention test (focus leaves the box and comes straight back) failed before it (`the @ list closed with the box in focus happened, but it should not`) and passes after. Under the same load the whole mention test failed 9 times in 100 runs before the fix and passed 60 of 60 after |
+| F80 | The guest line on the enter card said "No email needed. Your card is gone when you leave." That was not true. Leave Drift only signs the device out (`POST /auth/logout`); the card stays on the server, and the janitor deletes a guest card `DATA_RETENTION` after the last visit (7 days by default; internal/janitor). Now it says "No email needed. If you stop visiting, your card is deleted." It names no time, as `DATA_RETENTION` can be as short as an hour; the privacy page gives the exact time. The entry test pins the line (ENTRY-39), so the old promise cannot come back unnoticed. The home page's search description in web/index.html promised the same ("No sign-up, no app, gone when you leave.") and is fixed too: the Go test `TestHomePageNeverSaysACardGoesWhenYouLeave` (internal/site) failed on the old words, in two runs, and passes after. | web/core/words.js, tools/e2e/tests/01-entry.mjs, web/index.html, internal/site/site_test.go | 2 | fixed; the new step in `entry: the page as the owner checked it by hand` failed before it, in two runs (`the guest line says "No email needed. Your card is gone when you leave."`) and passes after |
+| F81 | Only the enter card showed a refusal the way docs/design/form-states.md says: in a red box, with the alert icon. Every other form (Save my card, Change password, Two-step sign-in, Delete my account, My card and its switches, Report, a letter, the desk forms and the rename sheet) set plain text, and `.error-text { color: var(--text); }` in web/v2.css made it white. So a refusal there looked like any other line, with no icon. Now one helper fills every form error box: `showFormError` puts in the icon and the words, and `clearFormError` empties the box (web/ui/controls.js). `withBusyForm`, `credentialForm`, My card, the switches, the enter card and the desk's reported photo use them. style.css draws every `.error-text` that is not empty as the enter card's box (`--error`, #FF6B61, 7.5:1 on black), and keeps the grey note. The white rule is gone. A knock refusal is not a form error: it stays a toast with the server's words. | web/ui/controls.js, web/ui/me.js, web/session/enter.js, web/desk/desk.js, web/style.css, web/v2.css, tools/e2e/lib/drift.mjs, tools/e2e/tests/06-report.mjs, tools/e2e/tests/07-card.mjs | 2 | fixed; the browser check `formErrorSeen` (the box is rgb(255, 107, 97) and holds the icon) failed before it, in two runs, in all 5 tests run on the old code: Change password (`the error "your current password is not right" is drawn rgb(255, 255, 255) with no alert icon; want rgb(255, 107, 97) with the icon`), the failed report, the My card save, the switch save and the wrong photo type. It passes after |
+| F82 | docs/go-to-market.md said the adult rating tag (`<meta name="rating" content="adult">`) is on every public page, and that a test checks it. The faces page (/faces), which the sitemap lists, never had it, and the test looked at /terms only. Now web/faces.html has the tag. The Go test `TestEverySitemapPageSaysItIsForAdults` (internal/site) reads sitemap.xml and fetches every page it lists from what serves it in cmd/server/main.go: the site's own pages, the app at / (internal/static) and web/faces.html at /faces. The old /terms check is part of it now. | web/faces.html, internal/site/site_test.go, docs/go-to-market.md | 2 | fixed; the new test failed before it, in two runs (`/faces does not say it is for adults (meta rating)`) and passes after |
+| F83 | The second nightly run (GitHub run 47997130184, on the F78 and F79 fixes) failed in browser run 2 of 3: the rooms test never saw "1 new" on the Rooms sheet (`never saw dialog[open] .room-row .room-new with "1 new"`). A real bug, already written down as review note 52 after the same failure once in a full local run on 2026-12-07. The Rooms sheet drew its rows and counts once, when it opened. The test opened Rua's sheet just after Sid sent a line; on a busy machine the line reached Rua a moment after the sheet was drawn, and the open sheet never showed it. A person with the sheet open saw the same. The same snapshot left out a room an admin opened while the sheet was open, and kept one they closed, which could still be picked. Now a line updates its row's count in place while the sheet is open, and the sheet draws itself again when rooms open or close, when the person's places or tags change, and after a reconnect. Focus stays on the same button through a redraw (pressing Leave from the keyboard used to drop it), moves to the room on screen when its own room is gone, and is scrolled into view. A review of the first version of this fix found three problems in it, fixed before it was committed: focus fell out of the sheet when its row's room went away; after Leave or Join in a long list the focused button could be out of view; and, with focus kept, a held Enter turned the room over again with every key repeat, sending a leave or join each time (above 20 commands in 10 seconds the server refuses them, and the page and the server could then disagree, review note 71). The failure's page note ruled out a reconnect: one socket and one hello on each page. | web/room/rooms.js, tools/e2e/tests/11-rooms.mjs, tools/e2e/lib/fake-desk.mjs, docs/ci.md | 2 | fixed; browser tests `rooms: the Rooms sheet switches, leaves and joins a room` (ROOM-23, ROOM-15, ROOM-24 after a reconnect), `rooms: an open Rooms sheet follows rooms that open and close` (ROOM-24: a room opens, a held Enter, a room closes under focus, a long list on a phone) and `rooms: @ offers the people the server lists for the room; hiding the city or taking off a tag leaves its room` (ROOM-24 for places). The first now opens the sheet before the line is sent, so the old code fails it every time, not now and then. On the old code both sheet tests failed 3 runs out of 3; with the first fix both passed 60 runs out of 60, in 4 loops at once with 4 more cores kept busy. Each part of the final fix was taken out in turn in a copy of the code, and each copy failed its own step: no repeat guard ("a held Enter sent join, leave, join, leave, join; want one join"), no focus fallback ("focus went to body"), no scroll ("the focused Leave is out of view"), no redraw on places ("never got the hidden city off the open sheet"), no redraw on hello ("never got the cleared count off the open sheet") |
+| F84 | My card kept a refusal after a good photo. Pick a file that is not a photo, and the red box says why. Then pick a real photo: the preview showed it, but the box still said "only JPEG, PNG, GIF and WebP images are allowed", as if the photo was refused too. Nothing emptied the box when an upload worked. Now it empties as soon as a photo goes through (`clearFormError` in the photo picker of `openEditCard`, web/ui/me.js). | web/ui/me.js, tools/e2e/tests/07-card.mjs | 2 | fixed; the new step in `card: a member changes and removes the photo; a guest cannot add one` (CARD-8) failed before it, in two runs (`the refusal of the first file stayed after a photo went through: "only JPEG, PNG, GIF and WebP images are allowed"`), and passes after |
+| F85 | A failure the app caught was shown in the server's own words, which are lower case with no full stop. A toast read "already opened. View-once photos and play-once voice notes open one time", and the same went for "image not found", "only JPEG, PNG, GIF and WebP images are allowed" and "too many uploads, try again in a few minutes". The rest of the app makes them a sentence first (`asSentence`). The raw places: a refused photo upload, a refused Blur by hand copy and the send sheet's preview (web/media/media.js), playing and sending a voice note (web/media/voice.js), opening a photo or a view-once photo, and drawing a photo (web/media/shots.js), and My card's photo and Save (web/ui/me.js). Two-step sign-in and the password forms got it right, each with its own copy of the code. Now two small helpers beside `showFormError` (web/ui/controls.js) do it in one place: `toastError(ex)` for a toast, and `showFormFailure(box, ex)` for a form's red box. Every place above uses them, so no copy is left in these files. | web/ui/controls.js, web/media/media.js, web/media/voice.js, web/media/shots.js, web/ui/me.js, tools/e2e/lib/drift.mjs, tools/e2e/tests/05-images.mjs, tools/e2e/tests/07-card.mjs | 1 | fixed; the old checks could not see it, as Playwright's `hasText` ignores case. The new `exactToastSeen`, and `formErrorSeen` with `exact`, compare every letter. They failed before it, in two runs: `the toast says "already opened. View-once photos and play-once voice notes open one time"; want "Already opened. View-once photos and play-once voice notes open one time."` (`images: a view-once photo opens once, then never again`, ONCE-4) and `the toast says "only JPEG, PNG, GIF and WebP images are allowed"; want "Only JPEG, PNG, GIF and WebP images are allowed."` (`images: Share, failed uploads and Cancel send nothing`, UPLOAD-3). Two checks come after an earlier failure in their test, so they were proved on a copy of the fixed code with only their own line put back: `the toast says "image not found"; want "Image not found."` (PHOTO-6) and `the error box says "only JPEG, PNG, GIF and WebP images are allowed"; want "Only JPEG, PNG, GIF and WebP images are allowed."` (CARD-9). All pass after |
+| F86 | The send sheet promised a name on a moving GIF, which never gets one. The line under Open once ended "Screenshots can't be blocked on the web, so every copy carries their name." for every picture. But the server puts the viewer's name only on a still photo, never on a moving GIF (`serve` in internal/media/service.go). The viewer also said "Marked with your name" on every picture: on a moving GIF, and on your own photo, which the server sends as it is. So a sender could count on a mark that is not there. Now, once the upload says what the picture is (`animated`), a moving GIF's line ends "Screenshots can't be blocked on the web, and a moving GIF does not carry their name." (`onceHelpText`, web/core/words.js). A still photo keeps the old words. The upload decides, not the file type: a GIF of one frame comes back as a still photo, and is marked. The viewer says "Marked with your name" only on a still photo someone else sent. docs/private-images.md says the same now. | web/core/words.js, web/media/media.js, web/media/shots.js, docs/private-images.md, tools/e2e/tests/05-images.mjs | 2 | fixed; new steps in `images: a moving GIF carries no name and cannot be blurred; blur fails closed` (UPLOAD-13, ONCE-3) and `images: a photo in a close chat, the viewer, and Report photo` (PHOTO-3) failed before it, in two runs (`a moving GIF's Open once line says "View once: they can open it one time, for 10 seconds. Screenshots can't be blocked on the web, so every copy carries their name."` and `my own photo says it is marked with my name`). With only the viewer's part put back, the GIF test failed with `a moving GIF says it is marked with their name`. A still photo's line and its "Marked with your name" are checked too. All pass after |
+| F87 | The Leave Drift sheet said "Your chats end for everyone. A guest card is gone for good." That was not true. Leave only signs out (`POST /auth/logout`). The card stays on the server until the janitor deletes it, `DATA_RETENTION` after the last visit (7 days by default, at least 1 hour). What is true is that a guest cannot come back to it: a guest has no password, Leave cancels the token, and this browser forgets it. Now the sheet says "Your chats end for everyone. A guest can't come back to this card, and Drift deletes it later." It names no time, as the page does not know `DATA_RETENTION`. What Leave does is not changed. | web/core/words.js, web/ui/me.js, tools/e2e/tests/07-card.mjs | 2 | fixed; the new step in `account: a guest saves the card and keeps the chat; Leave Drift asks once` (ACCOUNT-7) pins the words. It failed before it, in two runs (`Leave Drift says "Your chats end for everyone. A guest card is gone for good."`), and passes after |
+| F88 | The photo send sheet and the voice note sheet showed a refusal in their small grey status line, not in the red box every other form uses (F81). A refused voice note read "too many uploads, try again in a few minutes" there, in the server's lower case, and "That was too short to send. Close and try again." looked like a line about progress. A refused Blur by hand copy was worse: it went to a toast, and a toast is drawn under an open sheet, so nobody could see it (checked on screen at 375 and 1280 px). Now both sheets have the red box (`showFormError`): blur that cannot run, a refused Blur by hand copy, a preview that cannot be drawn, a note that is too short, and a refused note. The status line keeps only what the sheet is doing ("Uploading...", "Sending...", "Listen back before you send."). The box empties when the next try starts or works. A refused upload still closes the sheet and says why in a toast, as before. Seen on screen at 375 and 1280 px, before and after: the refusal is now red, with the alert icon, just above the buttons. | web/media/media.js, web/media/voice.js, web/ui/controls.js, tools/e2e/tests/05-images.mjs, tools/e2e/tests/12-voice.mjs, tools/e2e/tests/14-share.mjs | 2 | fixed; new `formErrorSeen` steps failed before it, in two runs: `never saw dialog[open] .rec-sheet .error-text with "That was too short to send. Close and try again" (8000 ms)` (`voice: a note too short or refused says why in the sheet's red box`, VOICE-3) and `never saw dialog[open] .send-sheet .error-text with "Too many uploads, try again in a few minutes" (8000 ms)` (`pen: blur by hand paints blur exactly where drawn, and stores it as the copy`, UPLOAD-18). Two come after an earlier failure in their test, so they were proved on a copy of the fixed code with only their own part put back: the refused note (VOICE-4: `never saw dialog[open] .rec-sheet .error-text with "Too many uploads, try again in a few minutes"`) and blur that cannot run (UPLOAD-10: `never saw dialog[open] .send-sheet .error-text with "This browser can't blur photos. Send without blur, or try another browser"`). All pass after |
+| F89 | An ended chat's row in the Chats list was too faint to read (review note 69). `.convo-item.gone` drew the whole row at 55% opacity. So its grey line ("amara left. This chat ends when either of you leaves.") came out rgb(79, 79, 79) on the black page, 2.55:1, and 2.43:1 when that chat was open; the red unread count was 2.42:1. WCAG AA needs 4.5:1 for text, and the row is still a button that opens the chat, so it is not exempt. Now only the face fades, to grey, as in the chat's header, and the name turns grey (`--muted`), so the row still looks ended. Every text in it is 4.5:1 or more: the name and the line 6.49:1 (5.91:1 when the chat is open), the unread count 6.16:1. Seen on screen at 375 and 1280 px, before and after. The new browser check `readable` works out the colour each text is drawn in, with every opacity and background above it, and needs 4.5:1 (`contrastRatio` is the WCAG formula). The Tonight mockups draw an ended row the same faded way (`.chat-row--ended` in docs/design/tonight/src/base.css); they are being redrawn, so that is left to them. | web/style.css, tools/e2e/lib/check.mjs, tools/e2e/tests/03-chats.mjs | 2 | fixed; the new `readable` steps in `chats: two knocks head the list; a knocker who leaves` and `chats: they leave, the chat ends and stays readable; they come back` (CHATS-10) failed before it, in two runs each (`"gil_... left. This chat ends when either of you leaves." is rgb(79, 79, 79) on rgb(0, 0, 0), 2.55:1; "1" is rgb(0, 0, 0) on rgb(140, 38, 32), 2.42:1` and `"ora_... left. ..." is rgb(79, 79, 79) on rgb(8, 8, 8), 2.43:1`), and pass after |
 
 Severity: 1 cosmetic or doc, 2 minor, 3 major, 4 blocker.
 

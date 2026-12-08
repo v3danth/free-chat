@@ -42,7 +42,9 @@ nightly run fails.
 The first nightly run, started by hand on 2026-12-08, found two (both
 fixed, F78 and F79 in docs/test-plan.md): a Go test that assumed the
 sender could not run in the middle of its burst, and a real bug in the
-@ list, below.
+@ list, below. The second run, on those fixes, hit a third real bug, in
+the Rooms sheet (F83, below; it was already written down as review note
+52). Its ten Go runs with the race detector all passed.
 
 To replay a Go failure in the same order: the log of the failed package
 shows `-test.shuffle <seed>`. Run
@@ -105,7 +107,7 @@ Two causes found this way on 2026-12-07, both real bugs, not test bugs:
   inside it and came back closed, so a tap missed. Open state now lives
   outside the pane. Test REACH-8 forces a rebuild with a reconnect.
 
-Two found on GitHub on 2026-12-08. The first was a test bug:
+Three found on GitHub on 2026-12-08. The first was a test bug:
 
 - **Reading a card in two steps.** Any change to a person draws their
   card on Tonight again, as a new node. Playwright's `locator.evaluate`
@@ -129,6 +131,23 @@ The second, from the first nightly run, was a real bug:
   to the list's hidden flag, with the code that made it, showed the cause:
   the close came from the timer every time, with no reconnect and no
   focus change.
+
+The third, from the second nightly run, was a real bug too:
+
+- **A sheet drawn once.** The Rooms sheet drew its rows and their "N
+  new" counts once, when it opened. The test opened it just after the
+  other person sent a line. On a busy machine the line came a moment
+  after the sheet was drawn, and the count never showed. A person with
+  the sheet open saw the same thing. Now a line updates its row's count
+  while the sheet is open, and the sheet draws itself again when rooms
+  open or close, when places or tags change, and after a reconnect (F83).
+  The failure's page note ruled out a reconnect: one socket and one hello
+  on each page. The rooms test now opens the sheet first and sends the
+  line after, so it fails every time on the old code instead of now and
+  then. The same failure had shown once in a full local run on
+  2026-12-07 and was written down as review note 52, but it stayed open
+  until the nightly run hit it again. A failure that comes and goes is
+  worth fixing the day it shows.
 
 ## Deploying
 

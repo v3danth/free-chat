@@ -14,9 +14,9 @@ Make one Figma page per HTML file, in this order:
 | 00 Cover | 00-cover.html | Title, date, status, links to pages |
 | 01 Foundations | 01-foundations.html | Variables shown as swatches, text styles, space, radius, icons |
 | 02 Components | 02-components.html | Every component set with all its variants |
-| 03 Screens | enter, tonight, tonight-reach, tonight-empty, person, knock, chats, chat, lounge | Frames at Phone 375 and Desktop 1280 |
-| 04 Panels | panels-me, panels-safety, panels-photos, panels-account | Sheets at Phone 375 (desktop shows the same content as a 480 dialog) |
-| 05 States | states.html | Loading, offline, errors, ended, empty |
+| 03 Screens | enter, tonight, tonight-reach, tonight-empty, person, knock, chats, chat, lounge, lounge-rooms | Frames at Phone 375 and Desktop 1280 |
+| 04 Panels | panels-me, panels-safety, panels-photos, panels-account | Sheets and dialogs at Phone 375. On a desktop each is a 440 card in the middle |
+| 05 States | states.html | Loading (drawn, not built), offline, errors, ended, empty |
 | 06 Flows | flows.html, flows.md | Prototype board: frames joined by arrows labelled with the trigger |
 | 07 Redlines | redlines.html | Tonight and Chat with sizes |
 
@@ -39,12 +39,12 @@ dashes in CSS (`color/text/primary` is `--color-text-primary`).
 
 | Group | Variables |
 | --- | --- |
-| color | `bg #000000`, `raise #0A0A0A`, `text/primary #FFFFFF`, `text/secondary #B3B3B3`, `text/muted #8F8F8F`, `line/hairline #FFFFFF 14%`, `line/edge #6B6B6B`, `line/focus #FFFFFF`, `fill/hover #FFFFFF 6%`, `fill/pressed #FFFFFF 12%`, `ink #000000`, `scrim #000000 72%`, `accent #FF453A`, `mark #FFFFFF 16%`, `mark/me #FF453A 38%` |
+| color | `bg #000000`, `raise #0A0A0A`, `text/primary #FFFFFF`, `text/secondary #B3B3B3`, `text/muted #8F8F8F`, `line/hairline #FFFFFF 14%`, `line/edge #6B6B6B`, `line/focus #FFFFFF`, `fill/hover #FFFFFF 6%`, `fill/pressed #FFFFFF 12%`, `ink #000000`, `scrim #000000 72%`, `accent #FF453A`, `error #FF6B61`, `mark #FFFFFF 14%`, `mark/me #FF453A 35%` |
 | space | `2, 4, 8, 12, 16, 24, 32, 48, 64` |
 | radius | `8, 12, 16, 20, pill (999)` |
 | line | `1` |
-| icon | `16, 20, 24`, `stroke 1.5` |
-| size | `touch 44`, `bar 56`, `bar-desk 64`, `rail 360` |
+| icon | `16, 20, 24`, `stroke 1.8` |
+| size | `touch 44`, `bar 56`, `bar-desk 64`, `rail 260` |
 | type | `12, 14, 16, 20, 24, 32, 40, 64` |
 
 ## Text styles
@@ -71,30 +71,35 @@ The class column is the CSS that draws it.
 
 | Component | Properties | Class | Auto layout |
 | --- | --- | --- | --- |
-| Button | Variant = Primary, Secondary, Quiet, Done, Off. State = Default, Hover, Focus, Pressed, Disabled, Loading. Size = M, S. Label (text) | `.button`, `.button--primary`, `--quiet`, `--done`, `--off`, `--s`; `.is-hover`, `.is-focus`, `.is-pressed`, `.is-disabled`, `.is-loading` | Row, centre, gap 8, padding 0/24 (S: 0/16), min height 44, radius pill |
-| Icon button | Icon = Back, Close, Send. State = Default, Ready, Locked | `.icon-button`, `--ring`, `--filled`, `--locked` | 44 x 44, radius pill |
-| Input | State = Default, Focus, Error, Disabled. Label (bool) | `.field`, `.input`, `.is-focus`, `.is-error`, `.is-disabled`, `.field__error` | Column gap 8; input 48 high, padding 0/16, radius 12 |
-| Chip | Selected = On, Off | `.chip[aria-checked]` | Row gap 6, min height 44, radius pill; On adds check icon |
-| Option row | Selected = On, Off. Hint (bool) | `.option-list`, `.option-row` | Row gap 12, min height 52, padding 8/16; list has 1px hairline and radius 16 |
-| Switch | Value = On, Off | `.switch`, `.switch--on`, `.switch-row` | Track 44 x 26, knob 16; the word On/Off beside it |
+| Button | Variant = Primary, Secondary, Quiet, Off. State = Default, Hover, Focus, Pressed, Disabled, Loading. Size = M, S. Label (text) | `.button`, `.button--primary`, `--quiet`, `--off`, `--s`, `--wide`; `.is-hover`, `.is-focus`, `.is-pressed`, `.is-disabled`, `.is-loading` | Row, centre, gap 8, padding 0/24 (S: 0/16), min height 44, radius pill. Off is dashed and its words say why |
+| Icon button | Icon = Back, Close, Send. State (Send) = Empty, Ready, Locked | `.icon-button`, `--ring`, `--filled`, `--locked` | 44 x 44, radius pill. Close is only on the photo send sheet |
+| Input | State = Default, Focus, Error, Disabled. Label (bool) | `.field`, `.input`, `.is-focus`, `.is-error`, `.is-disabled`, `.field__error` | Column gap 8; input 48 high, padding 0/16, radius 12. Error: the edge and the message in color/error, the message after an alert icon |
+| Card message | Variant = Error, Note | `.card-message`, `--note` | Row gap 8, padding 10/12, radius 12. Error: 1px color/error edge, words in color/error after the alert icon, in every form (the desk's too). Note: color/line/edge, color/text/secondary words, may hold a Button S |
+| Chip | Selected = On, Off. Size = M, S | `.chip[aria-checked]`, `.chip--s` | Row, gap 8 between chips, min height 44 (S: 36), padding 6/16, radius pill, 1px hairline. On: a check before the words, white edge and words, weight 600 |
+| Option row | Selected = On, Off | `.option-list`, `.option-row` | List: column gap 6. Row: gap 10, min height 44, padding 0/14, radius 12, 1px edge, a radio ring on the left. On: white edge, filled ring, weight 600 |
+| Switch | Value = On, Off | `.switch`, `.switch--on`, `.switch-row` | Track 44 x 26, knob 16. Off: a grey knob on the left in a grey ring. On: a white knob on the right in a white ring. No word beside it |
+| Tabs | Tab = Guest, Sign in, Create account | `.enter-tabs`, `[aria-selected]` | Grid of 3 equal tabs, gap 4, padding 4, 1px hairline, radius pill; tab min height 36; the open tab filled white with ink text |
+| Checkbox | Value = Off, On | `.check-row` | Row gap 12; box 20 x 20, white when ticked; its words beside it |
 | Count | Value (text) | `.count` | Min 20 x 20, padding 0/6, color/accent fill, ink text, bold 12 |
-| Mask | Size = 24, 32, 40, 48, 64, Fill. Shape = Round, Square. State = Here, Gone | `.mask`, `--24` ... `--fill`, `--square`, `--gone` | Image fill from `faces/<name>.svg`; Gone at 40% opacity |
-| Person card | Action = Knock, Knocked, Open, Off | `.person-card`, `--off` | Column gap 8: Mask Fill Square, name, gender-age, about (2 lines), Button S |
-| Top bar | Platform = Phone, Desktop. Page = Tonight, Lounge, Chats | `.top-bar`, `.top-bar__nav` | Row, space between, 56 high (desktop 64), padding 0/16 (24) |
+| Mask | Size = 24, 32, 40, 44, 56, 64, 96, Fill. Shape = Round, Square. State = Here, Gone | `.mask`, `--24` ... `--fill`, `--square`, `--gone` | Image fill from `faces/<name>.svg`; Gone is grey at 60% opacity. The app uses 44 in chat rows and headers, 56 on the enter card, knock panels and markers |
+| Person card | Action = Knock, Open, Off | `.person-card`, `--off` | Column gap 4: Mask Fill Square, name, gender-age, about (1 line), Button S 36 high with a white edge (Off: dashed) |
+| Top bar | Platform = Phone, Desktop. Page = Tonight, Lounge, Chats | `.top-bar`, `.top-bar__nav`, `.me-button` | Row, space between, 56 high (desktop 64), padding 0/16 (24). Me: your mask and name in a hairline pill |
 | Tab bar | Tab = Tonight, Lounge, Chats | `.tab-bar` | Row of 3 equal tabs, 56 high + 1px line, words only |
-| Reach bar | Value = Anyone, Women, Men, Members, Nobody | `.reach-bar` | Row gap 12, padding 8/16; text column + Button S "Change" |
-| Closer bar | Step = Talk, Asked, Asked you, Close | `.closer-bar`, `--close` | Row gap 12, padding 8/16; sentence + optional Button S |
-| Banner | Variant = Offline, Notice | `.banner` | Row gap 12, padding 8/16, 1px edge line below |
-| Chat row | State = Knock, Unread, Read, Waiting, Ended. Selected = On, Off (desktop only) | `.chat-row`, `--knock`, `--unread`, `--read`, `--waiting`, `--ended` | Row gap 12, min 72, padding 12/16; Mask 48, text column, Count |
-| Bubble | Variant = Theirs, Mine, Knock, Sealed, Opened, Voice | `.bubble`, `.message--mine`, `.bubble--knock`, `.bubble--sealed`, `.bubble--opened`, `.bubble--voice` | Padding 10/14, radius 18; Sealed 220 x 165 dashed |
-| Line (lounge) | Mention = None, Other, Me | `.line`, `.line--at-me`, `.mention`, `.mention--me` | Row gap 12; Mask 40, column gap 2 |
-| Composer | State = Empty, Typed, Locked. Share (bool) | `.composer`, `--locked` | Row gap 8, padding 12/16; input pill 48 + Send |
-| Sheet | Platform = Phone, Desktop | `.sheet`, `.sheet__grab`, `.sheet__head`, `.sheet__actions`, `.sheet__quiet` | Column gap 16, padding 8/24/24, radius 20 top (desktop: 480 wide, all corners) |
-| Toast | Variant = Info, Undo, Knock | `.toast` | Row gap 12, min 52, radius pill, 1px edge |
-| Empty state | Title, Body, Action (bool) | `.empty-state` | Column centre gap 12, padding 48/24 |
-| Skeleton | Shape = Card, Line | `.skeleton` | Hairline outline only |
+| Reach bar | Value = Anyone, Women, Men, Members, Nobody | `.reach-bar` | A box: 1px edge, radius 16, padding 12/14, margin 16; one sentence + Button S "Change" |
+| Closer bar | Step = Talk, Asked, Asked you, Close | `.closer-bar`, `--close` | Row gap 12, padding 8/16, min 56; sentence + at most one white Button S |
+| Banner | Variant = Offline | `.banner`, `.banner__dot` | A pill under the top bar: grey dot, "Offline. Trying to reconnect...", Button S "Try now" |
+| Chat row | State = Knock, Unread, Read, Ended. Selected = On, Off (desktop only) | `.chat-row`, `--knock`, `--ended` | Row gap 12, min 68, padding 12/16; Mask 44, name and one line, Count. No state word, no time. Ended: the mask is Gone and the name is muted; the row is not faded, so its words stay readable |
+| Knock panel | State = Write, Sent, Knocked, Passed | `.knock-panel`, `--waiting`, `__from`, `__quote`, `__actions` | Write and Passed: a centred column, gap 14, Mask 96, title, words. Sent and Knocked: Mask 56 with who and when, the knock as a bubble, one line of help; Knocked adds Pass and Block |
+| Marker | Kind = Door, Close | `.marker` | Row gap 14, padding 12/16, 1px hairline, radius 14; Mask 56 or an icon, Body/S |
+| Bubble | Variant = Theirs, Mine, Once, Voice. State (Once) = Sealed, Opened | `.bubble`, `.message--mine`, `.once`, `.once--done`, `.voice` | Padding 10/14, radius 18. Once: words and an icon, never the picture, dashed white edge until opened, radius 12. Voice: a pill with play, a bar and the length |
+| Line (lounge) | Mention = None, Other, Me | `.line`, `.line--at-me`, `.mention`, `.mention--me` | Row gap 12; Mask 32, column gap 2 |
+| Composer | State = Empty, Typed, Off, Ended. Share (bool) | `.composer`, `--locked`, `--ended` | Row gap 8, padding 12/16; input pill 48 + Send 44. Off is dashed. Ended: a bar with the door icon, radius 14, min 52 |
+| Sheet | Kind = Sheet, Dialog | `.sheet`, `.sheet__actions`, `.dialog` | Column gap 16, padding 24. Sheet: from the bottom on a phone, radius 20 at the top. Dialog: a card in the middle, radius 20, on a phone too. Desktop: both 440 wide in the middle |
+| Toast | Variant = Info, Action, Bad | `.toast`, `--bad`, `__action` | Row gap 12, padding 12/16, radius 12, 1px edge, under the top bar. Bad (a refusal from the server) has a white edge, not red |
+| Empty state | Body, Action (bool) | `.empty-state` | Column centre gap 12, padding 24/16, muted Body/S |
+| Skeleton | Shape = Card, Line | `.skeleton` | Hairline outline only. Not built: the app has no loading frame yet |
 
-That is the whole library: 22 components. Do not add more without a
+That is the whole library: 27 components. Do not add more without a
 screen that needs one.
 
 ## Layers
@@ -113,7 +118,9 @@ written on each arrow in flows.html:
   stand for an event from the other person or the server.
 - "10 s" is After delay 10000 ms.
 - Sheets open as Overlay, bottom aligned, with color/scrim behind; on
-  desktop as Overlay, centred.
+  desktop as Overlay, centred, 440 wide.
+- Dialogs (the person card, Nickname, My card, Report, an open photo)
+  open as Overlay, centred, on a phone too.
 
 ## Rebuilding the HTML
 

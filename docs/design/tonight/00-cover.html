@@ -27,8 +27,9 @@
   --color-ink: #000000;
   --color-scrim: rgba(0, 0, 0, 0.72);
   --color-accent: #FF453A;
-  --color-mark: rgba(255, 255, 255, 0.16);
-  --color-mark-me: rgba(255, 69, 58, 0.38);
+  --color-error: #FF6B61; /* form errors: 7.5:1 on black, always with an icon */
+  --color-mark: rgba(255, 255, 255, 0.14);
+  --color-mark-me: rgba(255, 69, 58, 0.35);
 
   /* space/* (8-point grid, 4 for tight spots) */
   --space-2: 2px; --space-4: 4px; --space-8: 8px; --space-12: 12px; --space-16: 16px;
@@ -37,9 +38,9 @@
   --radius-8: 8px; --radius-12: 12px; --radius-16: 16px; --radius-20: 20px; --radius-pill: 999px;
   /* line/* and icon/* */
   --line-1: 1px;
-  --icon-16: 16px; --icon-20: 20px; --icon-24: 24px; --icon-stroke: 1.5;
+  --icon-16: 16px; --icon-20: 20px; --icon-24: 24px; --icon-stroke: 1.8;
   /* size/* */
-  --size-touch: 44px; --size-bar: 56px; --size-bar-desk: 64px; --size-rail: 360px;
+  --size-touch: 44px; --size-bar: 56px; --size-bar-desk: 64px; --size-rail: 260px;
   /* font/* and type/* */
   --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
   --font-body: 'Instrument Sans', system-ui, sans-serif;
@@ -77,11 +78,10 @@ svg.icon { width: var(--icon-20); height: var(--icon-20); flex: none; fill: none
 svg.icon.icon--16 { width: var(--icon-16); height: var(--icon-16); }
 svg.icon.icon--24 { width: var(--icon-24); height: var(--icon-24); }
 
-/* Button: Variant=Primary|Secondary|Quiet|Off|Done, State=Default|Hover|Focus|Pressed|Disabled|Loading, Size=M|S */
+/* Button: Variant=Primary|Secondary|Quiet|Off, State=Default|Hover|Focus|Pressed|Disabled|Loading, Size=M|S */
 .button { min-height: var(--size-touch); padding: 0 var(--space-24); border-radius: var(--radius-pill); border: var(--line-1) solid var(--color-line-edge); background: transparent; color: var(--color-text-primary); font-size: var(--type-16); font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-8); white-space: nowrap; text-decoration: none; }
 .button--primary { background: var(--color-text-primary); border-color: var(--color-text-primary); color: var(--color-ink); font-weight: 600; }
 .button--quiet { border-color: transparent; color: var(--color-text-secondary); padding: 0 var(--space-12); }
-.button--done { border-style: dashed; color: var(--color-text-secondary); }
 .button--off { border-style: dashed; color: var(--color-text-muted); font-weight: 400; white-space: normal; text-align: center; line-height: 1.25; cursor: not-allowed; }
 .button--s { font-size: var(--type-14); padding: 0 var(--space-16); }
 .button--wide { width: 100%; }
@@ -108,23 +108,41 @@ svg.icon.icon--24 { width: var(--icon-24); height: var(--icon-24); }
 .input::placeholder { color: var(--color-text-muted); }
 textarea.input { height: auto; padding: var(--space-12) var(--space-16); resize: none; line-height: 1.5; }
 .input.is-focus { border-color: var(--color-text-primary); outline: 2px solid var(--color-line-focus); outline-offset: 2px; }
-.input.is-error { border-color: var(--color-text-primary); }
+.input.is-error { border-color: var(--color-error); box-shadow: 0 0 0 1px var(--color-error); }
 .input.is-disabled { border-style: dashed; color: var(--color-text-muted); }
-.field__error { display: flex; gap: var(--space-8); align-items: flex-start; font-size: var(--type-14); color: var(--color-text-primary); }
+.field__error { display: flex; gap: var(--space-8); align-items: flex-start; font-size: var(--type-14); color: var(--color-error); }
+/* Card message: Variant=Error|Note. A refusal that is not about one field sits above the button in a box: red, with the alert icon (every form in the app, the desk's too). A calm note is grey and may carry a way forward. */
+.card-message { display: flex; gap: var(--space-8); align-items: flex-start; padding: 10px var(--space-12); border: var(--line-1) solid var(--color-error); border-radius: var(--radius-12); font-size: var(--type-14); color: var(--color-error); }
+.card-message--note { flex-direction: column; border-color: var(--color-line-edge); color: var(--color-text-secondary); }
 
 /* Chip: Selected=Off|On, Size=M|S. Selected adds a check, a white edge and weight. */
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-8); }
 .chip { min-height: var(--size-touch); padding: 6px var(--space-16); border-radius: var(--radius-pill); border: var(--line-1) solid var(--color-line-hairline); background: transparent; color: var(--color-text-secondary); font-size: var(--type-14); display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 .chip[aria-pressed="true"], .chip[aria-checked="true"] { border-color: var(--color-text-primary); color: var(--color-text-primary); font-weight: 600; }
+.chip[aria-pressed="true"]::before, .chip[aria-checked="true"]::before { content: ""; flex: none; width: 9px; height: 5px; margin: 0 7px 3px 0; border-left: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); }
 .chip--s { min-height: 36px; padding: 0 var(--space-12); }
 
+/* Tabs (enter card): Tab=Guest|Sign in|Create account. One pill; the open tab is filled white. */
+.enter-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); padding: var(--space-4); border: var(--line-1) solid var(--color-line-hairline); border-radius: var(--radius-pill); }
+.enter-tabs button { min-height: 36px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--color-text-secondary); font-size: var(--type-14); font-weight: 500; white-space: nowrap; }
+.enter-tabs button[aria-selected="true"] { background: var(--color-text-primary); color: var(--color-ink); font-weight: 600; }
 
-/* Switch: Value=On|Off. The knob moves and fills, and the word says it. */
+/* Checkbox: Value=Off|On. The browser's own box, white when ticked, with its words beside it. */
+.check-row { display: flex; gap: var(--space-12); align-items: flex-start; font-size: var(--type-14); color: var(--color-text-secondary); }
+.check-row input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--color-text-primary); }
+/* The guest card: a round 56 mask, Name and a 76 wide Age on one row, then six "I am" choices in a 3 x 2 grid. */
+.guest-card__who { display: grid; grid-template-columns: 56px minmax(0, 1fr) 76px; gap: var(--space-12); align-items: end; }
+.guest-card__who .field:last-child .input { text-align: center; padding: 0 var(--space-8); }
+.guest-card__who .mask { border: var(--line-1) solid var(--color-line-hairline); }
+.gender-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); }
+.gender-grid .chip { padding: 0 var(--space-8); }
+
+/* Switch: Value=On|Off. Off: a grey knob on the left in a grey ring. On: a white knob on the right in a white ring. No word beside it, as in the app. */
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-16); min-height: var(--size-touch); }
 .switch-row__text { display: flex; flex-direction: column; min-width: 0; }
 .switch { display: inline-flex; align-items: center; gap: var(--space-8); font-size: var(--type-14); color: var(--color-text-secondary); flex: none; }
 .switch__track { width: 44px; height: 26px; border-radius: var(--radius-pill); border: var(--line-1) solid var(--color-line-edge); position: relative; }
-.switch__track::after { content: ""; position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 50%; border: var(--line-1) solid var(--color-text-primary); }
+.switch__track::after { content: ""; position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--color-text-muted); }
 .switch--on .switch__track { border-color: var(--color-text-primary); }
 .switch--on .switch__track::after { left: 22px; background: var(--color-text-primary); }
 
@@ -132,13 +150,14 @@ textarea.input { height: auto; padding: var(--space-12) var(--space-16); resize:
 .count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--color-accent); color: var(--color-ink); font-size: var(--type-12); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; line-height: 1; }
 .count--ring { background: transparent; color: var(--color-text-primary); border: var(--line-1) solid var(--color-line-edge); font-weight: 600; }
 
-/* Mask (avatar): Size=24|32|40|48|64|96|Fill, Shape=Round|Square, State=Here|Gone */
+/* Mask (avatar): Size=24|32|40|44|56|64|96|Fill, Shape=Round|Square, State=Here|Gone */
 .mask { display: block; flex: none; border-radius: 50%; background: var(--color-raise); object-fit: cover; }
 .mask--24 { width: 24px; height: 24px; } .mask--32 { width: 32px; height: 32px; } .mask--40 { width: 40px; height: 40px; }
-.mask--48 { width: 48px; height: 48px; } .mask--64 { width: 64px; height: 64px; }
+.mask--44 { width: 44px; height: 44px; } .mask--56 { width: 56px; height: 56px; }
+.mask--64 { width: 64px; height: 64px; } .mask--96 { width: 96px; height: 96px; }
 .mask--fill { width: 100%; height: auto; aspect-ratio: 1; }
 .mask--square { border-radius: var(--radius-16); }
-.mask--gone { opacity: 0.4; }
+.mask--gone { filter: grayscale(1); opacity: 0.6; }
 
 /* Small parts */
 .gender-age { color: var(--color-text-secondary); font-size: var(--type-14); }
@@ -155,7 +174,8 @@ textarea.input { height: auto; padding: var(--space-12) var(--space-16); resize:
 .top-bar__nav a { display: inline-flex; align-items: center; gap: var(--space-8); color: var(--color-text-muted); text-decoration: none; position: relative; font-weight: 500; }
 .top-bar__nav a[aria-current="page"] { color: var(--color-text-primary); font-weight: 600; }
 .top-bar__nav a[aria-current="page"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--color-text-primary); }
-.me-button { border-radius: var(--radius-pill); }
+/* Me: your mask and name in a hairline pill (aria-label "Me: name"). */
+.me-button { border-color: var(--color-line-hairline); padding: 0 var(--space-12) 0 6px; font-size: var(--type-14); }
 
 /* Tab bar (phone): Tab=Tonight|Lounge|Chats, State=Selected|Default */
 .tab-bar { display: flex; border-top: var(--line-1) solid var(--color-line-hairline); padding-bottom: env(safe-area-inset-bottom); flex: none; background: var(--color-bg); }
@@ -164,45 +184,41 @@ textarea.input { height: auto; padding: var(--space-12) var(--space-16); resize:
 .tab-bar a[aria-current="page"]::before { content: ""; position: absolute; top: -1px; left: 28%; right: 28%; height: 1px; background: var(--color-text-primary); }
 .tab-bar .count { margin-left: 2px; }
 
-/* Reach bar: State=Closed|Open. Her control sits above everything else. */
-.reach-bar { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8) var(--space-16); min-height: 56px; border-bottom: var(--line-1) solid var(--color-line-hairline); }
-.reach-bar__text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
-.reach-bar__text b { font-weight: 600; font-size: var(--type-14); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.reach-bar__text span { font-size: var(--type-12); color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.reach-panel { display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-16); border-bottom: var(--line-1) solid var(--color-line-hairline); }
-.reach-panel__head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-12); }
-.age-range { display: flex; align-items: center; gap: var(--space-8); }
-.age-range .input { width: 88px; text-align: center; }
-
+/* Reach bar: State=Closed|Open. Her control sits on top of Tonight: one
+   sentence and Change; open, the five choices in place and Close. */
+.reach-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px var(--space-12); margin: var(--space-16) var(--space-16) 0; padding: var(--space-12) 14px; border: var(--line-1) solid var(--color-line-edge); border-radius: var(--radius-16); }
+.reach-bar__text { flex: 1 1 200px; min-width: 0; }
 
 /* Section header */
-.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-12); padding: var(--space-16) var(--space-16) var(--space-8); }
-.section-head h2 { font-size: var(--type-20); }
-.section-head h3 { font-family: var(--font-body); font-size: var(--type-14); font-weight: 600; color: var(--color-text-secondary); }
+.section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-12); padding: var(--space-16) var(--space-16) var(--space-8); }
+.section-head h2 { font-size: var(--type-24); }
+.section-head h3 { font-family: var(--font-body); font-size: var(--type-16); font-weight: 600; color: var(--color-text-secondary); }
+/* Here now: how many are in the place, you included. White words, no dot. */
+.here-now { font-size: var(--type-14); font-weight: 600; }
+.busy-line { padding: 0 var(--space-16); font-size: var(--type-14); color: var(--color-text-muted); }
 
-/* Person card: Action=Knock|Knocked|Open|Off, State=Default|New */
+/* Person card: Action=Knock|Open|Off. One button; Off is dashed and its words say why. */
 .person-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-24) var(--space-12); padding: var(--space-8) var(--space-16) var(--space-32); }
-.person-card { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
+.person-card { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.person-card__face { margin-bottom: var(--space-8); }
 .person-card__face { position: relative; display: block; border: 0; padding: 0; background: none; border-radius: var(--radius-16); }
 .person-card__face .mask { border: var(--line-1) solid var(--color-line-hairline); }
-.person-card__name { font-weight: 600; font-size: var(--type-16); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.person-card__sub { font-size: var(--type-14); color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.person-card__about { font-size: var(--type-14); color: var(--color-text-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 42px; line-height: 1.5; }
-.person-card .button { min-height: var(--size-touch); font-size: var(--type-14); padding: 0 var(--space-12); margin-top: auto; }
+.person-card__name { font-weight: 600; font-size: var(--type-14); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person-card__sub { font-size: var(--type-14); color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.person-card__about { font-size: var(--type-14); color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.person-card .button { min-height: 36px; font-size: var(--type-14); padding: 6px var(--space-12); margin-top: auto; }
+.person-card .button:not(.button--off) { border-color: var(--color-text-primary); }
 .person-card--off .mask { opacity: 0.55; }
 
-/* Chat row: State=Knock|Unread|Read|Waiting|Close|Ended, Selected=On|Off */
-.chat-row { display: flex; align-items: center; gap: var(--space-12); min-height: 72px; padding: var(--space-12) var(--space-16); border-bottom: var(--line-1) solid var(--color-line-hairline); border-left: 2px solid transparent; text-decoration: none; color: inherit; }
+/* Chat row: State=Knock|Unread|Read|Ended, Selected=On|Off. Mask, name, one line, red count; no state word, no time. */
+.chat-row { display: flex; align-items: center; gap: var(--space-12); min-height: 68px; padding: var(--space-12) var(--space-16); border-bottom: var(--line-1) solid var(--color-line-hairline); border-left: 2px solid transparent; text-decoration: none; color: inherit; }
 .chat-row__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.chat-row__top { display: flex; align-items: baseline; gap: var(--space-8); min-width: 0; }
-.chat-row__name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chat-row__state { font-size: var(--type-12); color: var(--color-text-muted); white-space: nowrap; }
-.chat-row__time { margin-left: auto; font-size: var(--type-12); color: var(--color-text-muted); flex: none; }
+.chat-row__name { font-size: var(--type-14); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-row__preview { font-size: var(--type-14); color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chat-row--unread .chat-row__name, .chat-row--knock .chat-row__name { font-weight: 700; }
-.chat-row--unread .chat-row__preview, .chat-row--knock .chat-row__preview { color: var(--color-text-primary); }
-.chat-row--ended { color: var(--color-text-muted); }
-.chat-row--ended .mask { opacity: 0.4; }
+.chat-row--knock .chat-row__preview { color: var(--color-text-primary); }
+/* An ended chat still opens, so its words stay readable: only the face goes grey and the name turns muted (style.css .convo-item.gone). */
+.chat-row--ended .mask { filter: grayscale(1); opacity: 0.6; }
+.chat-row--ended .chat-row__name { color: var(--color-text-muted); }
 /* The open chat is marked only where list and chat show side by side. */
 @media (min-width: 1024px) { .chat-row[aria-current="true"] { border-left-color: var(--color-text-primary); background: var(--color-fill-hover); } }
 
@@ -213,30 +229,47 @@ textarea.input { height: auto; padding: var(--space-12) var(--space-16); resize:
 .convo-head__id b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .convo-head__id span { font-size: var(--type-14); color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .thread { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-24) var(--space-16); }
-.day { align-self: center; font-size: var(--type-12); color: var(--color-text-muted); padding: var(--space-8) 0; }
-.system-line { align-self: center; text-align: center; font-size: var(--type-14); color: var(--color-text-muted); max-width: 32em; padding: var(--space-8) var(--space-16); display: flex; gap: var(--space-8); align-items: center; }
+/* Knock panel: State=Write|Sent|Knocked|Passed. The knock in the chat before
+   the door opens: who and when, the message as a bubble, one line of help. */
+.knock-panel { margin: auto; max-width: 360px; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: var(--space-24); text-align: center; }
+.knock-panel h3 { font-size: 22px; }
+.knock-panel p { color: var(--color-text-muted); }
+.knock-panel--waiting { max-width: 440px; width: 100%; text-align: left; align-items: stretch; gap: var(--space-12); margin: auto 0 0; padding: var(--space-16) 0; }
+.knock-panel__from { display: flex; align-items: center; gap: var(--space-12); }
+.knock-panel__from div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.knock-panel__from small { font-size: var(--type-12); color: var(--color-text-muted); }
+.knock-panel__actions { display: flex; gap: var(--space-8); }
+.knock-panel .bubble { align-self: flex-start; font-size: 17px; line-height: 1.45; }
+.knock-panel .bubble--mine { align-self: flex-end; border-color: var(--color-line-edge); }
+.knock-panel__quote { align-self: stretch; padding: var(--space-12) var(--space-16); border: var(--line-1) solid var(--color-line-hairline); border-radius: 14px; text-align: left; }
+/* Marker: a moment in the chat that is not a message. */
+.marker { display: flex; align-items: center; gap: 14px; margin: var(--space-4) auto var(--space-8); padding: var(--space-12) var(--space-16); border: var(--line-1) solid var(--color-line-hairline); border-radius: 14px; font-size: var(--type-14); }
 
-/* Bubble: Variant=Mine|Theirs|Knock|Sealed|Opened|Voice|Photo, Position=First|Middle */
+/* Bubble: Variant=Mine|Theirs|Once|Voice, Position=First|Middle */
 .message { max-width: min(80%, 520px); align-self: flex-start; display: flex; flex-direction: column; }
 .message--mine { align-self: flex-end; align-items: flex-end; }
 .message--first { margin-top: var(--space-12); }
 .bubble { padding: 10px 14px; border-radius: 18px; border: var(--line-1) solid var(--color-line-hairline); overflow-wrap: anywhere; }
 .message--mine .bubble { border-color: var(--color-line-edge); }
-.bubble--knock { border-style: solid; border-color: var(--color-text-primary); }
-.bubble__label { display: flex; align-items: center; gap: 6px; font-size: var(--type-12); color: var(--color-text-muted); padding: 0 6px 4px; }
-.bubble--sealed { width: 220px; aspect-ratio: 4 / 3; border: var(--line-1) dashed var(--color-line-edge); border-radius: var(--radius-16); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); text-align: center; padding: var(--space-16); background: transparent; color: var(--color-text-primary); }
-.bubble--opened { display: inline-flex; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-16); border-radius: var(--radius-pill); border: var(--line-1) solid var(--color-line-hairline); color: var(--color-text-muted); font-size: var(--type-14); }
-.bubble--voice { display: flex; align-items: center; gap: var(--space-12); padding: 6px 14px 6px 6px; border-radius: var(--radius-pill); min-width: 220px; }
-.voice-wave { flex: 1; height: 20px; display: flex; align-items: center; gap: 2px; }
-.voice-wave i { flex: 1; min-height: 4px; max-width: 4px; background: var(--color-text-secondary); border-radius: 1px; }
+/* Once: a view-once photo in the chat, words and an icon, never the picture. Dashed until opened. */
+.once { display: flex; align-items: center; gap: 10px; min-height: var(--size-touch); padding: 10px 14px; border: var(--line-1) dashed var(--color-text-primary); border-radius: var(--radius-12); background: transparent; color: var(--color-text-primary); text-align: left; }
+.once > span { display: flex; flex-direction: column; line-height: 1.3; }
+.once small { font-size: var(--type-12); color: var(--color-text-muted); }
+.once--done { border-style: solid; border-color: var(--color-line-edge); color: var(--color-text-secondary); }
+/* Voice: play, a bar and the length; "Plays once" for a play-once note you got. */
+.voice { display: flex; align-items: center; gap: var(--space-12); min-width: 220px; padding: 6px 14px 6px 6px; border: var(--line-1) solid var(--color-line-hairline); border-radius: var(--radius-pill); }
+.voice__mid { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.voice__bar { height: 3px; border-radius: 2px; background: var(--color-line-hairline); }
+.voice__mid small { font-size: var(--type-12); color: var(--color-text-muted); }
 .stamp { font-size: var(--type-12); color: var(--color-text-muted); padding: 4px 6px 0; display: inline-flex; gap: 4px; align-items: center; }
 
 
-/* Composer: State=Empty|Typed|Locked */
+/* Composer: State=Empty|Typed|Off|Ended. Off (a knock waiting for its reply) is dashed; Ended is a dark bar with the door icon. */
 .composer { display: flex; gap: var(--space-8); align-items: center; padding: var(--space-12) var(--space-16); border-top: var(--line-1) solid var(--color-line-hairline); flex: none; }
 .composer .input { border-radius: var(--radius-pill); }
-.composer--locked .input { border-style: dashed; }
-.composer-note { display: flex; gap: var(--space-8); align-items: center; padding: var(--space-8) var(--space-16) 0; font-size: var(--type-12); color: var(--color-text-muted); }
+.composer--locked .input { border-style: dashed; color: var(--color-text-muted); }
+.composer--ended { margin: 10px var(--space-16) var(--space-16); padding: 0 18px; min-height: 52px; border: var(--line-1) solid var(--color-line-hairline); border-radius: 14px; color: var(--color-text-muted); font-size: var(--type-14); gap: 10px; }
+.composer--ended > span { flex: 1; min-width: 0; }
 
 /* Lounge line */
 .feed { display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-16); }
@@ -246,41 +279,34 @@ textarea.input { height: auto; padding: var(--space-12) var(--space-16); resize:
 .line__name { font-weight: 600; }
 .line__text { overflow-wrap: anywhere; }
 .line--at-me { box-shadow: inset 2px 0 0 var(--color-accent); padding-left: var(--space-12); margin-left: calc(var(--space-12) * -1); }
-.line--cont { margin-top: calc(var(--space-12) * -1); padding-left: 52px; }
+.line--cont { margin-top: calc(var(--space-12) * -1); padding-left: 44px; }
 
 /* Sheet and Dialog */
 .scrim { position: fixed; inset: 0; background: var(--color-scrim); z-index: 5; }
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--color-bg); border-top: var(--line-1) solid var(--color-line-edge); border-radius: var(--radius-20) var(--radius-20) 0 0; padding: var(--space-8) var(--space-24) var(--space-24); display: flex; flex-direction: column; gap: var(--space-16); max-height: 92vh; overflow: auto; }
-.sheet__grab { width: 36px; height: 4px; border-radius: 2px; border: var(--line-1) solid var(--color-line-edge); align-self: center; flex: none; }
-.sheet__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--color-bg); border-top: var(--line-1) solid var(--color-line-edge); border-radius: var(--radius-20) var(--radius-20) 0 0; padding: var(--space-24); display: flex; flex-direction: column; gap: var(--space-16); max-height: 92vh; overflow: auto; }
 .sheet__actions { display: flex; flex-direction: column; gap: var(--space-8); }
-.sheet__quiet { display: flex; justify-content: center; gap: var(--space-8); flex-wrap: wrap; }
 @media (min-width: 1024px) {
-  .sheet { left: 50%; right: auto; bottom: auto; top: 50%; transform: translate(-50%, -50%); width: 480px; border: var(--line-1) solid var(--color-line-edge); border-radius: var(--radius-20); padding: var(--space-24) var(--space-32) var(--space-32); }
-  .sheet__grab { display: none; }
+  .sheet { left: 50%; right: auto; bottom: auto; top: 50%; transform: translate(-50%, -50%); width: 440px; border: var(--line-1) solid var(--color-line-edge); border-radius: var(--radius-20); padding: var(--space-24); }
 }
-.facts { display: flex; flex-direction: column; }
-.facts li { display: flex; gap: var(--space-12); align-items: center; padding: var(--space-12) 0; border-bottom: var(--line-1) solid var(--color-line-hairline); color: var(--color-text-secondary); font-size: var(--type-14); }
-.facts li:last-child { border-bottom: 0; }
 .menu-list li > a, .menu-list li > button { display: flex; align-items: center; gap: var(--space-12); min-height: 52px; width: 100%; padding: 0; border: 0; border-bottom: var(--line-1) solid var(--color-line-hairline); background: none; color: var(--color-text-primary); text-decoration: none; text-align: left; font-size: var(--type-16); }
 .menu-list li:last-child > a, .menu-list li:last-child > button { border-bottom: 0; }
-.menu-list__value { margin-left: auto; color: var(--color-text-muted); font-size: var(--type-14); display: inline-flex; align-items: center; gap: 4px; }
 
-/* Toast: Variant=Info|Undo|Warning */
-.toast { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16); min-height: 52px; border: var(--line-1) solid var(--color-line-edge); border-radius: var(--radius-pill); background: var(--color-bg); font-size: var(--type-14); max-width: 480px; }
+/* Toast: Variant=Info|Action|Bad. It shows under the top bar for a few
+   seconds. Bad (a refusal from the server) has a white edge, not red. */
+.toast { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16); border: var(--line-1) solid var(--color-line-edge); border-radius: var(--radius-12); background: var(--color-bg); font-size: var(--type-14); line-height: 1.4; max-width: 420px; }
 .toast > span { flex: 1; min-width: 0; }
-.toast--float { position: fixed; left: var(--space-16); right: var(--space-16); bottom: 72px; margin: 0 auto; z-index: 7; }
+.toast--bad { border-color: var(--color-text-primary); }
+.toast__action { padding: 4px 10px; border: var(--line-1) solid currentColor; border-radius: var(--radius-8); background: transparent; font-weight: 600; }
 
-/* Banner (offline, notice): Variant=Offline|Notice */
-.banner { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8) var(--space-16); min-height: 48px; border-bottom: var(--line-1) solid var(--color-line-edge); font-size: var(--type-14); }
-.banner > span { flex: 1; min-width: 0; }
 
-/* Empty state: Variant=Quiet city|No chats|No match|Error */
-.empty-state { display: flex; flex-direction: column; align-items: center; gap: var(--space-12); text-align: center; padding: var(--space-48) var(--space-24); color: var(--color-text-secondary); }
-.empty-state h3 { color: var(--color-text-primary); font-size: var(--type-20); }
-.empty-state__icon { width: 56px; height: 56px; border-radius: 50%; border: var(--line-1) solid var(--color-line-edge); display: inline-flex; align-items: center; justify-content: center; color: var(--color-text-primary); }
+/* Banner: the offline pill under the top bar, with a grey dot and Try now. */
+.banner { display: flex; align-items: center; gap: var(--space-12); width: max-content; max-width: calc(100% - 32px); margin: var(--space-12) auto 0; padding: 6px 6px 6px var(--space-16); border: var(--line-1) solid var(--color-line-edge); border-radius: var(--radius-pill); background: var(--color-bg); font-size: var(--type-14); }
+.banner__dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--color-text-muted); }
 
-/* Skeleton */
+/* Empty state: one muted sentence and, at most, one way forward (No chats). */
+.empty-state { display: flex; flex-direction: column; align-items: center; gap: var(--space-12); text-align: center; padding: var(--space-24) var(--space-16); color: var(--color-text-muted); font-size: var(--type-14); line-height: 1.6; }
+
+/* Skeleton: drawn for a loading state the app does not have yet (not built). */
 .skeleton { border: var(--line-1) solid var(--color-line-hairline); border-radius: var(--radius-12); }
 @media (prefers-reduced-motion: no-preference) { .skeleton { animation: breathe 1.6s ease-in-out infinite; } }
 @keyframes breathe { 50% { border-color: rgba(255, 255, 255, 0.3); } }
@@ -298,11 +324,9 @@ textarea.input { height: auto; padding: var(--space-12) var(--space-16); resize:
   .top-bar { height: var(--size-bar-desk); padding: 0 var(--space-24); }
   .person-grid { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: var(--space-32) var(--space-16); padding: var(--space-8) var(--space-24) var(--space-48); }
   .reach-bar, .banner { padding-left: var(--space-24); padding-right: var(--space-24); }
-  .reach-panel { padding: var(--space-24); }
   .section-head { padding-left: var(--space-24); padding-right: var(--space-24); }
   .thread, .feed { padding-left: var(--space-24); padding-right: var(--space-24); }
   .composer { padding: var(--space-16) var(--space-24); }
-  .toast--float { bottom: var(--space-24); }
 }
 
 /* Board (Figma page canvas): frames side by side with a name above each. */
@@ -312,9 +336,10 @@ textarea.input { height: auto; padding: var(--space-12) var(--space-16); resize:
 .frame { width: 100%; max-width: 375px; display: flex; flex-direction: column; gap: var(--space-8); }
 .frame__name { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
 .frame__body { border: var(--line-1) solid var(--color-line-hairline); border-radius: var(--radius-16); overflow: hidden; position: relative; display: flex; flex-direction: column; }
-.frame__body .sheet, .frame__body .scrim, .frame__body .toast--float { position: static; transform: none; width: auto; max-height: none; }
-.frame__body .sheet { border-radius: var(--radius-20) var(--radius-20) 0 0; border-left: 0; border-right: 0; border-bottom: 0; padding: var(--space-8) var(--space-24) var(--space-24); }
-.frame__body .sheet__grab { display: block; }
+.frame__body .sheet, .frame__body .scrim { position: static; transform: none; width: auto; max-height: none; }
+.frame__body .sheet { border-radius: var(--radius-20) var(--radius-20) 0 0; border-left: 0; border-right: 0; border-bottom: 0; padding: var(--space-24); }
+/* Dialog: a card in the middle of the screen on phones too (the card sheet, confirms). */
+.dialog { margin: auto var(--space-16); border: var(--line-1) solid var(--color-line-edge); border-radius: var(--radius-20); padding: var(--space-24); display: flex; flex-direction: column; gap: var(--space-16); background: var(--color-bg); }
 .frame__ghost { min-height: 72px; background: var(--color-raise); }
 @media (min-width: 1024px) {
   .board { padding: var(--space-48) var(--space-32) var(--space-64); }
@@ -322,17 +347,13 @@ textarea.input { height: auto; padding: var(--space-12) var(--space-16); resize:
 }
 .note { font-size: var(--type-14); color: var(--color-text-secondary); max-width: 60em; }
 
-/* Option row (radio): Selected=On|Off. A whole row is the target. */
-.option-list { display: flex; flex-direction: column; border: var(--line-1) solid var(--color-line-hairline); border-radius: var(--radius-16); }
-.option-list li + li .option-row { border-top: var(--line-1) solid var(--color-line-hairline); }
-.option-row { display: flex; align-items: center; gap: var(--space-12); width: 100%; min-height: 52px; padding: var(--space-8) var(--space-16); border: 0; background: none; text-align: left; color: var(--color-text-primary); }
-.option-row__radio { width: 22px; height: 22px; border-radius: 50%; border: var(--line-1) solid var(--color-line-edge); flex: none; display: inline-flex; align-items: center; justify-content: center; }
-.option-row[aria-checked="true"] .option-row__radio { border-color: var(--color-text-primary); }
-.option-row[aria-checked="true"] .option-row__radio::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--color-text-primary); }
-.option-row__text { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
-.option-row__text b { font-weight: 500; }
-.option-row[aria-checked="true"] .option-row__text b { font-weight: 600; }
-.option-row__text span { font-size: var(--type-14); color: var(--color-text-muted); }
+/* Option row (radio): Selected=On|Off. A whole row is the target; the
+   chosen one has a white edge, a filled ring and bold words. */
+.option-list { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.option-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--size-touch); padding: 0 14px; border: var(--line-1) solid var(--color-line-edge); border-radius: var(--radius-12); background: none; text-align: left; color: var(--color-text-primary); }
+.option-row::before { content: ""; width: 16px; height: 16px; flex: none; border-radius: 50%; border: var(--line-1) solid var(--color-text-muted); box-sizing: border-box; }
+.option-row[aria-checked="true"] { border-color: var(--color-text-primary); font-weight: 600; }
+.option-row[aria-checked="true"]::before { border: 5px solid var(--color-text-primary); }
 
 /* Closer bar: Step=Talk|Asked|Asked you|Close. Replaces the three-step ladder with one sentence and one button. */
 .closer-bar { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8) var(--space-16); min-height: 56px; border-bottom: var(--line-1) solid var(--color-line-hairline); flex: none; }
@@ -374,7 +395,7 @@ textarea.input { height: auto; padding: var(--space-12) var(--space-16); resize:
 <main class="cover">
   <div class="brand">Drift<b>.</b></div>
   <section>
-    <p class="text-muted">Design file, 5 December 2026. Proposal, not built.</p>
+    <p class="text-muted" style="max-width:44em;margin-bottom:var(--space-16)">Design file, 5 December 2026. Built the same day. Every board was matched to the built app on 8 December 2026, except the differences listed under "Changed after build" in README.md.</p>
     <h1 class="text-hero">Tonight</h1>
     <p class="text-secondary" style="max-width:34em;margin-top:var(--space-16)">Drift starts on the people in your city right now. You choose who can knock. One job per screen, plain words on every button.</p>
   </section>
@@ -384,14 +405,15 @@ textarea.input { height: auto; padding: var(--space-12) var(--space-16); resize:
     <a href="02-components.html">02 Components <span>every variant and state</span></a>
     <a href="enter.html">03 Screens: Enter <span>guest card</span></a>
     <a href="tonight.html">03 Screens: Tonight <span>closed, open, quiet</span></a>
-    <a href="person.html">03 Screens: Person <span>card sheet</span></a>
-    <a href="knock.html">03 Screens: Knock <span>write, wait, answer, pass</span></a>
+    <a href="person.html">03 Screens: Person <span>the card</span></a>
+    <a href="knock.html">03 Screens: Knock <span>write, wait, answer, passed</span></a>
     <a href="chats.html">03 Screens: Chats <span>list</span></a>
     <a href="chat.html">03 Screens: Chat <span>get closer</span></a>
     <a href="lounge.html">03 Screens: Lounge <span>the city room</span></a>
+    <a href="lounge-rooms.html">03 Screens: Rooms <span>switch, join, leave rooms</span></a>
     <a href="panels-me.html">04 Panels: Me <span>card, reach, sounds, blocked, letter</span></a>
     <a href="panels-safety.html">04 Panels: Safety <span>leave, block, report</span></a>
-    <a href="panels-photos.html">04 Panels: Photos <span>share, view once, voice</span></a>
+    <a href="panels-photos.html">04 Panels: Photos <span>share, open once, kept photo, voice</span></a>
     <a href="panels-account.html">04 Panels: Account <span>sign in, save, delete, leave</span></a>
     <a href="states.html">05 States <span>loading, offline, errors, ended</span></a>
     <a href="flows.html">06 Flows <span>prototype board</span></a>

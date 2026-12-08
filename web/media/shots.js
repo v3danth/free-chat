@@ -3,8 +3,8 @@
 // save; private photos show only while held, view-once photos open once.
 // The privacy mechanics themselves live in private-image.js.
 
-import { closeButton, dialog } from '../ui/controls.js';
-import { h, icon, toast } from '../core/dom.js';
+import { closeButton, dialog, toastError } from '../ui/controls.js';
+import { h, icon } from '../core/dom.js';
 import { spentKey } from '../core/keys.js';
 import { refuse } from '../core/machine.js';
 import {
@@ -42,7 +42,7 @@ export function shot(image, { id = null, mine = false, veil = false, held = fals
     type: 'button', class: `shot-btn${gif ? ' gif' : ''}${veiled ? ' veiled' : ''}`, 'aria-label': veiled ? t('tapToView') : label,
     'data-picture': image.url,
     onclick: (e) => {
-      if (!veil || state.unveiled.has(id)) { openViewer(image.url, { onReport }); return; }
+      if (!veil || state.unveiled.has(id)) { openViewer(image.url, { named: !mine && !gif, onReport }); return; }
       state.unveiled.add(id);
       e.currentTarget.classList.remove('veiled');
       e.currentTarget.setAttribute('aria-label', label);
@@ -70,7 +70,7 @@ function heldShot(image, label, onReport) {
   const { canvas } = thumbCanvas(image, label, true);
   return h('button', {
     type: 'button', class: 'shot-btn veiled', 'aria-label': `${label}. ${t('holdTag')}`, 'data-picture': image.url,
-    onclick: () => openViewer(image.url, { hold: true, onReport, onCapture: () => reportCapture(image.url) }),
+    onclick: () => openViewer(image.url, { hold: true, named: !image.animated, onReport, onCapture: () => reportCapture(image.url) }),
   }, canvas, h('span', { class: 'veil-tag' }, t('holdTag')));
 }
 
@@ -147,27 +147,24 @@ async function openOnce(image, id, bubble, onReport) {
     if (ex.status === 410 || ex.status === 404 || ex.status === 403) {
       move('gone');
       markSpent(id);
-      toast(ex.message, true);
+      toastError(ex);
       return;
     }
     // Nothing was claimed: the request never got an answer.
     move('failed');
     bubble.disabled = false;
     bubble.querySelector('small').textContent = t('onceTap');
-    toast(ex.message, true);
+    toastError(ex);
     return;
   }
   move('shown');
   // From here the photo is spent, even if drawing it fails.
   markSpent(id);
-  openViewer(null, { blob, seconds: ONCE_SECONDS, onReport, onCapture: () => reportCapture(image.url), onDone: (why) => move(why) });
+  openViewer(null, {
+    blob, seconds: ONCE_SECONDS, named: !image.animated, onReport, onCapture: () => reportCapture(image.url), onDone: (why) => move(why),
+  });
 }
 
-// openViewer shows one photo full screen on a canvas. Either url is fetched,
-// or blob is already in hand (view once). With seconds, a countdown closes
-// it. With hold, the photo shows only while pressed, and the countdown runs
-// only then. Anything that might capture the window clears the canvas and
-// closes; a likely screenshot also calls onCapture.
 // closeOnOutsideClick closes the viewer when a click lands beside the photo
 // (on any of the empty areas listed), as in every lightbox. A press that
 // began on the photo and slid off must not count: the browser reports that
@@ -188,7 +185,14 @@ function closeOnOutsideClick(d, photo, empty) {
   }, true);
 }
 
-function openViewer(url, { blob = null, seconds = 0, hold = false, onReport = null, onCapture = null, onDone = () => {} } = {}) {
+// openViewer shows one photo full screen on a canvas. Either url is fetched,
+// or blob is already in hand (view once). With seconds, a countdown closes
+// it. With hold, the photo shows only while pressed, and the countdown runs
+// only then. Anything that might capture the window clears the canvas and
+// closes; a likely screenshot also calls onCapture. named says the copy
+// carries the viewer's name: the server marks a still photo for anyone
+// but its owner, and never a moving GIF, so only then does the foot say so.
+function openViewer(url, { blob = null, seconds = 0, hold = false, named = false, onReport = null, onCapture = null, onDone = () => {} } = {}) {
   const canvas = h('canvas', { class: 'viewer-photo', role: 'img', 'aria-label': 'Photo' });
   blockSaving(canvas);
   const count = seconds ? h('span', { class: 'viewer-count', 'aria-hidden': 'true' }, String(seconds)) : null;
@@ -203,7 +207,7 @@ function openViewer(url, { blob = null, seconds = 0, hold = false, onReport = nu
     : () => {};
   const motion = h('span', { class: 'viewer-motion' });
   const foot = h('div', { class: 'viewer-foot' },
-    h('small', {}, t('markedName')),
+    named ? h('small', {}, t('markedName')) : null,
     motion,
     count,
     onReport ? h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { d.close(); onReport(); } }, icon('flag', 14), t('reportPhoto')) : null,
@@ -243,7 +247,7 @@ function openViewer(url, { blob = null, seconds = 0, hold = false, onReport = nu
       if (animation) motion.replaceWith(playButton(animation));
       else if (b.type === 'image/gif' && !canAnimate()) motion.replaceWith(h('span', { class: 'gif-tag still' }, t('gif')));
     })
-    .catch((ex) => { toast(ex.message, true); d.close(); });
+    .catch((ex) => { toastError(ex); d.close(); });
 }
 
 // playButton pauses and resumes a GIF in the viewer. Moving pictures must

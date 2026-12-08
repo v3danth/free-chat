@@ -3,7 +3,7 @@
 // and the composer submit. Built on dom.js, words.js and the FORM machine
 // only, so any screen can use them.
 
-import { h, icon } from '../core/dom.js';
+import { h, icon, toast } from '../core/dom.js';
 import { pushLayer } from '../core/back.js';
 import { FORM, isFormLocked } from '../core/forms.js';
 import { createMachine } from '../core/machine.js';
@@ -102,6 +102,34 @@ export function withBusyButton(action) {
   };
 }
 
+// showFormError puts why a form did not go through in its error box, with
+// the alert icon, so every form shows a refusal the same way and never by
+// colour alone (docs/design/form-states.md; style.css draws the box).
+export function showFormError(box, text) {
+  box.replaceChildren(icon('alert', 16), h('span', {}, text));
+}
+
+// clearFormError empties the box when the form is sent again: an old
+// reason must not stand beside a new try. An empty box takes no room.
+export function clearFormError(box) {
+  box.replaceChildren();
+}
+
+// showFormFailure is showFormError for an error caught from a request or
+// a decode. The server writes its reasons lower-case with no full stop
+// ("too many uploads, try again in a few minutes"), so the message is
+// made a sentence first.
+export function showFormFailure(box, ex) {
+  showFormError(box, asSentence(ex.message));
+}
+
+// toastError says the same in a red toast, for a failure with no form or
+// sheet open to hold it: a toast is drawn under an open sheet, out of
+// sight.
+export function toastError(ex) {
+  toast(asSentence(ex.message), true);
+}
+
 // withBusyForm is a form's onsubmit, the form version of withBusyButton.
 // It keeps submit disabled while run works, so the form cannot send twice,
 // and shows in err why it did not go through: the message run returns, or
@@ -112,14 +140,14 @@ export function withBusyForm(err, submit, run) {
     e.preventDefault();
     machine ??= createFormMachine('form', e.currentTarget).machine;
     if (!machine.send('send')) return;
-    err.textContent = '';
+    clearFormError(err);
     let reason;
     try {
       reason = (await run()) || '';
     } catch (ex) {
       reason = asSentence(ex.message);
     }
-    err.textContent = reason;
+    if (reason) showFormError(err, reason);
     machine.send(reason ? 'refused' : 'done');
   };
 }

@@ -4,8 +4,8 @@
 
 import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  clickBesidePhoto, dialogOpen, getCloser, openChatFromList, openDoor, openShare, pickSharePhoto, pressScreenshotKeys, sendPlainPhoto,
-  sendRaw, uploadAs, viewerPoint,
+  clickBesidePhoto, dialogOpen, exactToastSeen, formErrorSeen, getCloser, openChatFromList, openDoor, openShare, pickSharePhoto,
+  pressScreenshotKeys, sendPlainPhoto, sendRaw, uploadAs, viewerPoint,
 } from '../lib/drift.mjs';
 import { animatedGif, heicPhoto, hugeImage, notAnImage, photoFile } from '../lib/images.mjs';
 import { test } from '../lib/suite.mjs';
@@ -13,6 +13,23 @@ import { test } from '../lib/suite.mjs';
 const sheet = 'dialog[open] .send-sheet';
 const viewer = 'dialog.lightbox[open]';
 const lineCount = (page) => page.locator('.bubbles .msg').count();
+
+// The line under Open once. The server puts the viewer's name on every
+// copy of a still photo, but not on a moving GIF (finding F86).
+const STILL_ONCE_HELP = 'View once: they can open it one time, for 10 seconds. Screenshots can\'t be blocked on the web, so every copy carries their name.';
+const GIF_ONCE_HELP = 'View once: they can open it one time, for 10 seconds. Screenshots can\'t be blocked on the web, and a moving GIF does not carry their name.';
+const GIF_KEEP_HELP = 'They can look again: it stays blurred in the chat and shows while held. Screenshots can\'t be blocked on the web, and a moving GIF does not carry their name.';
+
+// onceHelpOf is the line under Open once on the send sheet, once the
+// upload is done and the server has said what the picture is.
+async function onceHelpOf(page) {
+  await seen(page, `${sheet} button:not([disabled])`, { text: 'Send photo', timeout: 20000 });
+  return page.locator(`${sheet} > p.fine`).textContent();
+}
+
+// MARKED is the viewer's line for a copy that carries the viewer's name.
+const MARKED = 'Marked with your name';
+const viewerFoot = (page) => page.locator(`${viewer} .viewer-foot`).textContent();
 
 // closeChat makes two people with an open chat in which both got closer,
 // so photos and voice notes can be shared.
@@ -28,7 +45,8 @@ async function closeChat(t, aLabel, bLabel) {
 // Open once on, as it is by default.
 async function sendPhoto(page, file) {
   await pickSharePhoto(page, file);
-  await seen(page, sheet, { text: 'View once: they can open it one time, for 10 seconds.' });
+  const help = await onceHelpOf(page);
+  assert(help === STILL_ONCE_HELP, `a still photo's Open once line says "${help}"`);
   assert(await page.locator(`${sheet} .switch-row`, { hasText: 'Open once' }).locator('input').isChecked(), 'Open once is not on by default');
   await page.locator(`${sheet} button`, { hasText: 'Send photo' }).click();
   await unseen(page, sheet);
@@ -49,6 +67,8 @@ export default [
     const mine = await seen(a.page, '.bubbles .msg.mine .shot-btn:not(.veiled)');
     await mine.click();
     await seen(a.page, `${viewer} canvas.viewer-photo`);
+    // The server sends the owner the photo as it is, with no name on it.
+    assert(!(await viewerFoot(a.page)).includes(MARKED), 'my own photo says it is marked with my name');
     const mid = await viewerPoint(a.page, 'photo');
     await a.page.mouse.click(mid.x, mid.y);
     await never(async () => !(await a.page.locator(viewer).count()), 'a click on the photo closed the viewer');
@@ -65,8 +85,9 @@ export default [
     const theirs = '.bubbles .msg:not(.mine) .shot-btn';
     await seen(b.page, `${theirs} canvas.shot.broken`);
     await b.page.unroute('**/media/t/**/thumb');
-    t.step('Report photo from the viewer');
+    t.step('Report photo from the viewer; their copy carries my name');
     await b.page.locator(theirs).last().click();
+    await seen(b.page, `${viewer} .viewer-foot`, { text: MARKED });
     await b.page.locator(`${viewer} .viewer-foot button`, { hasText: 'Report photo' }).click();
     await dialogOpen(b.page, 'What is wrong?');
     await b.page.locator('dialog[open] .chip', { hasText: 'Nudity' }).click();
@@ -76,7 +97,7 @@ export default [
     b.expectHttpError('/media/t/');
     await b.page.route('**/media/t/**/full', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"image not found"}' }));
     await b.page.locator(theirs).last().click();
-    await toastSeen(b.page, 'image not found');
+    await exactToastSeen(b.page, 'Image not found.');
     await unseen(b.page, viewer);
     t.step('the Lounge refuses a photo sent anyway');
     const up = await uploadAs(t.base, a, photoFile(47));
@@ -108,7 +129,7 @@ export default [
     await share.locator('.sheet-item', { hasText: 'Cancel' }).click();
     await unseen(a.page, 'dialog[open] .sheet-list');
     await pickSharePhoto(a.page, notAnImage());
-    await toastSeen(a.page, 'only JPEG, PNG, GIF and WebP images are allowed');
+    await exactToastSeen(a.page, 'Only JPEG, PNG, GIF and WebP images are allowed.');
     // A huge photo is shrunk on the phone before upload (UPLOAD_MAX_SIDE),
     // so it now goes through instead of being refused.
     await pickSharePhoto(a.page, hugeImage());
@@ -119,7 +140,7 @@ export default [
     // words are shown and the sheet closes.
     await a.page.route('**/media/upload', (route) => route.fulfill({ status: 413, contentType: 'application/json', body: '{"error":"image is too large"}' }));
     await pickSharePhoto(a.page, photoFile(41));
-    await toastSeen(a.page, 'image is too large');
+    await exactToastSeen(a.page, 'Image is too large.');
     await unseen(a.page, sheet);
     await a.page.unroute('**/media/upload');
     await pickSharePhoto(a.page, heicPhoto());
@@ -183,24 +204,41 @@ export default [
     await until(async () => (await lineCount(a.page)) > before, 'the photo reached the chat');
   }, { timeout: 90000 }),
 
-  test('images: blur fails closed, and GIFs cannot be blurred', ['UPLOAD-8', 'UPLOAD-10', 'UPLOAD-14'], async (t) => {
-    const { a } = await closeChat(t, 'Pim', 'Pom');
-    // No detector in the browser (and no server fallback): blur must fail
-    // closed, saying why.
+  test('images: a moving GIF carries no name and cannot be blurred; blur fails closed', [
+    'UPLOAD-8', 'UPLOAD-10', 'UPLOAD-13', 'UPLOAD-14', 'ONCE-3',
+  ], async (t) => {
+    const { a, b } = await closeChat(t, 'Pim', 'Pom');
+    t.step('a moving GIF: the server puts no name on it, so the sheet does not promise one');
+    await pickSharePhoto(a.page, animatedGif());
+    await seen(a.page, sheet, { text: 'GIFs can\'t be blurred' });
+    const onceHelp = await onceHelpOf(a.page);
+    assert(onceHelp === GIF_ONCE_HELP, `a moving GIF's Open once line says "${onceHelp}"`);
+    assert(await a.page.locator(`${sheet} .switch-row`, { hasText: 'Blur faces' }).locator('input').isDisabled(), 'GIF blur switch is enabled');
+    const once = a.page.locator(`${sheet} .switch-row`, { hasText: 'Open once' }).locator('input');
+    await once.uncheck();
+    const keepHelp = await a.page.locator(`${sheet} > p.fine`).textContent();
+    assert(keepHelp === GIF_KEEP_HELP, `with Open once off, a moving GIF's line says "${keepHelp}"`);
+    await once.check();
+    await a.page.locator(`${sheet} button`, { hasText: 'Send photo' }).click();
+    await unseen(a.page, sheet);
+    t.step('the viewer of a moving GIF does not say it is marked with their name');
+    await (await seen(b.page, '.bubbles .once-bubble[data-state="sealed"]')).click();
+    await seen(b.page, `${viewer} canvas.viewer-photo`);
+    assert(!(await viewerFoot(b.page)).includes(MARKED), 'a moving GIF says it is marked with their name');
+    await b.page.locator(`${viewer} .viewer-foot button`, { hasText: 'Close' }).click();
+    await unseen(b.page, viewer);
+    t.step('no detector in the browser, and no server fallback: blur fails closed, and the red box says why');
     await a.page.route('**/vendor/mediapipe/**', (route) => route.abort());
     a.expectHttpError('/vendor/mediapipe');
     await pickSharePhoto(a.page, photoFile(44));
     await seen(a.page, sheet);
     const blur = a.page.locator(`${sheet} .switch-row`, { hasText: 'Blur faces' }).locator('input');
     await blur.check();
-    await seen(a.page, `${sheet} .send-status`, { text: 'This browser can\'t blur photos.' });
+    await formErrorSeen(a.page, `${sheet} .error-text`, 'This browser can\'t blur photos. Send without blur, or try another browser.', { exact: true });
+    assert(await a.page.locator(`${sheet} .send-status`).textContent() === '', 'the refusal is also in the status line');
     assert(!(await blur.isChecked()), 'the blur switch stayed on after blur failed');
     assert(await a.page.locator(`${sheet} button`, { hasText: 'Send photo' }).isEnabled(), 'Send stayed disabled after blur failed');
     await a.page.locator(`${sheet} button`, { hasText: 'Cancel' }).click();
-    t.step('a GIF');
-    await pickSharePhoto(a.page, animatedGif());
-    await seen(a.page, sheet, { text: 'GIFs can\'t be blurred' });
-    assert(await a.page.locator(`${sheet} .switch-row`, { hasText: 'Blur faces' }).locator('input').isDisabled(), 'GIF blur switch is enabled');
   }),
 
   test('images: a view-once photo opens once, then never again', [
@@ -225,9 +263,10 @@ export default [
     await seen(b.page, '#toasts .toast.bad');
     await seen(b.page, `${first}[data-state="sealed"]:not([disabled])`, { text: 'Tap to open' });
     await b.page.unroute('**/media/t/**');
-    t.step('open, close: spent on both sides');
+    t.step('open, close: spent on both sides; a still photo carries their name');
     await sealed.click();
     await seen(b.page, `${viewer} canvas.viewer-photo`);
+    await seen(b.page, `${viewer} .viewer-foot`, { text: MARKED });
     await b.page.locator(`${viewer} .viewer-foot button`, { hasText: 'Close' }).click();
     await unseen(b.page, viewer);
     await seen(b.page, `${first}[data-state="spent"]`, { text: 'Opened' });
@@ -241,7 +280,8 @@ export default [
     await b.page.reload();
     await openChatFromList(b.page, a.user.id);
     await (await seen(b.page, `${first}[data-state="sealed"]`)).click();
-    await toastSeen(b.page, 'already opened. View-once photos and play-once voice notes open one time');
+    // The server's words, made a sentence (finding F85).
+    await exactToastSeen(b.page, 'Already opened. View-once photos and play-once voice notes open one time.');
     await seen(b.page, `${first}[data-state="spent"]`);
     t.step('a screenshot shortcut spends it');
     await clearToasts(b.page);

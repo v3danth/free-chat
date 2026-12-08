@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 21b2d40 (plus uncommitted changes). If the code changed since, run the
+Generated at commit c5893c1 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -90,7 +90,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/pow](go/internal-pow.md) | 6 | Package pow is a proof-of-work check for sign-ups. |
 | [internal/ratelimit](go/internal-ratelimit.md) | 8 | Package ratelimit is a fixed-window limiter. |
 | [internal/rooms](go/internal-rooms.md) | 14 | Package rooms is the list of public chat rooms: the main room, which always exists, the rooms admins open and close from the desk, and the place rooms (a country, a city) that open by themselves when ... |
-| [internal/site](go/internal-site.md) | 17 | Package site serves Drift's public pages for people and search engines: landing pages for what people actually search for, the terms of use, the privacy policy, robots.txt and sitemap.xml. |
+| [internal/site](go/internal-site.md) | 18 | Package site serves Drift's public pages for people and search engines: landing pages for what people actually search for, the terms of use, the privacy policy, robots.txt and sitemap.xml. |
 | [internal/static](go/internal-static.md) | 32 | Package static serves the web client. |
 | [internal/switches](go/internal-switches.md) | 6 | Package switches lets staff turn a way in off during an attack, in seconds and without a deploy: new accounts, guest cards, photo uploads. |
 | [internal/text](go/internal-text.md) | 16 | Package text holds small pure string helpers shared across packages. |
@@ -121,7 +121,7 @@ The output is sorted, so the same code gives the same files.
 | [web/core/state](web/core-state.md) | 4 | Drift: the client's shared mutable state, and the machines that say how the screen and the connection may move (docs/chat-states.md draws them). |
 | [web/core/store](web/core-store.md) | 5 | Browser storage that never throws. |
 | [web/core/time](web/core-time.md) | 7 | Drift: times as people read them. |
-| [web/core/words](web/core-words.md) | 7 | Drift: the interface's words, looked up with t(), and the labels for the values the server sends (genders, knock settings, report reasons). |
+| [web/core/words](web/core-words.md) | 8 | Drift: the interface's words, looked up with t(), and the labels for the values the server sends (genders, knock settings, report reasons). |
 | [web/desk/desk](web/desk-desk.md) | 54 | Drift: the moderators' desk (#desk), a separate screen for staff: reports, people online, banned words, staff accounts, the attack switches and the audit log. |
 | [web/desk/moderation](web/desk-moderation.md) | 14 | Drift: moderator actions. |
 | [web/desk/overview](web/desk-overview.md) | 10 | Drift: the desk's overview page: live counts, capacity, messages per hour and the top countries, tags and report reasons. |
@@ -143,7 +143,7 @@ The output is sorted, so the same code gives the same files.
 | [web/room/letters](web/room-letters.md) | 7 | Drift: letters between members. |
 | [web/room/people](web/room-people.md) | 34 | Drift: Tonight, the home tab: who can knock on you, then the people in your city as big mask cards with one button each, and the country below when the city is quiet (room/tonight.js has the rules). |
 | [web/room/reconsider](web/room-reconsider.md) | 2 | Drift: the second look before a message with flagged words goes out. |
-| [web/room/rooms](web/room-rooms.md) | 19 | Drift: the public rooms. |
+| [web/room/rooms](web/room-rooms.md) | 23 | Drift: the public rooms. |
 | [web/room/sendguard](web/room-sendguard.md) | 4 | Drift: checks a line before it is sent, so a person hears "no" at once and keeps their words, instead of waiting for the server to refuse. |
 | [web/room/shell](web/room-shell.md) | 2 | Drift: the signed-in screen's frame: the top bar, the three tabs (Tonight, Lounge, Chats), the Lounge feed and its composer, and the pane for Tonight or Chats. |
 | [web/room/swipe](web/room-swipe.md) | 3 | Drift: swipe right to leave a chat on a phone, as in WhatsApp. |
@@ -158,7 +158,7 @@ The output is sorted, so the same code gives the same files.
 | [web/session/screens](web/session-screens.md) | 5 | Drift: moving between the screens of a signed-in session: into the room (or the desk, for staff at #desk), and aside when another tab takes the connection. |
 | [web/session/session](web/session-session.md) | 6 | Drift: the session in this tab: starting it after sign-in, ending it on Leave, a kick or an expired login, and telling the other tabs. |
 | [web/ui/blocks](web/ui-blocks.md) | 5 | Drift: the people I blocked. |
-| [web/ui/controls](web/ui-controls.md) | 20 | Drift: the controls every screen shares: dialogs, sheets and confirms, busy buttons, error states, tabs, switches, chip groups, the tag editor and the composer submit. |
+| [web/ui/controls](web/ui-controls.md) | 24 | Drift: the controls every screen shares: dialogs, sheets and confirms, busy buttons, error states, tabs, switches, chip groups, the tag editor and the composer submit. |
 | [web/ui/me](web/ui-me.md) | 19 | Drift: Me, everything about you in one list (docs/design/tonight/README.md): My card, Who can knock, Sounds, Blocked people, Save my card or Account, and Leave Drift. |
 | [web/ui/mentions](web/ui-mentions.md) | 12 | Drift: "@name" in a room. |
 | [web/ui/person](web/ui-person.md) | 12 | Drift: how a person is drawn anywhere in the app: their face or photo, their name, their flag. |

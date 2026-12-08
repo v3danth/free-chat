@@ -3,8 +3,10 @@
 // chat with no Share button: each case checks the button is drawn, inside
 // the window, and the top thing where a person would click.
 
-import { assert, seen } from '../lib/check.mjs';
-import { enterWithToken, getCloser, openChatFromList, openDoor, openShare, waitLive, waitPhase, writeInChat } from '../lib/drift.mjs';
+import { assert, seen, unseen } from '../lib/check.mjs';
+import {
+  enterWithToken, formErrorSeen, getCloser, openChatFromList, openDoor, openShare, waitLive, waitPhase, writeInChat,
+} from '../lib/drift.mjs';
 import { photoFile } from '../lib/images.mjs';
 import { test } from '../lib/suite.mjs';
 
@@ -86,18 +88,31 @@ export default [
     // A pixel left and right of where the stroke goes, before.
     const pixel = (fx, fy) => canvas.evaluate((c, [x, y]) => [...c.getContext('2d').getImageData(Math.round(c.width * x), Math.round(c.height * y), 1, 1).data], [fx, fy]);
     const offBefore = await pixel(0.9, 0.9);
-    await a.page.locator(`${sheet} [data-key="pen"]`).click();
-    await seen(a.page, `${sheet} .pen-bar`, { text: 'Paint over anything to hide.' });
-    assert(await a.page.locator(`${sheet} button`, { hasText: 'Send photo' }).isDisabled(), 'Send works while painting');
-    const box = await canvas.boundingBox();
-    await a.page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.5);
-    await a.page.mouse.down();
-    for (let i = 1; i <= 10; i++) await a.page.mouse.move(box.x + box.width * (0.3 + i * 0.03), box.y + box.height * 0.5);
-    await a.page.mouse.up();
+    // paintStroke starts Blur by hand and paints one stroke across the middle.
+    const paintStroke = async () => {
+      await a.page.locator(`${sheet} [data-key="pen"]`).click();
+      await seen(a.page, `${sheet} .pen-bar`, { text: 'Paint over anything to hide.' });
+      assert(await a.page.locator(`${sheet} button`, { hasText: 'Send photo' }).isDisabled(), 'Send works while painting');
+      const box = await canvas.boundingBox();
+      await a.page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.5);
+      await a.page.mouse.down();
+      for (let i = 1; i <= 10; i++) await a.page.mouse.move(box.x + box.width * (0.3 + i * 0.03), box.y + box.height * 0.5);
+      await a.page.mouse.up();
+    };
+    t.step('the server refuses the copy: the sheet says why in its red box, where a toast would be hidden under it');
+    a.expectHttpError('/blurred');
+    await a.page.route('**/media/*/blurred', (route) => route.fulfill({ status: 429, contentType: 'application/json', body: '{"error":"too many uploads, try again in a few minutes"}' }));
+    await paintStroke();
+    await a.page.locator(`${sheet} .pen-bar button`, { hasText: 'Done' }).click();
+    await formErrorSeen(a.page, `${sheet} .error-text`, 'Too many uploads, try again in a few minutes.', { exact: true });
+    await a.page.unroute('**/media/*/blurred');
+    t.step('blur by hand again: it works, and the refusal goes');
+    await paintStroke();
     const stored = a.page.waitForResponse((r) => r.url().includes('/blurred') && r.status() === 201);
     await a.page.locator(`${sheet} .pen-bar button`, { hasText: 'Done' }).click();
     await stored;
     await seen(a.page, `${sheet} .send-status`, { text: 'Blurred where you painted.' });
+    await unseen(a.page, `${sheet} .error-text`);
     const offAfter = await pixel(0.9, 0.9);
     assert(offAfter.every((v, i) => Math.abs(v - offBefore[i]) < 24), `a pixel far from the stroke changed: ${offBefore} -> ${offAfter}`);
     await a.page.locator(`${sheet} button`, { hasText: 'Send photo' }).click();

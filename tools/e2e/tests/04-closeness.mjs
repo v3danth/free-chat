@@ -4,20 +4,13 @@
 
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, clickBesidePhoto, dialogOpen, enterWithToken, getCloser, givePhoto, helloCount, leaveDrift, openChatFromList, openDoor, openMe, pickSharePhoto, pressOnPhoto,
-  sendPlainPhoto, pressScreenshotKeys, said, sayInRoom, sendRaw, showSide, signIn, uploadAs, viewerPoint, waitLive, waitPhase, writeInChat,
+  cardOf, clickBesidePhoto, dialogOpen, enterWithToken, getCloser, givePhoto, helloCount, leaveDrift, openChatFromList, openDoor, openLeave, openMe, pickSharePhoto,
+  pressOnPhoto, sendPlainPhoto, pressScreenshotKeys, said, sayInRoom, sendRaw, sheetItem, showSide, signIn, uploadAs, viewerPoint, waitLive, waitPhase, writeInChat,
 } from '../lib/drift.mjs';
 import { photoFile } from '../lib/images.mjs';
 import { test } from '../lib/suite.mjs';
 
 const closerBar = (peerId) => `.convo[data-peer="${peerId}"] .closer-bar`;
-const sheetItem = (page, label) => page.locator('dialog[open] .sheet-item', { hasText: label });
-
-// openLeave opens the Leave sheet of the chat on screen.
-async function openLeave(page) {
-  await page.locator('.convo-head button', { hasText: 'Leave' }).click();
-  await seen(page, 'dialog[open] .leave-sheet');
-}
 
 // expectGoneFromLists waits until peer is in neither Chats nor Tonight,
 // as after a block.

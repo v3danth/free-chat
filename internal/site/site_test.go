@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/v3danth/free-chat/internal/static"
 )
 
 func serve(t *testing.T, cfg Config) func(path string) *httptest.ResponseRecorder {
@@ -16,11 +19,16 @@ func serve(t *testing.T, cfg Config) func(path string) *httptest.ResponseRecorde
 	if err := Routes(mux, cfg); err != nil {
 		t.Fatal(err)
 	}
+	return getter(mux)
+}
+
+// getter makes GET requests to h for a client that sends any Host it likes.
+func getter(h http.Handler) func(path string) *httptest.ResponseRecorder {
 	return func(path string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		req.Host = "drift.test"
-		mux.ServeHTTP(rec, req)
+		h.ServeHTTP(rec, req)
 		return rec
 	}
 }
@@ -230,8 +238,65 @@ func TestRobotsAndSitemap(t *testing.T) {
 	if want := "<loc>https://drift.example/</loc><lastmod>" + newestUpdate(Pages()) + "</lastmod>"; !strings.Contains(sitemap, want) {
 		t.Errorf("sitemap home page wants %q", want)
 	}
-	if !strings.Contains(get("/terms").Body.String(), `<meta name="rating" content="adult">`) {
-		t.Error("public pages must say they are for adults")
+}
+
+// webRoot is the web client, which cmd/server serves beside these pages:
+// the app at / and the faces page at /faces.
+var webRoot = filepath.Join("..", "..", "web")
+
+var sitemapLoc = regexp.MustCompile(`<loc>([^<]+)</loc>`)
+
+// Every page the sitemap lists must say it is for adults
+// (docs/go-to-market.md). Only /terms was checked, and /faces never had
+// the tag (finding F82). The pages come from three places, so each is
+// fetched from the handler cmd/server/main.go serves it with: Routes, the
+// web client at / (internal/static), and FacesPage at /faces.
+func TestEverySitemapPageSaysItIsForAdults(t *testing.T) {
+	const base = "https://drift.example"
+	mux := http.NewServeMux()
+	if err := Routes(mux, Config{PublicURL: base}); err != nil {
+		t.Fatal(err)
+	}
+	mux.Handle("GET /", static.New(webRoot))
+	mux.HandleFunc("GET /faces", FacesPage(webRoot))
+	get := getter(mux)
+	locs := sitemapLoc.FindAllStringSubmatch(get("/sitemap.xml").Body.String(), -1)
+	if len(locs) == 0 {
+		t.Fatal("the sitemap lists no pages")
+	}
+	for _, loc := range locs {
+		path := strings.TrimPrefix(loc[1], base)
+		rec := get(path)
+		switch {
+		case rec.Code != http.StatusOK:
+			t.Errorf("%s: status %d", path, rec.Code)
+		case !strings.Contains(rec.Body.String(), `<meta name="rating" content="adult">`):
+			t.Errorf("%s does not say it is for adults (meta rating)", path)
+		}
+	}
+}
+
+// homeSnippets finds what search results and link previews show of the
+// home page: its description, og:description and structured data.
+var homeSnippets = regexp.MustCompile(`<meta (?:name|property)="(?:og:)?description" content="([^"]*)"|"description":"([^"]*)"`)
+
+// leavePromise is a promise that a card goes when you leave.
+var leavePromise = regexp.MustCompile(`(?i)\b(gone|deleted|disappears|erased)\b[^.]*\b(when|once) you leave\b`)
+
+// Leave Drift only signs the device out; a guest card stays until the
+// janitor deletes it DATA_RETENTION after the last visit. The enter card
+// stopped saying "gone when you leave" (finding F80), but the home page's
+// search snippet still said it, from web/index.html.
+func TestHomePageNeverSaysACardGoesWhenYouLeave(t *testing.T) {
+	page := getter(static.New(webRoot))("/").Body.String()
+	snippets := homeSnippets.FindAllStringSubmatch(page, -1)
+	if len(snippets) == 0 {
+		t.Fatal("the home page has no description")
+	}
+	for _, m := range snippets {
+		if text := m[1] + m[2]; leavePromise.MatchString(text) {
+			t.Errorf("the home page promises a card goes when you leave: %q", text)
+		}
 	}
 }
 

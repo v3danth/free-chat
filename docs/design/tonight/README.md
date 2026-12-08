@@ -1,6 +1,7 @@
 # Tonight: Drift, redesigned from scratch
 
-Written 5 December 2026, then built the same day (see "Built" at the end).
+Written 5 December 2026, then built the same day (see "Built" near the
+end). Later changes are in "Changed after build", the last section.
 Start with [00-cover.html](00-cover.html); every page
 opens on its own in a browser. Screenshots sit next to each page as
 `<page>-375.png` (phone) and `<page>-1280.png` (desktop).
@@ -10,6 +11,7 @@ Also read:
 - [flows.md](flows.md): every flow as a diagram, with success and failure exits.
 - [flows.html](flows.html): the same flows as a prototype board of screenshots.
 - [figma-handoff.md](figma-handoff.md): pages, variables and components to rebuild in Figma.
+- [../login/README.md](../login/README.md): the enter card as it is now, with its three tabs.
 
 ## The problem
 
@@ -55,12 +57,16 @@ knock on their first night, and the share who come back the next night.
    a phone screen besides the people (see the counts below).
 3. **Plain words on every button.** Knock, Reply, Pass, Leave, Get closer,
    Share, Change. Icon-only buttons only for back, close and send.
-4. **Nothing hidden.** No long press (view-once photos open with a tap), no
-   swipe-only actions, no "..." menu in the chat. Me is one list; each row
-   opens one panel.
-5. **Defaults do the work.** The guest card asks only name, age and I am.
-   A free name is suggested. Everything else (about, tags, hide gender,
-   photo) is optional and lives in My card. The city comes from the
+4. **Nothing hidden.** View-once photos open with a tap, not a long press.
+   The one press and hold came later: a photo sent with Open once off
+   stays in the chat, blurred, and shows while held. No swipe-only
+   actions, no "..." menu in the chat. Me is one list; each row opens one
+   panel.
+5. **Defaults do the work.** The guest card asks name, age and I am, and
+   has the 18+ Terms box, which starts unticked. Tags are on it too, but
+   optional ([../login/README.md](../login/README.md)). A free name is
+   suggested. Everything else (about, hide gender, photo) is optional and
+   lives in My card, where tags can change too. The city comes from the
    connection; no location field.
 6. **Nothing goes badly wrong with one tap.** Leave opens a sheet with the
    choices spelled out. Blocking always has Undo for 10 seconds. Leave
@@ -75,7 +81,7 @@ Two principles from the earlier round still hold: **words, not looks**
 ## Information architecture
 
 ```
-Enter (guest card)          Sign in (sheet)
+Enter: one card with 3 tabs (Guest, Sign in, Create account)
    |
    v
 +---------------------------------------------------+
@@ -83,9 +89,9 @@ Enter (guest card)          Sign in (sheet)
 +---------------------------------------------------+   desktop: the same 3 in the top bar
    |                 |                 |
    Person card       Person card       Knock (answer or pass)
-   Knock sheet       (tap a name)      Chat
-                                         Leave sheet -> Report
-                                         Share -> Photo, Voice note
+   Knock (written    (tap a name)      Chat
+   in the chat)      Rooms sheet         Leave sheet -> Report
+                     (tap the title)     Share -> Photo, Voice note
 
 Me (top right, every screen): My card, Who can knock, Sounds,
 Blocked people, Save my card / Account, Leave Drift
@@ -94,15 +100,24 @@ Blocked people, Save my card / Account, Leave Drift
 - **Tonight** is home. It shows people in your city, newest first, with
   people whose setting turns you away moved to the end. When the city is
   quiet, the country follows below it on the same screen.
-- **Lounge** is one public room, picked for you: your city if it has 5 or
-  more people, else your country, else the main room (the server already
-  does this with `first_room`). Text only.
-- **Chats** has two groups: Knocks for you, and Chats (waiting, talking,
-  close, ended). The red count is knocks plus unread chats.
+- **Lounge** shows one public room at a time. The server picks the first
+  one for you (`first_room`): your city if it has 5 or more people, else
+  your country, else the main room. Its title opens the Rooms sheet
+  (`web/room/rooms.js`). It lists the rooms you are in first, with "N
+  new": the main room, your city, your country and a room per tag. Then
+  it lists more rooms you can join, such as rooms the admins opened. Tap a
+  room to switch to it; Join and Leave sit at the end of each row. Text
+  only.
+- **Chats** is one list. Knocks for you come first, then chats by their
+  last message. A knock's row starts with "Knocked:". The red count on
+  the tab is the chats with unread messages or a knock not seen yet.
 - **Me** holds everything about you. It is a list, never a menu in a menu.
 - Desktop is the phone design with more room: the top bar holds the three
   tabs; Tonight shows 6 cards a row; Chats shows the list and the open chat
-  side by side; sheets become 480px dialogs.
+  side by side; every sheet becomes a card in the middle, 440px wide.
+- On a phone, sheets rise from the bottom. A few panels are cards in the
+  middle on a phone too: the person card, Nickname, My card, Report and an
+  open photo.
 
 ## Screen by screen
 
@@ -111,80 +126,126 @@ rows.
 
 | Screen | File | Main action | Taps on screen |
 | --- | --- | --- | --- |
-| Enter | [enter](enter.html) | Enter | Name, Age, I am, Enter, Sign in = 5 |
+| Enter | [enter](enter.html) | Enter | Guest, Sign in, Create account, Name, Age, I am, Here to, Terms box, Enter = 9 (since the login review) |
 | Tonight | [tonight](tonight.html) | Knock | Me, Change, 3 tabs = 5 |
 | Who can knock (open) | [tonight-reach](tonight-reach.html) | Pick one (saves at once) | 5 options + Close |
 | Quiet city | [tonight-empty](tonight-empty.html) | Knock | Me, Change, 3 tabs = 5 |
-| Person card | [person](person.html) | Knock | Knock, Block, Report, Close = 4 |
-| Knock: write, waiting, knocked on you, answered, passed | [knock](knock.html) | Send knock / Reply | Write: box, Send, Close = 3. Knocked on you: Back, box, Send, Pass, Block = 5 |
+| Person card | [person](person.html) | Knock | Knock, Add nickname, Block amara, Report amara = 4 (a tap outside closes it) |
+| Knock: write, waiting, knocked on you, answered, passed | [knock](knock.html) | Send / Reply | Write: Back, Leave, box, Send = 4. Knocked on you: Back, box, Send, Pass, Block = 5 (the app adds Leave: 6) |
 | Chats | [chats](chats.html) | Open a row | Me, 3 tabs = 4 |
 | Chat | [chat](chat.html) | Talk; Get closer | Back, Leave, Get closer, box, Send = 5 |
-| Lounge | [lounge](lounge.html) | Say something | Me, box, Send, 3 tabs = 6 |
+| Lounge | [lounge](lounge.html) | Say something | Me, room title (opens Rooms), box, Send, 3 tabs = 7 |
+| Rooms sheet (open, added later) | [lounge-rooms](lounge-rooms.html) | Open a room | One row per room, Join or Leave on each; no Close (a tap outside closes it) |
 
-**Enter.** Headline "Flirt on your terms.", one line, then the card. The
+In the app, a chat on a phone also keeps the top bar (Me) and the 3 tabs,
+so each chat and knock screen has 4 more taps than counted here. The
+boards draw a chat without them. See "Changed after build".
+
+**Enter.** Headline "Flirt on your terms." On a desktop the pitch sits
+beside the card: "People in your city tonight. You choose who can knock."
+and three points: "Only people you let in can knock.", "Photos open
+once, then they are gone." and "No app, nothing to install." A phone
+shows the headline only. The login review on 2026-12-06 gave the card
+three tabs: Guest, Sign in and Create account
+([../login/README.md](../login/README.md)). Under the tabs, the guest
+line: "No email needed. If you stop visiting, your card is deleted." The
 mask changes with the name. Six "I am" choices in a 3 x 2 grid (all
-visible, 44px each). One white button, "Enter". The line under it says
-that entering means you are 18+ and agree to the rules. Fits one screen
-at 375 x 812 and 1280 x 800 with room to spare. Errors: name taken (with a
-suggestion), under 18, browser check running ("Checking your browser...").
+visible, 44px each). Tags are optional. A new card must tick "I am 18+
+and agree to the Terms of Service and Privacy Policy"; the box starts
+unticked. One white button, "Enter". The card fits one screen without
+scrolling (the login notes have the sizes measured). Errors are red with
+the alert icon ([../form-states.md](../form-states.md)): under their
+field when they are about one field, for example "Someone here is using
+that name." (no other name is suggested) and "You must be 18 or older.",
+and in a red box above the button when they are not. There is no
+"Checking your browser..." wait: the proof of work is solved while the
+card is filled in.
 
-**Tonight.** The reach bar says, in one sentence, who can knock on you and
-whether you are on Tonight; "Change" opens the choice in place. Then
-"Tonight in London, 38 here now" and the cards: mask, name, "Woman, 29",
-one line about them, and one button that changes with the state (Knock,
-Knocked, Open chat, or a dashed button that says why not: "Takes knocks
-from members"). Loading: hairline card outlines. Offline: a banner with
-"Try now". A new knock: a toast with "See" (and the Chats count).
+**Tonight.** The reach box says, in one sentence, who can knock on you
+and whether you are on Tonight; "Change" opens the five choices in place.
+Then "Tonight in London" with "38 here now" (you included) and the cards:
+mask, name, "Woman, 29", one line about them, and one button that changes
+with the state: Knock, "Open chat" once a chat has started, or a dashed
+button that says why not ("Takes knocks from women", "Takes knocks from
+men", "Takes knocks from members", "Not taking knocks"). There is no
+loading frame yet: Tonight is drawn once the server says hello. Offline:
+a pill at the top, "Offline. Trying to reconnect..." with "Try now". A
+new knock: a toast "leo knocked" with "See" (and the Chats count).
 
 **Who can knock.** Five plain choices: Anyone, Only women, Only men, Only
 members, Nobody right now. "Nobody right now" also takes you off Tonight;
-you can still browse and knock. Tap one and it is saved; a failed save
-puts the old choice back and says so.
+you can still browse and knock. Tap one and it is saved: a "Saved" toast,
+and the box closes. A failed save puts the old choice back and says so:
+"Not saved. ... Your old choice is back."
 
-**Quiet city.** "Quiet in London right now. 3 people are here." Their
-cards, then "Also up in the United Kingdom" with more cards. No button to
-press, no fake people. At zero, the country list alone; at zero in the
-country, everyone online. The busy hours line shows only when real.
+**Quiet city.** The same head, "Tonight in London, 4 here now", then
+"London is busiest from 9 PM to 1 AM." (only after a week of real
+counts), then the city's cards. When the city has fewer than 5 people,
+"Also up in United Kingdom" follows with the country's cards. No button
+to press, no fake people. With nobody in the city: "Quiet in London right
+now." above the country. With nobody anywhere: "Nobody else is up right
+now. People drift in all night, check back soon."
 
-**Person card.** Big mask, name, "Woman, 32 · London · member", their
-line, what they are into, and whether a photo waits behind getting
-closer. One white Knock. Block and Report are quiet, below, never next to
-Knock. If they leave while it is open: "noah left", Knock disabled.
+**Person card.** A card in the middle of the screen: big mask, name,
+"Woman, 32 · London · member", their line and what they are into. One
+white Knock. Add nickname, Block amara and Report amara are quiet, below,
+never next to Knock; Report photo joins them when you are close and they
+have a photo. If they leave while it is open, the button reads "Not here
+now" and is off. A tap outside closes it.
 
-**Knock.** Write: one box, one rule ("One message until she replies"),
-Send knock. Waiting: your knock and "Waiting for amara to reply". Knocked
-on you: their card, their knock, Pass and Block, and the reply box (to
-reply is to open the chat). Passed: "Not this time. No hard feelings" and
-Back to Tonight. Too many knocks: words kept, "Try again in 4 minutes".
+**Knock.** The knock is written in the chat itself. Write: the mask,
+"Knock on amara", her line, and "Your first message is a knock. Make it
+count: you get one until they reply." The box says "Write your knock...".
+Sent: "You knocked on amara", your knock, "You can write more once amara
+replies.", and the box is off ("Knock sent"). Knocked on you: "leo
+knocked", his knock, "Reply below to start talking.", Pass and "Block
+leo", and the box "Reply to open the door..." (to reply is to open the
+chat). Pass hides the knock at once, with Undo for 30 seconds. Passed:
+"kenji passed on this chat." and "No hard feelings. Plenty of people are
+up tonight.", and the bar at the bottom says it again. Too many knocks,
+or a setting that changed: a toast with the server's words, for example
+"you have knocked on a lot of people; give them time to answer".
 
-**Chats.** Knocks for you first, then chats. Each row: mask, name, a state
-word (knocked you, waiting for reply, left), last line, time, red count.
-Empty: "No chats yet" with Go to Tonight.
+**Chats.** One list: knocks for you first, then chats by their last
+message. Each row: mask, name, last line, red count. A knock's row starts
+with "Knocked:". There is no state word and no time. A chat that ended is
+dimmed. Members see a Letters row on top when letters came. Empty: "No
+chats yet. Knock on someone in Tonight to start one." with "Go to
+Tonight".
 
 **Chat.** Header: back, mask, name, "Woman, 32 · here", and **Leave**
 always visible. Under it the closer bar: one sentence and at most one
 button (see flows.md, flow 5). When close, a "Share" word button appears
-by the message box (photo or voice note). They step away: "The chat waits
-10 minutes", box locked. They leave: "amara left", and for members "Write
-a letter".
+by the message box (photo or voice note). They step away: a toast,
+"amara stepped away. Your chat stays open in case they come back." The
+box stays open, but the server refuses a message until they are back.
+They leave: the header and the bar at the bottom say "amara left. This
+chat has ended.", and for two members the bar has "Write a letter".
 
-**Lounge.** "London lounge, 38 here, public" and a line saying everyone in
-London can read it. Lines with mask, name, "Man, 31 · 4 min". Mentions
-look like a marker pen; a mention of you is tinted red with a red rule.
-Text only. Muted: a banner with the time you can write again.
+**Lounge.** "London lounge" with a down arrow (the title opens the Rooms
+sheet, [lounge-rooms](lounge-rooms.html); see "Information architecture"
+above), and "Public. Everyone here can read it. Words only, the last 20
+lines." Lines with mask, name, "Man, 31 · 23:41". Mentions look like a
+marker pen; a mention of you is tinted red with a red rule. Text only.
+The box says "Message the room". Muted: a toast with the reason, and the
+server refuses lines until the time is up.
 
 **Panels** ([me](panels-me.html), [safety](panels-safety.html),
 [photos](panels-photos.html), [account](panels-account.html)): Me menu, My
 card, member photo, Who can knock, Sounds, Blocked people, Letter, Leave
-sheet, Leave done with Undo, Report (and failed), Report sent, Block from
-a card, Share, Send photo, photo in the chat, photo open with your name
-over it, voice note, screenshot warning, Sign in (and wrong password),
-Save my card, Account, Delete account, Leave Drift, Left. All loading,
+sheet, Leave done with Undo, Report (and not sent), Report sent, Block
+from a card, Share, Send photo, photo in the chat, photo open with your
+name over it, a photo kept in the chat with Open once off, the same photo
+held to view, voice note after Stop, screenshot warning, the Sign in tab
+(and wrong password), signing in to a deleted account, Save my card,
+Account, Delete account, Leave Drift, Left. Sheets rise from the bottom
+on a phone; the send sheet is the only one with a close X. All loading,
 empty and error states are on [states](states.html).
 
 **Moderators' desk:** out of scope for this round. It keeps the mono look
-from the previous round. Staff still show the word "Moderator" on their
-Lounge lines and card.
+from the previous round ([../README.md](../README.md), "Moderators'
+desk"). Staff still show the word "Moderator" on their Lounge lines and
+card.
 
 ## Tap counts
 
@@ -193,7 +254,7 @@ on a phone at night. "Tap" counts presses; typing is listed apart.
 
 | Flow | Taps | Typing | Today's app |
 | --- | --- | --- | --- |
-| Open Drift to first knock sent | 5 | age, the knock | about 9 (fields, tags, Enter the room, Here now tab, find, Knock, write, Send) |
+| Open Drift to first knock sent | 6 (5 before the Terms box came back) | age, the knock | about 9 (fields, tags, Enter the room, Here now tab, find, Knock, write, Send) |
 | Change who can knock | 2 | none | 3+ (open card, find setting, choose, save) |
 | Answer a knock from the toast | 2 | the reply | 2 (tray) |
 | Answer a knock later | 3 | the reply | 3 |
@@ -210,18 +271,23 @@ Walk-throughs:
 
 1. **First knock.** She lands on Enter. The name is already filled with a
    free suggestion and her mask shows. She taps Age, types 29 (1), taps
-   Woman (2), taps Enter (3). Tonight: she reads "Anyone can knock on you",
-   scrolls, taps Knock on amara (4), types, taps Send knock (5). Cut on the
-   way: tags, about, location, the terms checkbox, the Guest/Join/Sign in
-   tabs, landing in a room, finding the people tab.
+   Woman (2), ticks the Terms box (3), taps Enter (4). Tonight: she reads
+   "Anyone can knock on you", scrolls, taps Knock on amara (5). The chat
+   opens on "Knock on amara"; she types and taps Send (6). Cut on the way: about, location, landing in a
+   room, finding the people tab. Tags, the Terms box and the tabs (now
+   Guest, Sign in, Create account) came back in the login review; tags
+   are optional, so they cost no tap.
 2. **Who can knock.** Change (1), Only women (2). Saved, panel closes, the
    bar now says "Only women can knock on you". Cut: the Done button.
 3. **Being knocked on.** A toast "leo knocked" with See (1). She reads his
-   card and knock, types, taps Send (2). If she does not want to: Pass (2).
+   knock, types, taps Send (2). If she does not want to: Pass (2), with
+   Undo for 30 seconds.
 4. **Get closer.** The closer bar says "amara wants to get closer" with a
-   white Get closer. One tap. Ignoring it is fine: "her ask waits".
+   white Get closer. One tap. Ignoring it is fine: her ask stays until it
+   is answered.
 5. **Photo.** Share (1), Photo (2), pick from the phone (3), Send photo
-   (4). View once is always on, so there is no switch to forget.
+   (4). Open once is on by default, so the safe choice costs no tap. (The
+   first plan had no switch at all; the Open once switch came later.)
 6. **Leave and block.** Leave is always in the chat header (1); the sheet's
    white button is "Leave and block leo" (2). Undo for 10 seconds if it
    was a slip: it brings the chat back as it was, and leo only saw you
@@ -229,7 +295,7 @@ Walk-throughs:
    a mistaken one-tap block that also ends a good chat cannot be undone.
    **Open question 3.**
 7. **Report.** Leave (1), Report leo (2), pick a reason (3), Send report
-   (4). "Also block leo" is on by default.
+   (4). Reporting does not block or close the chat; Leave and block does.
 8. **Leave Drift.** Me (1), Leave Drift (2), Leave Drift (3).
 
 ## What is cut or moved from today's app, and why
@@ -237,7 +303,7 @@ Walk-throughs:
 | Today | Now | Why |
 | --- | --- | --- |
 | App opens on the public room | Opens on Tonight; room is the Lounge tab | The first screen should give control, not exposure |
-| Room picker: main, country, city, a room per tag | One Lounge, chosen for you | One job; small cities split into empty rooms. Tag rooms stay on the server, hidden |
+| Room picker: main, country, city, a room per tag | One Lounge, chosen for you. **Changed later:** the Lounge title opens the Rooms sheet, which lists the place and tag rooms and the admins' rooms | One job; small cities split into empty rooms |
 | Photos and GIFs in public rooms | Lounge is text only | Unwanted images in public are the top fear |
 | Here now filters (Everyone, Women, Men) and order (Longest here, A-Z) | None. Newest first; people you cannot knock last | Fewer choices; the order does the work |
 | Tags and country flags on people cards | Name, "Woman, 29", one line, one button | Less to read; tags are on the person card |
@@ -248,13 +314,13 @@ Walk-throughs:
 | "You talked before" line on the card | Cut | Chats are meant to leave no record |
 | Openers chips in the knock box | Cut | Less on screen; the hint says "write to her card" |
 | Floating knock cards; "2 knocks waiting / See all / Answer newest" tray | Chats count plus one toast with See | One place to find knocks |
-| Guest card: tags, location, about, photo, hide gender, terms checkbox | Name, age, I am. The rest in My card | Defaults do the work |
+| Guest card: tags, location, about, photo, hide gender, terms checkbox | Name, age, I am. The rest in My card. **Changed later:** optional tags and the unticked 18+ Terms box came back ([login](../login/README.md)) | Defaults do the work |
 | Free-text location | City from the connection, "Show my city" switch | Nothing to type; no false cities on Tonight |
-| Guest, Join, Sign in tabs | "Sign in" link; joining is "Save my card" in Me | A guest never needs an account |
+| Guest, Join, Sign in tabs | "Sign in" link; joining is "Save my card" in Me. **Changed later:** three tabs again, Guest, Sign in and Create account ([login](../login/README.md)); Save my card stays in Me | A guest never needs an account |
 | Live count on the enter screen | Shown on Tonight, per city | Proof where it matters, three taps later |
 | Sounds panel with 4 switches (sounds, room chatter, knocks, vibrate) | 2 switches: sound, vibrate | Room chatter was off by default and noisy |
-| View-once switch when sending | Always view once in private chats | No way to forget it |
-| Press and hold to view a photo | Tap to open; closes after 10 seconds | No hidden gestures |
+| View-once switch when sending | Always view once in private chats. **Changed later:** the Open once switch, on by default and remembered on the device; off keeps the photo in the chat | No way to forget it |
+| Press and hold to view a photo | Tap to open; closes after 10 seconds. **Changed later:** a photo kept in the chat (Open once off) stays blurred and shows while held | No hidden gestures |
 | GIF search and recents in chats | Cut for now; Share has Photo and Voice note | Fewer parts; can come back |
 | Icon-only buttons (photo, mic, sound, "...") | Word buttons; no "..." menu | Plain words |
 | "Decline" | "Pass" | Softer, plainer |
@@ -269,9 +335,14 @@ Lounge memory, the offline banner, "Continue as" after 24 hours.
 
 ## What needs server work
 
-Plainly: some of this design does not work on today's server.
+Done. This was the plan, kept as written: some of the design did not work
+on the server as it was then. It is built now (see "Built" below, and
+[../../tonight-server.md](../../tonight-server.md) for the server side).
+One row was reversed later: photos are no longer always view once (the
+Open once switch). One part is still open: Tonight leaves out people set
+to "Nobody right now", but the @ list still shows them.
 
-| Need | Today | Change |
+| Need | Before | Change |
 | --- | --- | --- |
 | Tonight shows people **in my city** | The client gets everyone online with a free-text `location` and a `country` code. The city is only used to put people in place rooms; it is not on the card. | Add the person's place (city room id or name) to the short Card in `people` and `presence`, city level only, or send the city room's member list. Count per city for "38 here now". |
 | "Show my city" off (country only) | Not possible | A card setting that places you only in the country room and leaves the city off your card |
@@ -284,7 +355,7 @@ Plainly: some of this design does not work on today's server.
 | "Busiest 9 pm to 1 am" | No per-city history | Keep an hourly count per city, or let staff set open hours per city (growth plan) |
 | Suggested free name on Enter | None | A check that a name is free, or generate one on the client and retry on 409 |
 | Tap-to-open view-once with a 10 s close | Tickets exist; hold-to-view is client | Client only |
-| Always view once in private chats | `view_once` is optional | Client only (the server could enforce it) |
+| Always view once in private chats | `view_once` is optional | Client only (the server could enforce it). Reversed later: the Open once switch |
 
 Not needed: knocks, passing (`decline`), get closer, view once, voice
 notes, block, report, `first_room` for the Lounge, the 10-minute rejoin
@@ -317,11 +388,14 @@ grace.
 - Pages (each with `-375.png` and `-1280.png`): `00-cover`,
   `01-foundations`, `02-components`, `enter`, `tonight`, `tonight-reach`,
   `tonight-empty`, `person`, `knock`, `chats`, `chat`, `lounge`,
-  `panels-me`, `panels-safety`, `panels-photos`, `panels-account`,
-  `states`, `flows`, `redlines`
+  `lounge-rooms`, `panels-me`, `panels-safety`, `panels-photos`,
+  `panels-account`, `states`, `flows`, `redlines`
 - `faces/`: the masks, saved from `/avatar/v3/<gender>/<name>`
 - `media/sample-photo.svg`: a stand-in photo
-- `thumbs/`: small screenshots used by `flows.html`
+- `thumbs/`: one small screenshot per frame (for example `photo-kept`,
+  `photo-held`, `deleted-account`), used by `flows.html`. Its 15 lanes
+  run from the first knock to Leave Drift; lane 7 keeps a photo in the
+  chat with Open once off.
 - `src/`: `base.css` (tokens and components), `pages/` (screen sources),
   `build.mjs` (writes the pages), `shot.mjs` (screenshots and checks)
 
@@ -344,12 +418,12 @@ proposed choice each time, so they can be changed later:
 | 2. Small city | The country shows under a quiet city (fewer than 5) |
 | 3. Leave and block | Two taps (Leave, then "Leave and block") with Undo |
 | 4. Lounge text only | Yes. The server refuses room photos (`UNSUPPORTED`) |
-| 5. GIFs in private chats | Kept for now (see "Not done yet") |
-| 6. Terms | The line under Enter; `accept_terms` is sent as true. Still needs legal advice per market |
-| 7. Busy hours | Not shown: no real data yet |
-| 8. Name | A free-sounding name is filled in ("Sol 72") |
+| 5. GIFs in private chats | Kept at first, then cut in the second round (below): Share has Photo and Voice note |
+| 6. Terms | The line under Enter at first. Since the login review, a box that a new card must tick: "I am 18+ and agree to the Terms of Service and Privacy Policy". It starts unticked. Still needs legal advice per market |
+| 7. Busy hours | Not shown at first. Built in the second round (below): shown only after a week of real counts |
+| 8. Name | A free-sounding name is filled in ("Sol_72"; names have no spaces since the login review) |
 | 9. Order | Newest first; people who turn you away go last |
-| 10. Tag rooms | Hidden in the app; the server still has them |
+| 10. Tag rooms | Hidden in the app at first. Since the Rooms sheet came, they are listed there |
 
 ### Client (web/)
 
@@ -366,18 +440,23 @@ proposed choice each time, so they can be changed later:
 - Chat: Leave in the header opens the Leave sheet ("Leave and block",
   Report, a letter for members). The 3-step ladder is now the closer bar:
   one sentence, at most one button (`room/thread.js`).
-- Lounge: the first room the server picks, no picker, no photo or GIF
-  buttons (`room/rooms.js`).
+- Lounge: the first room the server picks, no photo or GIF buttons
+  (`room/rooms.js`). It had no picker at first; the Rooms sheet came
+  later (see "Changed after build").
 - Me: My card, Who can knock, Sounds (2 switches), Blocked people, Save my
   card (guests) or Account (change password, delete account), the desk for
   staff, Leave Drift with a confirm (`ui/me.js`).
 - Enter: name, age and I am, one Enter button, the 18+ line, and Sign in
-  in a sheet (`session/enter.js`).
+  in a sheet (`session/enter.js`). The login review later made it one
+  card with three tabs, Guest, Sign in and Create account, and a Terms
+  box ([../login/README.md](../login/README.md)).
 - Removed for good: notes to self, "pick this up tomorrow", the closeness
   glow and heart, openers, the "you talked before" line, the people
-  filters, halos on cards, the room picker (`room/closeness.js` is gone).
-- The black and white look (v2) is now the default. `?ui=v1` still shows
-  the old colours, and only a look asked for in the address is remembered.
+  filters, halos on cards (`room/closeness.js` is gone). The room picker
+  was removed too, but came back as the Rooms sheet.
+- The black and white look (v2) is now the default. Since 2026-12-06 it
+  is the only look: v1 and the `?ui=` switch were removed, and
+  `web/index.html` always loads `v2.css`.
 
 ### Server
 
@@ -389,8 +468,11 @@ cards, `hide_city`, `knocks_from` women and men, text-only rooms,
 
 - Share: one word button in a close chat, with Photo and Voice note
   (`media/media.js` `shareButton`). GIFs are gone from chats (question 5).
-- Photos in private chats are always view once. A view-once photo opens
-  with a tap and closes after 10 seconds; no press and hold.
+- Photos in private chats were always view once. A view-once photo opens
+  with a tap and closes after 10 seconds; no press and hold. Later the
+  Open once switch came (see "Changed after build"): it is on by default,
+  and with it off the photo stays in the chat, blurred, and shows while
+  held.
 - A letter after a chat ended: "Write a letter" on the ended chat for
   members, for 24 hours (`hello.letter_to`, `door_closed.letter_until`).
 - Busy hours: "London is busiest from 9 PM to 1 AM." on Tonight, in your
@@ -406,3 +488,61 @@ cards, `hide_city`, `knocks_from` women and men, text-only rooms,
   taking a tag off, takes you out of the room at once.
 - A guest who saves their card after a chat ended gets no letter chance
   for that chat (docs/tonight-server.md).
+
+## Changed after build
+
+These came after the build on 2026-12-05:
+
+- **The login page** (2026-12-06): one card with Guest, Sign in and
+  Create account tabs, optional tags, the unticked 18+ Terms box, and red
+  errors with an icon ([../login/README.md](../login/README.md),
+  [../form-states.md](../form-states.md)).
+- **The Rooms sheet:** the Lounge title opens it. People switch rooms,
+  join rooms, or leave them; place and tag rooms are listed there
+  (`web/room/rooms.js`, drawn in [lounge-rooms](lounge-rooms.html)).
+- **The Open once switch** on the send sheet: on by default, and
+  remembered on the device. With it off, the photo stays in the chat,
+  blurred, and shows only while held (`web/media/media.js`,
+  `web/media/shots.js`).
+- **Blur the whole photo and Blur by hand:** after Blur faces runs,
+  blurring the whole photo is one tap away. Blur by hand paints a blur
+  over anything (`web/media/media.js`).
+- **Pass with Undo:** a pass can be taken back for 30 seconds. The
+  knocker hears only when the time runs out (`web/room/knocks.js`).
+- **Nicknames:** a name for someone that only you see, on this device.
+  Their real name stays beside it (`web/core/nicknames.js`).
+- **Swipe right to close a chat on a phone**, as in WhatsApp. Back still
+  works (`web/room/swipe.js`).
+- **Delete my account switches the account off** instead of removing it.
+  Signing in with the email and password, then Keep my account, brings it
+  back ([flows.md](flows.md), flow 8;
+  [../../account-deletion.md](../../account-deletion.md)).
+- **The boards match the app** (2026-12-08): every board was checked
+  against `web/` and the server's words, and redrawn where it differed.
+  The biggest changes: a knock is written in the chat itself, not in a
+  sheet. Chats is one list, with "Knocked:" on a knock's row and no state
+  word or time. A Tonight card reads "Open chat" once a chat has started;
+  there is no "Knocked". A refused knock is a toast with the server's
+  words. Offline is a pill with "Try now". When they step away, a toast
+  says so and the box stays open. Every form shows a refusal in a red box
+  with the alert icon. The person card, Nickname, My card and Report are
+  cards in the middle of the screen. Only the photo send sheet has a
+  close X. An ended chat's row is not faded: only its face and name turn
+  grey, so its words stay easy to read. The icons are the app's own (1.8
+  stroke).
+
+### Left for the owner to decide
+
+In these places the app breaks one of "The owner's rules" above. The app
+was not changed. The last column says what the board draws.
+
+| Where | The app | The rule | The board |
+| --- | --- | --- | --- |
+| Enter | 9 taps: 3 tabs, Name, Age, I am, Here to, Terms box, Enter | Rule 2: at most 5 | As built since the login review |
+| Lounge | 7 taps: Me, the room title (opens Rooms), box, Send, 3 tabs | Rule 2: at most 5 (the design had 6) | As built since the Rooms sheet came |
+| Knocked on you | Leave in the header too: 6 taps | Rule 2: at most 5 | Keeps the design: no Leave ([knock](knock.html)) |
+| Any chat on a phone | Keeps the top bar (Me) and the 3 tabs: 9 taps in a chat | Rule 2: at most 5 | Keeps the design: a chat without them ([chat](chat.html), [redlines](redlines.html)) |
+| Messages, voice notes, Lounge lines | A flag button with no word, to report | Rule 2: no flags. Rule 3: only back, close and send are icon-only | Keeps the design: no flags. Report is in the Leave sheet and on the card |
+| Stop (voice note), Report photo | An icon inside the button | Rule 2: no icons inside buttons | Keeps the design: words only ([photos](panels-photos.html)) |
+| Block from a card or a knock | A toast without Undo: "Blocked. You will not see each other. Undo it in Me, Blocked people." | Rule 6: blocking always has Undo for 10 seconds | Keeps the design: Undo in the toast ([safety](panels-safety.html)) |
+| Tonight while loading | No loading frame: Tonight is drawn once the server says hello | Not a rule: designed but not built | Keeps the design, marked "not built" ([states](states.html), Skeleton in [components](02-components.html)) |

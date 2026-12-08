@@ -4,7 +4,7 @@
 // with who is muted, which the card and the desk both need to offer Unmute.
 
 import { api } from '../core/api.js';
-import { confirmDialog } from '../ui/controls.js';
+import { confirmDialog, toastError } from '../ui/controls.js';
 import { toast } from '../core/dom.js';
 import { asSentence, t } from '../core/words.js';
 
@@ -24,7 +24,7 @@ async function moderate(send, doneText) {
     toast(doneText);
     return true;
   } catch (ex) {
-    toast(asSentence(ex.message), true);
+    toastError(ex);
     return false;
   }
 }

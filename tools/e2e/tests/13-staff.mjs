@@ -5,8 +5,8 @@
 
 import { assert, never, seen, toastSeen, until } from '../lib/check.mjs';
 import {
-  RUN, apiFor, cardOf, chimeCount, enterWithToken, listenForChimes, meName, openDoor, openMe, said, showSide, signIn,
-  stayForNameHold, uniqueName, waitLive, waitPhase,
+  RUN, apiFor, cardOf, chimeCount, dialogOpen, enterWithToken, listenForChimes, meName, openDoor, openLeave, openMe, said, sheetItem, showSide,
+  signIn, stayForNameHold, uniqueName, waitLive, waitPhase,
 } from '../lib/drift.mjs';
 import { SUITE_ADMIN } from '../lib/server.mjs';
 import { test } from '../lib/suite.mjs';
@@ -45,6 +45,18 @@ async function adminApi(t, ip) {
 }
 
 const login = (api, who, code) => api('POST', '/auth/login', { email: who.email, password: who.password, accept_terms: true, code });
+
+// removeWord takes word off the banned list the way the desk's Banned
+// words page does. It returns why it could not ('' once the word is gone)
+// instead of throwing, so a cleanup in a finally never hides the test's
+// own failure.
+async function removeWord(admin, word) {
+  const list = await admin('GET', '/admin/words');
+  const found = list.status === 200 && list.data.find((w) => w.word === word);
+  if (!found) return `not on the list: ${list.status} ${JSON.stringify(list.data)}`;
+  const gone = await admin('DELETE', `/admin/words/${found.id}`);
+  return gone.status === 204 ? '' : `delete: ${gone.status} ${JSON.stringify(gone.data)}`;
+}
 
 export default [
   test('staff: two-step sign-in and the attack switches', [
@@ -266,6 +278,43 @@ export default [
       || await p.page.locator('.main-tabs .tab:visible .badge', { hasText: '@' }).count(), 'the history rang or counted');
     await showSide(p.page, 'Lounge');
     await seen(p.page, '#feed .line.at-me.call-all', { text: line });
+  }),
+
+  test('staff: a masked word in a letter asks for a second look; Edit opens the letter again', ['LETTER-8'], async (t) => {
+    const a = await t.person({ label: 'Lena', kind: 'member' });
+    const b = await t.person({ label: 'Milo', kind: 'member' });
+    await openDoor(a, b, a.user, b.user);
+    const admin = await adminApi(t, '198.18.9.14');
+    // The word filter is shared by every test, so the word is one only this
+    // letter holds. RUN alone would not do: every said() line has it as a
+    // word of its own.
+    const word = `flagged${RUN}`;
+    const added = await admin('POST', '/admin/words', { word, action: 'mask' });
+    assert(added.status === 204, `add the masked word: ${added.status} ${JSON.stringify(added.data)}`);
+    const sheetsOpen = () => a.page.locator('dialog[open]').count();
+    let passed = false;
+    let left;
+    try {
+      t.step('a letter with the word: the sheet gives way to the second look');
+      const letter = `You were ${word} tonight.`;
+      await openLeave(a.page);
+      await sheetItem(a.page, 'Write a letter').click();
+      await a.page.fill('dialog[open] textarea', letter);
+      await a.page.locator('dialog[open] button', { hasText: 'Send letter' }).click();
+      await dialogOpen(a.page, 'Send this as it is?');
+      await seen(a.page, 'dialog[open] .knock-quote', { text: letter });
+      await until(async () => (await sheetsOpen()) === 1, 'the letter sheet to close behind the second look');
+      t.step('Edit opens the letter again, with the words kept');
+      await a.page.locator('dialog[open] button', { hasText: 'Edit' }).click();
+      await dialogOpen(a.page, 'A letter takes a few hours to arrive.');
+      await until(async () => (await sheetsOpen()) === 1, 'the second look to close');
+      assert(await a.page.inputValue('dialog[open] textarea') === letter, 'Edit did not keep the letter\'s words');
+      passed = true;
+    } finally {
+      left = await removeWord(admin, word).catch((ex) => `the request failed: ${ex.message}`);
+      if (left && !passed) console.warn(`      (after the failure, ${word} may still be on the banned list: ${left})`);
+    }
+    assert(!left, `remove the masked word: ${left}`);
   }),
 
   test('staff: a deleted moderator comes back only with the next code', ['ENTRY-38', 'DESK-50'], async (t) => {

@@ -20,19 +20,20 @@
 <body>
 <main class="board">
   <header class="board__title"><h1 class="text-heading-l">06 Flows: prototype board</h1><p class="note">Each row is one flow. Arrows carry the trigger: what the person taps, or what happens by itself (a timeout, the other person). The same flows are written as Mermaid diagrams in flows.md, with every failure exit.</p></header>
-  {{lane:1. First visit to first knock (5 taps)|enter>Tap Enter>tonight>Tap Knock>knock-write>Tap Send knock>knock-waiting>She replies>knock-answered}}
+  {{lane:1. First visit to first knock (6 taps)|enter>Type age, tap I am, tick the Terms box, tap Enter>tonight>Tap Knock>knock-write>Type the knock, tap Send>knock-waiting>She replies>knock-answered}}
   {{lane:2. Choose who can knock (2 taps)|tonight>Tap Change>tonight-reach>Tap Nobody right now>tonight-hidden}}
   {{lane:3. Being knocked on and answering (2 taps)|knock-toast>Tap See>knock-received>Type, tap Send>knock-answered}}
-  {{lane:4. Your knock is passed|knock-waiting>They tap Pass>knock-passed>Tap Back to Tonight>tonight}}
-  {{lane:5. Get closer (1 tap each)|knock-answered>Tap Get closer>chat>They tap Get closer>photo-sealed}}
-  {{lane:6. Send and open a view-once photo (4 taps to send, 1 to open)|photo-sealed>Tap Share>share-sheet>Tap Photo, pick one>send-photo>Tap Send photo>photo-sealed>They tap the photo>photo-open>Close, or 10 s>photo-sealed}}
-  {{lane:7. Leave and block (2 taps)|chat>Tap Leave>leave-sheet>Tap Leave and block>leave-done}}
-  {{lane:8. Report (3 taps from Leave)|leave-sheet>Tap Report>report>Pick a reason, tap Send report>report-sent>Tap Back to Tonight>tonight}}
-  {{lane:9. Empty city|tonight-empty>Scroll: the country shows below>tonight-empty>Tap Lounge>lounge}}
-  {{lane:10. Dropped connection|offline>Back by itself, or tap Try now>tonight}}
-  {{lane:11. They drop out of a chat|away>Back within 10 min>chat>Not back in 10 min>chat-ended}}
-  {{lane:12. Member sign in|enter>Tap Sign in>sign-in>Tap Sign in>tonight}}
-  {{lane:13. Save my card (guest to member)|me-menu>Tap Save my card>save-card>Tap Save my card>tonight}}
-  {{lane:14. Leave Drift (3 taps)|me-menu>Tap Leave Drift>leave-drift>Tap Leave Drift>left}}
+  {{lane:4. Your knock is passed|knock-waiting>They tap Pass; you hear 30 s later>knock-passed>Tap Back>chats}}
+  {{lane:5. Get closer (1 tap each)|knock-answered>One of you taps Get closer>chat>The other taps Get closer>photo-sealed}}
+  {{lane:6. Send and open a view-once photo, Open once on (4 taps to send, 1 to open)|photo-sealed>Tap Share>share-sheet>Tap Photo, pick one>send-photo>Open once is on: tap Send photo>photo-sealed>They tap the photo>photo-open>Close, or 10 s>photo-sealed}}
+  {{lane:7. Keep a photo in the chat, Open once off|send-photo>Turn Open once off, tap Send photo>photo-kept>They tap the photo, then press and hold>photo-held}}
+  {{lane:8. Leave and block (2 taps)|chat>Tap Leave>leave-sheet>Tap Leave and block>leave-done}}
+  {{lane:9. Report (3 taps from Leave)|leave-sheet>Tap Report leo>report>Pick a reason, tap Send report>report-sent}}
+  {{lane:10. Empty city|tonight-empty>Scroll: the country shows below>tonight-empty>Tap Lounge>lounge}}
+  {{lane:11. Dropped connection|offline>Back by itself, or tap Try now>tonight}}
+  {{lane:12. They drop out of a chat|away>Back within 10 min>chat>Not back in 10 min>chat-ended}}
+  {{lane:13. Member sign in|enter>Tap the Sign in tab>sign-in>Type email and password, tap Sign in>tonight}}
+  {{lane:14. Save my card (guest to member)|me-menu>Tap Save my card>save-card>Tap Save my card>tonight}}
+  {{lane:15. Leave Drift (3 taps)|me-menu>Tap Leave Drift>leave-drift>Tap Leave Drift>left}}
 </main>
 </body>

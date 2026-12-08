@@ -154,7 +154,15 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 .tag-chip.small { height: 22px; padding: 0 8px; font-size: 12px; }
 .tag-row { display: flex; flex-wrap: wrap; gap: 4px; min-height: 22px; }
 .chip[aria-pressed="true"] { background: var(--amber); border-color: var(--amber); color: var(--amber-ink); font-weight: 600; }
-.error-text { color: var(--danger); font-size: 14px; min-height: 20px; }
+/* Why a form did not go through: one box, red, with the alert icon and
+   words, so it never rests on colour alone (showFormError in
+   ui/controls.js; docs/design/form-states.md). Empty, it takes no room.
+   A calm note in the same place ("You left the room.") is grey. */
+.error-text:empty { display: none; }
+.error-text:not(:empty) { display: flex; gap: 8px; align-items: flex-start; color: var(--error); border: 1px solid var(--error); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+.error-text.note:not(:empty) { color: var(--text-2); border-color: var(--line-2); }
+/* A note with a way forward (Keep my account) puts its button under the words. */
+.error-text:has(> .btn) { flex-direction: column; }
 
 /* ---------- Avatars and flags ---------- */
 .avatar {
@@ -223,7 +231,6 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 .agree-box { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .agree-box input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--text); cursor: pointer; }
 .agree-box .fine { color: var(--text-2); }
-.make-card .error-text:empty { display: none; }
 /* Errors are red with an icon and words, so they never rest on colour
    alone, and sit right under the field they are about. */
 .field-error { display: flex; align-items: flex-start; gap: 6px; color: var(--error); font-size: 13px; line-height: 1.35; }
@@ -235,10 +242,6 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 .make-card .input[aria-invalid="true"] { border-color: var(--error); box-shadow: 0 0 0 1px var(--error); }
 .make-card [data-field="gender"]:has(.field-error) .chip { border-color: var(--error); }
 .make-card [data-field="agree"]:has(.field-error) input { outline: 2px solid var(--error); outline-offset: 1px; }
-.make-card .error-text.note:not(:empty) { color: var(--text-2); border-color: var(--line-2); }
-/* A note with a way forward (Keep my account) puts its button under the words. */
-.make-card .error-text:has(> .btn) { flex-direction: column; }
-.make-card .error-text:not(:empty) { display: flex; gap: 8px; align-items: flex-start; color: var(--error); border: 1px solid var(--error); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
 /* The tag ideas stay on one line and scroll sideways, so the card keeps
    its height and fits one screen. */
 .make-card .tag-ideas { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
@@ -401,13 +404,17 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 .convo-item .t { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .convo-item .t b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .convo-item .t small { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.convo-item.gone { opacity: 0.55; }
+/* An ended chat is still a button that opens it, so its words must stay
+   readable. Fading the whole row drew its grey line at 2.5:1 (finding
+   F89). Now only the face fades, to grey, as in the chat's header, and
+   the name turns grey (--muted, 6.5:1 on black). */
+.convo-item.gone .avatar, .convo-head.gone .avatar { filter: grayscale(1); opacity: 0.6; }
+.convo-item.gone .who-name { color: var(--muted); }
 
 .convo { display: flex; flex-direction: column; min-height: 0; }
 .convo-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .convo-head .who-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 4px; border: none; border-radius: 12px; background: transparent; text-align: left; }
 .convo-head .who-btn:hover { background: var(--card); }
-.convo-head.gone .avatar { filter: grayscale(1); opacity: 0.6; }
 .convo-head .avatar { width: 44px; height: 44px; font-size: 16px; }
 .convo-head .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .convo-head .who b, .convo-head .who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -520,7 +527,7 @@ dialog::backdrop { background: rgba(5,6,8,0.7); }
 .blocked-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 4px 4px 4px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line-2); }
 .blocked-row span { min-width: 0; overflow-wrap: anywhere; }
 
-/* ---------- Offline bar: under the top bar, above the knock tray ---------- */
+/* ---------- Offline bar: under the top bar; toasts show over it ---------- */
 .offline-bar {
   position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 45;
   display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 32px);

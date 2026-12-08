@@ -1,6 +1,22 @@
 # Drift: Private Images
 
-Nov 15, 2026 · @Vedant · Status: built (all five phases)
+Nov 15, 2026 · @Vedant · Status: built, with changes (see below)
+
+**Read this first.** This page began as the plan of Nov 15. The code
+differs from the plan in three big ways:
+
+- **No vault.** Originals are kept plain on disk, not encrypted
+  (decision 1). A blurred copy is its own media row that points at its
+  original.
+- **Blur runs in the browser.** The plan's Python sidecar was built, then
+  replaced by blur in the browser, and removed on 2026-12-06.
+- **View once is only in private chats.** Rooms have been text only since
+  2026-12-06 (`docs/tonight-server.md` section 4).
+
+These parts say what the code does today: the Summary and Threat model
+tables, Copy, Data changes, Decisions, As built, and Blur in the browser.
+The other sections are the plan, kept as history. Their sidecar and vault
+parts are not the code today.
 
 ## Summary
 
@@ -8,7 +24,7 @@ Goals:
 
 - Make images in Drift hard to keep and easy to trace.
 - Add view-once photos (photos the other person can open only one time).
-- Let a sender blur faces before a photo leaves their device.
+- Let a sender blur faces before the other person gets the photo.
 
 The server keeps the original next to the blurred copy, for the sender and
 staff. It deletes both once the retention time (how long we keep data) has
@@ -19,10 +35,10 @@ What we can promise, and what we cannot:
 | Goal | Possible on the web? | What we build |
 |---|---|---|
 | No "Save image", no link to share | Yes | Images exist only behind a signed-in request; no public URL, nothing cached |
-| No screenshots | **No.** The operating system takes them, and a second phone can take a photo of the screen. Netflix-style blacking out needs DRM video (Widevine, FairPlay), a paid licence service, and still fails in desktop Chrome | Make capture awkward: private photos show only while held down; they hide on a screenshot shortcut or when the window loses focus; private chats hide when the window is out of focus or the mouse leaves it (as Snapchat for Web does); put the viewer's name into every copy, so a leaked copy names the person who leaked it |
+| No screenshots | **No.** The operating system takes them, and a second phone can take a photo of the screen. Netflix-style blacking out needs DRM video (Widevine, FairPlay), a paid licence service, and still fails in desktop Chrome | Make capture awkward: a view-once photo (the default) opens one time, with a tap, for 10 seconds; a kept photo (sent with Open once off) shows only while held down; both close on a screenshot shortcut or when the window loses focus; private chats hide when the window is out of focus or the mouse leaves it (as Snapchat for Web does); put the viewer's name into every copy of a still photo (a moving GIF is not marked), so a leaked copy names the person who leaked it |
 | Screenshot alerts | **Partly.** Browsers see the start of Cmd+Shift / Win+Shift shortcuts, PrintScreen (after it happens, on Windows) and printing. They do not see phone screenshots, other tools or cameras | The sender is told the viewer "may have taken a screenshot"; the UI never says screenshots are detected or blocked |
 | View once | Yes, if the server enforces it | The first open claims the image in one atomic write (a write that fully happens or does not happen at all); any later open gets `410 Gone` |
-| Blurred faces that cannot be recovered | Yes, if the server destroys the pixels | Faces are replaced before encoding: frost keeps only 8 colours across a padded face (no features left to unblur); glass is painted over noise, not over the face |
+| Blurred faces that cannot be recovered | Yes, if the pixels are destroyed, not just blurred | The browser destroys each face before the copy is uploaded: a padded face is shrunk to 6 blocks across and stretched back, so no features are left to unblur (see Blur in the browser) |
 
 ## Problem
 
@@ -45,11 +61,11 @@ Who might try to misuse photos, and what stops them:
 | Who | Wants | Stopped by |
 |---|---|---|
 | Curious recipient | Save the photo | No link, no cache, canvas viewer, no right-click menu (stops casual users only) |
-| Determined recipient | Keep it anyway (devtools, screen capture, a second camera) | Cannot be stopped. The name put into every copy makes them think twice |
+| Determined recipient | Keep it anyway (devtools, screen capture, a second camera) | Cannot be stopped. The name put into every copy of a still photo makes them think twice. A moving GIF carries no name, and the send sheet says so |
 | Third party with a forwarded link | Open it | Every request must be signed in and is checked against the message |
-| Someone who breaks into the server | Originals behind blurred photos | Originals encrypted on disk, deleted after the 7-day retention |
-| Insider (staff) | Browse originals | Admin-only endpoint; every access is written to the audit log |
-| Face recognition (by a person or a model) | Identify a blurred face | Frost shrinks each face to about 5 colours across before smoothing; glass first destroys the pixels, with `likeness` 0; boxes are padded to cover hair, ears and jaw; a 2x pass catches small faces |
+| Someone who breaks into the server | Originals behind blurred photos | Not stopped: originals are stored plain on disk, not encrypted (decision 1). The janitor deletes them after the 7-day retention, so only recent ones are there |
+| Insider (staff) | Browse originals | Besides the sender, only staff can open an original (moderators and admins, with two-step sign-in on); every staff open is written to the audit log |
+| Face recognition (by a person or a model) | Identify a blurred face | In the browser, each face box is made 40% bigger to cover hair, ears and chin, then shrunk to 6 blocks across, so no features are left; the detector also scans smaller parts of the photo to find small faces; the sender checks the result, and can blur by hand or blur the whole photo |
 
 ## Constraints
 
@@ -224,8 +240,11 @@ Preview sheet (phone, 375 px):
 ```
 
 - Both switches remember the last choice on this device.
-- "View once" help text, always shown: "They can open it one time.
-  Screenshots can't be blocked on the web, so every copy carries their name."
+- The switch is called "Open once" in the app. The line under it is
+  always shown, and says what the switch does. Then it says whether
+  copies carry the viewer's name (see Copy). The server puts the name on
+  every copy of a still photo, but not on a moving GIF. Until 2026-12-08
+  the sheet promised the name for a GIF too (finding F86).
 
 ### Receive flow
 
@@ -245,10 +264,11 @@ Viewer:
 - View once: a 10-second ring counts down, with the seconds shown as text.
   Closing early ends the view. With `prefers-reduced-motion`, only the
   number changes.
-- Some photos show only while pressed (with the pointer, or Space/Enter):
-  photos received in a private chat, and every view-once photo. They stay
-  blurred in the chat. A view-once countdown runs only while the photo is
-  held.
+- A kept photo you receive (sent with Open once off) shows only while
+  pressed (with the pointer, or Space/Enter), and stays blurred in the
+  chat. Until 2026-12-06 every view-once photo was held too, and its
+  countdown ran only while held. Now a view-once photo opens with a tap,
+  and its 10 seconds run at once.
 - The canvas is cleared, not just hidden, when:
   - the window loses focus,
   - the tab is hidden,
@@ -267,20 +287,34 @@ Viewer:
   behind "Hidden while you are away" while the window is out of focus or
   the mouse is outside it.
 - No right-click menu, no drag, no text selection on the viewer.
-- Footer: "Marked with your name" and a Report button.
+- Footer: "Marked with your name", only on a still photo someone else
+  sent (the copies the server marks), and a Report button. Until
+  2026-12-08 the footer said it on every photo, also on your own photo
+  and on a moving GIF, which carry no name.
 
 ### Copy
 
-The text the app shows:
+The text the app shows today (`web/core/words.js`; the "already opened"
+words come from the server):
 
 | Where | Text |
 |---|---|
 | Blur on, working | Finding faces... |
 | Blur done | 2 faces blurred. Check nothing was missed. |
-| No faces | No faces found. Blur the whole photo? |
-| Sidecar down | Can't blur photos right now. Send without blur, or try again in a minute. |
+| No faces | No faces found. |
+| After a face blur, faces found or not | A "Blur the whole photo" button, since the finder can miss a face |
+| Whole photo blurred | Whole photo blurred. |
+| Blur by hand (a button on the send sheet, for every photo except a GIF) | Blur by hand |
+| Painting | Paint over anything to hide. With the buttons Undo stroke, Discard and Done |
+| Blur by hand, done | Blurred where you painted. Check nothing was missed. |
+| This browser can't blur | This browser can't blur photos. Send without blur, or try another browser. (In the sheet's red box, as every refusal on the sheet is) |
+| Under Open once, on | View once: they can open it one time, for 10 seconds. |
+| Under Open once, off | They can look again: it stays blurred in the chat and shows while held. |
+| Then, for a still photo | Screenshots can't be blocked on the web, so every copy carries their name. |
+| Then, for a moving GIF | Screenshots can't be blocked on the web, and a moving GIF does not carry their name. |
+| Viewer footer, on a still photo someone else sent | Marked with your name |
 | Already opened | Already opened. View-once photos and play-once voice notes open one time. |
-| Expired | This photo expired. Photos are kept for 7 days. |
+| Expired | Not built. The plan was "This photo expired. Photos are kept for 7 days." Today the server answers "image not found", and the app shows it as a sentence: "Image not found." |
 
 ### Accessibility
 
@@ -305,26 +339,40 @@ Once the server returns 200, the photo is spent, even if drawing it fails.
 
 ## Data changes (now in internal/database/schema.sql)
 
+What `schema.sql` has for private images (SQLite; other columns left
+out):
+
 ```sql
-ALTER TABLE media
-  ADD COLUMN blurred TINYINT(1) NOT NULL DEFAULT 0,
-  ADD COLUMN vault_key CHAR(26) NULL,
-  ADD COLUMN once TINYINT(1) NOT NULL DEFAULT 0;
-ALTER TABLE messages ADD COLUMN view_once TINYINT(1) NOT NULL DEFAULT 0;
+CREATE TABLE media (
+    -- A blurred image is its own row and points at the original.
+    source_id   INTEGER NULL REFERENCES media (id) ON DELETE CASCADE,
+    -- A voice note's length (0 for images), so a listener sees it before
+    -- playing a play-once note.
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    -- Set when staff take the image down.
+    removed_at  DATETIME NULL
+);
+
+CREATE TABLE messages (
+    -- The image opens one time for each viewer.
+    view_once    INTEGER NOT NULL DEFAULT 0
+);
+
+-- One row for each (message, viewer) that opened a view-once image.
 CREATE TABLE message_views (
-  message_id BIGINT UNSIGNED NOT NULL,
-  viewer_id  BIGINT UNSIGNED NOT NULL,
-  viewed_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (message_id, viewer_id)
-);
-CREATE TABLE media_vault_reads (
-  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  media_id BIGINT UNSIGNED NOT NULL,
-  actor_id BIGINT UNSIGNED NOT NULL,
-  reason VARCHAR(140) NOT NULL,
-  read_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+    message_id INTEGER NOT NULL,
+    viewer_id  INTEGER NOT NULL,
+    viewed_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (message_id, viewer_id)
+) WITHOUT ROWID;
 ```
+
+The plan also had `media.blurred`, `media.vault_key`, `media.once` and a
+`media_vault_reads` table, written for MySQL (Drift used MySQL until
+2026-12-02). None were built. `source_id` marks a blurred copy, there is
+no vault (decision 1), and each time staff open someone's image it is a
+`view_media` row in `mod_actions`.
 
 ## Phases
 
@@ -363,8 +411,11 @@ CREATE TABLE media_vault_reads (
    janitor deletes originals (and their blurred copies) at
    `DATA_RETENTION`, and every staff open is in the moderation log.
 2. **View once** works in private chats (after getting closer) and in the
-   room. In the room, each person may open it once.
-3. **Watermark on every photo**, for every viewer except the owner.
+   room. In the room, each person may open it once. Changed on
+   2026-12-06: rooms are text only now (`docs/tonight-server.md` section
+   4), so view once is only in private chats.
+3. **Watermark on every photo**, for every viewer except the owner. As
+   built, a moving GIF is not marked (see below), and the app says so.
 
 ## As built (differences from the design above)
 
@@ -403,13 +454,16 @@ CREATE TABLE media_vault_reads (
   their own photo, and staff can still review a report.
 - **The watermark is the viewer's name, account id and time** (UTC), not an
   HMAC code. It is only ever on that viewer's own copy. And an id traces a
-  leak without a lookup tool.
+  leak without a lookup tool. A moving GIF is not marked: every frame
+  would need its colours worked out again (`serve` in
+  `internal/media/service.go`).
 - **Every 1280 px mark costs about 17 ms** (`BenchmarkMarkForViewer`). The
   decode budget runs one per CPU the server may use (`GOMAXPROCS`), at most
   4, so one server marks about 60 to 240 opens a second (one CPU to four).
   If that ever becomes a limit, the next step is a cache of marked copies
   for normal photos. View-once copies must never be cached.
-- **Blur sidecar** (face-glitch-mob `server/privacy.py`):
+- **Blur sidecar** (face-glitch-mob `server/privacy.py`; removed on
+  2026-12-06, see Blur in the browser):
   - It runs YuNet at 1x, and at 2x for small faces, plus Haar. Boxes are
     padded 30%.
   - The default style is frosted glass. Each padded face is shrunk to 8
@@ -464,8 +518,16 @@ detector says so and the switch turns off, so blur still fails closed.
 The sections above describe the sidecar as it was designed; they stay as
 history.
 
-The detector is about 4 MB to download (gzipped). The app loads it only
-the first time someone turns blur on, never when the page opens.
+The detector is about 4 MB to download (gzipped). The app loads it in the
+background the first time someone picks a photo to send, while the photo
+uploads, so the first blur does not wait. It never loads when the page
+opens.
+
+**Blur by hand** (2026-12-07). The finder can miss a face, so the send
+sheet also has Blur by hand. The sender paints over anything with a
+finger or the mouse, and Done blurs exactly there, on top of any face
+blur. The result is stored like any blurred copy, through `POST
+/media/{id}/blurred`.
 
 
 ## How to test the retention

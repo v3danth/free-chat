@@ -1,94 +1,125 @@
 <!-- Panels / Account -->
 <style>
 .frame__body { min-height: 560px; justify-content: flex-end; }
+.card { display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-16); }
+.dialog__actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+.menu-list--muted { color: var(--color-text-muted); }
+/* On the phone board a frame is 343 wide, under the app's 360 break, so the tabs take the app's small-phone size. */
+@media (max-width: 1023px) { .enter-tabs button { font-size: 13px; } }
 </style>
 <body>
 <main class="board">
-  <header class="board__title"><h1 class="text-heading-l">Panels: account and leaving</h1><p class="note">A guest never needs an account. Making one is offered once, in Me, as "Save my card". Leaving Drift always forgets this device. Deleting an account asks you to type your name.</p></header>
+  <header class="board__title"><h1 class="text-heading-l">Panels: account and leaving</h1><p class="note">A guest never needs an account. Sign in and Create account are tabs on the enter card, beside Guest; a guest can also make one later, in Me, with "Save my card". Leave Drift signs you out and this device forgets you. The server deletes a guest card after 7 days without a visit (DATA_RETENTION). Deleting an account asks you to type your name, and switches the account off. Signing in again offers Keep my account; nothing comes back until it is tapped.</p></header>
   <div class="board__frames">
 
-    <section class="frame" data-shot="sign-in"><p class="frame__name">Account / Sign in</p>
-      <div class="frame__body">
-        <div class="sheet">
-          <span class="sheet__grab" aria-hidden="true"></span>
-          <div class="sheet__head"><h2 class="text-heading-m">Sign in</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
-          <label class="field"><span class="text-label">Email</span><input class="input" type="email" value="ash@example.com"></label>
+    <section class="frame" data-shot="sign-in"><p class="frame__name">Enter / Sign in tab</p>
+      <div class="frame__body" style="justify-content:flex-start">
+        <header class="top-bar"><span class="brand">Drift<b>.</b></span></header>
+        <div class="card">
+          <div class="enter-tabs" role="tablist" aria-label="Ways in"><button type="button" role="tab" aria-selected="false">Guest</button><button type="button" role="tab" aria-selected="true">Sign in</button><button type="button" role="tab" aria-selected="false">Create account</button></div>
+          <label class="field"><span class="text-label">Email</span><input class="input" type="email" value="ash@gmail.com"></label>
           <label class="field"><span class="text-label">Password</span><input class="input" type="password" value="password1"></label>
           <button class="button button--primary button--wide" type="button">Sign in</button>
-          <p class="meta" style="text-align:center">By signing in you agree to the <a href="#">rules</a>.</p>
+          <p class="meta" style="text-align:center">By signing in you agree to the <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>.</p>
+          <p class="meta" style="text-align:center">Staff accounts are created by the admin.</p>
         </div>
       </div>
     </section>
 
-    <section class="frame" data-shot="sign-in-error"><p class="frame__name">Account / Sign in, wrong password</p>
-      <div class="frame__body">
-        <div class="sheet">
-          <span class="sheet__grab" aria-hidden="true"></span>
-          <div class="sheet__head"><h2 class="text-heading-m">Sign in</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
-          <label class="field"><span class="text-label">Email</span><input class="input" type="email" value="ash@example.com"></label>
-          <label class="field"><span class="text-label">Password</span><input class="input is-error" type="password" value="password"></label>
-          <p class="field__error">{{i:alert 16}} That email and password do not match. Check them and try again.</p>
+    <section class="frame" data-shot="sign-in-error"><p class="frame__name">Enter / Sign in, wrong password</p>
+      <div class="frame__body" style="justify-content:flex-start">
+        <header class="top-bar"><span class="brand">Drift<b>.</b></span></header>
+        <div class="card">
+          <div class="enter-tabs" role="tablist" aria-label="Ways in"><button type="button" role="tab" aria-selected="false">Guest</button><button type="button" role="tab" aria-selected="true">Sign in</button><button type="button" role="tab" aria-selected="false">Create account</button></div>
+          <label class="field"><span class="text-label">Email</span><input class="input" type="email" value="ash@gmail.com"></label>
+          <label class="field"><span class="text-label">Password</span><input class="input" type="password" value="password"></label>
+          <p class="card-message" role="alert">{{i:alert 16}} Wrong email or password.</p>
           <button class="button button--primary button--wide" type="button">Sign in</button>
+          <p class="meta" style="text-align:center">By signing in you agree to the <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>.</p>
+          <p class="meta" style="text-align:center">Staff accounts are created by the admin.</p>
         </div>
       </div>
     </section>
 
     <section class="frame" data-shot="save-card"><p class="frame__name">Account / Save my card</p>
       <div class="frame__body">
-        <div class="sheet">
-          <span class="sheet__grab" aria-hidden="true"></span>
-          <div class="sheet__head"><h2 class="text-heading-m">Save my card</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
-          <p class="text-secondary">Keep the name silk_and_ash, add a photo and write letters. Your chats stay open.</p>
-          <label class="field"><span class="text-label">Email</span><input class="input" type="email" placeholder="you@example.com"></label>
-          <label class="field"><span class="text-label">Password <span class="text-muted">(8 or more characters)</span></span><input class="input" type="password"></label>
-          <button class="button button--primary button--wide" type="button">Save my card</button>
-          <p class="meta" style="text-align:center">We never send email unless you ask to reset your password.</p>
-        </div>
+        <form class="sheet" role="dialog" aria-labelledby="save-t">
+          <h2 id="save-t" class="text-heading-m">Save my card</h2>
+          <p class="text-secondary">Keep your name and card for next time. Your chats stay open.</p>
+          <label class="field"><span class="text-label">Email</span><input class="input" type="email" placeholder="you@gmail.com"></label>
+          <label class="field"><span class="text-label">Password</span><input class="input" type="password"></label>
+          <div class="dialog__actions"><button class="button button--s button--quiet" type="button">Cancel</button><button class="button button--s button--primary" type="submit">Save my card</button></div>
+        </form>
       </div>
     </section>
 
     <section class="frame" data-shot="account"><p class="frame__name">Account / Member</p>
       <div class="frame__body"><div class="frame__ghost" style="flex:1"></div>
-        <div class="sheet">
-          <span class="sheet__grab" aria-hidden="true"></span>
-          <div class="sheet__head"><h2 class="text-heading-m">Account</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
+        <div class="sheet" role="dialog" aria-label="Account">
+          <p class="text-strong" style="padding-bottom:14px;border-bottom:var(--line-1) solid var(--color-line-hairline)">Account</p>
           <ul class="menu-list">
-            <li><button type="button">Email <span class="menu-list__value">ash@example.com</span></button></li>
             <li><button type="button">Change password</button></li>
+            <li><button type="button">Delete my account</button></li>
+            <li><button class="menu-list--muted" type="button">Close</button></li>
           </ul>
-          <div class="sheet__quiet"><button class="button button--quiet" type="button">Delete my account</button></div>
         </div>
       </div>
     </section>
 
     <section class="frame" data-shot="delete-account"><p class="frame__name">Account / Delete, confirm</p>
       <div class="frame__body"><div class="frame__ghost" style="flex:1"></div>
-        <div class="sheet" role="alertdialog" aria-labelledby="del">
-          <span class="sheet__grab" aria-hidden="true"></span>
-          <div class="sheet__head"><h2 id="del" class="text-heading-m">Delete your account?</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
-          <p class="text-secondary">Your name, photo, letters and chats are deleted for good. This can not be undone.</p>
-          <label class="field"><span class="text-label">Type silk_and_ash to confirm</span><input class="input" value="silk_and_a"></label>
-          <button class="button button--wide is-disabled" type="button" aria-disabled="true">Delete my account</button>
-          <div class="sheet__quiet"><button class="button button--quiet" type="button">Keep my account</button></div>
+        <form class="sheet" role="dialog" aria-labelledby="del">
+          <h2 id="del" class="text-heading-m">Delete my account</h2>
+          <p class="text-secondary">Your account is switched off at once. Your chats end, and your photos, voice notes and letters are deleted. A photo or voice note that a report still needs is kept, hidden, for the moderators. To bring the account back, sign in with your email and password. If you forget your password, it cannot come back. Type your name, silk_and_ash, to delete your account.</p>
+          <label class="field"><span class="text-label">Name</span><input class="input" value="silk_and_ash"></label>
+          <div class="dialog__actions"><button class="button button--s button--quiet" type="button">Cancel</button><button class="button button--s" type="submit">Delete my account</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section class="frame" data-shot="deleted-account"><p class="frame__name">Enter / Sign in to a deleted account</p>
+      <div class="frame__body" style="justify-content:flex-start">
+        <header class="top-bar"><span class="brand">Drift<b>.</b></span></header>
+        <div class="card">
+          <div class="enter-tabs" role="tablist" aria-label="Ways in"><button type="button" role="tab" aria-selected="false">Guest</button><button type="button" role="tab" aria-selected="true">Sign in</button><button type="button" role="tab" aria-selected="false">Create account</button></div>
+          <label class="field"><span class="text-label">Email</span><input class="input" type="email" value="ash@gmail.com"></label>
+          <label class="field"><span class="text-label">Password</span><input class="input" type="password" value="password1"></label>
+          <div class="card-message card-message--note" role="alert"><span>You deleted this account on 7 December 2026.</span><button class="button button--s" type="button">Keep my account</button></div>
+          <button class="button button--primary button--wide" type="button">Sign in</button>
+          <p class="meta" style="text-align:center">By signing in you agree to the <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>.</p>
+          <p class="meta" style="text-align:center">Staff accounts are created by the admin.</p>
         </div>
       </div>
     </section>
 
     <section class="frame" data-shot="leave-drift"><p class="frame__name">Leave Drift / Confirm</p>
       <div class="frame__body"><div class="frame__ghost" style="flex:1"></div>
-        <div class="sheet" role="alertdialog" aria-labelledby="ld">
-          <span class="sheet__grab" aria-hidden="true"></span>
-          <div class="sheet__head"><h2 id="ld" class="text-heading-m">Leave Drift?</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
-          <p class="text-secondary">Your 3 chats close and this device forgets you. People you talked to see that you left.</p>
-          <button class="button button--primary button--wide" type="button">Leave Drift</button>
-          <div class="sheet__quiet"><button class="button button--quiet" type="button">Stay</button></div>
+        <div class="sheet" role="dialog" aria-labelledby="ld">
+          <h2 id="ld" class="text-heading-m">Leave Drift</h2>
+          <p class="text-secondary">Your chats end for everyone. A guest can't come back to this card, and Drift deletes it later.</p>
+          <div class="dialog__actions"><button class="button button--s button--quiet" type="button">Cancel</button><button class="button button--s" type="button">Leave Drift</button></div>
         </div>
       </div>
     </section>
 
     <section class="frame" data-shot="left"><p class="frame__name">Leave Drift / Done</p>
-      <div class="frame__body" style="justify-content:center">
-        <div class="empty-state"><span class="brand" style="font-size:var(--type-32)">Drift<b>.</b></span><h3>You left</h3><p>Nothing about you is kept on this device.</p><a class="button" href="enter.html">Come back</a></div>
+      <div class="frame__body" style="justify-content:flex-start">
+        <header class="top-bar"><span class="brand">Drift<b>.</b></span></header>
+        <div class="card">
+          <div class="enter-tabs" role="tablist" aria-label="Ways in"><button type="button" role="tab" aria-selected="true">Guest</button><button type="button" role="tab" aria-selected="false">Sign in</button><button type="button" role="tab" aria-selected="false">Create account</button></div>
+          <p class="meta">No email needed. If you stop visiting, your card is deleted.</p>
+          <!-- This device forgot the card, so a new free name is suggested and the card starts empty. The note sits above Enter, where a refusal would go. -->
+          <div class="guest-card__who">{{m:nova_42 56}}<label class="field"><span class="text-label">Name</span><input class="input" value="Nova_42" autocomplete="off"></label><label class="field"><span class="text-label">Age</span><input class="input" placeholder="18+" inputmode="numeric"></label></div>
+          <div class="field" role="radiogroup" aria-label="I am"><span class="text-label">I am</span>
+            <div class="gender-grid"><button type="button" class="chip" role="radio" aria-checked="false">Woman</button><button type="button" class="chip" role="radio" aria-checked="false">Man</button><button type="button" class="chip" role="radio" aria-checked="false">Non-binary</button><button type="button" class="chip" role="radio" aria-checked="false">Femboy</button><button type="button" class="chip" role="radio" aria-checked="false">Couple</button><button type="button" class="chip" role="radio" aria-checked="false">Other</button></div>
+          </div>
+          <div class="field"><span class="text-label">Here to <span class="text-muted">(up to 3, optional)</span></span><input class="input" placeholder="Type a tag and press Enter" aria-label="Add a tag">
+            <div class="chips"><button class="chip chip--s" type="button">+ just talk</button><button class="chip chip--s" type="button">+ dom</button><button class="chip chip--s" type="button">+ sub</button><button class="chip chip--s" type="button">+ switch</button><button class="chip chip--s" type="button">+ roleplay</button><button class="chip chip--s" type="button">+ kink curious</button></div>
+          </div>
+          <label class="check-row"><input type="checkbox"><span>I am 18+ and agree to the <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>.</span></label>
+          <div class="card-message card-message--note" role="alert"><span>You left the room.</span></div>
+          <button class="button button--primary button--wide" type="button">Enter</button>
+        </div>
       </div>
     </section>
 

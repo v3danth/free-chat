@@ -5,116 +5,135 @@
 .sk-card { display: flex; flex-direction: column; gap: var(--space-8); }
 .sk-face { aspect-ratio: 1; border-radius: var(--radius-16); }
 .sk-line { height: 14px; border-radius: var(--radius-pill); }
-.pad { padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-16); }
+.pad { padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-12); }
 .enter-mini .chip { padding: 0 var(--space-8); }
+.card-face { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-12); }
+.card-face .field { flex: 1; }
+.card-face .field--age { flex: 0 0 76px; }
+.card-face .field--age .input { text-align: center; padding: 0 var(--space-8); }
+.card-face .field__error { flex-basis: 100%; }
+.frame__body > .toast { margin: var(--space-12) var(--space-16) 0; }
+.knock-area { flex: 1; display: flex; flex-direction: column; padding: 0 var(--space-16); }
+.dialog .mask--fill { max-width: 240px; margin: 0 auto; }
+.quiet-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); justify-content: center; }
 </style>
 <body>
 <main class="board">
-  <header class="board__title"><h1 class="text-heading-l">States</h1><p class="note">Every state says what happened and what to do, in words. Colour never carries meaning alone. Red appears only on counts and mentions of you.</p></header>
+  <header class="board__title"><h1 class="text-heading-l">States</h1><p class="note">Every state says what happened and what to do, in words. Colour never carries meaning alone. Red appears only on the brand dots, counts, mentions of you, and form errors, which always have the alert icon. A refusal from the server is a toast with a white edge, in the server's own words.</p></header>
   <div class="board__frames">
 
-    <section class="frame" data-shot="tonight-loading"><p class="frame__name">Tonight / Loading</p>
+    <section class="frame" data-shot="tonight-loading"><p class="frame__name">Tonight / Loading (not built)</p>
       <div class="frame__body">{{reach:anyone}}
         <div class="section-head"><h2>Tonight in London</h2></div>
         <div class="person-grid" aria-busy="true" aria-label="Loading people">
           <div class="sk-card"><div class="skeleton sk-face"></div><div class="skeleton sk-line" style="width:60%"></div><div class="skeleton sk-line" style="width:40%"></div></div>
           <div class="sk-card"><div class="skeleton sk-face"></div><div class="skeleton sk-line" style="width:70%"></div><div class="skeleton sk-line" style="width:35%"></div></div>
         </div>
+        <p class="note" style="padding:0 var(--space-16) var(--space-16)">Not built. The app draws Tonight once the server says hello; there is no loading frame yet.</p>
       </div>
     </section>
 
     <section class="frame" data-shot="tonight-hidden"><p class="frame__name">Tonight / You are hidden</p>
       <div class="frame__body">{{reach:nobody}}
-        <div class="section-head"><h2>Tonight in London</h2><span class="meta">38 here now</span></div>
+        <div class="section-head"><h2>Tonight in London</h2><span class="here-now">38 here now</span></div>
         <div class="person-grid">{{pc:leo}}{{pc:sofia}}</div>
       </div>
     </section>
 
     <section class="frame" data-shot="knock-toast"><p class="frame__name">Tonight / A knock arrives</p>
-      <div class="frame__body" style="justify-content:space-between">{{reach:anyone}}
+      <div class="frame__body">
+        <div class="toast" role="status"><span>leo knocked</span><button class="toast__action" type="button">See</button></div>
+        {{reach:anyone}}
         <div class="person-grid">{{pc:zara}}{{pc:noah}}</div>
-        <div class="toast" role="status" style="margin:var(--space-16)">{{m:leo 32}}<span><b>leo knocked.</b> "Best thing to eat at 2am, go."</span><a class="button button--s" href="chats.html">See</a></div>
       </div>
     </section>
 
     <section class="frame" data-shot="offline"><p class="frame__name">Any screen / Offline</p>
       <div class="frame__body">
-        <div class="banner" role="status">{{i:wifi}}<span>No connection. Trying again...</span><button class="button button--s" type="button">Try now</button></div>
+        <div class="banner" role="status"><span class="banner__dot" aria-hidden="true"></span><span>Offline. Trying to reconnect...</span><button class="button button--s" type="button">Try now</button></div>
+        {{reach:anyone}}
         <div class="person-grid">{{pc:leo}}{{pc:amara}}</div>
       </div>
     </section>
 
     <section class="frame" data-shot="away"><p class="frame__name">Chat / They stepped away</p>
       <div class="frame__body">
-        <header class="convo-head"><button class="icon-button" type="button" aria-label="Back">{{i:back}}</button>{{m:amara 40}}<p class="convo-head__id"><b>amara</b><span>stepped away</span></p><button class="button button--s" type="button">Leave</button></header>
-        <div class="thread"><div class="message message--first"><p class="bubble">Smooth. I like it.</p></div><p class="system-line">{{i:clock 16}} amara lost her connection. The chat waits 10 minutes for her.</p></div>
-        <form class="composer composer--locked"><input class="input" placeholder="Wait for amara" aria-label="Message box, waiting" disabled><button class="icon-button icon-button--locked" type="button" aria-label="Send" disabled>{{i:send}}</button></form>
+        <header class="convo-head"><button class="icon-button" type="button" aria-label="Back">{{i:back}}</button>{{m:amara 44}}<p class="convo-head__id"><b>amara</b><span>{{ga:amara}} <span class="dot-sep"></span>here</span></p><button class="button button--s" type="button">Leave</button></header>
+        <div class="toast" role="status"><span>amara stepped away. Your chat stays open in case they come back.</span></div>
+        <div class="thread"><div class="message message--mine message--first"><p class="bubble">Same time tomorrow?</p></div><div class="message message--first"><p class="bubble">Smooth. I like it.</p><span class="stamp">23:53</span></div></div>
+        <form class="composer"><input class="input" placeholder="Message..." aria-label="Message..."><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form>
       </div>
     </section>
 
-    <section class="frame" data-shot="chat-ended"><p class="frame__name">Chat / Ended</p>
+    <section class="frame" data-shot="chat-ended"><p class="frame__name">Chat / Ended, both members</p>
       <div class="frame__body">
-        <header class="convo-head"><button class="icon-button" type="button" aria-label="Back">{{i:back}}</button><img class="mask mask--40 mask--gone" src="{{f:amara}}" alt=""><p class="convo-head__id"><b>amara</b><span>left</span></p></header>
-        <div class="thread"><div class="message message--first"><p class="bubble">Night. Same time tomorrow?</p></div>
-          <div class="empty-state" style="padding:var(--space-24)"><h3>amara left</h3><p>This chat has ended and is gone when you close it.</p><button class="button button--primary" type="button">Write a letter</button><p class="meta">Letters are for members.</p></div></div>
+        <header class="convo-head"><button class="icon-button" type="button" aria-label="Back">{{i:back}}</button><img class="mask mask--44 mask--gone" src="{{f:amara}}" alt="" width="44" height="44"><p class="convo-head__id"><b>amara</b><span>amara left. This chat has ended.</span></p><button class="button button--s" type="button">Leave</button></header>
+        <div class="thread"><div class="message message--mine message--first"><p class="bubble">Same time tomorrow?</p></div><div class="message message--first"><p class="bubble">Night. Same time tomorrow.</p><span class="stamp">00:12</span></div></div>
+        <div class="composer composer--ended" role="status">{{i:door}}<span>amara left. This chat has ended.</span><button class="button button--s" type="button">Write a letter</button></div>
       </div>
     </section>
 
     <section class="frame" data-shot="knock-limit"><p class="frame__name">Knock / Too many</p>
-      <div class="frame__body" style="justify-content:flex-end">
-        <div class="sheet">
-          <span class="sheet__grab" aria-hidden="true"></span>
-          <div class="sheet__head"><h2 class="text-heading-m">Knock on sofia</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
-          <textarea class="input" rows="3" aria-label="Your knock">Song first: what are you listening to?</textarea>
-          <p class="field__error">{{i:alert 16}} You can knock 6 times in 10 minutes. Your words are kept. Try again in 4 minutes.</p>
-          <button class="button button--wide is-disabled" type="button" aria-disabled="true">Send knock in 4 min</button>
-        </div>
+      <div class="frame__body">
+        <header class="convo-head"><button class="icon-button" type="button" aria-label="Back">{{i:back}}</button>{{m:sofia 44}}<p class="convo-head__id"><b>sofia</b><span>{{ga:sofia}} <span class="dot-sep"></span>here</span></p><button class="button button--s" type="button">Leave</button></header>
+        <div class="toast toast--bad" role="alert"><span>you have knocked on a lot of people; give them time to answer</span></div>
+        <div class="knock-area"><div class="knock-panel">{{m:sofia 96}}<h3>Knock on sofia</h3><p class="knock-panel__quote">{{about:sofia}}</p><p>Your first message is a knock. Make it count: you get one until they reply.</p></div></div>
+        <form class="composer"><input class="input" placeholder="Write your knock..." aria-label="Message..."><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form>
       </div>
     </section>
 
     <section class="frame" data-shot="knock-closed"><p class="frame__name">Knock / Their setting changed</p>
-      <div class="frame__body" style="justify-content:flex-end">
-        <div class="sheet">
-          <span class="sheet__grab" aria-hidden="true"></span>
-          <div class="sheet__head"><h2 class="text-heading-m">Knock on lantern_eyes</h2><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
-          <p class="field__error">{{i:alert 16}} Not sent. lantern_eyes now takes knocks from women only.</p>
-          <a class="button button--primary button--wide" href="tonight.html">Back to Tonight</a>
-        </div>
+      <div class="frame__body">
+        <header class="convo-head"><button class="icon-button" type="button" aria-label="Back">{{i:back}}</button>{{m:lantern_eyes 44}}<p class="convo-head__id"><b>lantern_eyes</b><span>{{ga:lantern_eyes}} <span class="dot-sep"></span>here</span></p><button class="button button--s" type="button">Leave</button></header>
+        <div class="toast toast--bad" role="alert"><span>they only take knocks from women</span></div>
+        <div class="knock-area"><div class="knock-panel">{{m:lantern_eyes 96}}<h3>Knock on lantern_eyes</h3><p class="knock-panel__quote">{{about:lantern_eyes}}</p><p>Your first message is a knock. Make it count: you get one until they reply.</p></div></div>
+        <form class="composer"><input class="input" placeholder="Write your knock..." aria-label="Message..."><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form>
       </div>
     </section>
 
     <section class="frame" data-shot="person-gone"><p class="frame__name">Person / Left while open</p>
-      <div class="frame__body" style="justify-content:flex-end">
-        <div class="sheet">
-          <span class="sheet__grab" aria-hidden="true"></span>
-          <div class="sheet__head"><img class="mask mask--64 mask--square mask--gone" src="{{f:noah}}" alt=""><button class="icon-button" type="button" aria-label="Close">{{i:close}}</button></div>
-          <h2 class="text-heading-l">noah left</h2>
-          <p class="text-secondary">He is not here any more, so you can not knock.</p>
-          <button class="button button--wide is-disabled" type="button" aria-disabled="true">Knock</button>
+      <div class="frame__body" style="justify-content:center;background:var(--color-scrim)">
+        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="gone-name">
+          {{m:noah fill square}}
+          <h3 id="gone-name" class="text-heading-m">noah</h3>
+          <p class="text-secondary" style="margin-top:-8px">{{ga:noah}} <span class="dot-sep"></span>London</p>
+          <p>{{about:noah}}</p>
+          <button class="button button--wide button--off" type="button" aria-disabled="true">Not here now</button>
+          <div class="quiet-actions"><button class="button button--s button--quiet" type="button">Add nickname</button><button class="button button--s button--quiet" type="button">Block noah</button><button class="button button--s button--quiet" type="button">Report noah</button></div>
         </div>
       </div>
     </section>
 
-    <section class="frame" data-shot="enter-errors"><p class="frame__name">Enter / Errors</p>
+    <section class="frame" data-shot="enter-errors"><p class="frame__name">Enter / Errors (part of the card)</p>
       <div class="frame__body enter-mini"><div class="pad">
-        <label class="field"><span class="text-label">Name</span><input class="input is-error" value="maya"></label>
-        <p class="field__error">{{i:alert 16}} Someone here is called maya. Try maya_2 or another name.</p>
-        <label class="field"><span class="text-label">Age</span><input class="input is-error" value="17"></label>
-        <p class="field__error">{{i:alert 16}} Drift is for adults. You must be 18 or older.</p>
-        <button class="button button--primary button--wide is-loading" type="button" aria-busy="true"><span class="spinner"></span> Checking your browser...</button>
+        <div class="card-face">
+          {{m:maya 56}}
+          <label class="field"><span class="text-label">Name</span><input class="input is-error" value="maya k" aria-invalid="true"></label>
+          <label class="field field--age"><span class="text-label">Age</span><input class="input is-error" value="17" aria-invalid="true"></label>
+          <p class="field__error">{{i:alert 16}} No spaces in a name. Try _ or . instead.</p>
+          <p class="field__error">{{i:alert 16}} You must be 18 or older.</p>
+        </div>
+        <div class="field" role="radiogroup" aria-label="I am"><span class="text-label">I am</span>
+          <div class="gender-grid"><button type="button" class="chip" role="radio" aria-checked="true">Woman</button><button type="button" class="chip" role="radio" aria-checked="false">Man</button><button type="button" class="chip" role="radio" aria-checked="false">Non-binary</button><button type="button" class="chip" role="radio" aria-checked="false">Femboy</button><button type="button" class="chip" role="radio" aria-checked="false">Couple</button><button type="button" class="chip" role="radio" aria-checked="false">Other</button></div>
+        </div>
+        <button class="button button--primary button--wide" type="button">Enter</button>
       </div></div>
     </section>
 
     <section class="frame" data-shot="chats-empty"><p class="frame__name">Chats / Empty</p>
       <div class="frame__body" style="justify-content:center">
-        <div class="empty-state"><h3>No chats yet</h3><p>Knock on someone in Tonight, or wait for a knock.</p><a class="button button--primary" href="tonight.html">Go to Tonight</a></div>
+        <div class="empty-state"><p>No chats yet. Knock on someone in Tonight to start one.</p><a class="button button--primary" href="tonight.html">Go to Tonight</a></div>
       </div>
     </section>
 
     <section class="frame" data-shot="muted"><p class="frame__name">Lounge / Muted</p>
-      <div class="frame__body" style="justify-content:flex-end">
-        <div class="banner" role="alert">{{i:alert}}<span>You sent the same line too often. You can write again at 23:40.</span></div>
-        <form class="composer composer--locked"><input class="input" placeholder="Muted until 23:40" aria-label="Message box, muted" disabled><button class="icon-button icon-button--locked" type="button" aria-label="Send" disabled>{{i:send}}</button></form>
+      <div class="frame__body">
+        <div class="toast toast--bad" role="alert"><span>You sent the same message over and over, so you are muted for 10 minutes.</span></div>
+        <div class="feed" style="flex:1;justify-content:flex-end">
+          <div class="line">{{m:leo 32}}<div class="line__body"><p class="line__head"><span class="line__name">leo</span><span class="meta">{{ga:leo}} <span class="dot-sep"></span>23:41</span></p><p class="line__text">Anyone else up because the rain is loud?</p></div></div>
+          <div class="line">{{m:silk_and_ash 32}}<div class="line__body"><p class="line__head"><span class="line__name">silk_and_ash (you)</span><span class="meta">{{ga:silk_and_ash}} <span class="dot-sep"></span>23:42</span></p><p class="line__text">Who is up?</p></div></div>
+        </div>
+        <form class="composer"><input class="input" placeholder="Message the room" aria-label="Message the room"><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form>
       </div>
     </section>
 

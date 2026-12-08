@@ -30,8 +30,9 @@ Nigeria's and Brazil's 2026 figures were not in the results.
 
 - Never use a pattern on the list: hard leaving, pre-ticked consents, fake
   timers, false scarcity ("3 women near you right now" when it is not
-  true), guilt buttons. Drift's "Leave" is one tap and deletes guest data;
-  keep it that way.
+  true), guilt buttons. Drift's "Leave" is one tap; keep it that way. It
+  signs the device out. It does not delete a guest card at once: the card
+  is deleted 7 days after the last visit (the default `DATA_RETENTION`).
 - Honest scarcity (real open hours, a real waitlist) is fine; fake scarcity
   is the banned version.
 - Before launching in any country marked unknown or weak, get local advice:

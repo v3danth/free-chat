@@ -67,6 +67,12 @@ stateDiagram-v2
 table, but it has no moves: it is read-only. If they are here, Knock again
 starts a new live chat in `none`.
 
+The button for `decline` says Pass. Pass hides the knock from Chats at
+once and shows Undo for 30 seconds. Only when that time ends, or the page
+closes, does the page send `decline`. The chat stays `incoming` until the
+server's `door_closed` moves it to `none`. So the knocker never sees a
+pass that was taken back.
+
 After a decline, the one who knocked cannot knock again (the server
 refuses it). Only the one who declined can knock, which moves the chat to
 `incoming`.
@@ -115,7 +121,7 @@ to come back, so a reload does not undo a decline or reset the spam count.
 | --- | --- | --- | --- |
 | none | "Write your knock" | Their card, knock help | Not listed |
 | outgoing | Disabled | My knock, "wait for them" | "Knock sent" |
-| incoming | "Reply to open the door" | Their knock, Decline, Block | Top of list, "Knocked" |
+| incoming | "Reply to open the door" | Their knock, Pass, Block | Top of list, "Knocked" |
 | open | Messages; media once close | Thread, ladder bar | By last message |
 | declined | Replaced by the ended bar, no button | "{name} passed on this chat." | Faded |
 | gone | Replaced by the ended bar | Thread, read only | Faded |
@@ -147,13 +153,18 @@ command.
 
 ### Knock notifications
 
-A knock asks the person to decide something. So it is not a toast. It goes
-to a tray under the top bar, on the right side, where the Chats tab is. It
-stays until the person opens it or declines it, or until the knocker
-leaves.
+A knock asks the person to decide something. So it must not vanish like a
+toast. It waits at the top of Chats, and the red count on the Chats tab
+counts it until it is looked at. It stays until the person replies,
+passes or blocks, or until the knocker leaves.
 
-Several knocks stack on top of each other, newest first. The tray shows at
-most three, plus a "+N more" line. The tray never covers either composer.
+When a knock arrives, one toast says who knocked, with See, which opens
+the chat. A second knock from the same person replaces that toast
+(`web/room/knocks.js`).
+
+Before the Tonight design, knocks sat in a tray under the top bar: at
+most three, plus a "+N more" line. The tray was removed so that knocks
+have one place to be found (docs/design/tonight/README.md).
 
 ### Screen and connection
 
@@ -230,8 +241,7 @@ stateDiagram-v2
 
 The machine runs only while one tap opens the photo. A bubble is drawn
 from the list of spent photos (`state.spent`), so a photo opened in
-another tab is simply drawn as spent; it is not a move. (The table in the
-code still lists `sealed -> spent`; nothing sends it, and it should go.)
+another tab is simply drawn as spent; it is not a move.
 
 The sender's bubble has two states: `sent` and `opened`. The server's
 `viewed` event moves it from one to the other.

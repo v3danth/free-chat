@@ -5,7 +5,8 @@
 
 import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, deliverFrame, dialogOpen, getCloser, givePhoto, lineId, openDoor, said, sayInRoom, sendRaw, showSide, uploadAs, writeInChat,
+  cardOf, deliverFrame, dialogOpen, formErrorSeen, getCloser, givePhoto, lineId, openDoor, said, sayInRoom, sendRaw, showSide, uploadAs,
+  writeInChat,
 } from '../lib/drift.mjs';
 import { photoFile } from '../lib/images.mjs';
 import { test } from '../lib/suite.mjs';
@@ -69,7 +70,7 @@ export default [
     t.step('the server fails: a plain message, answers kept');
     await b.page.route('**/reports', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"internal server error"}' }));
     await sendButton(b.page).click();
-    await seen(b.page, sheetError, { text: 'Your report was not sent. Something went wrong on our side. Please try again in a moment. Your answers are still here.' });
+    await formErrorSeen(b.page, sheetError, 'Your report was not sent. Something went wrong on our side. Please try again in a moment. Your answers are still here.');
     assert(!(await b.page.locator(sheetError).innerText()).includes('internal server error'), 'the raw server words reached the page');
     await seen(b.page, `${sheet} .chip[aria-pressed="true"]`, { text: 'Spam' });
     assert(await b.page.inputValue(`${sheet} textarea`) === 'posts the same link', 'the note was lost');

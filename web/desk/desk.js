@@ -5,7 +5,9 @@
 
 import { api } from '../core/api.js';
 import { registerDrawers } from '../core/redraw.js';
-import { chipGroup, closeButton, confirmDialog, dialog, errorState, formSheet, withBusyButton, withBusyForm } from '../ui/controls.js';
+import {
+  chipGroup, clearFormError, closeButton, confirmDialog, dialog, errorState, formSheet, showFormFailure, toastError, withBusyButton, withBusyForm,
+} from '../ui/controls.js';
 import { $, debounce, focusedKey, h, icon, refocus, toast } from '../core/dom.js';
 import { deskOverview } from './overview.js';
 import { isOverdue, oldest, queueOrder } from './queue.js';
@@ -295,7 +297,7 @@ function personRow(p) {
 // newest first.
 async function openUserMessages(p) {
   let msgs;
-  try { msgs = await api('GET', `/admin/users/${p.id}/messages`); } catch (ex) { toast(asSentence(ex.message), true); return; }
+  try { msgs = await api('GET', `/admin/users/${p.id}/messages`); } catch (ex) { toastError(ex); return; }
   dialog(h('div', { class: 'dlg' },
     h('h3', {}, `Recent messages from ${p.name}`),
     msgs?.length
@@ -344,7 +346,7 @@ async function resetTwoStep(m) {
   try {
     await api('POST', `/admin/users/${m.id}/two-step/reset`);
   } catch (ex) {
-    toast(asSentence(ex.message), true);
+    toastError(ex);
     return false;
   }
   toast(`${m.name} sets up two-step again at their next sign-in.`);
@@ -378,7 +380,7 @@ async function setSwitch(name, off) {
   try {
     await api('PUT', `/admin/switches/${name}`, { off });
   } catch (ex) {
-    toast(asSentence(ex.message), true);
+    toastError(ex);
     return false;
   }
   toast(`${SWITCHES[name]?.label ?? name}: ${off ? 'paused' : 'back on'}.`);
@@ -393,7 +395,7 @@ async function setRole(m, role) {
   try {
     await api('PUT', `/admin/users/${m.id}/role`, { role });
   } catch (ex) {
-    toast(asSentence(ex.message), true);
+    toastError(ex);
     return false;
   }
   toast(role === 'user' ? `${m.name} is no longer staff.` : `${m.name} is now ${role === 'admin' ? 'an admin' : 'a moderator'}.`);
@@ -486,7 +488,7 @@ async function closeRoom(room) {
   try {
     await api('DELETE', `/admin/rooms/${room.id}`);
   } catch (ex) {
-    toast(asSentence(ex.message), true);
+    toastError(ex);
     return false;
   }
   toast(`${room.name} is closed.`);
@@ -573,17 +575,19 @@ function reportEvidence(ev, notes) {
 // is shown from the fetched file's address.
 function reportedMedia(url, { label, iconName, note, show }) {
   const box = h('div', { class: 'reported-image' });
+  const err = h('div', { class: 'error-text', role: 'alert' });
   const open = h('button', {
     class: 'btn sm', type: 'button',
     onclick: withBusyButton(async () => {
+      clearFormError(err);
       try {
         box.replaceChildren(show(URL.createObjectURL(await fetchImage(url, state.token))));
       } catch (ex) {
-        box.append(h('p', { class: 'error-text' }, asSentence(ex.message)));
+        showFormFailure(err, ex);
       }
     }),
   }, icon(iconName, 16), label);
-  box.append(open, h('small', { class: 'muted' }, note));
+  box.append(open, h('small', { class: 'muted' }, note), err);
   return box;
 }
 
@@ -660,7 +664,8 @@ function wordProblem(word, action) {
 async function deskWords(page) {
   const word = h('input', { class: 'input', placeholder: t('wordPh'), maxlength: 64, 'aria-label': t('wordPh') });
   const action = h('select', { class: 'input', 'aria-label': 'What happens to it' }, h('option', { value: 'mask' }, t('mask')), h('option', { value: 'block' }, t('blockWord')));
-  const err = h('div', { class: 'error-text', role: 'alert' });
+  // It sits on the page under the form, so it takes the form's width.
+  const err = h('div', { class: 'error-text measure', role: 'alert' });
   const submit = h('button', { class: 'btn primary', type: 'submit' }, t('addWord'));
   page.append(
     h('h1', {}, t('words')),
@@ -691,7 +696,7 @@ function wordRow(w) {
     try {
       await api('DELETE', `/admin/words/${w.id}`);
     } catch (ex) {
-      toast(asSentence(ex.message), true);
+      toastError(ex);
       return false;
     }
     toast(t('wordRemoved', { word: w.word }));

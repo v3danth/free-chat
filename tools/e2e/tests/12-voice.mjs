@@ -3,7 +3,7 @@
 // (a test tone), and the server re-encodes with ffmpeg when it has one.
 
 import { assert, seen, toastSeen, until } from '../lib/check.mjs';
-import { getCloser, openChatWith, openDoor, openShare, sendRaw } from '../lib/drift.mjs';
+import { formErrorSeen, getCloser, openChatWith, openDoor, openShare, sendRaw } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
 const recorder = 'dialog[open] .rec-sheet';
@@ -54,6 +54,43 @@ export default [
     t.step('the other side plays it, and can play it again');
     await playClip(b.page, '.convo');
     await seen(a.page, '.convo .voice-clip');
+  }),
+
+  test('voice: a note too short or refused says why in the sheet\'s red box', ['VOICE-3', 'VOICE-4'], async (t) => {
+    const a = await t.person({ label: 'Rva' });
+    const b = await t.person({ label: 'Rvb' });
+    await openDoor(a, b, a.user, b.user);
+    await getCloser(a, b, a.user, b.user);
+    t.step('a note under 0.7 seconds is too short to send');
+    // The page's clock stands still while this note records, so it lasts
+    // 0 ms however slow the machine is.
+    await a.page.evaluate(() => {
+      window.realNow = performance.now.bind(performance);
+      performance.now = () => 0;
+    });
+    await startRecording(a.page);
+    await seen(a.page, recorder, { text: 'Recording' });
+    await a.page.locator(`${recorder} button`, { hasText: 'Stop' }).click();
+    await formErrorSeen(a.page, `${recorder} .error-text`, 'That was too short to send. Close and try again.', { exact: true });
+    assert(await a.page.locator(`${recorder} .send-status`).textContent() === '', 'the status line still says it is recording');
+    await a.page.evaluate(() => { performance.now = window.realNow; });
+    await a.page.locator(`${recorder} button`, { hasText: 'Cancel' }).click();
+    await until(async () => !(await a.page.locator(recorder).count()), 'the recorder to close');
+    t.step('the server refuses the note: the reason is a sentence in the red box, and Send works again');
+    a.expectHttpError('/media/voice');
+    await a.page.route('**/media/voice', (route) => route.fulfill({ status: 429, contentType: 'application/json', body: '{"error":"too many uploads, try again in a few minutes"}' }));
+    await startRecording(a.page);
+    await seen(a.page, recorder, { text: 'Recording' });
+    await a.page.waitForTimeout(1500);
+    await a.page.locator(`${recorder} button`, { hasText: 'Stop' }).click();
+    await seen(a.page, `${recorder} audio`);
+    await a.page.locator(`${recorder} button`, { hasText: 'Send voice note' }).click();
+    await formErrorSeen(a.page, `${recorder} .error-text`, 'Too many uploads, try again in a few minutes.', { exact: true });
+    assert(await a.page.locator(`${recorder} .send-status`).textContent() === 'Listen back before you send.', 'the status line does not say what to do next');
+    await a.page.unroute('**/media/voice');
+    await a.page.locator(`${recorder} button:not([disabled])`, { hasText: 'Send voice note' }).click();
+    await until(async () => !(await a.page.locator(recorder).count()), 'the recorder to close once the note is sent');
+    await seen(b.page, '.convo .voice-clip');
   }),
 
   test('voice: only in close chats; play once plays one time', ['VOICE-5', 'VOICE-7', 'VOICE-8'], async (t) => {

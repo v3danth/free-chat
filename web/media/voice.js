@@ -8,7 +8,9 @@ import { api } from '../core/api.js';
 import { h, icon, toast } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { t } from '../core/words.js';
-import { closeButton, labelledSwitch, sheet } from '../ui/controls.js';
+import {
+  clearFormError, closeButton, labelledSwitch, sheet, showFormError, showFormFailure, toastError,
+} from '../ui/controls.js';
 import { fetchImage } from './private-image.js';
 import { markSpent } from './shots.js';
 import { countTap } from '../core/events.js';
@@ -52,7 +54,8 @@ function uploadVoice(blob, durationMS) {
 // recordVoice records one note in a sheet: Stop ends it (or the
 // 60-second limit does), then the sender listens back, chooses play once
 // or not, and sends. Closing the sheet at any point sends nothing and
-// lets go of the microphone.
+// lets go of the microphone. status says what the sheet is doing; a note
+// that cannot be sent says why in the red box, as every form does.
 export async function recordVoice(onSend, title) {
   countTap('voice_start');
   let stream;
@@ -72,6 +75,7 @@ export async function recordVoice(onSend, title) {
 
   const timer = h('b', { class: 'rec-timer', role: 'timer' }, '0:00');
   const status = h('p', { class: 'send-status', role: 'status' }, t('recording'));
+  const err = h('div', { class: 'error-text', role: 'alert' });
   const stopBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => recorder.stop() }, icon('stop', 16), t('stopRecording'));
   const onceBox = h('input', { type: 'checkbox', role: 'switch', class: 'switch' });
   const listen = h('div', { class: 'rec-listen', hidden: true });
@@ -81,7 +85,7 @@ export async function recordVoice(onSend, title) {
   const d = sheet(h('div', { class: 'send-sheet rec-sheet' },
     h('div', { class: 'sheet-head' }, h('b', {}, title)),
     h('div', { class: 'rec-row' }, h('span', { class: 'rec-dot', 'aria-hidden': 'true' }), timer),
-    status, listen, onceRow,
+    status, listen, onceRow, err,
     h('div', { class: 'actions' }, closeButton('btn ghost', t('cancel')), stopBtn, sendBtn)));
 
   const release = () => {
@@ -100,7 +104,8 @@ export async function recordVoice(onSend, title) {
     durationMS = Math.min(MAX_MS, performance.now() - started);
     if (!d.open) return;
     if (durationMS < MIN_MS) {
-      status.textContent = t('voiceTooShort');
+      status.textContent = '';
+      showFormError(err, t('voiceTooShort'));
       stopBtn.hidden = true;
       return;
     }
@@ -115,12 +120,14 @@ export async function recordVoice(onSend, title) {
   const send = async () => {
     sendBtn.disabled = true;
     status.textContent = t('sendingVoice');
+    clearFormError(err);
     try {
       const note = await uploadVoice(blob, durationMS);
       d.close();
       onSend(note, { once: onceBox.checked });
     } catch (ex) {
-      status.textContent = ex.message;
+      status.textContent = t('listenBack');
+      showFormFailure(err, ex);
       sendBtn.disabled = false;
     }
   };
@@ -161,7 +168,7 @@ export function voiceClip(note, { id = null, mine = false, onReport = null } = {
       audio = new Audio(await noteURL(note.url, once));
     } catch (ex) {
       btn.disabled = false;
-      toast(ex.message, true);
+      toastError(ex);
       if (ex.status === 410 && once) markSpent(id);
       return;
     }

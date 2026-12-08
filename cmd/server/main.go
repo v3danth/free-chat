@@ -252,7 +252,7 @@ func run() error {
 	mux.Handle("GET /vendor/mediapipe/{file...}", static.Vendor(cfg.MediaPipeDir))
 	mux.Handle("GET /", web)
 	mux.HandleFunc("GET /healthz", healthCheck(db))
-	mux.HandleFunc("GET /faces", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "./web/faces.html") })
+	mux.HandleFunc("GET /faces", site.FacesPage("./web"))
 	avatar.Routes(mux, cfg.AvatarStyle)
 	auth.Routes(mux, authSvc, ipOf)
 	auth.AccountRoutes(mux, authSvc, ipOf)

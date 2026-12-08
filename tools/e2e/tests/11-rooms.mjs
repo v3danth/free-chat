@@ -1,12 +1,14 @@
 // Rooms admins open and close, which room the Lounge shows, and the Rooms
-// sheet behind the Lounge's title, where people switch, join and leave. Opening, renaming and closing need an admin,
-// and there is no staff account to test with, so these run against the
-// fake desk (lib/fake-desk.mjs). It answers /admin/rooms and, like the hub,
-// pushes the new room list to the page; the page itself is the real one.
-// internal/chat/rooms_test.go walks the same life against the real hub.
+// sheet behind the Lounge's title, where people switch, join and leave.
+// These run against canned /admin/rooms answers (lib/fake-desk.mjs), so
+// each test starts as an admin or a moderator with known rooms. Like the
+// hub, the fake pushes the new room list to the page; the page itself is
+// the real one, served by the real server. Real staff sign-in, against the
+// real server, is in 13-staff.mjs, and internal/chat/rooms_test.go walks
+// the same life against the real hub.
 
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
-import { deskMain, installFakeDesk, onFakeDesk } from '../lib/fake-desk.mjs';
+import { deliverFakeFrame, deskMain, installFakeDesk, onFakeDesk } from '../lib/fake-desk.mjs';
 import {
   RUN, chimeCount, dropSocket, helloCount, listenForChimes, said, sendRaw, showSide, waitLive,
 } from '../lib/drift.mjs';
@@ -47,6 +49,20 @@ async function showRoom(page, label) {
   await page.locator('dialog[open] .room-row').filter({ has: page.getByText(label, { exact: true }) }).locator('.room-open').click();
 }
 const isMainOnScreen = async (page) => (await page.locator('#room-head .room-name').textContent()) === 'Lounge';
+
+// focusedControl is the focused control's text and the label of the
+// Rooms sheet row it is on. Outside the rows it gives the element's tag
+// instead, so a failure says where focus went. The sheet draws itself
+// again while open, and focus must stay where the person left it.
+const focusedControl = (page) => page.evaluate(() => {
+  const el = document.activeElement;
+  const row = el?.closest('.room-row');
+  return { text: row ? el.textContent : el?.tagName.toLowerCase() ?? '', row: row?.querySelector('.room-label')?.textContent ?? '' };
+});
+
+// hereLabel is the label of the open sheet's row for the room on screen,
+// matched whole: every place lounge has "lounge" in it.
+const hereLabel = (page) => page.locator('dialog[open] .room-row.here .room-label').textContent();
 
 export default [
   test('rooms: an admin opens, renames and closes a room from the desk', onFakeDesk([
@@ -121,11 +137,50 @@ export default [
     await p.page.press('#room-input', 'Enter');
     await until(() => p.page.evaluate(() => window.__desk.sent.some((f) => f.type === 'chat' && f.room_id === 2)), 'the line went to that room');
     t.step('the room closes: back in the main room, told why');
-    await p.page.evaluate((f) => window.__desk.deliver(JSON.stringify(f)), { type: 'rooms', rooms: [{ id: 1, name: 'The Room' }] });
+    await deliverFakeFrame(p.page, { type: 'rooms', rooms: [{ id: 1, name: 'The Room' }] });
     await toastSeen(p.page, 'Cricket closed. You are back in The Room.');
     await feedSays(p.page, 'hello from room 1');
     await seen(p.page, '#room-head', { text: 'Lounge' });
     assert(!(await sent(p.page)).some((f) => f.type === 'leave'), 'a room was left; a closed one needs no leave');
+  }),
+
+  test('rooms: an open Rooms sheet follows rooms that open and close', onFakeDesk([
+    'ROOM-24',
+  ]), async (t) => {
+    const { p } = await admin(t, 'Cy', { path: '/' });
+    await feedSays(p.page, 'hello from room 1');
+    await p.page.click('#room-head .room-switch');
+    await seen(p.page, 'dialog[open] .room-row.here', { text: 'Lounge' });
+    t.step('a room opens while the sheet is open: it shows under More rooms at once');
+    await deliverFakeFrame(p.page, { type: 'rooms', rooms: [{ id: 1, name: 'The Room' }, { id: 3, name: 'Night owls' }] });
+    const owls = p.page.locator('dialog[open] .room-row', { hasText: 'Night owls' });
+    await seen(owls, 'button.btn', { text: 'Join' });
+    t.step('a held Enter on Join joins once: focus stays on the button, and a repeat must not turn it over again');
+    await owls.locator('button.btn').focus();
+    for (let i = 0; i < 5; i++) await p.page.keyboard.down('Enter');
+    await p.page.keyboard.up('Enter');
+    await seen(owls, 'button.btn', { text: 'Leave' });
+    const toggles = (await sent(p.page)).filter((f) => f.room_id === 3).map((f) => f.type);
+    assert(toggles.join() === 'join', `a held Enter sent ${toggles.join(', ')}; want one join`);
+    t.step('it closes while its row has focus: the row goes at once, and focus moves to the room on screen');
+    await owls.locator('.room-open').focus();
+    await deliverFakeFrame(p.page, { type: 'rooms', rooms: [{ id: 1, name: 'The Room' }] });
+    await until(async () => !(await owls.count()), 'the closed room off the open sheet');
+    const focus = await focusedControl(p.page);
+    assert(focus.row === 'Lounge', `focus went to "${focus.row || focus.text}", not the room on screen`);
+    t.step('on a phone with many rooms: Join on a low row moves it up, and its button stays in view');
+    await p.page.setViewportSize({ width: 375, height: 812 });
+    await deliverFakeFrame(p.page, { type: 'rooms', rooms: [{ id: 1, name: 'The Room' }, ...Array.from({ length: 20 }, (_, i) => ({ id: 100 + i, name: `Room no ${i + 1}` }))] });
+    const low = p.page.locator('dialog[open] .room-row', { hasText: 'Room no 15' });
+    await low.locator('button.btn').focus();
+    await p.page.keyboard.press('Enter');
+    await seen(low, 'button.btn', { text: 'Leave' });
+    const inView = await p.page.evaluate(() => {
+      const box = document.querySelector('dialog[open] .rooms-list').getBoundingClientRect();
+      const at = document.activeElement.getBoundingClientRect();
+      return at.top >= box.top && at.bottom <= box.bottom;
+    });
+    assert(inView, 'the focused Leave is out of view after Join moved its row up');
   }),
 
   test('rooms: in the place and tag rooms at once, the city lounge first, others quiet', onFakeDesk([
@@ -138,7 +193,7 @@ export default [
     await seen(p.page, '#room-head', { text: 'Mumbai lounge' });
     assert((await sent(p.page)).length === 0, 'the page joined rooms the server already put it in');
     t.step('a line in another room stays out of the Lounge');
-    const line = (room, text) => p.page.evaluate((f) => window.__desk.deliver(JSON.stringify(f)), ['c', 6000 + room, room, 11, 'ravi', text]);
+    const line = (room, text) => deliverFakeFrame(p.page, ['c', 6000 + room, room, 11, 'ravi', text]);
     await line(1, 'over in the main room');
     await never(async () => (await p.page.locator('#feed .line', { hasText: 'over in the main room' }).count()) > 0, 'a line from another room showed in the Lounge');
     t.step('a mention in a room not on screen still reaches them, and names the room');
@@ -147,11 +202,11 @@ export default [
   }),
 
   test('rooms: @ offers the people the server lists for the room; hiding the city or taking off a tag leaves its room', onFakeDesk([
-    'MENTION-9', 'MENTION-10', 'MENTION-11', 'ROOM-20', 'ROOM-22',
+    'MENTION-9', 'MENTION-10', 'MENTION-11', 'ROOM-20', 'ROOM-22', 'ROOM-24',
   ]), async (t) => {
     const own = { places: [{ id: 7, name: 'Mumbai' }, { id: 8, name: 'India' }], tag_rooms: [{ id: 9, name: '#cricket' }], first_room: 7 };
     const { p } = await admin(t, 'Dev', { own, path: '/' });
-    const deliver = (frame) => p.page.evaluate((f) => window.__desk.deliver(JSON.stringify(f)), frame);
+    const deliver = (frame) => deliverFakeFrame(p.page, frame);
     await feedSays(p.page, 'hello from room 7');
     t.step('before its list comes, the city lounge offers nobody');
     await typeAt(p.page, 'ma');
@@ -181,11 +236,16 @@ export default [
     await showRoom(p.page, 'Lounge');
     await until(() => isMainOnScreen(p.page), 'the main room on screen');
     await offeredOnceTyped(p.page, 'maya');
-    t.step('hiding the city: its lounge leaves the sheet, the page moves to the main room, and sends no leave');
+    t.step('hiding the city with the sheet open: its lounge leaves the open sheet at once, the page moves to the main room, and sends no leave');
     await p.page.fill('#room-input', '');
     await showRoom(p.page, 'Mumbai lounge');
     await seen(p.page, '#room-head', { text: 'Mumbai lounge' });
+    await p.page.click('#room-head .room-switch');
+    await until(async () => (await hereLabel(p.page)) === 'Mumbai lounge', 'the city lounge shown on the open sheet');
     await deliver({ type: 'places', places: [{ id: 8, name: 'India' }], tag_rooms: [{ id: 9, name: '#cricket' }] });
+    await until(async () => !(await p.page.locator('dialog[open] .room-row', { hasText: 'Mumbai' }).count()), 'the hidden city off the open sheet');
+    await until(async () => (await hereLabel(p.page)) === 'Lounge', 'the open sheet shows the main room on screen');
+    await p.page.keyboard.press('Escape');
     await until(() => isMainOnScreen(p.page), 'back in the main room');
     await feedSays(p.page, 'hello from room 1');
     await p.page.click('#room-head .room-switch');
@@ -204,7 +264,7 @@ export default [
     assert(!(await sent(p.page)).some((f) => f.type === 'leave'), 'the page sent a leave; the server has already left the rooms');
   }),
   test('rooms: the Rooms sheet switches, leaves and joins a room', [
-    'ROOM-13', 'ROOM-14', 'ROOM-15', 'ROOM-16', 'ROOM-17', 'ROOM-18', 'ROOM-19',
+    'ROOM-13', 'ROOM-14', 'ROOM-15', 'ROOM-16', 'ROOM-17', 'ROOM-18', 'ROOM-19', 'ROOM-23', 'ROOM-24',
   ], async (t) => {
     const p = await t.person({ label: 'Rua', card: { tags: ['night owl'] } });
     const other = await t.person({ label: 'Sid', card: { tags: ['night owl'] } });
@@ -222,23 +282,43 @@ export default [
     await seen(p.page, 'dialog[open] .room-row', { text: 'night owl' });
     assert(!(await sheetRow('Lounge').locator('button.btn').count()), 'the main room offers Leave');
     await p.page.keyboard.press('Escape');
-    t.step('a line in the tag room stays quiet and is counted');
+    t.step('a line in the tag room stays quiet and is counted on the open sheet at once');
     await other.page.click('#room-head .room-switch');
     await other.page.locator('dialog[open] .room-open', { hasText: 'night owl' }).click();
     await seen(other.page, '#room-head', { text: 'night owl' });
+    // The sheet opens first and the line comes after: before F83 it was
+    // drawn once, on opening, and never counted this line.
+    await p.page.click('#room-head .room-switch');
+    await seen(p.page, 'dialog[open] .room-row', { text: 'night owl' });
+    assert(!(await sheetRow('night owl').locator('.room-new').count()), 'the tag room counted a line before any was sent');
+    await sheetRow('night owl').locator('.room-open').focus();
     await other.page.fill('#room-input', 'owls only here');
     await other.page.press('#room-input', 'Enter');
+    await seen(p.page, 'dialog[open] .room-row .room-new', { text: '1 new' });
+    const counted = await focusedControl(p.page);
+    assert(counted.row.includes('night owl'), `the count moved the focus to "${counted.row}"`);
+    await p.page.keyboard.press('Escape');
     await p.page.click('#room-head .room-switch');
     await seen(p.page, 'dialog[open] .room-row .room-new', { text: '1 new' });
+    t.step('a reconnect with the sheet open draws it again: hello starts the counts over, and the open sheet shows that');
+    const dropped = await helloCount(p.page);
+    await dropSocket(p.page);
+    await waitLive(p.page, dropped);
+    await seen(p.page, 'dialog[open] .rooms-sheet');
+    await seen(sheetRow('night owl'), '.room-open');
+    await until(async () => !(await sheetRow('night owl').locator('.room-new').count()), 'the cleared count off the open sheet');
     t.step('tapping it shows that room and its lines');
     await sheetRow('night owl').locator('.room-open').click();
     await seen(p.page, '#room-head', { text: 'night owl' });
     await seen(p.page, '#feed .line', { text: 'owls only here' });
-    t.step('Leave the room on screen: back in the Lounge, the room moves to More rooms');
+    t.step('Leave the room on screen, by keyboard: back in the Lounge, the room moves to More rooms, focus stays on its button');
     await p.page.click('#room-head .room-switch');
-    await sheetRow('night owl').locator('button.btn', { hasText: 'Leave' }).click();
+    await sheetRow('night owl').locator('button.btn', { hasText: 'Leave' }).focus();
+    await p.page.keyboard.press('Enter');
     await seen(p.page, 'dialog[open] .rooms-title', { text: 'More rooms' });
     await seen(p.page, '#room-head', { text: 'Lounge' });
+    const left = await focusedControl(p.page);
+    assert(left.text === 'Join' && left.row.includes('night owl'), `focus went to "${left.text}" in "${left.row}", not the room's Join`);
     t.step('a reconnect keeps it left, and the server sends no lines from it');
     await p.page.keyboard.press('Escape');
     const before = await helloCount(p.page);

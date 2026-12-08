@@ -5,8 +5,8 @@
 
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, dialogOpen, dropSocket, helloCount, meName, openChatWith, openDoor, openEnterTab, openMe, showSide, signIn, waitLive, waitPhase,
-  writeInChat,
+  cardOf, dialogOpen, dropSocket, formErrorSeen, helloCount, meName, openChatWith, openDoor, openEnterTab, openMe, showSide, signIn, waitLive,
+  waitPhase, writeInChat,
 } from '../lib/drift.mjs';
 import { notAnImage, photoFile } from '../lib/images.mjs';
 import { SUITE_KEEP_DELETED_DAYS } from '../lib/server.mjs';
@@ -70,7 +70,7 @@ export default [
       ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"internal server error"}' })
       : route.continue()));
     await a.page.locator(`${card} button[type=submit]`).click();
-    await seen(a.page, `${card} .error-text`, { text: 'Something went wrong on our side' });
+    await formErrorSeen(a.page, `${card} .error-text`, 'Something went wrong on our side');
     assert(await a.page.inputValue(`${card} input[placeholder^="One line"]`) === 'up late, happy to talk', 'a failed save lost the words');
     await a.page.unroute('**/me');
     await a.page.locator(`${card} button[type=submit]`).click();
@@ -88,7 +88,7 @@ export default [
     await a.page.route('**/me', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"internal server error"}' }));
     await settingSwitch(a.page, 'Hide my gender').click();
     await until(async () => !(await settingSwitch(a.page, 'Hide my gender').isChecked()), 'hide my gender to go back to off');
-    await seen(a.page, `${card} .error-text`, { text: 'Not saved. Something went wrong on our side' });
+    await formErrorSeen(a.page, `${card} .error-text`, 'Not saved. Something went wrong on our side');
     await seen(a.page, `${card} .error-text`, { text: 'Your old choice is back.' });
   }),
 
@@ -102,10 +102,15 @@ export default [
     await openCard(m.page);
     t.step('a file that is not a photo');
     await m.page.setInputFiles('#edit-photo', notAnImage());
-    await seen(m.page, `${card} .error-text`, { text: 'only JPEG, PNG, GIF and WebP images are allowed' });
-    t.step('a photo');
+    await formErrorSeen(m.page, `${card} .error-text`, 'only JPEG, PNG, GIF and WebP images are allowed');
+    t.step('a photo: the preview shows it, and the refusal of the first file goes (finding F84)');
     await m.page.setInputFiles('#edit-photo', photoFile(61));
     await until(async () => (await m.page.locator(`${card} .sheet-photo`).evaluate((el) => el.style.backgroundImage)).includes('blob:'), 'the photo preview');
+    const stale = await m.page.locator(`${card} .error-text`).textContent();
+    assert(stale === '', `the refusal of the first file stayed after a photo went through: "${stale}"`);
+    t.step('another wrong file says why as a sentence, and the photo stays (finding F85)');
+    await m.page.setInputFiles('#edit-photo', notAnImage());
+    await formErrorSeen(m.page, `${card} .error-text`, 'Only JPEG, PNG, GIF and WebP images are allowed.', { exact: true });
     await m.page.locator(`${card} button[type=submit]`).click();
     await unseen(m.page, 'dialog[open]');
     await until(hasPhoto, 'has_photo after Save');
@@ -193,7 +198,11 @@ export default [
     await seen(b.page, '.bubbles .msg .bubble', { text: 'still here, now a member' });
     t.step('Leave Drift asks once; Cancel keeps everything');
     await openMe(a.page, 'Leave Drift');
-    await dialogOpen(a.page, 'Your chats end for everyone.');
+    // Leave only signs out. A guest cannot open that card again, and the
+    // server deletes it DATA_RETENTION after the last visit, a time the
+    // page does not know (finding F87).
+    const leaveHelp = await (await dialogOpen(a.page, 'Leave Drift')).locator('p.fine').textContent();
+    assert(leaveHelp === 'Your chats end for everyone. A guest can\'t come back to this card, and Drift deletes it later.', `Leave Drift says "${leaveHelp}"`);
     await a.page.locator('dialog[open] button', { hasText: 'Cancel' }).click();
     await unseen(a.page, 'dialog[open]');
     await never(async () => (await b.page.locator(`.convo[data-peer="${a.user.id}"][data-phase="gone"]`).count()) > 0, 'the chat ended on Cancel');
@@ -237,7 +246,7 @@ export default [
       await m.page.locator(`${sheet} button[type=submit]`).click();
     };
     await changePassword('not my password', 'a brand new pw');
-    await seen(m.page, `${sheet} .error-text`, { text: 'your current password is not right' });
+    await formErrorSeen(m.page, `${sheet} .error-text`, 'your current password is not right');
     await m.page.keyboard.press('Escape');
     const hellos = await helloCount(m.page);
     await changePassword(m.password, 'a brand new pw');
@@ -269,7 +278,7 @@ export default [
     await dialogOpen(m.page, `sign in with your email and password ${within}. After that it is erased for good. If you forget your password, it cannot come back.`);
     await dialogOpen(m.page, 'A photo or voice note that a report still needs is kept, hidden, for the moderators.');
     await deleteAs('someone else');
-    await seen(m.page, `${sheet} .error-text`, { text: 'type your name exactly' });
+    await formErrorSeen(m.page, `${sheet} .error-text`, 'type your name exactly');
     await deleteAs(m.name.toUpperCase());
     await seen(m.page, `${enterCard} .error-text`,
       { text: `Your account is switched off. Sign in with your email and password ${within} to bring it back. After that it is erased for good.` });

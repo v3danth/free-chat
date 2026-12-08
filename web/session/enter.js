@@ -5,7 +5,7 @@
 // while the card is filled in.
 
 import { api } from '../core/api.js';
-import { chipGroup, createFormMachine, errorState, tagEditor, withBusyButton } from '../ui/controls.js';
+import { chipGroup, clearFormError, createFormMachine, errorState, showFormError, tagEditor, withBusyButton } from '../ui/controls.js';
 import { isFormLocked } from '../core/forms.js';
 import { $, h, icon } from '../core/dom.js';
 import { pictureStyle } from '../ui/person.js';
@@ -101,7 +101,7 @@ function cardFields(d, form, machine, message, resume, draw) {
 
   form.onsubmit = async (e) => {
     e.preventDefault();
-    err.textContent = '';
+    clearFormError(err);
     err.classList.remove('note');
     tags?.value();
     if (showProblems(form, cardProblems(d, currentPassword()))) { machine.send('invalid'); return; }
@@ -135,7 +135,7 @@ function cardFields(d, form, machine, message, resume, draw) {
       }
       const field = fieldForServerError(ex.message);
       const text = serverMessage(ex.message);
-      if (!field || !showProblems(form, { [field]: text })) err.replaceChildren(icon('alert', 16), h('span', {}, text));
+      if (!field || !showProblems(form, { [field]: text })) showFormError(err, text);
     }
   };
   // Typing in a field, or picking, clears that field's message and puts

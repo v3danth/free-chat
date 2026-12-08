@@ -1,6 +1,7 @@
 // Screenshots every mockup at 375x812 and 1280x800 and checks each one:
 // no horizontal scroll, no visible element sticking out past the right edge.
-// Boards (pages with .board) are shot full length; app screens at viewport size.
+// Boards (pages with .board) and the cover are shot full length; app screens
+// at viewport size.
 // Frames marked data-shot are also saved one by one into ../thumbs for the
 // flow board.
 //
@@ -49,10 +50,10 @@ for (const file of pages) {
         if (el.closest('.scroll, .board__frames')) continue;
         if (r.right > doc.clientWidth + 1) out.push(`${el.tagName.toLowerCase()}.${[...el.classList].join('.')} right edge ${Math.round(r.right)}`);
       }
-      return { out: out.slice(0, 5), board: !!document.querySelector('.board') };
+      return { out: out.slice(0, 5), board: !!document.querySelector('.board'), long: !!document.querySelector('.board, .cover') };
     });
     for (const p of report.out) { problems++; console.log(`${file} @${w}: ${p}`); }
-    await page.screenshot({ path: `${dir}${name}-${w}.png`, fullPage: report.board });
+    await page.screenshot({ path: `${dir}${name}-${w}.png`, fullPage: report.long });
     await page.close();
     if (w === 375 && file !== 'flows.html') await shootThumbs(file, name, report.board);
   }

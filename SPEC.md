@@ -969,6 +969,7 @@ It never makes a new page for each search query.
 |---|---|
 | `/chat-with-strangers`, `/anonymous-chat`, `/talk-to-strangers`, `/random-chat` | Landing pages with real content for those searches. Each has a title, description, canonical link, link-preview tags and schema.org data |
 | `/terms`, `/privacy` | Terms of use and privacy policy. `SITE_OPERATOR`, `SITE_CONTACT`, `SITE_JURISDICTION` fill in who runs Drift (if empty, the page shows "[to be added]"). `DELETED_ACCOUNT_DAYS` fills in how long a deleted account is kept (while it is 0, the page says this is not set yet) |
+| `/faces` | The face maker, `web/faces.html`, sent from disk as it is (`site.FacesPage`) |
 | `/robots.txt` | Allows the pages. Keeps search engine crawlers away from `/auth/`, `/media/`, `/avatar/`, `/admin`, `/me`, `/ws` |
 | `/sitemap.xml` | Home, every page above, and `/faces`, as full URLs from `PUBLIC_URL`. Without `PUBLIC_URL` there is no sitemap (`404`), and `robots.txt` does not name one |
 

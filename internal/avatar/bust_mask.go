@@ -189,7 +189,11 @@ const (
 	sceneSkin   = "#0A0B0E"
 	sceneShadow = "#050608"
 	sceneHair   = "#111217"
-	sceneInk    = "#0E0F13" // the app's page colour, mixed into dark tones
+	// sceneInk is mixed into the dark tones. It was the app's page colour
+	// (--bg in web/style.css). The page is #000000 now (web/v2.css), but
+	// every face is drawn with this value and TestFacesMatchPrototype pins
+	// them, so it stays.
+	sceneInk = "#0E0F13"
 )
 
 // maskAccents is Drift's warm palette. The accent marks the mask as this

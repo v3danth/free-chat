@@ -2,7 +2,7 @@
 // reloads, and someone leaving. Two browsers (or a browser and a bot) walk
 // the CHAT machine from both sides.
 
-import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
+import { assert, clearToasts, never, readable, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
   dropSocket, enterWithToken, helloCount, knock, openChatFromList, openChatWith, openDoor, openMe, phaseOf, sendRaw, showSide, waitLive,
   waitPhase, writeInChat,
@@ -117,9 +117,10 @@ export default [
     await showSide(a.page, 'Chats');
     await seen(a.page, `.convo-item.knock-in[data-peer="${fin.user.id}"]`);
     await seen(a.page, `.convo-item.knock-in[data-peer="${gil.user.id}"]`);
-    t.step('the knocker leaves: the row says they left');
+    t.step('the knocker leaves: the row says they left, and its words and unread count stay readable');
     gil.close();
     await seen(a.page, `.convo-item.gone[data-peer="${gil.user.id}"]`, { text: `${gil.name} left` });
+    await readable(a.page, `.convo-item.gone[data-peer="${gil.user.id}"]`);
   }),
 
   test('chats: knocks refused by the other person\'s settings and by the knock limit', ['CHATS-3', 'CHATS-4', 'CHAT-3', 'CHAT-7'], async (t) => {
@@ -302,6 +303,8 @@ export default [
     await b.page.close();
     await waitPhase(a.page, b.user.id, 'gone');
     await seen(a.page, '.composer.ended', { text: `${b.name} left. This chat has ended.` });
+    t.step('its row in the list, open and ended, stays readable');
+    await readable(a.page, `.convo-item.gone[aria-current="true"][data-peer="${b.user.id}"]`);
     t.step('the ended chat is kept on the device');
     await a.page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
     await a.page.reload();

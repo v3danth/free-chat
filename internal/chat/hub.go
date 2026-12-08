@@ -140,7 +140,10 @@ type Deps struct {
 	Fanout     bool
 	FanoutMode fanout.Mode
 	// EpollReads reads the shared sender's sockets from one epoll loop
-	// (Linux only) instead of a goroutine each; off until load-tested.
+	// (Linux only) instead of a goroutine each. Load-tested on 2026-12-03
+	// and kept off: it gained nothing at 28,000 and 32,000 people, where
+	// the CPU, not memory, is the limit (docs/perf/README.md, "Epoll
+	// reads: tried, kept off").
 	EpollReads bool
 	// CheckDevice looks at the device signals a browser sent with its
 	// socket (internal/device) before it is accepted: it bans the account

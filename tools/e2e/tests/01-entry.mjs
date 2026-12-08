@@ -141,7 +141,7 @@ export default [
   }),
 
   test('entry: the page as the owner checked it by hand', [
-    'ENTRY-23', 'ENTRY-28', 'ENTRY-29', 'ENTRY-30', 'ENTRY-31', 'ENTRY-33',
+    'ENTRY-23', 'ENTRY-28', 'ENTRY-29', 'ENTRY-30', 'ENTRY-31', 'ENTRY-33', 'ENTRY-39',
   ], async (t) => {
     const p = await t.person({ label: 'Ivy', kind: 'visitor' });
     await p.page.goto('/');
@@ -156,6 +156,9 @@ export default [
       }
     }
     await openEnterTab(p.page, 'guest');
+    t.step('the guest line promises only what the server keeps: a card goes after the last visit, not on leaving');
+    const guestLine = await p.page.innerText(`${form} .mode-help`);
+    assert(guestLine === 'No email needed. If you stop visiting, your card is deleted.', `the guest line says "${guestLine}"`);
     t.step('Age is a small box beside Name');
     const age = await p.page.locator(`${form} input[name=age]`).boundingBox();
     const name = await p.page.locator(`${form} input[name=name]`).boundingBox();

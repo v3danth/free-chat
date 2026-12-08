@@ -1,45 +1,54 @@
 <!-- Enter / Guest card -->
 <style>
+.app { height: auto; min-height: 100vh; }
 .enter { flex: 1; display: grid; gap: var(--space-24); padding: var(--space-24) var(--space-16); max-width: 1120px; width: 100%; margin: 0 auto; align-content: start; }
-.enter__pitch p { margin-top: var(--space-8); color: var(--color-text-secondary); }
-.enter__proof { display: none; }
-.guest-card { display: flex; flex-direction: column; gap: var(--space-24); }
-.guest-card__who { display: grid; grid-template-columns: 64px minmax(0, 1fr) 88px; gap: var(--space-12); align-items: end; }
-.guest-card__who .mask { border: var(--line-1) solid var(--color-line-hairline); }
-.gender-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); }
-.gender-grid .chip { padding: 0 var(--space-8); }
-.fine { font-size: var(--type-12); color: var(--color-text-muted); text-align: center; }
+.enter__pitch .text-hero { font-size: 26px; }
+.enter__pitch p, .enter__proof { display: none; }
+.enter__proof li { display: flex; gap: var(--space-12); align-items: center; }
+.enter__proof li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent); flex: none; }
+.seo-foot { max-width: 1120px; margin: 0 auto; padding: 0 var(--space-16) var(--space-32); color: var(--color-text-muted); font-size: var(--type-14); line-height: 1.6; }
+.seo-foot h2 { font-size: 18px; color: var(--color-text-secondary); margin-bottom: var(--space-8); }
+.seo-foot nav { display: flex; flex-wrap: wrap; gap: var(--space-8) 20px; justify-content: center; margin-top: var(--space-16); }
+.seo-foot a { color: var(--color-text-secondary); }
+.guest-card { display: flex; flex-direction: column; gap: var(--space-16); }
 @media (min-width: 1024px) {
   .enter { grid-template-columns: minmax(0, 1fr) 420px; gap: var(--space-64); padding: var(--space-64) var(--space-48); align-content: center; }
   .enter__pitch .text-hero { font-size: var(--type-64); }
-  .enter__pitch p { font-size: var(--type-20); max-width: 22em; }
-  .enter__proof { display: flex; flex-direction: column; margin-top: var(--space-32); border-top: var(--line-1) solid var(--color-line-hairline); max-width: 26em; }
-  .enter__proof li { padding: var(--space-12) 0; border-bottom: var(--line-1) solid var(--color-line-hairline); color: var(--color-text-secondary); }
+  .enter__pitch p { display: block; margin: 20px 0 28px; font-size: 18px; max-width: 520px; color: var(--color-text-secondary); }
+  .enter__proof { display: flex; flex-direction: column; gap: var(--space-12); color: var(--color-text-secondary); }
+  .seo-foot { padding: 0 var(--space-48) 40px; }
 }
 </style>
 <body>
 <div class="app">
-  <header class="top-bar"><a class="brand" href="#">Drift<b>.</b></a><a class="button button--quiet" href="panels-account.html">Sign in</a></header>
+  <header class="top-bar"><a class="brand" href="#">Drift<b>.</b></a></header>
   <main class="enter">
     <section class="enter__pitch">
       <h1 class="text-hero">Flirt on your terms.</h1>
-      <p>You choose who can knock. Photos open only when you both say yes.</p>
+      <p>People in your city tonight. You choose who can knock.</p>
       <ul class="enter__proof">
-        <li>No email, no phone number, no real name</li>
-        <li>Your face is a mask until you choose</li>
-        <li>Leave any chat whenever you want</li>
+        <li>Only people you let in can knock.</li>
+        <li>Photos open once, then they are gone.</li>
+        <li>No app, nothing to install.</li>
       </ul>
     </section>
     <form class="guest-card" aria-label="Your card">
+      <div class="enter-tabs" role="tablist" aria-label="Ways in">
+        <button type="button" role="tab" aria-selected="true">Guest</button>
+        <button type="button" role="tab" aria-selected="false">Sign in</button>
+        <button type="button" role="tab" aria-selected="false">Create account</button>
+      </div>
+      <p class="meta">No email needed. If you stop visiting, your card is deleted.</p>
       <div class="guest-card__who">
-        {{m:silk_and_ash 64 square}}
-        <label class="field"><span class="text-label">Name</span><input class="input" value="silk_and_ash" autocomplete="off"></label>
-        <label class="field"><span class="text-label">Age</span><input class="input" value="29" inputmode="numeric"></label>
+        <!-- A first visit: a free name is filled in. This is the mask the app draws for it before "I am" is picked (/avatar/v3/unset/nova_42). -->
+        {{m:nova_42 56}}
+        <label class="field"><span class="text-label">Name</span><input class="input" value="Nova_42" autocomplete="off"></label>
+        <label class="field"><span class="text-label">Age</span><input class="input" placeholder="18+" inputmode="numeric"></label>
       </div>
       <div class="field" role="radiogroup" aria-label="I am">
         <span class="text-label">I am</span>
         <div class="gender-grid">
-          <button type="button" class="chip" role="radio" aria-checked="true">{{i:check 16}} Woman</button>
+          <button type="button" class="chip" role="radio" aria-checked="false">Woman</button>
           <button type="button" class="chip" role="radio" aria-checked="false">Man</button>
           <button type="button" class="chip" role="radio" aria-checked="false">Non-binary</button>
           <button type="button" class="chip" role="radio" aria-checked="false">Femboy</button>
@@ -47,9 +56,19 @@
           <button type="button" class="chip" role="radio" aria-checked="false">Other</button>
         </div>
       </div>
+      <div class="field">
+        <span class="text-label">Here to <span class="text-muted">(up to 3, optional)</span></span>
+        <input class="input" placeholder="Type a tag and press Enter" aria-label="Add a tag">
+        <div class="chips"><button class="chip chip--s" type="button">+ just talk</button><button class="chip chip--s" type="button">+ dom</button><button class="chip chip--s" type="button">+ sub</button><button class="chip chip--s" type="button">+ switch</button><button class="chip chip--s" type="button">+ roleplay</button><button class="chip chip--s" type="button">+ kink curious</button></div>
+      </div>
+      <label class="check-row"><input type="checkbox"><span>I am 18+ and agree to the <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>.</span></label>
       <button class="button button--primary button--wide" type="submit">Enter</button>
-      <p class="fine">By entering you say you are 18 or older and agree to the <a href="#">rules</a> and <a href="#">privacy</a>.</p>
     </form>
   </main>
+  <footer class="seo-foot">
+    <h2>Free chat with strangers</h2>
+    <p>Drift is a free chat room for meeting strangers: random chat without registration, on your phone or laptop. Looking for an Omegle alternative or a Y99 alternative? Walk in, make a card and say hi. Drift is not affiliated with either.</p>
+    <nav aria-label="More about Drift"><a href="#">Chat with strangers</a><a href="#">Anonymous chat</a><a href="#">Talk to strangers</a><a href="#">Random chat</a><a href="#">Find your face</a><a href="#">Terms of Service</a><a href="#">Privacy Policy</a></nav>
+  </footer>
 </div>
 </body>
