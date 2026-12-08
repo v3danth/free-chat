@@ -75,13 +75,14 @@ func (h *Hub) doorViewLocked(d *door, viewer, other uint64) doorView {
 		peer, v.Away, v.Card = a.last, true, a.last.card
 	}
 	if d.isClose() {
-		revealed := user.ToRevealed(peer.user, peer.since, h.photoFor(peer.user, viewer))
+		revealed := user.ToRevealed(peer.shownUser(), peer.since, h.photoFor(peer.user, viewer))
 		v.Peer = &revealed
 	}
 	return v
 }
 
 func (h *Hub) unregister(c *Client) {
+	var closed []closedDoor
 	h.mu.Lock()
 	h.detachLocked(c)
 	current := h.clients[c.id()] == c
@@ -90,12 +91,18 @@ func (h *Hub) unregister(c *Client) {
 		delete(h.clients, c.id())
 		h.peopleChangedLocked()
 		h.stats.online.Store(int64(len(h.clients)))
+		// A chat begun after the server ended this visit (a knock in the
+		// moment before the socket closed) ends as the visit's did.
+		if c.farewell != chatsWait {
+			closed = h.endChatsNowLocked(c, c.id(), c.farewell, time.Now())
+		}
 		h.holdChatsLocked(c)
 		h.holdNameLocked(c)
 	}
 	h.mu.Unlock()
 
 	if current {
+		tellChatsEnded(c.id(), closed)
 		h.announce(c, "leave", nil)
 		h.touch(c.id())
 	}
@@ -169,10 +176,77 @@ func (h *Hub) endAbsence(uid uint64, a *absence) {
 	delete(h.absent, uid)
 	closed := h.endChatsLocked(a.last, time.Now())
 	h.mu.Unlock()
+	tellChatsEnded(uid, closed)
+}
 
+// farewell is how the end of a visit treats the person's chats: whether
+// they wait for a return, and whether a letter may follow them.
+type farewell uint8
+
+const (
+	// chatsWait: a dropped socket, a reconnect elsewhere, or a new
+	// password, whose tab comes straight back. Chats wait RejoinGrace.
+	chatsWait farewell = iota
+	// chatsEndWithLetters: Leave or a kick. Nobody is coming back to these
+	// chats, so they end at once, and a letter may follow an open chat
+	// between members, as when a grace period runs out (review note 23).
+	chatsEndWithLetters
+	// chatsEndQuietly: a ban, or a deleted account. The chats end at once,
+	// no letter may follow, and a letter either side could still write
+	// the other is off too: a ban for harassing someone must not end in a
+	// letter to them (review note 22).
+	chatsEndQuietly
+)
+
+// endChatsNowLocked ends every chat of uid at once, whether they are
+// connected or in their grace period after a drop, as how says, and
+// returns the online peers to tell. leaver is uid's connection, or the
+// last one while away (presentLocked); nil when they are gone, and then
+// no letter can be noted. The caller holds h.mu.
+func (h *Hub) endChatsNowLocked(leaver *Client, uid uint64, how farewell, now time.Time) []closedDoor {
+	h.takeAbsenceLocked(uid)
+	if how == chatsEndQuietly {
+		h.forgetAllEndedLocked(uid)
+		return h.closedQuietlyLocked(h.removeChatsLocked(uid))
+	}
+	if leaver == nil {
+		return nil
+	}
+	return h.endChatsLocked(leaver, now)
+}
+
+// closedQuietlyLocked is the peers to tell about chats that ended with no
+// letter: the online ones among chats, keyed by the other person. The
+// caller holds h.mu.
+func (h *Hub) closedQuietlyLocked(chats map[uint64]*door) []closedDoor {
+	closed := make([]closedDoor, 0, len(chats))
+	for other := range chats {
+		if peer, online := h.clients[other]; online {
+			closed = append(closed, closedDoor{peer: peer})
+		}
+	}
+	return closed
+}
+
+// tellChatsEnded tells each peer in closed that their chat with uid has
+// ended, and until when they may write uid a letter. With no letter the
+// frame is the same as a real leave's (leftFrame), which keeps a ban and
+// a block silent.
+func tellChatsEnded(uid uint64, closed []closedDoor) {
 	for _, cd := range closed {
 		cd.peer.deliver(encode(doorClosedEvent{Type: "door_closed", With: uid, Reason: "left", LetterUntil: cd.letterUntil}))
 	}
+}
+
+// endVisitLocked ends the chats of uid, whose visit the server just ended
+// on purpose, at once as how says, and marks their connection c (nil when
+// offline) so a chat begun before it closes ends the same way. It returns
+// the peers to tell. The caller holds h.mu.
+func (h *Hub) endVisitLocked(c *Client, uid uint64, how farewell) []closedDoor {
+	if c != nil {
+		c.farewell = how
+	}
+	return h.endChatsNowLocked(h.presentLocked(uid), uid, how, time.Now())
 }
 
 // holdNameLocked keeps c's name for RejoinGrace after their last socket

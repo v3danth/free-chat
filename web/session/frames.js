@@ -163,7 +163,9 @@ const HANDLERS = {
     if (Array.isArray(f.user)) f = { ...f, user: cardFromCompact(f.user) };
     forgetMentionNames();
     if (f.user_id === state.me?.id) {
-      if (f.user) state.me = { ...state.me, ...f.user, photo_url: f.user.has_photo ? state.me.photo_url : undefined };
+      // My role comes only from my Self (hello, /me): the card everyone
+      // gets shows staff whose two-step is not on yet as a user.
+      if (f.user) state.me = { ...state.me, ...f.user, role: state.me.role, photo_url: f.user.has_photo ? state.me.photo_url : undefined };
       return;
     }
     const c = state.convos.get(f.user_id);

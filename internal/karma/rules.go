@@ -16,11 +16,14 @@ type Event string
 
 // The events. Positive ones first, then negative ones.
 const (
-	TimeOnline     Event = "time_online"     // ten minutes in the room
-	KnockAnswered  Event = "knock_answered"  // someone answered their knock
-	LongChat       Event = "long_chat"       // a private chat where both wrote many lines
-	GotCloser      Event = "got_closer"      // both chose to get closer
-	PromiseKept    Event = "promise_kept"    // came back after "see you tomorrow"
+	TimeOnline    Event = "time_online"    // ten minutes in the room
+	KnockAnswered Event = "knock_answered" // someone answered their knock
+	LongChat      Event = "long_chat"      // a private chat where both wrote many lines
+	GotCloser     Event = "got_closer"     // both chose to get closer
+	// TODO(v3danth): count a kept "see you tomorrow" again once a chat can
+	// make that promise and the server keeps it (who, to whom, by when).
+	// The promise frame and its PromiseKept rule were taken out while no
+	// client sent one (docs/review-notes.md, note 68).
 	PhotoSet       Event = "photo_set"       // set a profile photo
 	ImageShared    Event = "image_shared"    // sent a photo or voice note
 	ReportUpheld   Event = "report_upheld"   // a moderator acted on their report
@@ -59,7 +62,6 @@ var Rules = map[Event]Rule{
 	KnockAnswered:  {Points: 2, DailyCap: 5, Why: "a knock was answered"},
 	LongChat:       {Points: 5, DailyCap: 3, Why: "a long conversation"},
 	GotCloser:      {Points: 5, DailyCap: 3, Why: "got closer with someone"},
-	PromiseKept:    {Points: 3, DailyCap: 2, Why: "came back as promised"},
 	PhotoSet:       {Points: 5, DailyCap: 1, Why: "has a profile photo"},
 	ImageShared:    {Points: 1, DailyCap: 3, Why: "shared a photo or voice note"},
 	ReportUpheld:   {Points: 5, DailyCap: 3, Why: "a report they made was upheld"},

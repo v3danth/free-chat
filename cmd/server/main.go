@@ -221,7 +221,7 @@ func run() error {
 	modSvc := moderation.NewService(moderation.Deps{
 		Store: ipBans, Users: users, Messages: messages, Writer: writer, Images: mediaSvc,
 		Live: hub, Filter: words, MaxLength: cfg.MessageMaxLength, AutoHide: cfg.ReportAutoHideThreshold,
-		Devices: devices, Letters: letterStore, Karma: karmaRec, Scores: karmaStore,
+		Devices: devices, Letters: letterStore, Karma: karmaRec, Scores: karmaStore, Staff: authSvc,
 	})
 	// Set before the server starts, so before any socket connects.
 	deviceLog := device.NewRecorder(devices)

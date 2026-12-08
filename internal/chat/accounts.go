@@ -10,24 +10,14 @@ package chat
 func (h *Hub) EndAccount(uid uint64) {
 	h.mu.Lock()
 	c := h.signOutLocked(uid)
-	h.takeAbsenceLocked(uid)
-	chats := h.removeChatsLocked(uid)
+	closed := h.endVisitLocked(c, uid, chatsEndQuietly)
 	holds := h.takeHoldsLocked(uid)
-	h.forgetAllEndedLocked(uid)
-	peers := make([]*Client, 0, len(chats))
-	for other := range chats {
-		if peer, online := h.clients[other]; online {
-			peers = append(peers, peer)
-		}
-	}
 	h.mu.Unlock()
 
 	if c != nil {
 		c.close()
 	}
-	for _, peer := range peers {
-		peer.deliver(leftFrame(uid))
-	}
+	tellChatsEnded(uid, closed)
 	for _, held := range holds {
 		h.settleHold(held)
 	}

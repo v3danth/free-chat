@@ -113,6 +113,13 @@ event. `sync` is the one move allowed from any state.
 - If they do not come back in time, the server sends `door_closed` with
   reason `left`. That is the "they leave" move above.
 
+Someone who is not coming back gets no wait. When they press Leave or
+are kicked, the server sends `door_closed` (`left`) at once, with the
+usual letter offer between members. A ban sends it at once with no letter
+offer, and takes back every letter either side could still write after
+an earlier chat. A new password is not a leave: the other tabs it signs
+out come straight back, so their chats wait as after a dropped connection.
+
 A chat with no door (none, declined, gone) ends at once on a leave, as
 before. A decline and the count of repeated lines also wait for the person
 to come back, so a reload does not undo a decline or reset the spam count.

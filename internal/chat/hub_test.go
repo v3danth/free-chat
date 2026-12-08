@@ -481,6 +481,55 @@ func TestModerationHooks(t *testing.T) {
 	}
 }
 
+// A moderator's short mute must not end a longer one already running on
+// the socket, such as a spam mute this process has not saved yet (review
+// note 20). The notice says when the mute really ends.
+func TestLiveMuteKeepsTheLaterEnd(t *testing.T) {
+	h := newHarness(t)
+	ravi := h.join("ravi")
+	long := time.Now().Add(24 * time.Hour).Truncate(time.Second)
+	h.hub.Mute(ravi.id, long)
+	ravi.expect("notice")
+
+	h.hub.Mute(ravi.id, time.Now().Add(30*time.Minute))
+	n := ravi.expect("notice")
+	if until := int64(n["until"].(float64)); until != long.Unix() {
+		t.Fatalf("notice until = %d, want the running end %d", until, long.Unix())
+	}
+	h.hub.mu.RLock()
+	got := *h.hub.clients[ravi.id].user.MutedUntil
+	h.hub.mu.RUnlock()
+	if !got.Equal(long) {
+		t.Fatalf("muted until %v, want %v", got, long)
+	}
+}
+
+// A kicked person's socket stays open until their last frames are
+// written, and a client that stops reading can stretch that to the write
+// time limit. A line sent meanwhile must not reach the room (review note
+// 21). The test runs the line through the server's client directly, as
+// such a socket would, after the kick.
+func TestKickedClientCommandsAreDropped(t *testing.T) {
+	h := newHarness(t)
+	asha := h.join("asha")
+	ravi := h.join("ravi")
+	joinRoom(asha, ravi)
+	h.hub.mu.RLock()
+	kicked := h.hub.clients[ravi.id]
+	h.hub.mu.RUnlock()
+
+	h.hub.Kick(ravi.id, "kicked", "bye", time.Time{})
+	kicked.handle(h.hub, []byte(`{"type":"chat","room_id":1,"content":"still talking after the kick"}`))
+
+	h.hub.mu.RLock()
+	defer h.hub.mu.RUnlock()
+	for _, ev := range h.hub.rooms[1].recent {
+		if ev.SenderID == ravi.id {
+			t.Fatalf("a kicked client's line reached the room: %q", ev.Content)
+		}
+	}
+}
+
 func TestHelloRestoresDoorsAfterReconnect(t *testing.T) {
 	h := newHarness(t)
 	asha := h.join("asha")
@@ -699,17 +748,6 @@ func ticketOf(t *testing.T, url string) mediaticket.Ticket {
 		t.Fatalf("ticket in %q: %v", url, err)
 	}
 	return tk
-}
-
-func TestTomorrowIsPassedOnInAnOpenChat(t *testing.T) {
-	h := newHarness(t)
-	asha := h.join("asha")
-	ravi := h.join("ravi")
-	openDoor(ravi, asha)
-	ravi.send(map[string]any{"type": "tomorrow", "user_id": asha.id})
-	if got := asha.expect("tomorrow"); uint64(got["from"].(float64)) != ravi.id {
-		t.Fatalf("tomorrow = %v", got)
-	}
 }
 
 func TestLettersNeedMembersAndArriveLater(t *testing.T) {

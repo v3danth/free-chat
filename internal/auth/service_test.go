@@ -38,6 +38,7 @@ func (f fakePresence) IsNameInUse(name string) bool { return f[strings.ToLower(n
 
 func (fakePresence) OnlineUser(uint64) (user.User, bool) { return user.User{}, false }
 func (fakePresence) SignOut(uint64)                      {}
+func (fakePresence) Leave(uint64)                        {}
 func (fakePresence) UpdateUser(user.User)                {}
 
 func newService() (*auth.Service, *usertest.Memory, fakeIPBans) {

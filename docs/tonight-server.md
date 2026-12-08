@@ -210,11 +210,14 @@ done in the second round below.
 - A guest who becomes a member after a chat ended does not get the
   letter chance for that chat: the note is made only when both are
   members at the moment the chat ends.
-- Kick and ban close the socket like a dropped connection, so a member's
-  chats end after the grace period and the other side gets the 24-hour
-  letter chance. A banned person cannot connect, so cannot write. A ban
+- A kick ends a member's chats at once, as Leave does, and the other
+  side gets the 24-hour letter chance. Before 2026-12-08 a kick, Leave
+  and a ban kept the chats waiting for the grace period, like a dropped
+  connection (review note 23).
+- A ban ends the chats at once with no letter chance, and takes back
+  every letter chance either side still had from an earlier chat, so a
+  short ban never leaves one to use once it ends (review note 22). A ban
   also deletes the letters they wrote that have not arrived, and the
-  server refuses a letter from anyone banned. A ban shorter than the 24
-  hours still leaves them the letter chance once it ends (review note 22).
+  server refuses a letter from anyone banned.
 - A person who stepped away from an open chat (in the grace period) is
   still refused with "they stepped away for a moment", as before.

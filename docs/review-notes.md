@@ -8,6 +8,44 @@ what is wrong, why it matters, and the fix.
 
 Items keep their numbers from the lists below.
 
+20. **A Mute could cut a longer mute short.** Mute set the end to 30
+    minutes from now even when a longer mute was running, so "Mute 30
+    min" on a report about someone the spam guard had muted for 24 hours
+    let them write again in 30 minutes. Now the later end wins, in the
+    database and on the socket (`MuteEnd` in `internal/user/model.go`,
+    used by `Mute` in `internal/moderation/service.go` and in
+    `internal/chat/moderation.go`). Unmute is the way to end a mute
+    early (finding F90).
+
+21. **A kicked or banned person could still send for a moment.** The
+    server ran their commands until the socket really closed, which an
+    app built to stop reading can hold off for about 10 seconds. Now a
+    closed client's commands are dropped: `handle` in
+    `internal/chat/client.go` checks `closed` first, which is now an
+    `atomic.Bool`, so the check takes no lock (finding F91).
+
+22. **A ban left the banned person's chats and letter offers in
+    place.** Now a ban, by a moderator or on arrival on a banned person's
+    browser, ends the person's chats at once with no letter offer, and
+    takes back every letter either side could still write after an
+    earlier chat (`Ban` on the moderation `Live` interface,
+    `chatsEndQuietly` in `internal/chat/lifecycle.go`; finding F92).
+
+23. **Leave and a kick kept the person's chats waiting for 10
+    minutes.** The other side saw them "stepped away", and every message
+    to them was refused, though they were gone. Now Leave (`POST
+    /auth/logout`) and a kick end the chats at once, with the usual
+    letter offer between members. A new password still keeps them, as
+    that tab comes straight back: the auth `Presence` interface now has
+    `Leave` beside `SignOut` (finding F93).
+
+28. **A browser that blocks site data got a blank page.**
+    `readStore` and `writeStore` (`web/core/store.js`) read
+    `localStorage` in a default parameter, before their `try`. Now they
+    read it inside it, and the parameter no caller passed is gone. Drift
+    works with nothing saved, and the person signs in on each visit
+    (finding F94, ENTRY-40).
+
 52. **The Rooms sheet did not count a line that came while it was
     open.** `openRooms` in `web/room/rooms.js` drew the rows once, when
     the sheet opened. The browser test `rooms: the Rooms sheet switches,
@@ -18,6 +56,25 @@ Items keep their numbers from the lists below.
     change, and after a reconnect, keeping focus where it was. The test
     opens the sheet before the line is sent, so the old code fails it
     every time (finding F83).
+
+59. **A staff account whose two-step sign-in was not on yet still
+    looked and counted as staff.** Now, while `STAFF_TWO_STEP` is on,
+    such an account is like anyone else until it turns two-step on:
+    others see no staff badge on its card, any moderator can mute, kick
+    or ban it, reports hide its lines, and it is banned on arrival on a
+    banned person's browser. The socket works it out at connect
+    (`staffReady` and `shownUser` in `internal/chat/client.go`), and
+    moderation asks `auth.IsStaffReady` through a new `StaffCheck`
+    dependency (`actingRole` in `internal/moderation/service.go`). The
+    page takes its own role only from its `Self`, never from its own
+    card, which now says `user` (finding F95).
+
+68. **The server still took a "tomorrow" frame that no client
+    sent.** The owner chose (a) on 2026-12-08: take it out for now. The
+    command, its event, `PromiseKept` and their tests are gone, and
+    SPEC.md no longer lists it. A `tomorrow` frame is now refused as
+    "unknown message type". A TODO in `internal/karma/rules.go` says
+    what bringing it back needs (finding F96).
 
 69. **An ended chat in the Chats list was too faint to read.** The whole
     row was drawn at 55% opacity (`.convo-item.gone` in `web/style.css`).
@@ -300,63 +357,6 @@ Items keep their numbers from the lists below.
 
 ## Fix (deeper review)
 
-20. **Mute from a report can cut a longer mute short**
-    (`internal/moderation/service.go` Mute, `web/desk/desk.js`
-    reportCard). Mute always sets the end to 30 minutes from now, even
-    when a longer mute is running. The spam guard mutes for 10 minutes,
-    1 hour or 24 hours, so "Mute 30 min" on a report about someone muted
-    for 24 hours lets them write again in 30 minutes. The card sheet and
-    the desk's people list now show Unmute instead of Mute for someone
-    muted, but the report queue still offers Mute without knowing. Fix:
-    the server keeps the later end, so a Mute never shortens a mute;
-    Unmute is the way to end one early.
-
-21. **A kicked or banned person can still send for a moment**
-    (`internal/chat/moderation.go:11`, `internal/chat/client.go:185`). A
-    kick or ban stops what the server sends them, but the server keeps
-    running their commands until the socket really closes, after the last
-    frames are written. A normal app closes at once, but one built to stop
-    reading can keep it open for about 10 seconds (the write time limit)
-    and still post to the room and send private messages meanwhile.
-    Letters are safe: the server refuses a letter from anyone banned.
-    Fix: once a client is closed, drop its commands (check `c.closed` at
-    the top of `handle`).
-
-22. **A ban leaves the banned person's chats and letter offers in place**
-    (`internal/chat/lifecycle.go:102`, `internal/chat/ended.go:64`). A ban
-    only disconnects the person, so their private chats wait for them as
-    after a dropped connection (`REJOIN_GRACE`, 10 minutes by default).
-    When the chats end, both sides get the usual 24 hours to write each
-    other one letter. So a member banned for an hour for harassing someone
-    can write them a letter once the ban ends, and a member banned for
-    less than 10 minutes who signs back in gets their chats back. Fix: when
-    a ban lands, end the person's chats at once with no letter offer (a
-    new call on the moderation `Live` interface).
-
-23. **Leave and a kick keep the person's chats waiting for 10 minutes**
-    (`internal/chat/lifecycle.go` holdChatsLocked). When someone presses
-    Leave or is kicked, their private chats still wait the rejoin grace,
-    as if their connection had only dropped. For up to 10 minutes the
-    other side sees them "stepped away", and every message to them is
-    refused with "they stepped away for a moment", though they are gone.
-    Seen in a test: after a logout and after a kick, the hub still held
-    the chats. A ban is item 22. Fix: end the chats at once after Leave
-    and a kick, with the usual letter offer. A new password must keep
-    them, because that tab comes straight back, and it ends the session
-    through the same hook as Leave (`SignOut`), so the hook needs to know
-    which one it is.
-
-28. **A browser that blocks site data gets a blank page**
-    (`web/core/store.js` readStore and writeStore). They read
-    `localStorage` in a default parameter, which runs before their `try`.
-    Chrome and Firefox throw on that read when someone blocks site data
-    for Drift, so the first read as the page loads (the saved login, in
-    `web/core/state.js`) throws and nothing is drawn. Seen on 2026-12-07
-    in a test browser where reading `localStorage` throws: no enter card,
-    only the error. Fix: read `localStorage` inside the `try` and drop
-    the `store` parameter, which no caller passes. Drift then works with
-    nothing saved, and the person signs in on each visit.
-
 29. **Earlier guest visits stay in the browser until Leave**
     (`web/core/keys.js`, `web/room/convos.js`). A guest who comes back
     after the 24-hour login is a new account, and nothing removes the old
@@ -386,6 +386,8 @@ Items keep their numbers from the lists below.
     only in the first 7 days of the ban, like a network ban, and be only
     a hint after that; or (b) let a moderator's Unban keep that account
     from being matched on a similar device again.
+
+    Owner's decision (2026-12-08): both (a) and (b). Being fixed.
 
 ## Improve
 
@@ -718,22 +720,6 @@ Items keep their numbers from the lists below.
     switched off. Report cards say so (DESK-49). Fix: send `deleted_at`
     with the rows and show "Deleted by its owner" there too.
 
-59. **A staff account whose two-step sign-in is not on yet still looks
-    and counts as staff** (`compactCard` in `internal/chat/protocol.go`,
-    `maybeAutoHide` and `AutoBan` in `internal/moderation/service.go`,
-    `Outranks` in `internal/user/model.go`). With `STAFF_TWO_STEP` on,
-    such an account has no staff powers: no staff routes, no `@all`, no
-    `@any` without limits, and no opening other people's images
-    (findings F56 and F57). But it keeps what shields staff. Its card
-    shows the staff badge, reports never hide its lines, it is never
-    banned on its own for using a banned person's device, and only an
-    admin can kick or ban a moderator. So someone with a stolen staff
-    password alone could chat with a badge people trust, and reports
-    could not stop them.
-    Fix: decide these by `auth.IsStaffReady` too (on the socket, the
-    `staffReady` worked out at connect). A new moderator would then be
-    like anyone else until they turn two-step on.
-
 60. **An image a delete kept for a report can outlive the report**
     (`keepForReports` in `internal/janitor/accounts.go`, `restoreImage`
     in `internal/moderation/service.go`). The delete keeps what an open
@@ -767,6 +753,10 @@ Items keep their numbers from the lists below.
     voice notes and GIFs you send {retention} after you last sent them.
     Your card photo stays while it is on your card.", and update the date
     and `user.TermsVersion`.
+
+    Owner's decision (2026-12-08): images are kept as they are for now,
+    and the terms stay as they are; the owner will come back to it
+    later. Nothing to do until then.
 
 62. **A message that sends an old image again can lose its saved row**
     (`PurgeMedia` in `internal/janitor/janitor.go`, `Writer` in
@@ -825,6 +815,12 @@ Items keep their numbers from the lists below.
     `{keep_deleted}`, and a janitor store test must cover a banned deleted
     account.
 
+    Owner's decision (2026-12-08): when a banned account is erased, ban
+    its network for at most 7 days (mobile addresses are shared, so no
+    longer), and keep a keyed hash of its email until the ban ends, so
+    the same email cannot sign up again. The privacy page says so, and a
+    janitor store test covers it. Being fixed.
+
 65. **A guest can use the name of a member who is offline, a deleted
     member too** (`screenedFreeName` and `Login` in
     `internal/auth/service.go`). Sign-up refuses only names someone online
@@ -841,6 +837,12 @@ Items keep their numbers from the lists below.
     sign out a guest using the name when the member signs in, as
     `claimName` does for a new member. The first keeps every member's name
     for as long as the account exists, so common names run out sooner.
+
+    Owner's decision (2026-12-08): a member's name is theirs while the
+    account exists. A guest cannot take it, and signing in takes it back
+    from a guest using it. No time limit: a member who drops and signs in
+    on another device must get the name at once. A guest keeps a name
+    across devices by saving the card (Save my card). Being fixed.
 
 66. **A restore and an account delete that cross can leave a hidden file
     with no row** (`Service.Restore` in `internal/media/service.go`,
@@ -872,32 +874,6 @@ Items keep their numbers from the lists below.
     was there before F75. Fix, if it matters: have `placeRoom` move an
     empty room's `emptySince` to now when it hands the room out, so the
     sweep waits.
-
-68. **The server still takes a "tomorrow" frame that no client sends**
-    (`promiseTomorrow` in `internal/chat/private.go`, `tomorrowCmd` in
-    `internal/chat/protocol.go`). The app's "Pick this up tomorrow" menu
-    item used to send `tomorrow`, and the server passes it on to the other
-    person in an open chat. The Tonight design cut it
-    (docs/design/tonight/README.md: "A browser-only promise; letters do
-    this for members"), and since commit f144bcc (2026-12-06) the app
-    neither sends `tomorrow` nor reads one: `handleFrame` in
-    `web/session/frames.js` ignores types it does not know, so a
-    `tomorrow` from any other client is dropped without a word. The bots
-    (`cmd/simulate`, `cmd/loadtest`, `cmd/spambot`) do not send it
-    either. Yet the server still accepts it and passes it on; SPEC.md
-    lists it both ways, and among what is refused while the other person
-    stepped away; and karma still has `PromiseKept` ("came back as
-    promised", `internal/karma/rules.go`), which nothing records
-    (docs/requirements.md, item 1). Four tests still send it
-    (`TestTomorrowIsPassedOnInAnOpenChat`,
-    `TestReconnectInGraceKeepsDoorsKnockAndLadder`,
-    `TestPeerCommandsAreRateLimited` and `FuzzParseCommand` in
-    internal/chat), and they pass. For the owner to choose: (a) drop it:
-    remove the command, its event, `PromiseKept`, its three mentions in
-    SPEC.md and the tests' use of it; or (b) bring it back: a way to send
-    it in a chat, and a line in the chat when one arrives. For karma to
-    count a kept promise, the server would also have to keep the promise
-    (who, to whom, when); today it keeps nothing.
 
 70. **A removed message still counts in "N new".** `forgetLine` in
     `web/room/rooms.js` takes a removed line out of the rooms not on

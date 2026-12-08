@@ -58,10 +58,13 @@ where they mostly meet each other.
     blocked word refused, being blocked, a knock declined, sending faster
     than a person, sending the same long message to many people in
     private, being kicked or banned, a report of theirs dismissed.
-  - Not wired: "came back as promised" (`PromiseKept`). The server only
-    passes a "tomorrow" frame on and keeps nothing, and since 2026-12-06
-    the app does not send one ([review-notes.md](review-notes.md), item
-    68).
+  - Taken out: "came back as promised" (`PromiseKept`), with the
+    "tomorrow" frame it would have counted. No client sent the frame
+    after 2026-12-06, and the server only passed it on and kept nothing,
+    so both went on 2026-12-08. A TODO in `internal/karma/rules.go` says
+    what it needs to come back: a chat that can make the promise, and a
+    server that keeps it (who, to whom, by when)
+    ([review-notes.md](review-notes.md), note 68).
 - The desk's People page shows each person's score and band, and why.
 - Not built: anything that acts on the score (the separate pool, looser
   limits for trusted people). It waits for the rules.

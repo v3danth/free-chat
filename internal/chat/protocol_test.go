@@ -32,6 +32,9 @@ func TestParseCommand(t *testing.T) {
 		{`{"type":"join"}`, nil, errRoom},
 		{`{"type":"block"}`, nil, errTarget},
 		{`{"type":"dance","room_id":1}`, nil, errUnknown},
+		// No client sends "tomorrow" since the Tonight design, so the server
+		// no longer takes it (review note 68).
+		{`{"type":"tomorrow","user_id":2}`, nil, errUnknown},
 		{`not json`, nil, errFrame},
 	}
 	for _, tt := range tests {

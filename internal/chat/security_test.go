@@ -98,8 +98,8 @@ func TestMessagesDropControlCharacters(t *testing.T) {
 }
 
 // Commands that reach another person without the message rate limit
-// (tomorrow, closer, block and unblock) let one client flood a peer with
-// frames and the database with writes, so they spend the command limit.
+// (closer, block and unblock) let one client flood a peer with frames and
+// the database with writes, so they spend the command limit.
 func TestPeerCommandsAreRateLimited(t *testing.T) {
 	h := newHarness(t)
 	asha := h.join("asha")
@@ -110,7 +110,7 @@ func TestPeerCommandsAreRateLimited(t *testing.T) {
 	ravi.expect("door")
 
 	for range 200 {
-		asha.send(map[string]any{"type": "tomorrow", "user_id": ravi.id})
+		asha.send(map[string]any{"type": "closer", "user_id": ravi.id})
 	}
 	if err := ravi.conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
 		t.Fatal(err)
@@ -121,9 +121,9 @@ func TestPeerCommandsAreRateLimited(t *testing.T) {
 		if err != nil {
 			break // the deadline: everything sent has arrived
 		}
-		got += bytes.Count(msg, []byte(`"type":"tomorrow"`))
+		got += bytes.Count(msg, []byte(`"type":"closer"`))
 	}
 	if got > 50 {
-		t.Fatalf("ravi received %d tomorrow frames from one sender", got)
+		t.Fatalf("ravi received %d closer frames from one sender", got)
 	}
 }

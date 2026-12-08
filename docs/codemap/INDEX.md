@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit c5893c1 (plus uncommitted changes). If the code changed since, run the
+Generated at commit 1f7caef (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -65,7 +65,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/botclient](go/internal-botclient.md) | 16 | Package botclient is the client side of Drift's API for programs that act as people: the simulator and the load tester. |
 | [internal/busy](go/internal-busy.md) | 14 | Package busy learns when each place is busy. |
 | [internal/capacity](go/internal-capacity.md) | 7 | Package capacity watches how close Drift is to the most people it was measured to hold. |
-| [internal/chat](go/internal-chat.md) | 249 | (no doc comment) |
+| [internal/chat](go/internal-chat.md) | 255 | (no doc comment) |
 | [internal/clienterrors](go/internal-clienterrors.md) | 7 | Package clienterrors counts the JavaScript errors browsers report, so a bug that breaks the page for some people shows on the control panel before anyone writes in. |
 | [internal/config](go/internal-config.md) | 10 | (no doc comment) |
 | [internal/database](go/internal-database.md) | 23 | Package database opens the app's SQLite database and holds the small helpers every repository shares. |
@@ -86,7 +86,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/mediapath](go/internal-mediapath.md) | 7 | Package mediapath is the single definition of where image variants live on disk and at which URLs they are opened. |
 | [internal/mediaticket](go/internal-mediaticket.md) | 7 | Package mediaticket signs the capability a viewer needs to open an image. |
 | [internal/message](go/internal-message.md) | 21 | (no doc comment) |
-| [internal/moderation](go/internal-moderation.md) | 77 | Package moderation is the trust-and-safety core: reports with evidence, moderator actions ranked by role, the live banned-word list, IP bans and an append-only audit log. |
+| [internal/moderation](go/internal-moderation.md) | 78 | Package moderation is the trust-and-safety core: reports with evidence, moderator actions ranked by role, the live banned-word list, IP bans and an append-only audit log. |
 | [internal/pow](go/internal-pow.md) | 6 | Package pow is a proof-of-work check for sign-ups. |
 | [internal/ratelimit](go/internal-ratelimit.md) | 8 | Package ratelimit is a fixed-window limiter. |
 | [internal/rooms](go/internal-rooms.md) | 14 | Package rooms is the list of public chat rooms: the main room, which always exists, the rooms admins open and close from the desk, and the place rooms (a country, a city) that open by themselves when ... |
@@ -96,7 +96,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/text](go/internal-text.md) | 16 | Package text holds small pure string helpers shared across packages. |
 | [internal/twostep](go/internal-twostep.md) | 20 | Package twostep is the second sign-in step for staff: a 6-digit code from an authenticator app (RFC 6238, the TOTP standard every app supports). |
 | [internal/uievents](go/internal-uievents.md) | 4 | Package uievents counts what people tap on the page, by event name only, so the team can see which ways in and which buttons get used (which entry tab people pick, how many open a sheet and then send)... |
-| [internal/user](go/internal-user.md) | 50 | (no doc comment) |
+| [internal/user](go/internal-user.md) | 51 | (no doc comment) |
 | [internal/user/usertest](go/internal-user-usertest.md) | 22 | Package usertest provides an in-memory user.Repository that enforces the same constraints as the database schema, for use in other packages' tests. |
 | [tools/lint/node_modules/flatted/golang/pkg/flatted](go/tools-lint-node_modules-flatted-golang-pkg-flatted.md) | 11 | (no doc comment) |
 | [web/app](web/app.md) | 1 | Drift: browser client. |

@@ -60,8 +60,6 @@ func FuzzParseCommand(f *testing.F) {
 			nonZero(t, "user", c.user)
 		case closerCmd:
 			nonZero(t, "user", c.user)
-		case tomorrowCmd:
-			nonZero(t, "user", c.user)
 		case declineCmd:
 			nonZero(t, "user", c.user)
 		default:

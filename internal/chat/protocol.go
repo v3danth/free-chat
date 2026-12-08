@@ -65,11 +65,10 @@ type (
 	}
 	// hiddenCmd says the tab is hidden (or back): nobody is reading, so
 	// its frames can wait and leave together (fanout BackgroundEvery).
-	hiddenCmd   struct{ hidden bool }
-	closerCmd   struct{ user uint64 }
-	tomorrowCmd struct{ user uint64 }
-	declineCmd  struct{ user uint64 }
-	letterCmd   struct {
+	hiddenCmd  struct{ hidden bool }
+	closerCmd  struct{ user uint64 }
+	declineCmd struct{ user uint64 }
+	letterCmd  struct {
 		to      uint64
 		content string
 		confirm bool
@@ -85,7 +84,6 @@ func (blockCmd) isCommand()    {}
 func (unblockCmd) isCommand()  {}
 func (hiddenCmd) isCommand()   {}
 func (closerCmd) isCommand()   {}
-func (tomorrowCmd) isCommand() {}
 func (letterCmd) isCommand()   {}
 
 var (
@@ -169,9 +167,8 @@ func parseCommand(raw []byte) (command, error) {
 
 // personCommands builds the commands whose only argument is another person.
 var personCommands = map[string]func(uint64) command{
-	"closer":   func(id uint64) command { return closerCmd{user: id} },
-	"tomorrow": func(id uint64) command { return tomorrowCmd{user: id} },
-	"decline":  func(id uint64) command { return declineCmd{user: id} },
+	"closer":  func(id uint64) command { return closerCmd{user: id} },
+	"decline": func(id uint64) command { return declineCmd{user: id} },
 }
 
 // ---------------------------------------------------------------------------
@@ -366,11 +363,6 @@ type doorClosedEvent struct {
 	Reason      string `json:"reason"`
 	ByMe        bool   `json:"by_me,omitempty"`
 	LetterUntil int64  `json:"letter_until,omitempty"`
-}
-
-type tomorrowEvent struct {
-	Type string `json:"type"`
-	From uint64 `json:"from"`
 }
 
 type letterEvent struct {

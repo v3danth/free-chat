@@ -71,6 +71,7 @@ type nobodyOnline struct{}
 func (nobodyOnline) IsNameInUse(string) bool             { return false }
 func (nobodyOnline) OnlineUser(uint64) (user.User, bool) { return user.User{}, false }
 func (nobodyOnline) SignOut(uint64)                      {}
+func (nobodyOnline) Leave(uint64)                        {}
 func (nobodyOnline) UpdateUser(user.User)                {}
 
 // stepsOn is the staff second step (auth.TwoStep), on for the ids in it.

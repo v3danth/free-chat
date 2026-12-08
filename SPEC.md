@@ -303,7 +303,11 @@ yourself.
 - `role` is `user`, `moderator` or `admin`. Clients show a moderator's or
   admin's name in the staff colour (lime, `--staff`) everywhere, with a
   shield and the word "Moderator" or "Admin" next to it. The staff colour
-  replaces the gender colour.
+  replaces the gender colour. While `STAFF_TWO_STEP` is on, staff whose
+  two-step sign-in is not on yet show as `user` in every card other
+  people get (their own `Self` and the admin's staff list keep the real
+  role): they cannot use staff powers yet, so they must not look like
+  staff. The badge comes with the first connect after it is on.
 - A Card never includes a photo. Everyone is shown as their face.
   `has_photo` says that a member has a photo. `photo_url` appears in `Self`,
   and in a `closer` event once both people choose to get closer. With it
@@ -615,9 +619,8 @@ sends that `join` first.
 | `chat` | a room message | Sent as an array to save bytes, since everyone in the room gets it: `["c", id, room_id, sender_id, name, content, image?, filtered?, call?]`, empty fields at the end left off; `image` is `{media_id, url, thumb_url?, once?, animated?}`; `call` is `any` or `all` when the line called the room (see Calling the room). There is no time: it is in the id, `(id >> 12)` milliseconds after 2026-01-01 UTC. `history` still lists messages as objects with `ts` |
 | `dm` | a private message (the sender gets a copy too) | `id, from, to, content, image?, ts, knock?, filtered?` (`image` as in `chat`) |
 | `door` | someone answered a knock | `with`: the other person's Card, gender included |
-| `door_closed` | someone declined a knock, or a chat ended because they did not come back or deleted their account (at once, with no `letter_until`) | `with`, `reason` (`declined` or `left`), `by_me?` (true for the person who declined), `letter_until?` (Unix seconds; only when an open chat between two members ended because they did not come back: you may still send them one `letter` until then, even while they are offline) |
+| `door_closed` | someone declined a knock, or a chat ended: they did not come back in time, or, at once, they pressed Leave, were kicked, were banned or deleted their account (the last two with no `letter_until`) | `with`, `reason` (`declined` or `left`), `by_me?` (true for the person who declined), `letter_until?` (Unix seconds; only when an open chat between two members ended because they did not come back, pressed Leave or were kicked: you may still send them one `letter` until then, even while they are offline) |
 | `closer` | either side asks to get closer | `with`, `asked_by_me?`, `asked_by_them?`, `close?`; once `close`, `peer` is the other's Card plus `photo_url` and `photo_id` |
-| `tomorrow` | the other side wants to continue the chat later | `from` |
 | `letter` | it is time to deliver a letter, and you are online | `id, from, name, content, sent_at` |
 | `letter_sent` | the server saved your letter | `to`, `deliver_at` |
 | `viewed` | someone opened your view-once image (the viewer's own tabs get it too) | `id` (the message), `by` |
@@ -633,9 +636,8 @@ sends that `join` first.
 | `chat` | `room_id`, `content`, `confirm?` | You must join the room first. Rooms are text only: a `chat` with `media_id` (a photo, GIF or voice note) is refused with `UNSUPPORTED` "rooms are text only; send photos in a private chat". Old room images in `history` still show. A line may call the room with `@any` or `@all` (see Calling the room) |
 | `dm` | `to`, `content` and/or `media_id`, `view_once?`, `confirm?` | See Knocking |
 | `closer` | `user_id` | Ask to go one step up the reveal ladder. Needs an open chat |
-| `tomorrow` | `user_id` | Tell them you want to continue the chat later. Needs an open chat |
 | `decline` | `user_id` | Say no to their knock. Only the person who was knocked on can do this, and only before the door opens (`NOT_FOUND`) |
-| `letter` | `to`, `content`, `confirm?` | Members only, to a member you have an open chat with, or had one with (the door opened) that ended less than 24 hours ago, even if they are offline now (they are in your `letter_to`). It arrives `LETTER_DELAY` later (default 6 hours). One waiting letter per person (`CONFLICT`). Otherwise `FORBIDDEN`: no open or recent chat, a guest on either side, a block between you (a block also ends the 24 hours), they stepped away from an open chat for a moment, or either of you deleted the account (that ends the 24 hours too) |
+| `letter` | `to`, `content`, `confirm?` | Members only, to a member you have an open chat with, or had one with (the door opened) that ended less than 24 hours ago, even if they are offline now (they are in your `letter_to`). It arrives `LETTER_DELAY` later (default 6 hours). One waiting letter per person (`CONFLICT`). Otherwise `FORBIDDEN`: no open or recent chat, a guest on either side, a block between you (a block also ends the 24 hours), they stepped away from an open chat for a moment, or either of you was banned or deleted the account (that ends the 24 hours too) |
 | `block` / `unblock` | `user_id`, `undo?` | Works both ways. The other person is not told. `undo` is for Leave and block: the block works at once, but an open chat or a waiting knock is kept for 15 seconds instead of ending. An `unblock` with `undo` from the same connection in that time brings the chat back as it was. If it cannot (a page on either side reconnected, the other person left or blocked back, or the time ran out), you get `door_closed` (`left`), then their `join` only if they are online and neither of you blocks the other. A kept chat that does not come back ends for the other person with `door_closed` (`left`): when the 15 seconds run out, or at once on any other `unblock` or block between the two |
 | `hidden` | `hidden` (bool) | The tab is hidden (true) or back (false). Send it on every connect. `hidden: false` is answered at once with `{"type": "awake"}`: a page coming back into view that gets no `awake` within 5 seconds treats the socket as dead (it can die without closing while a phone sleeps), closes it and reconnects. While hidden, the server writes to this socket at most once a second, so frames wait and arrive together; coming back sends what waited at once. Nobody is reading a hidden tab, and it would otherwise cost one write per write window |
 
@@ -702,10 +704,20 @@ docs/room-calls.md explains why.
    - If they come back in time, their `hello` has the same `doors`, and
      both sides carry on.
    - While they are away, anything you send them in the chat (a message,
-     `closer`, `tomorrow`, a letter) is refused with `FORBIDDEN` "they
-     stepped away for a moment". Nothing is held for later.
+     `closer`, a letter) is refused with `FORBIDDEN` "they stepped away
+     for a moment". Nothing is held for later.
    - If they do not come back in time, each person they were talking to
      gets `door_closed` with `reason: "left"`, and the chat has ended.
+   - Someone who is not coming back gets no wait. Pressing Leave
+     (`POST /auth/logout`) or a kick ends their chats at once with
+     `door_closed` (`left`), and the letter offer below stands. A ban
+     ends them at once with no `letter_until`, and takes back every
+     letter either side could still write after an earlier chat: someone
+     banned for harassing a person must not write to them once the ban
+     ends. A new password signs the other tabs out, but they come
+     straight back, so their chats wait as after a drop. Only the repeat-
+     spam count is still kept for `REJOIN_GRACE` after Leave or a kick,
+     so leaving does not wipe it.
 
    You get `NOT_FOUND` when you message someone who is offline with no
    chat waiting, or someone on either side of a block. Blocking ends the
@@ -717,13 +729,14 @@ docs/room-calls.md explains why.
    message to them is refused (`NOT_FOUND`), as after any block. The page
    offers Undo for 10 seconds; the extra 5 cover a slow network.
 6. **A letter after the chat.** When an open chat between two members
-   ends because one did not come back, each may still write the other
+   ends because one did not come back, pressed Leave or was kicked, each
+   may still write the other
    one `letter` for 24 hours, even while the other is offline. The
    server keeps only the two ids, the other's name and the end time, in
    memory: a restart forgets them, like the chats themselves. The person
    still online gets `letter_until` on `door_closed`; both find the other
    in `hello.letter_to` until the 24 hours are up. A block ends it, and
-   so does deleting either account. Each
+   so does a ban or deleting either account. Each
    person keeps at most 50 of these (the oldest go first).
 
 ### Busy hours
@@ -904,9 +917,12 @@ Staff sign in with a password and a 6-digit code from an authenticator app
 `STAFF_TWO_STEP=true` (the default), every moderator and admin route
 answers `403` with `"code": "two_step_needed"` until the person turns it
 on. The staff powers outside those routes wait for it too: `@all`, and
-`@any` with no limit, on the socket (see Calling the room), and opening
-anyone's image at `/media/own`. Only these routes let staff in before
-that:
+`@any` with no limit, on the socket (see Calling the room), opening
+anyone's image at `/media/own`, the staff badge on their card, and the
+shield staff have from moderation: until it is on, a moderator may mute,
+kick or ban them like anyone else, reports hide their lines, and they
+are banned on arrival on a banned person's browser like anyone else.
+Only these routes let staff in before that:
 
 | Method and path | Returns |
 |---|---|

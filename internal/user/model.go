@@ -106,6 +106,17 @@ const TermsVersion = "2026-11-19"
 
 func (u User) BannedAt(now time.Time) bool { return u.BannedUntil != nil && now.Before(*u.BannedUntil) }
 
+// MuteEnd is when a new mute ending at until really ends: never before the
+// mute already running. A moderator's 30 minutes on someone the spam guard
+// muted for 24 hours must not let them write sooner; Unmute is the way to
+// end a mute early (review note 20).
+func (u User) MuteEnd(until time.Time) time.Time {
+	if u.MutedUntil != nil && u.MutedUntil.After(until) {
+		return *u.MutedUntil
+	}
+	return until
+}
+
 // IsDeleted reports whether the owner deleted the account and has not
 // brought it back.
 func (u User) IsDeleted() bool { return u.DeletedAt != nil }

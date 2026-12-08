@@ -102,6 +102,7 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 	}
 	c := newClient(u, blocked, conn, &h.hub.stats, cityRoomName(place))
 	c.places, c.cityRoom, c.tagRooms, c.staffReady = places, cityRoom, tagRooms, staffReady
+	c.refreshCardLocked() // the staff badge shows only now that staffReady is known
 	fanned := c.attachFanout(h.hub.sender, conn, r)
 	h.hub.register(c)
 	h.hub.joinOwnRooms(c)

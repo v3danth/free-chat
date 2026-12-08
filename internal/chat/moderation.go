@@ -9,22 +9,42 @@ import (
 
 // Kick shows a notice and disconnects the user if online. Their name is
 // not held (dismissLocked): a kicked person may come straight back with
-// it ("Continue as"), and a banned one cannot come back on this session.
+// it ("Continue as"). Their chats end at once rather than wait for a
+// return, and a letter may follow, as after Leave (review note 23).
 func (h *Hub) Kick(userID uint64, code, text string, until time.Time) {
-	h.mu.Lock()
-	c := h.dismissLocked(userID)
-	h.mu.Unlock()
-	if c != nil {
-		c.deliver(noticeFrame(code, text, until))
-		c.close()
-	}
+	h.sendAway(userID, chatsEndWithLetters, noticeFrame(code, text, until))
 }
 
-// Mute takes effect immediately for a live connection.
+// Ban is Kick for a ban: the chats end at once with no letter, and any
+// letter either side could still write the other is off, so a ban for
+// harassing someone cannot end in a letter to them (review note 22). A
+// banned person cannot come back on this session.
+func (h *Hub) Ban(userID uint64, text string, until time.Time) {
+	h.sendAway(userID, chatsEndQuietly, noticeFrame("banned", text, until))
+}
+
+// sendAway ends userID's visit on purpose with notice, and their chats as
+// how says.
+func (h *Hub) sendAway(userID uint64, how farewell, notice []byte) {
+	h.mu.Lock()
+	c := h.dismissLocked(userID)
+	closed := h.endVisitLocked(c, userID, how)
+	h.mu.Unlock()
+	if c != nil {
+		c.deliver(notice)
+		c.close()
+	}
+	tellChatsEnded(userID, closed)
+}
+
+// Mute takes effect immediately for a live connection. A spam mute this
+// process has not saved yet can end later than the one given, so the
+// later end wins here too.
 func (h *Hub) Mute(userID uint64, until time.Time) {
 	h.mu.Lock()
 	c := h.clients[userID]
 	if c != nil {
+		until = c.user.MuteEnd(until)
 		c.user.MutedUntil = &until
 	}
 	h.mu.Unlock()

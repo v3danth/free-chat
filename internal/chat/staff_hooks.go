@@ -2,11 +2,11 @@ package chat
 
 import "time"
 
-// SignOut ends a live session after logout (see auth.Presence). The live
-// row's token version moves with the table's, so Resume refuses the old
-// token at once, before the closed socket unregisters. The name is free
-// at once too (dismissLocked): Leave, a new password and a deleted
-// account all end the visit on purpose.
+// SignOut ends a live session after a new password (see auth.Presence).
+// The live row's token version moves with the table's, so Resume refuses
+// the old token at once, before the closed socket unregisters. The name
+// is free at once too (dismissLocked). The chats wait as after a drop:
+// the tab that changed the password comes straight back.
 func (h *Hub) SignOut(userID uint64) {
 	h.mu.Lock()
 	c := h.signOutLocked(userID)
@@ -14,6 +14,21 @@ func (h *Hub) SignOut(userID uint64) {
 	if c != nil {
 		c.close()
 	}
+}
+
+// Leave is SignOut after the person pressed Leave (auth's Logout). They
+// are not coming back to their chats, so the chats end at once, with the
+// usual letter offer, rather than show them "stepped away" for the rejoin
+// grace (review note 23).
+func (h *Hub) Leave(userID uint64) {
+	h.mu.Lock()
+	c := h.signOutLocked(userID)
+	closed := h.endVisitLocked(c, userID, chatsEndWithLetters)
+	h.mu.Unlock()
+	if c != nil {
+		c.close()
+	}
+	tellChatsEnded(userID, closed)
 }
 
 // signOutLocked ends uid's visit on purpose and moves their live row's

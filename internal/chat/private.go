@@ -262,25 +262,12 @@ func (h *Hub) askCloser(c *Client, target uint64) error {
 	mine := closerEvent{Type: "closer", With: target, ladderView: d.ladder(c.id(), target)}
 	theirs := closerEvent{Type: "closer", With: c.id(), ladderView: d.ladder(target, c.id())}
 	if d.isClose() {
-		peerPhoto := user.ToRevealed(peer.user, peer.since, h.photoFor(peer.user, c.id()))
-		myPhoto := user.ToRevealed(c.user, c.since, h.photoFor(c.user, peer.id()))
+		peerPhoto := user.ToRevealed(peer.shownUser(), peer.since, h.photoFor(peer.user, c.id()))
+		myPhoto := user.ToRevealed(c.shownUser(), c.since, h.photoFor(c.user, peer.id()))
 		mine.Peer, theirs.Peer = &peerPhoto, &myPhoto
 	}
 	c.deliver(encode(mine))
 	peer.deliver(encode(theirs))
-	return nil
-}
-
-// promiseTomorrow tells target that c would like to pick the chat up
-// again. The client keeps the promise; the server only passes it on.
-func (h *Hub) promiseTomorrow(c *Client, target uint64) error {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	peer, _, err := h.openPeerLocked(c, target)
-	if err != nil {
-		return err
-	}
-	peer.deliver(encode(tomorrowEvent{Type: "tomorrow", From: c.id()}))
 	return nil
 }
 

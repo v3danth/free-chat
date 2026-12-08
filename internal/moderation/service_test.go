@@ -196,6 +196,7 @@ func (m *memImages) Restore(_ context.Context, id uint64) (bool, error) {
 
 type liveLog struct {
 	kicked  []uint64
+	banned  []uint64
 	unmuted []uint64
 	removed []uint64
 	thanked []uint64
@@ -203,6 +204,7 @@ type liveLog struct {
 }
 
 func (l *liveLog) Kick(id uint64, _, _ string, _ time.Time) { l.kicked = append(l.kicked, id) }
+func (l *liveLog) Ban(id uint64, _ string, _ time.Time)     { l.banned = append(l.banned, id) }
 func (l *liveLog) Mute(uint64, time.Time)                   {}
 func (l *liveLog) Unmute(id uint64)                         { l.unmuted = append(l.unmuted, id) }
 func (l *liveLog) RemoveMessage(m message.Message)          { l.removed = append(l.removed, m.ID) }
@@ -428,7 +430,7 @@ func TestBanCapsIPBanAndKicks(t *testing.T) {
 	if !u.BannedAt(time.Now().AddDate(50, 0, 0)) {
 		t.Fatal("d=0 is a permanent ban")
 	}
-	if len(f.live.kicked) != 1 {
+	if len(f.live.banned) != 1 {
 		t.Fatal("a banned user is disconnected immediately")
 	}
 	if got := f.devices.banned[troll.UserID]; !got.Equal(*u.BannedUntil) {
@@ -638,6 +640,48 @@ func TestRemovalThanksEveryoneWhoReported(t *testing.T) {
 	}
 }
 
+// notReady is staff whose second step is not on yet, for actingRole: a
+// StaffCheck that says no for the ids in it.
+type notReady map[uint64]bool
+
+func (n notReady) IsStaffReady(_ context.Context, u user.User) (bool, error) { return !n[u.ID], nil }
+
+// A staff account without its second step has no staff powers, so it
+// keeps none of what shields staff: a moderator outranks it, reports hide
+// its lines, and a banned person's browser bans it. With two-step on, it
+// is shielded again (review note 59).
+func TestStaffWithoutTwoStepIsNotShielded(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	mod := f.person(t, "mod1", user.KindMember, user.RoleModerator)
+	fresh := f.person(t, "fresh", user.KindMember, user.RoleModerator)
+	f.svc.Staff = notReady{fresh.UserID: true}
+
+	if err := f.svc.Mute(ctx, mod, fresh.UserID, 30*time.Minute); err != nil {
+		t.Fatalf("a moderator muting staff without two-step: %v", err)
+	}
+	f.msgs.byID[50] = message.NewRoom(50, 1, fresh.UserID, "fresh", "trust me, I am staff", 0)
+	for _, name := range []string{"m1", "m2"} {
+		member := f.person(t, name, user.KindMember, user.RoleUser)
+		if err := f.svc.Report(ctx, member, ReportInput{TargetType: TargetMessage, TargetID: 50, Reason: "spam"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !f.msgs.hidden[50] {
+		t.Fatal("reports must hide a line from staff without two-step")
+	}
+	u, _ := f.users.GetByID(ctx, fresh.UserID)
+	f.devices.match = &device.Match{BannedID: 30, BannedName: "troll", Until: time.Now().Add(time.Hour), Kind: device.KindID}
+	if banned, err := f.svc.AutoBan(ctx, u, device.Signals{device.KindID: []byte("browser")}); err != nil || !banned {
+		t.Fatalf("staff without two-step on a banned browser: banned=%v, %v", banned, err)
+	}
+
+	f.svc.Staff = notReady{}
+	if err := f.svc.Mute(ctx, mod, fresh.UserID, 30*time.Minute); !errors.Is(err, ErrOutranked) {
+		t.Fatalf("with two-step on, a moderator must not outrank a moderator: %v", err)
+	}
+}
+
 // Fresh guests cost nothing to make, so three of them must not be able to
 // hide a message. Their reports still reach the queue.
 func TestFreshGuestReportsDoNotAutoHide(t *testing.T) {
@@ -696,6 +740,34 @@ func TestUnmuteLiftsAMuteAndFollowsTheLadder(t *testing.T) {
 	}
 }
 
+// A Mute from the report queue never shortens a longer mute: someone the
+// spam guard muted for 24 hours stays muted that long after "Mute 30 min".
+// A longer Mute still extends a shorter one (review note 20).
+func TestMuteNeverShortensALongerMute(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	mod := f.person(t, "mod1", user.KindMember, user.RoleModerator)
+	guest := f.person(t, "guest", user.KindGuest, user.RoleUser)
+	spamEnd := time.Now().Add(24 * time.Hour).Truncate(time.Second)
+	if err := f.users.SetMute(ctx, guest.UserID, &spamEnd); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Mute(ctx, mod, guest.UserID, 30*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	u, _ := f.users.GetByID(ctx, guest.UserID)
+	if u.MutedUntil == nil || !u.MutedUntil.Equal(spamEnd) {
+		t.Fatalf("muted until %v, want the running mute's end %v", u.MutedUntil, spamEnd)
+	}
+	if err := f.svc.Mute(ctx, mod, guest.UserID, 48*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	u, _ = f.users.GetByID(ctx, guest.UserID)
+	if u.MutedUntil == nil || !u.MutedUntil.After(spamEnd.Add(23*time.Hour)) {
+		t.Fatalf("muted until %v, want about 48 hours from now", u.MutedUntil)
+	}
+}
+
 // A browser on the banned list is banned on arrival, hands-off: until the
 // old ban ends, its devices join the list, it is kicked, and the audit log
 // says it was automatic. Staff are never banned this way, and no match
@@ -725,7 +797,7 @@ func TestAutoBanOnABannedBrowser(t *testing.T) {
 	if !slices.Contains(f.devices.seen, again.UserID) || !f.devices.banned[again.UserID].Equal(until) {
 		t.Fatal("the new account's devices must join the list, so the next one is caught too")
 	}
-	if len(f.live.kicked) != 1 {
+	if len(f.live.banned) != 1 {
 		t.Fatal("not kicked")
 	}
 	last := f.store.actions[len(f.store.actions)-1]
@@ -783,8 +855,8 @@ func TestAutoBanCopiesTheWholeBanOnlyForTheSameBrowser(t *testing.T) {
 				t.Fatalf("devices listed until %v naming %d, want %v naming %d",
 					f.devices.banned[twin.UserID], f.devices.matched[twin.UserID], got, tc.matched)
 			}
-			if !slices.Equal(f.live.kicked, []uint64{twin.UserID}) {
-				t.Fatalf("kicked %v", f.live.kicked)
+			if !slices.Equal(f.live.banned, []uint64{twin.UserID}) {
+				t.Fatalf("kicked %v", f.live.banned)
 			}
 			last := f.store.actions[len(f.store.actions)-1]
 			if want := tc.why + "; until " + got.UTC().Format(time.DateTime); last.ActorID != 0 || last.Detail != want {
@@ -860,9 +932,9 @@ func TestBanKicksEvenWhenLettersFail(t *testing.T) {
 		t.Fatalf("ban with letters failing: %v; want success", err)
 	}
 	u, _ := f.users.GetByID(ctx, troll.UserID)
-	if !u.BannedAt(time.Now()) || !slices.Equal(f.live.kicked, []uint64{troll.UserID}) {
+	if !u.BannedAt(time.Now()) || !slices.Equal(f.live.banned, []uint64{troll.UserID}) {
 		t.Fatalf("banned=%v, kicked %v: a letters failure must not stop the ban or the kick",
-			u.BannedAt(time.Now()), f.live.kicked)
+			u.BannedAt(time.Now()), f.live.banned)
 	}
 	if f.store.reports[0].Status != StatusActioned {
 		t.Fatalf("report on the troll is %q, want %q", f.store.reports[0].Status, StatusActioned)
@@ -886,8 +958,8 @@ func TestAutoBanIsLoggedEvenWhenLettersFail(t *testing.T) {
 	if !banned || err != nil {
 		t.Fatalf("banned=%v, %v; want banned, with no error", banned, err)
 	}
-	if u, _ = f.users.GetByID(ctx, again.UserID); !u.BannedAt(time.Now()) || !slices.Equal(f.live.kicked, []uint64{again.UserID}) {
-		t.Fatalf("banned=%v, kicked %v", u.BannedAt(time.Now()), f.live.kicked)
+	if u, _ = f.users.GetByID(ctx, again.UserID); !u.BannedAt(time.Now()) || !slices.Equal(f.live.banned, []uint64{again.UserID}) {
+		t.Fatalf("banned=%v, kicked %v", u.BannedAt(time.Now()), f.live.banned)
 	}
 	f.expectBanRecorded(t, again.UserID, 0)
 	if want := "automatic: same browser as banned troll; until 9999-12-31 00:00:00"; f.store.actions[len(f.store.actions)-1].Detail != want {

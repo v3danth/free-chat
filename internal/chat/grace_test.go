@@ -273,9 +273,9 @@ func TestReconnectInGraceKeepsDoorsKnockAndLadder(t *testing.T) {
 	if e := ravi.expect("error"); e["error"] != errAway.Msg {
 		t.Fatalf("message to someone away: %v", e)
 	}
-	ravi.send(map[string]any{"type": "tomorrow", "user_id": asha.id})
+	ravi.send(map[string]any{"type": "closer", "user_id": asha.id})
 	if e := ravi.expect("error"); e["error"] != errAway.Msg {
-		t.Fatalf("tomorrow to someone away: %v", e)
+		t.Fatalf("closer to someone away: %v", e)
 	}
 	// Ravi reloads too: his hello still has the chat, with her card.
 	doors := ravi.reconnect()["doors"].([]any)

@@ -3,6 +3,7 @@ package chat
 import (
 	"encoding/json"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -47,8 +48,10 @@ type Client struct {
 	// sets the write window. Nil in tests that need neither.
 	stats *hubStats
 
-	mu     sync.Mutex // guards closed and the close of send
-	closed bool
+	mu sync.Mutex // guards the close of send, and setting closed
+	// closed is set once, under mu, when the client is closed. handle reads
+	// it on every command without the lock, so it is atomic.
+	closed atomic.Bool
 	// places are this person's place rooms, city first (places.go), and
 	// cityRoom is their city's among them (0: none). The id is kept
 	// because the room may be closed, and so not in Hub.rooms, when the
@@ -103,6 +106,9 @@ type Client struct {
 	// a new password, a deleted account, a kick or a ban), so the name is
 	// not held for a return that will not come (holdNameLocked).
 	sentAway bool
+	// farewell is how that end treats chats that start before the socket
+	// closes (unregister). Like sentAway, set and read under Hub.mu.
+	farewell farewell
 	// visitFrom is when this visit began: when this socket connected, or
 	// the socket it took over from while that one was still connected.
 	// heldUntil is when the name hold that was running as the visit began
@@ -130,10 +136,22 @@ func newClient(u user.User, blocked map[uint64]struct{}, conn *websocket.Conn, s
 	return c
 }
 
+// shownUser is c's row as other people see it. Until this socket may use
+// staff powers (staffReady), a staff account shows no staff badge: a
+// stolen staff password alone must not buy a badge people trust (review
+// note 59). The caller holds Hub.mu, or owns c before it is registered.
+func (c *Client) shownUser() user.User {
+	u := c.user
+	if !c.staffReady && u.Role.AtLeast(user.RoleModerator) {
+		u.Role = user.RoleUser
+	}
+	return u
+}
+
 // refreshCardLocked re-encodes the card after c.user changes. The caller
 // holds Hub.mu, or owns c before it is registered.
 func (c *Client) refreshCardLocked() {
-	card := user.ToCard(c.user, c.since)
+	card := user.ToCard(c.shownUser(), c.since)
 	if !c.user.Settings.HideCity {
 		card.City = c.city
 	}
@@ -148,7 +166,7 @@ func (c *Client) id() uint64 { return c.uid }
 func (c *Client) deliver(frame []byte) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.closed {
+	if c.closed.Load() {
 		return
 	}
 	if c.fan != nil {
@@ -182,10 +200,10 @@ func (c *Client) close() {
 // On the fan-out path the sender sends what is queued, then a close
 // frame, then closes the socket.
 func (c *Client) closeLocked() {
-	if c.closed {
+	if c.closed.Load() {
 		return
 	}
-	c.closed = true
+	c.closed.Store(true)
 	if c.fan != nil {
 		c.fan.Close()
 		return
@@ -217,7 +235,14 @@ func (c *Client) readPump(h *Hub) {
 
 // handle runs one message from the client, from readPump or the epoll
 // reader: parse, dispatch, and answer a refusal with an error frame.
+// A closed client (kicked, banned, replaced or too slow) keeps its socket
+// until its last frames are written, which a client that stops reading
+// can stretch to writeWait; nothing it sends meanwhile may run (review
+// note 21).
 func (c *Client) handle(h *Hub, raw []byte) {
+	if c.closed.Load() {
+		return
+	}
 	cmd, err := parseCommand(raw)
 	if err == nil {
 		err = h.dispatch(c, cmd)

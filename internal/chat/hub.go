@@ -95,7 +95,7 @@ type Deps struct {
 	// none (most tests send faster than a person).
 	BurstLimiter *ratelimit.Limiter
 	// CommandLimiter caps every command that is not a message (joining,
-	// blocking, asking to get closer, "tomorrow"), so one client cannot
+	// blocking, asking to get closer), so one client cannot
 	// flood a peer with frames or the database with writes. Nil uses
 	// defaultCommandRate.
 	CommandLimiter *ratelimit.Limiter
@@ -396,8 +396,6 @@ func (h *Hub) run(c *Client, cmd command) error {
 		return h.unblock(c, cmd)
 	case closerCmd:
 		return h.askCloser(c, cmd.user)
-	case tomorrowCmd:
-		return h.promiseTomorrow(c, cmd.user)
 	case declineCmd:
 		return h.decline(c, cmd.user)
 	case letterCmd:

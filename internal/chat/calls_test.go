@@ -351,6 +351,40 @@ func TestAllNeedsStaffTwoStep(t *testing.T) {
 	}
 }
 
+// With STAFF_TWO_STEP on, a staff account without its second step looks
+// like anyone else to other people: its card has no staff badge until
+// two-step is on, so a stolen staff password alone does not buy a badge
+// people trust (review note 59).
+func TestStaffBadgeNeedsTwoStep(t *testing.T) {
+	steps := &fakeTwoStep{on: map[uint64]bool{}}
+	h := newHarnessWith(t, 0, auth.Guards{TwoStep: steps, StaffTwoStep: true})
+	asha := h.join("asha")
+	maya := h.joinStaff("maya", user.RoleModerator)
+	if flags := joinedFlags(asha, maya.id); flags&cardModerator != 0 {
+		t.Fatalf("card flags %b show the moderator badge before two-step is on", flags)
+	}
+
+	steps.turnOn(maya.id)
+	maya.reconnect()
+	if flags := joinedFlags(asha, maya.id); flags&cardModerator == 0 {
+		t.Fatalf("card flags %b miss the moderator badge with two-step on", flags)
+	}
+}
+
+// joinedFlags reads p's frames until who's presence join, and returns the
+// flags of the card it carries, from which the page draws the staff badge.
+func joinedFlags(p *peer, who uint64) int {
+	p.t.Helper()
+	for {
+		ev := p.expect("presence")
+		if ev["event"] != "join" || uint64(ev["user_id"].(float64)) != who {
+			continue
+		}
+		flags, _ := ev["user"].(map[string]any)["flags"].(float64)
+		return int(flags)
+	}
+}
+
 func TestAnyLimitsOpenAgain(t *testing.T) {
 	h := newHarness(t)
 	// The person's window is long next to the room's, so a slow machine

@@ -87,7 +87,7 @@ func (h *Hub) sendPeopleLocked(c *Client) {
 // fan-out path, its bytes on the goroutine path.
 func (c *Client) deliverShared(p *peopleShare) {
 	c.mu.Lock()
-	if c.fan != nil && !c.closed {
+	if c.fan != nil && !c.closed.Load() {
 		c.fan.SendPrepared(p.prep)
 		c.mu.Unlock()
 		return

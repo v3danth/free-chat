@@ -221,6 +221,26 @@ export default [
     assert(!(await p.page.locator(errorText).innerText()).includes('Failed to fetch'), 'the browser\'s own words reached the page');
   }),
 
+  test('entry: a browser that blocks site data still lets a guest in', ['ENTRY-40'], async (t) => {
+    const p = await t.person({ label: 'Noa', kind: 'visitor' });
+    // Where a browser blocks site data, even reading localStorage or
+    // sessionStorage throws. The page once stayed blank (finding F94).
+    await p.page.addInitScript(() => {
+      for (const name of ['localStorage', 'sessionStorage']) {
+        Object.defineProperty(window, name, { configurable: true, get() { throw new DOMException('The operation is insecure.', 'SecurityError'); } });
+      }
+    });
+    await p.page.goto('/');
+    await seen(p.page, form);
+    await fillCard(p.page, { name: p.name });
+    await p.page.click(submit);
+    await waitLive(p.page);
+    await seen(p.page, '.tonight-head');
+    t.step('nothing could be kept, so a reload shows the card again');
+    await p.page.reload();
+    await seen(p.page, form);
+  }),
+
   test('entry: a guest saves the card, leaves, and signs in', [
     'ENTRY-5', 'ENTRY-9', 'ENTRY-11', 'ENTRY-12', 'ENTRY-17', 'ENTRY-32', 'CARD-12', 'CARD-14', 'SESSION-1', 'SESSION-14', 'SCREEN-8',
     'CONN-7',

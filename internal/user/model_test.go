@@ -3,6 +3,7 @@ package user
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestProfileInputParse(t *testing.T) {
@@ -163,5 +164,25 @@ func TestParseTags(t *testing.T) {
 	}
 	if _, err := ParseTags([]string{"bad!tag"}); err == nil {
 		t.Fatal("a tag with ! must be refused")
+	}
+}
+
+// A new mute never ends before the one already running (review note 20).
+func TestMuteEndKeepsTheLaterEnd(t *testing.T) {
+	now := time.Now()
+	later, sooner := now.Add(time.Hour), now.Add(time.Minute)
+	for _, tc := range []struct {
+		name    string
+		running *time.Time
+		given   time.Time
+		want    time.Time
+	}{
+		{"no mute running", nil, sooner, sooner},
+		{"a longer mute running", &later, sooner, later},
+		{"a shorter mute running", &sooner, later, later},
+	} {
+		if got := (User{MutedUntil: tc.running}).MuteEnd(tc.given); !got.Equal(tc.want) {
+			t.Errorf("%s: MuteEnd = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

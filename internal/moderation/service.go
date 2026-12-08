@@ -92,6 +92,9 @@ type Flusher interface {
 // Live applies decisions to connected users immediately.
 type Live interface {
 	Kick(userID uint64, code, text string, until time.Time)
+	// Ban disconnects a banned user like Kick, and ends their chats at once
+	// with no letter to follow (review note 22).
+	Ban(userID uint64, text string, until time.Time)
 	Mute(userID uint64, until time.Time)
 	Unmute(userID uint64)
 	RemoveMessage(m message.Message)
@@ -126,6 +129,36 @@ type Deps struct {
 	// nothing. Scores reads them for the desk.
 	Karma  KarmaRecorder
 	Scores KarmaScores
+	// Staff says whether a staff account may use staff powers yet
+	// (auth.Service.IsStaffReady); nil treats every staff account as ready.
+	Staff StaffCheck
+}
+
+// StaffCheck says whether u may use staff powers: with STAFF_TWO_STEP,
+// only once their second step is on.
+type StaffCheck interface {
+	IsStaffReady(ctx context.Context, u user.User) (bool, error)
+}
+
+// actingRole is the role u is treated with: their own once they may use
+// staff powers, a plain user's before that. A staff account without its
+// second step has no staff powers, so it must not keep what shields
+// staff either: reports hide its lines, it is banned on a banned
+// person's device like anyone, and any moderator outranks it. Otherwise a
+// stolen staff password alone could buy a trusted badge that reports
+// cannot stop (review note 59).
+func (s *Service) actingRole(ctx context.Context, u user.User) (user.Role, error) {
+	if s.Staff == nil || !u.Role.AtLeast(user.RoleModerator) {
+		return u.Role, nil
+	}
+	ready, err := s.Staff.IsStaffReady(ctx, u)
+	if err != nil {
+		return u.Role, fmt.Errorf("check staff two-step of user %d: %w", u.ID, err)
+	}
+	if !ready {
+		return user.RoleUser, nil
+	}
+	return u.Role, nil
 }
 
 // KarmaRecorder takes karma events without waiting (karma.Recorder).
@@ -322,8 +355,10 @@ func (s *Service) maybeAutoHide(ctx context.Context, in ReportInput, ev Evidence
 	if in.TargetType == TargetUser {
 		return nil
 	}
-	if u, err := s.Users.GetByID(ctx, author); err == nil && u.Role.AtLeast(user.RoleModerator) {
-		return nil
+	if u, err := s.Users.GetByID(ctx, author); err == nil {
+		if role, err := s.actingRole(ctx, u); err != nil || role.AtLeast(user.RoleModerator) {
+			return err
+		}
 	}
 	n, err := s.Store.CountTrustedOpen(ctx, in.TargetType, in.TargetID, trustedReporterAge)
 	if err != nil || n < s.AutoHide {
@@ -399,7 +434,7 @@ func (s *Service) Mute(ctx context.Context, actor auth.Identity, userID uint64, 
 	if err != nil {
 		return err
 	}
-	until := time.Now().Add(d)
+	until := u.MuteEnd(time.Now().Add(d))
 	if err := s.Users.SetMute(ctx, u.ID, &until); err != nil {
 		return err
 	}
@@ -456,7 +491,7 @@ func (s *Service) Ban(ctx context.Context, actor auth.Identity, userID uint64, d
 			return err
 		}
 	}
-	s.Live.Kick(u.ID, "banned", "You have been banned.", until)
+	s.Live.Ban(u.ID, "You have been banned.", until)
 	s.dropPendingLetters(ctx, u.ID)
 	s.karma(u.ID, karma.Banned)
 	if reason != "" {
@@ -495,7 +530,10 @@ func (s *Service) AutoBan(ctx context.Context, u user.User, signals device.Signa
 		return false, nil
 	}
 	m, found, err := s.Devices.Match(ctx, signals, u.IPHash)
-	if err != nil || !found || u.Role.AtLeast(user.RoleModerator) {
+	if err != nil || !found {
+		return false, err
+	}
+	if role, err := s.actingRole(ctx, u); err != nil || role.AtLeast(user.RoleModerator) {
 		return false, err
 	}
 	until, matched, why := autoBanTerms(m, time.Now())
@@ -510,7 +548,7 @@ func (s *Service) AutoBan(ctx context.Context, u user.User, signals device.Signa
 	if err := s.Devices.Ban(ctx, u.ID, u.Profile.Name, u.IPHash, until, matched); err != nil {
 		return true, err
 	}
-	s.Live.Kick(u.ID, "banned", "You have been banned.", until)
+	s.Live.Ban(u.ID, "You have been banned.", until)
 	s.dropPendingLetters(ctx, u.ID)
 	s.karma(u.ID, karma.Banned)
 	return true, s.log(ctx, auth.Identity{}, Action{Action: ActBan, TargetUserID: u.ID, TargetName: u.Profile.Name,
@@ -729,7 +767,11 @@ func (s *Service) target(ctx context.Context, actor auth.Identity, userID uint64
 	if err != nil {
 		return user.User{}, err
 	}
-	if !actor.Role.Outranks(u.Role) {
+	role, err := s.actingRole(ctx, u)
+	if err != nil {
+		return user.User{}, err
+	}
+	if !actor.Role.Outranks(role) {
 		return user.User{}, ErrOutranked
 	}
 	return u, nil

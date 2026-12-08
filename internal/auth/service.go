@@ -113,8 +113,12 @@ type Presence interface {
 	OnlineUser(id uint64) (user.User, bool)
 	// SignOut closes the user's live connection and retires the copy of
 	// their row that OnlineUser serves, so a revoked token stops working at
-	// once rather than when the socket drops.
+	// once rather than when the socket drops. Their chats wait for them, as
+	// after a dropped connection: a new password's tab comes straight back.
 	SignOut(id uint64)
+	// Leave is SignOut after the person pressed Leave: their chats end at
+	// once, since nobody is coming back to them.
+	Leave(id uint64)
 	// UpdateUser replaces the live copy of a connected user's row and
 	// tells everyone their card changed; a no-op for someone offline.
 	UpdateUser(u user.User)
@@ -524,7 +528,7 @@ func (s *Service) Logout(ctx context.Context, userID uint64) error {
 	if err := s.users.RevokeTokens(ctx, userID); err != nil {
 		return fmt.Errorf("revoke tokens of user %d: %w", userID, err)
 	}
-	s.presence.SignOut(userID)
+	s.presence.Leave(userID)
 	return nil
 }
 
