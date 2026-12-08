@@ -183,7 +183,7 @@ export default [
     await never(async () => (await b.page.locator('#feed .line', { hasText: 'hotpics' }).count()) > 0, 'a link reached the room');
   }),
 
-  test('device: the socket carries the device signals; the id stays across a reload', ['DESK-32', 'DESK-53', 'DESK-54', 'DESK-56'], async (t) => {
+  test('device: the socket carries the device signals; the id stays across a reload', ['DESK-32', 'DESK-53', 'DESK-54', 'DESK-56', 'DESK-57'], async (t) => {
     const a = await t.person({ label: 'Dev' });
     const params = () => a.page.evaluate(() => Object.fromEntries(new URL(window.__e2e.sockets.at(-1).url).searchParams));
     const first = await params();
@@ -200,6 +200,15 @@ export default [
     await waitLive(a.page);
     const zoomed = await params();
     assert(zoomed.print === first.print && zoomed.parts === first.parts, 'a zoomed page sent another print');
+    t.step('a taller taskbar changes the screen part only, never the print (DESK-57)');
+    await a.page.addInitScript(() => Object.defineProperty(screen, 'availHeight', { get: () => screen.height - 123 }));
+    await a.page.reload();
+    await waitLive(a.page);
+    const docked = await params();
+    const [screenPart, ...otherParts] = docked.parts.split('.');
+    assert(docked.print === first.print, 'the taskbar changed the print');
+    assert(screenPart !== first.parts.split('.')[0] && otherParts.join('.') === first.parts.split('.').slice(1).join('.'),
+      `the taskbar did not change the screen part alone: ${docked.parts} after ${first.parts}`);
     t.step('the id comes back when one or two of its three places are cleared (DESK-54)');
     const clears = {
       'local storage': () => localStorage.removeItem('drift.device'),

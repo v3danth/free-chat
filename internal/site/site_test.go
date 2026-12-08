@@ -365,7 +365,9 @@ func TestPagesPrerenderTheApp(t *testing.T) {
 // the privacy page says so.
 func TestPrivacyNamesTheNetworkWatch(t *testing.T) {
 	body := serve(t, Config{Retention: 24 * time.Hour})("/privacy").Body.String()
-	for _, want := range []string{"network your account was made on", "watched for 7 days", "waits 30 minutes"} {
+	for _, want := range []string{"network your account was made on", "watched for 7 days", "waits 30 minutes",
+		// The extra traits in the print's parts (finding F124).
+		"taskbar or dock", "calendar and number system", "rounds a few sums"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the privacy page does not say %q", want)
 		}

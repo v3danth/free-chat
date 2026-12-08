@@ -612,7 +612,9 @@ the ban, and ends, as networks are shared (finding F123).
 it went missing (F121); `print` a 64-digit hex SHA-256 of coarse traits,
 never the pixel ratio, which page zoom changes (F120); `parts` the same
 traits in three groups (screen, locale, hardware), three such hashes
-joined by `.`. Two parts of three shared with a banned account list it
+joined by `.`. The parts also hold traits the print never had (F124):
+the screen space the taskbar leaves, the calendar and number system,
+and a few maths results the engine rounds its own way. Two parts of three shared with a banned account list it
 for a moderator as `parts`; parts never ban (F122). The server stores
 only keyed hashes of them and ignores values of the wrong shape. A ban
 keeps the banned account's device hashes, with its network's, until it

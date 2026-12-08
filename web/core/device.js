@@ -87,6 +87,19 @@ function traitGroups() {
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const sha256 = (text) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(hex);
 
+// partExtras are more cheap, stable traits, one list per part, that go
+// into the parts only (finding F124): the space the taskbar or dock
+// leaves, the calendar and number system, and how the engine rounds
+// maths. The print keeps its traits as they were, so its matches stay.
+function partExtras() {
+  const intl = Intl.DateTimeFormat().resolvedOptions();
+  return [
+    [screen.availWidth, screen.availHeight].sort((a, b) => a - b),
+    [intl.calendar, intl.numberingSystem],
+    [Math.tan(-1e300), Math.sinh(1), Math.expm1(1), Math.cbrt(100), Math.log1p(10)],
+  ];
+}
+
 let print = '';
 let parts = '';
 // The hashes need a promise; they start at load and are ready long before
@@ -95,7 +108,8 @@ let parts = '';
 // traits in the order it always has, so bans already kept still match.
 if (crypto.subtle) {
   const groups = traitGroups();
-  Promise.all([sha256(groups.flat().join('|')), ...groups.map((g) => sha256(g.join('|')))])
+  const extras = partExtras();
+  Promise.all([sha256(groups.flat().join('|')), ...groups.map((g, i) => sha256([...g, ...extras[i]].join('|')))])
     .then(([whole, ...each]) => { print = whole; parts = each.join('.'); })
     .catch(() => {});
 }
