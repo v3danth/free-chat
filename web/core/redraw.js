@@ -13,12 +13,15 @@ export function registerDrawers(fns) {
   Object.assign(drawers, fns);
 }
 
-export const renderEnter = (message) => drawers.renderEnter(message);
+export const renderEnter = (message, resume) => drawers.renderEnter(message, resume);
 export const renderSignedIn = () => drawers.renderSignedIn();
 export const renderSide = () => drawers.renderSide();
 export const redrawChatsSoon = () => drawers.redrawChatsSoon();
 export const refreshPerson = (id) => drawers.refreshPerson(id);
 export const refreshHereCount = () => drawers.refreshHereCount();
+// resumeSession checks the saved login again and walks back in with it,
+// for Try again (app.js, boot).
+export const resumeSession = () => drawers.resumeSession();
 // The desk loads only when staff open it, and registers itself then; until
 // that, there is no desk to refresh.
 export const refreshDeskPeople = () => drawers.refreshDeskPeople?.();

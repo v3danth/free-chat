@@ -4,16 +4,14 @@
 // every other module keeps its own state private behind functions.
 
 import { createMachine } from './machine.js';
-import { TOKEN_KEY } from './keys.js';
 import { createPhotoCache, fetchImage } from '../media/private-image.js';
 import { draftFromProfile, savedProfile } from '../session/profile.js';
-import { readStore } from './store.js';
 
 export const MAIN_ROOM = 1;
 export const FEED_KEEP = 120;
 
 export const state = {
-  token: readStore(TOKEN_KEY),
+  token: null,       // the login in this tab: boot (app.js) reads the saved one
   me: null,
   online: new Map(), // id -> Card
   rooms: [],         // { id, name }: the open rooms, as the server lists them
@@ -105,7 +103,8 @@ export const isAdmin = () => state.me?.role === 'admin';
 // isStaffReady: my connection may use staff powers, such as @all. The
 // server says so in hello (staff_ready): staff, with two-step sign-in on
 // when the server asks for it. The role is read again, so a role taken
-// away counts at once, as on the server (markCall in internal/chat).
+// away counts at once, as on the server (markCall in internal/chat): my
+// own card brings it (meFromCard in web/core/cards.js).
 export const isStaffReady = () => isStaff() && state.staffReady;
 
 // onlineByArrival is everyone here besides me, longest here first.

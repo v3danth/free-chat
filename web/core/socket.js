@@ -32,7 +32,9 @@ const replyWaits = [];
 
 // connect opens the socket and hands every frame to onFrame. If the server
 // refuses the session itself (expired, revoked, banned), onRefused gets
-// the server's reason instead of a reconnect.
+// the server's reason instead of a reconnect; if it refuses the network
+// (a VPN, a banned network), onRefused also hears that the login is still
+// good (keepLogin).
 export function connect(onFrame, onRefused) {
   if (!state.token || !conn.send('connect')) return;
   handlers = { onFrame, onRefused };
@@ -60,7 +62,7 @@ export function connect(onFrame, onRefused) {
     if (!opened) {
       // The upgrade was refused: find out whether the session is still valid.
       try { await api('GET', '/me'); } catch (ex) {
-        if (ex.status === 401 || ex.status === 403) { onRefused(ex.message); return; }
+        if (ex.status === 401 || ex.status === 403) { onRefused(ex.message, { keepLogin: ex.status === 403 }); return; }
       }
     }
     if (!conn.is('retrying', 'offline')) return; // left while the check ran

@@ -25,8 +25,19 @@ against the code, most with a scratch test. What became of them:
   come only through `BanIP`; a test comment said a guest may use a
   deleted member's name; the test plan's move counts were old.
 - Added to note 54: two more cases of the same gap.
-- The page's findings (tabs, the saved login, roles, the privacy words)
-  are listed with their own fixes below once made.
+- Fixed, page: a tab still holding an earlier guest wrote that guest's
+  chats back (F110); a role an admin took away from staff with two-step
+  on reached the page only after a reconnect (F111); a sign-in in one
+  tab left another tab signed in as the guest it removed (F112); a tab
+  whose session ended removed the login another tab had saved since
+  (F113); a refused network (a VPN, a banned network) dropped a guest's
+  login for good (F114).
+- Fixed, words: the privacy page said everything a guest kept goes at
+  the next sign-in, but the faces it saw stay in the browser's cache
+  (F115).
+- Found while fixing them: Try again resumed the login the tab held,
+  not the one saved in the browser, so after a new card in another tab
+  it brought back the old guest with its chats gone (F116, fixed).
 
 A review of those server fixes, before they were committed, kept five
 more findings, each checked by a second reader with a scratch test:

@@ -5,42 +5,58 @@
 
 import { api } from '../core/api.js';
 import { PLACE_KEY, TOKEN_KEY, isAccountKey } from '../core/keys.js';
-import { draftFromProfile, forgetEarlierGuest, rememberProfile } from './profile.js';
-import { renderEnter } from '../core/redraw.js';
+import { draftFromProfile, forgetEarlierGuest, rememberProfile, savedProfile } from './profile.js';
+import { renderEnter, resumeSession } from '../core/redraw.js';
 import { closeSocket } from '../core/socket.js';
 import { enterDraft, photos, state } from '../core/state.js';
-import { storedKeys, writeStore } from '../core/store.js';
+import { readStore, storedKeys, writeStore } from '../core/store.js';
 
 // Tabs share one login, and the server keeps one socket per person, so two
 // live tabs would keep replacing each other. The tab used last takes the
 // connection; the others step aside until asked back.
 export const tabChannel = 'BroadcastChannel' in window ? new BroadcastChannel('drift.tabs') : null;
 
+// setSession starts the session of me in this tab. The card is saved
+// before the earlier guest's keys go, so a tab still holding that guest
+// finds the card no longer its own and keeps nothing back (saveArchive).
+// The other tabs hear last, once the login and the card are saved: one
+// holding another account ends its session (app.js), as tabs share one
+// login (findings F110 and F112).
 export function setSession(token, me) {
-  forgetEarlierGuest(me);
+  const earlier = savedProfile();
   state.token = token;
   state.me = me;
   writeStore(TOKEN_KEY, token);
   rememberProfile(me);
+  forgetEarlierGuest(earlier, me);
+  tabChannel?.postMessage({ signedIn: me.id });
 }
 
-// dropToken forgets the login, in this tab and on this device.
+// savedToken is the login this browser keeps, which every tab shares.
+export const savedToken = () => readStore(TOKEN_KEY);
+
+// dropToken forgets the login in this tab, and on this device while the
+// saved login is still this tab's. A tab holding an older account must not
+// remove the login another account saved since: a guest has no password,
+// so that guest could never come back (finding F113).
 export function dropToken() {
+  if (savedToken() === state.token) writeStore(TOKEN_KEY, null);
   state.token = null;
-  writeStore(TOKEN_KEY, null);
 }
 
 // endSession stops the session in this tab. A kick or an expired login
 // keeps the card and past chats so coming back is one tap; pressing Leave
-// (forget) wipes them from this device and from every other tab.
-export function endSession(message, { forget = false } = {}) {
+// (forget) wipes them from this device and from every other tab. keepLogin
+// is for a refusal that is about the network, not the login (a VPN, a
+// banned network): the login stays, with Try again (finding F114).
+export function endSession(message, { forget = false, keepLogin = false } = {}) {
   if (forget && state.me) {
     signOut();
     forgetDevice();
     tabChannel?.postMessage('left');
   }
   closeSocket();
-  dropToken();
+  if (!keepLogin) dropToken();
   state.me = null;
   state.online.clear();
   state.convos.clear();
@@ -53,13 +69,14 @@ export function endSession(message, { forget = false } = {}) {
   state.openedByThem.clear();
   photos.clear();
   location.hash = '';
-  forgetPlace();
-  renderEnter(message);
+  if (!keepLogin) forgetPlace();
+  renderEnter(message, keepLogin ? resumeSession : null);
 }
 
 // forgetPlace drops the tab and open chat this tab saved for a reload
 // (room/layout.js). They belong to the session that ended, and the next
-// sign-in here, maybe by someone else, must not open its chat.
+// sign-in here, maybe by someone else, must not open its chat. A login
+// kept for Try again comes back to them, as after a reload.
 function forgetPlace() {
   try { sessionStorage.removeItem(PLACE_KEY); } catch { /* no storage */ }
 }

@@ -2,7 +2,7 @@
 // Handlers change state, then ask the panes that show it to catch up;
 // chat phases and the reveal ladder move only through their tables.
 
-import { cardFromCompact } from '../core/cards.js';
+import { cardFromCompact, meFromCard } from '../core/cards.js';
 import { toast } from '../core/dom.js';
 import { spentKey } from '../core/keys.js';
 import { nextState, refuse } from '../core/machine.js';
@@ -163,9 +163,7 @@ const HANDLERS = {
     if (Array.isArray(f.user)) f = { ...f, user: cardFromCompact(f.user) };
     forgetMentionNames();
     if (f.user_id === state.me?.id) {
-      // My role comes only from my Self (hello, /me): the card everyone
-      // gets shows staff whose two-step is not on yet as a user.
-      if (f.user) state.me = { ...state.me, ...f.user, role: state.me.role, photo_url: f.user.has_photo ? state.me.photo_url : undefined };
+      if (f.user) state.me = meFromCard(state.me, f.user, state.staffReady);
       return;
     }
     const c = state.convos.get(f.user_id);

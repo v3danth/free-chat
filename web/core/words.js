@@ -144,6 +144,7 @@ const WORDS = {
   voicePlayed: 'Played',
   offline: 'Offline. Trying to reconnect...', tryNow: 'Try now',
   leftRoom: 'You left the room.',
+  otherAccount: 'Another tab is now using a different account.',
   welcomeBack: 'Welcome back, {name}', continueAs: 'Continue as {name}',
   pastChat: 'Past chat', pastEnded: 'This chat has ended.', knockAgain: 'Knock again',
   elsewhere: 'Drift is open in another tab.', useHere: 'Use here', photoFailed: 'Your photo was saved, but the preview did not load.',

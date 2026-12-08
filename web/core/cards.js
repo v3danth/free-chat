@@ -30,3 +30,15 @@ export function cardFromCompact(a) {
   if (city) card.city = city;
   return card;
 }
+
+// meFromCard is me after my own card changed (a presence update). The
+// card's role counts unless the card may be the mask: the server shows
+// staff whose two-step sign-in is not on yet as a user (shownUser in
+// internal/chat/client.go), and the Desk must not go with it, since it
+// asks them to turn two-step on (finding F95). Once two-step is on
+// (staffReady) the card is the truth, so a role an admin takes away counts
+// at once (finding F111). The photo address stays mine while I have one.
+export function meFromCard(me, card, staffReady) {
+  const role = staffReady || card.role !== 'user' ? card.role : me.role;
+  return { ...me, ...card, role, photo_url: card.has_photo ? me.photo_url : undefined };
+}

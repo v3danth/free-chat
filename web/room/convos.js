@@ -9,6 +9,7 @@ import { redrawChatsSoon } from '../core/redraw.js';
 import { CHAT, state } from '../core/state.js';
 import { readJSON, writeJSON } from '../core/store.js';
 import { isWithinDays } from '../core/time.js';
+import { isSavedAccount } from '../session/profile.js';
 
 // A live chat keeps its latest LIVE_MESSAGES: every draw and closeness scan
 // walks them all, and a long night must not slow the chat down. The kept
@@ -172,9 +173,11 @@ export function storedArchive(userId) {
 }
 
 // saveArchive copies every chat that has messages into the archive, so it
-// is there after the tab closes.
+// is there after the tab closes. It writes only while the card saved here
+// is this tab's account: after another account signs in, in another tab,
+// nothing of this one goes back into the browser (finding F110).
 export function saveArchive() {
-  if (!state.me) return;
+  if (!state.me || !isSavedAccount(state.me.id)) return;
   const live = [...state.convos.values()].filter((c) => c.msgs.some(isMessage)).map(keptChat);
   const merged = new Map([...state.archive, ...chatsByPeer(live)]);
   const chats = recentChats([...merged.values()], Date.now());

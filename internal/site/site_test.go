@@ -95,8 +95,10 @@ func TestPrivacyNamesWhatTheBrowserKeeps(t *testing.T) {
 		// named in its address (internal/avatar caches faces for a year).
 		"faces of the people you saw", "name in the web address", "where your browser can",
 		// What a guest kept goes when another account signs in after it
-		// (review note 29).
+		// (review note 29), all but the faces in the browser's cache, which
+		// a new sign-in does not empty (finding F115).
 		"signs in on this browser after a guest, what it kept for that guest is removed",
+		"The faces that guest saw are the exception",
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("Stored in your browser does not say %q", want)

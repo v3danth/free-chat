@@ -16,7 +16,7 @@ import { showConnection } from './session/offline.js';
 import { watchAttention } from './media/private-image.js';
 import { registerDrawers } from './core/redraw.js';
 import { renderSignedIn, startRoom, stepAside } from './session/screens.js';
-import { dropToken, endSession, tabChannel } from './session/session.js';
+import { dropToken, endSession, savedToken, tabChannel } from './session/session.js';
 import { conn, screen, state } from './core/state.js';
 import { t } from './core/words.js';
 import { redrawChatsSoon } from './room/chats.js';
@@ -25,14 +25,18 @@ import { isRoomVisible, isViewing, renderTabs } from './room/layout.js';
 import { hasStalePeople, refreshHereCount, refreshPerson } from './room/people.js';
 import { renderSide } from './room/shell.js';
 
-registerDrawers({ renderEnter, renderSignedIn, renderSide, redrawChatsSoon, refreshPerson, refreshHereCount });
+registerDrawers({ renderEnter, renderSignedIn, renderSide, redrawChatsSoon, refreshPerson, refreshHereCount, resumeSession: boot });
 
 onRefusal((move) => toast(t('stateBug', { move }), true));
 conn.watch(showConnection);
 
+// Another account signing in, in another tab, ends this tab's session
+// on any screen: tabs share one login, and the new sign-in has just removed
+// what an earlier guest kept here (findings F110 and F112).
 tabChannel?.addEventListener('message', (e) => {
   if (e.data === 'connected' && screen.is('room', 'desk') && !conn.is('closed')) stepAside();
   else if (e.data === 'left' && state.token) endSession(t('leftRoom'));
+  else if (e.data?.signedIn && state.me && e.data.signedIn !== state.me.id) endSession(t('otherAccount'));
 });
 
 window.addEventListener('pagehide', saveArchive);
@@ -62,16 +66,23 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// boot resumes the saved login. Only a refusal (expired, revoked, banned)
-// drops it, and its reason is shown; a network error keeps it, and the
-// enter screen offers Try again to resume it, since the login is still good.
+// boot resumes the login saved in this browser. Only a refusal of the
+// login itself (401: expired, revoked, banned) drops it, and its reason is
+// shown. A network error, or a refusal of the network (403: a VPN, a
+// banned network), keeps it, and the enter screen offers Try again to
+// resume it, since the login is still good: a guest has no password, so a
+// dropped login is the end of that guest (finding F114). The saved login
+// is read afresh each time, as a reload would: Try again after another
+// tab signed in, maybe as a new guest, must come back as that one, not as
+// an earlier guest whose chats the new sign-in removed (finding F116).
 async function boot() {
+  state.token = savedToken();
   if (!state.token) { renderEnter(); return; }
   try {
     state.me = await api('GET', '/me');
     startRoom();
   } catch (ex) {
-    if (ex.status === 401 || ex.status === 403) {
+    if (ex.status === 401) {
       dropToken();
       renderEnter(ex.message);
       return;

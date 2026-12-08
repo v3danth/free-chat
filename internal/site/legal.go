@@ -138,7 +138,7 @@ func privacy() Page {
 			{H2: "Stored in your browser", Body: []string{
 				"Drift keeps the things below in your browser, on this device, so that you stay signed in and can read your recent chats again after a reload. There are no advertising or tracking cookies.",
 				"Closing the tab does not remove them. Pressing Leave Drift, or deleting your account, removes them all from this browser (the faces where your browser can), also the ones left from earlier visits, except the random number and your sound and photo settings. Clearing this site's data in your browser removes everything, the random number too.",
-				"When someone signs in on this browser after a guest, what it kept for that guest is removed, as nobody can come back to that guest card.",
+				"When someone signs in on this browser after a guest, what it kept for that guest is removed, as nobody can come back to that guest card. The faces that guest saw are the exception: they stay in your browser's cache, described below.",
 			}, Items: []string{
 				"Your login and your card (with your email, for members), so that coming back is one tap.",
 				"Copies of your recent private chats: up to 30, each with the other person's card and the last 100 messages. Only chats from the last 7 days are shown. Photos and voice notes are kept only as links, not the files themselves.",

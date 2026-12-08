@@ -187,7 +187,7 @@ stateDiagram-v2
     enter --> room: card made / signed in
     enter --> desk: staff signs in on #desk
     room --> room: hello redraws it
-    room --> enter: leave, kicked, session ended
+    room --> enter: leave, kicked, session ended, another account in another tab
     room --> elsewhere: another tab took over
     room --> desk: staff opens the panel
     desk --> desk: hello or a hash change
@@ -195,7 +195,7 @@ stateDiagram-v2
     desk --> enter
     desk --> elsewhere: another tab took over
     elsewhere --> room: use here
-    elsewhere --> enter: left in the other tab
+    elsewhere --> enter: left, or another account, in the other tab
     elsewhere --> desk: use here, on #desk
 ```
 

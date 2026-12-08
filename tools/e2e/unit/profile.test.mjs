@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { forgetEarlierGuest, rememberProfile, savedProfile } from '../../../web/session/profile.js';
+import { forgetEarlierGuest, isSavedAccount, rememberProfile, savedProfile } from '../../../web/session/profile.js';
 import { storedKeys } from '../../../web/core/store.js';
 
 const nodeStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -43,13 +43,13 @@ const sorted = () => storedKeys().sort();
 
 test('another account signing in after a guest removes that guest\'s keys, and nothing else', () => {
   useMemoryStorage(keptFor(guest7));
-  forgetEarlierGuest({ id: 12, kind: 'guest' });
+  forgetEarlierGuest(savedProfile(), { id: 12, kind: 'guest' });
   assert.deepEqual(sorted(), ['drift.chats.17', 'drift.device', 'drift.letters.70', 'drift.profile', 'drift.sounds', 'drift.token']);
 });
 
 test('a member who signs in after a guest removes the guest\'s keys too', () => {
   useMemoryStorage(keptFor(guest7));
-  forgetEarlierGuest({ id: 70, kind: 'member' });
+  forgetEarlierGuest(savedProfile(), { id: 70, kind: 'member' });
   assert.equal(storedKeys().some((key) => key.endsWith('.7')), false);
 });
 
@@ -57,7 +57,7 @@ test('the same account signing in again, or saving its card, keeps everything', 
   for (const me of [{ id: 7, kind: 'guest' }, { id: 7, kind: 'member' }]) {
     useMemoryStorage(keptFor(guest7));
     const before = sorted();
-    forgetEarlierGuest(me);
+    forgetEarlierGuest(savedProfile(), me);
     assert.deepEqual(sorted(), before, `${me.kind} 7`);
   }
 });
@@ -66,7 +66,7 @@ test('a member\'s keys stay when someone else signs in, and so do those of a car
   for (const card of [{ id: 7, kind: 'member', name: 'Asha' }, { kind: 'guest', name: 'Asha' }]) {
     useMemoryStorage(keptFor(card));
     const before = sorted();
-    forgetEarlierGuest({ id: 12, kind: 'guest' });
+    forgetEarlierGuest(savedProfile(), { id: 12, kind: 'guest' });
     assert.deepEqual(sorted(), before, JSON.stringify(card));
   }
 });
@@ -75,4 +75,14 @@ test('the saved card keeps the account id, so the next sign-in knows whose keys 
   useMemoryStorage({});
   rememberProfile({ id: 7, kind: 'guest', name: 'Asha', gender: 'woman', age: 25 });
   assert.equal(savedProfile().id, 7);
+});
+
+test('only the account the saved card names writes what the browser keeps', () => {
+  useMemoryStorage(keptFor(guest7));
+  assert.equal(isSavedAccount(7), true, 'the account that signed in last');
+  assert.equal(isSavedAccount(12), false, 'an account another sign-in replaced');
+  useMemoryStorage({ 'drift.profile': JSON.stringify({ kind: 'guest', name: 'Asha' }) });
+  assert.equal(isSavedAccount(7), false, 'a card older builds saved, with no id: hello saves it again');
+  useMemoryStorage({});
+  assert.equal(isSavedAccount(7), false, 'no card: Leave Drift removed it, in another tab');
 });

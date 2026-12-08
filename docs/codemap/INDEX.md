@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 3dda7f1 (plus uncommitted changes). If the code changed since, run the
+Generated at commit 319506b (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -103,7 +103,7 @@ The output is sorted, so the same code gives the same files.
 | [web/blur-worker](web/blur-worker.md) | 0 | Drift: photo blur off the main thread (web/media/blur.js). |
 | [web/core/api](web/core-api.md) | 2 | Drift: the HTTP boundary. |
 | [web/core/back](web/core-back.md) | 3 | Drift: the phone back button. |
-| [web/core/cards](web/core-cards.md) | 2 | Drift: cards in their short form (internal/chat/protocol.go, compactCard), as the people list and presence notices carry them: each card is an array in a fixed order, which made a newcomer's hello les... |
+| [web/core/cards](web/core-cards.md) | 3 | Drift: cards in their short form (internal/chat/protocol.go, compactCard), as the people list and presence notices carry them: each card is an array in a fixed order, which made a newcomer's hello les... |
 | [web/core/device](web/core-device.md) | 4 | Drift: the device signals a socket carries (internal/device on the server). |
 | [web/core/dom](web/core-dom.md) | 10 | Drift: building blocks for the DOM. |
 | [web/core/errors](web/core-errors.md) | 2 | Drift: reports this page's JavaScript errors to the server, so a bug that breaks the page for some people shows on the control panel (internal/clienterrors). |
@@ -115,7 +115,7 @@ The output is sorted, so the same code gives the same files.
 | [web/core/lines](web/core-lines.md) | 3 | Drift: room lines in their short form (internal/chat/protocol.go, roomLineFrame). |
 | [web/core/machine](web/core-machine.md) | 4 | Drift: state machines. |
 | [web/core/nicknames](web/core-nicknames.md) | 3 | Drift: nicknames you give people, kept only in this browser. |
-| [web/core/redraw](web/core-redraw.md) | 8 | Drift: redraws that travel up the import graph. |
+| [web/core/redraw](web/core-redraw.md) | 9 | Drift: redraws that travel up the import graph. |
 | [web/core/roompeople](web/core-roompeople.md) | 6 | Drift: who is in each room this device is in, from the server's room_people frames. |
 | [web/core/socket](web/core-socket.md) | 8 | Drift: the WebSocket boundary. |
 | [web/core/state](web/core-state.md) | 4 | Drift: the client's shared mutable state, and the machines that say how the screen and the connection may move (docs/chat-states.md draws them). |
@@ -154,9 +154,9 @@ The output is sorted, so the same code gives the same files.
 | [web/session/frames](web/session-frames.md) | 4 | Drift: what each server frame does to the client (SPEC.md lists them). |
 | [web/session/offline](web/session-offline.md) | 3 | Drift: the offline bar. |
 | [web/session/pow](web/session-pow.md) | 1 | Drift: the sign-up proof of work (internal/pow), solved in a worker while the person fills in the entry form, so it is ready by the time they press the button. |
-| [web/session/profile](web/session-profile.md) | 5 | Drift: the card kept on this device between visits, so a returning guest finds the form filled in and a member finds their email. |
+| [web/session/profile](web/session-profile.md) | 6 | Drift: the card kept on this device between visits, so a returning guest finds the form filled in and a member finds their email. |
 | [web/session/screens](web/session-screens.md) | 5 | Drift: moving between the screens of a signed-in session: into the room (or the desk, for staff at #desk), and aside when another tab takes the connection. |
-| [web/session/session](web/session-session.md) | 6 | Drift: the session in this tab: starting it after sign-in, ending it on Leave, a kick or an expired login, and telling the other tabs. |
+| [web/session/session](web/session-session.md) | 7 | Drift: the session in this tab: starting it after sign-in, ending it on Leave, a kick or an expired login, and telling the other tabs. |
 | [web/ui/blocks](web/ui-blocks.md) | 5 | Drift: the people I blocked. |
 | [web/ui/controls](web/ui-controls.md) | 24 | Drift: the controls every screen shares: dialogs, sheets and confirms, busy buttons, error states, tabs, switches, chip groups, the tag editor and the composer submit. |
 | [web/ui/me](web/ui-me.md) | 19 | Drift: Me, everything about you in one list (docs/design/tonight/README.md): My card, Who can knock, Sounds, Blocked people, Save my card or Account, and Leave Drift. |

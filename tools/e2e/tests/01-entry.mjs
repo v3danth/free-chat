@@ -26,6 +26,50 @@ const expectFieldError = (page, field, text) => seen(page, `${form} [data-error=
 // through the card (their test api has no token).
 const meOnPage = (page) => page.evaluate(() => fetch('/me', { headers: { Authorization: `Bearer ${localStorage.getItem('drift.token')}` } }).then((r) => r.json()));
 
+// savedCardId is the account id of the card the browser keeps.
+const savedCardId = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('drift.profile'))?.id);
+
+// keysOf lists what the browser keeps for account id alone.
+const keysOf = (page, id) => page.evaluate((who) => Object.keys(localStorage).filter((k) => k.startsWith('drift.') && k.endsWith(`.${who}`)), id);
+
+// hidePage fires pagehide, as when the tab closes: the page saves its
+// chats then (web/app.js), so this is when an old one would write back.
+const hidePage = (page) => page.evaluate(() => dispatchEvent(new PageTransitionEvent('pagehide')));
+
+// enterAsGuest makes a new guest card on page, which shows the enter card,
+// and returns the new account's id.
+async function enterAsGuest(page, name) {
+  await fillCard(page, { name });
+  await page.click(submit);
+  await waitLive(page);
+  return savedCardId(page);
+}
+
+// secondTab opens another tab of p's browser, with both on the enter card.
+async function secondTab(p) {
+  const tab2 = await p.newTab();
+  for (const page of [p.page, tab2]) {
+    await page.goto('/');
+    await seen(page, form);
+  }
+  return tab2;
+}
+
+// twoTabsAsGuests opens two tabs of one browser on the enter card, enters
+// a guest in the first and has the browser keep its chats, then makes a
+// second guest in the other tab. It returns both ids and the second tab.
+async function twoTabsAsGuests(t, p) {
+  const tab2 = await secondTab(p);
+  t.step('tab 1 enters as a guest, and the browser keeps its chats');
+  const first = await enterAsGuest(p.page, p.name);
+  await hidePage(p.page);
+  assert((await keysOf(p.page, first)).length > 0, 'the browser kept nothing for the first guest, so the test proves nothing');
+  t.step('tab 2 makes a new card: another account');
+  const second = await enterAsGuest(tab2, uniqueName(`${p.name.slice(0, 3)}b`));
+  assert(second !== first, 'tab 2 came in as the same account');
+  return { tab2, first, second };
+}
+
 // saveCard fills Save my card in Me and sends it.
 async function saveCard(page, email, password) {
   await openMe(page, 'Save my card');
@@ -268,6 +312,60 @@ export default [
     assert(kept.includes('drift.device'), 'the device number went');
     const card = await p.page.evaluate(() => JSON.parse(localStorage.getItem('drift.profile')));
     assert(card.name === name && card.id !== earlier, `the saved card is ${JSON.stringify(card)}`);
+  }),
+
+  test('entry: a new card in another tab ends this tab\'s guest and keeps the new login', ['SESSION-17'], async (t) => {
+    const p = await t.person({ label: 'Rae', kind: 'visitor' });
+    const { tab2, first, second } = await twoTabsAsGuests(t, p);
+    t.step('tab 1 ends its session and says why: nobody can use that guest again (finding F112)');
+    await seen(p.page, errorText, { text: 'Another tab is now using a different account.' });
+    await hidePage(p.page);
+    const left = await keysOf(tab2, first);
+    assert(left.length === 0, `the first guest's keys are back: ${left.join(', ')}`);
+    t.step('the login tab 2 saved stays: a reload walks straight back in (finding F113)');
+    await tab2.reload();
+    await waitLive(tab2);
+    assert(await savedCardId(tab2) === second, 'tab 2 came back as another account');
+  }),
+
+  test('entry: without tab messages, a tab still holding an earlier guest writes nothing back', ['SESSION-18'], async (t) => {
+    const p = await t.person({ label: 'Sol', kind: 'visitor' });
+    // Browsers without BroadcastChannel (Safari before 15.4): this tab
+    // never hears what the other one does.
+    await p.page.addInitScript(() => { delete window.BroadcastChannel; });
+    const { tab2, first, second } = await twoTabsAsGuests(t, p);
+    t.step('tab 1 never hears of it and stays in; hidden, it keeps nothing of the first guest (finding F110)');
+    await seen(p.page, '#stage');
+    await hidePage(p.page);
+    const left = await keysOf(tab2, first);
+    assert(left.length === 0, `tab 1 wrote the first guest's keys back: ${left.join(', ')}`);
+    t.step('tab 1 is kicked: its session ends, and the login tab 2 saved stays (finding F113)');
+    await deliverFrame(p.page, { type: 'notice', code: 'kicked', text: 'a moderator removed you from the chat' });
+    await expectError(p.page, 'a moderator removed you from the chat');
+    await tab2.reload();
+    await waitLive(tab2);
+    assert(await savedCardId(tab2) === second, 'tab 2 came back as another account');
+  }),
+
+  test('entry: Try again after a new card in another tab comes back as that card', ['SESSION-20'], async (t) => {
+    const p = await t.person({ label: 'Tia', kind: 'visitor' });
+    const tab2 = await secondTab(p);
+    t.step('tab 1 enters as a guest, then reloads while the network is down: Try again');
+    const first = await enterAsGuest(p.page, p.name);
+    p.expectHttpError('/me');
+    await p.page.route('**/me', (route) => route.abort('internetdisconnected'));
+    await p.page.reload();
+    const failed = `${form} .error-state`;
+    await seen(p.page, failed, { text: 'Could not reach Drift' });
+    t.step('tab 2 makes a new card: another account, and the first guest is gone from this browser');
+    const name = uniqueName(`${p.name.slice(0, 3)}b`);
+    assert(await enterAsGuest(tab2, name) !== first, 'tab 2 came in as the same account');
+    t.step('Try again in tab 1 comes back as the login saved now, as a reload would (finding F116)');
+    await p.page.unroute('**/me');
+    await p.page.click(`${failed} button`);
+    await waitLive(p.page);
+    const shown = await meName(p.page);
+    assert(shown === name, `tab 1 came back as ${shown}, not as the account saved since`);
   }),
 
   test('entry: a guest saves the card, leaves, and signs in', [

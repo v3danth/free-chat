@@ -16,19 +16,25 @@ export function rememberProfile(me) {
 
 export const savedProfile = () => readJSON(PROFILE_KEY);
 
-// forgetEarlierGuest removes what this browser kept for the guest card
-// saved here when me, another account, signs in. Nobody can be that guest
-// again: a guest has no password, and its login is gone from this
-// browser. A guest who came back each day after the 24-hour login was a
-// new account each time, and each one's chats stayed until Leave, until
-// the browser's storage was full and new chats were no longer kept
-// (review note 29). A member's keys stay: the member can sign in again,
-// and a letter is never sent twice. A card saved by older builds has no
-// id, so it says nothing about whose keys to remove.
-export function forgetEarlierGuest(me) {
-  const saved = savedProfile();
-  if (saved?.kind !== 'guest' || saved.id == null || saved.id === me.id) return;
-  for (const key of storedKeys()) if (isKeyOf(key, saved.id)) writeStore(key, null);
+// isSavedAccount says whether the card saved here is account id's. Only
+// the account that signed in last writes what this browser keeps: a tab
+// still holding an earlier account would otherwise write that account's
+// chats back after a new sign-in removed them (finding F110).
+export const isSavedAccount = (id) => savedProfile()?.id === id;
+
+// forgetEarlierGuest removes what this browser kept for earlier, the card
+// saved here before me, another account, signed in. Nobody can be that
+// guest again: a guest has no password, and its login is gone from this
+// browser, and from any other tab, which ends its session when me signs in
+// (setSession). A guest who came back each day after the 24-hour login was
+// a new account each time, and each one's chats stayed until Leave, until
+// the browser's storage was full and new chats were no longer kept (review
+// note 29). A member's keys stay: the member can sign in again, and a
+// letter is never sent twice. A card saved by older builds has no id, so
+// it says nothing about whose keys to remove.
+export function forgetEarlierGuest(earlier, me) {
+  if (earlier?.kind !== 'guest' || earlier.id == null || earlier.id === me.id) return;
+  for (const key of storedKeys()) if (isKeyOf(key, earlier.id)) writeStore(key, null);
 }
 
 // draftFromProfile prefills the enter card from the last visit on this

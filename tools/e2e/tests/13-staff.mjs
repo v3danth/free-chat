@@ -5,8 +5,8 @@
 
 import { assert, never, seen, toastSeen, until } from '../lib/check.mjs';
 import {
-  RUN, apiFor, cardOf, chimeCount, dialogOpen, enterWithToken, listenForChimes, meName, openDoor, openLeave, openMe, phaseOf, said, sheetItem,
-  showSide, signIn, stayForNameHold, uniqueName, waitLive, waitPhase,
+  RUN, apiFor, cardOf, chimeCount, dialogOpen, dropSocket, enterWithToken, listenForChimes, meName, openDoor, openLeave, openMe, phaseOf, said,
+  sheetItem, showSide, signIn, signUpGuest, stayForNameHold, uniqueName, waitLive, waitPhase,
 } from '../lib/drift.mjs';
 import { SUITE_ADMIN } from '../lib/server.mjs';
 import { test } from '../lib/suite.mjs';
@@ -67,6 +67,17 @@ async function chatWaitsFor(a, who) {
   const phase = await phaseOf(a.page, who.user.id);
   assert(phase === 'open', `the chat with ${who.name} is ${phase}: it ended at once, as after Leave`);
 }
+
+// meRows is the text of each row Me offers, read with Me open, then closed.
+// Me draws its rows from my role each time it opens.
+async function meRows(page) {
+  await openMe(page);
+  const rows = await page.locator('dialog[open] .sheet-list .sheet-item').allInnerTexts();
+  await page.keyboard.press('Escape');
+  return rows;
+}
+
+const savedToken = (page) => page.evaluate(() => localStorage.getItem('drift.token'));
 
 // removeWord takes word off the banned list the way the desk's Banned
 // words page does. It returns why it could not ('' once the word is gone)
@@ -395,5 +406,64 @@ export default [
     const reset = await admin('POST', `/admin/users/${mod.user.id}/two-step/reset`);
     assert(reset.status === 204, `reset: ${reset.status} ${JSON.stringify(reset.data)}`);
     await chatWaitsFor(a, mod);
+  }),
+
+  test('staff: a role taken away counts on the page at once', ['DESK-52', 'MENTION-23'], async (t) => {
+    const ip = '198.18.9.17';
+    const admin = await adminApi(t, ip);
+    const api = apiFor(t.base, ip);
+    const mod = { name: uniqueName('mod'), email: `${uniqueName('mod')}@e2e.example.test`, password: 'a-good-password' };
+    const made = await admin('POST', '/admin/staff', { name: mod.name, gender: 'male', age: 30, email: mod.email, password: mod.password, role: 'moderator', accept_terms: true });
+    assert(made.status === 201, `create moderator: ${made.status} ${JSON.stringify(made.data)}`);
+    const before = apiFor(t.base, ip, (await login(api, mod)).data.token);
+    const app = createAuthenticator((await before('POST', '/staff/two-step/start')).data.secret);
+    const on = await before('POST', '/staff/two-step/on', { code: await app.nextCode() });
+    assert(on.status === 204, `two-step on: ${on.status} ${JSON.stringify(on.data)}`);
+    const session = await login(api, mod, await app.nextCode());
+    assert(session.status === 200, `moderator login: ${session.status} ${JSON.stringify(session.data)}`);
+    const p = await t.person({ label: 'Moa', kind: 'visitor' });
+    await enterWithToken(p.page, session.data.token);
+    await showSide(p.page, 'Lounge');
+
+    t.step('two-step is on: Me offers the control panel, and the @ list offers @all');
+    assert((await meRows(p.page)).some((r) => r.includes('Control panel')), 'Me offers no control panel to a moderator');
+    await p.page.type('#room-input', '@all');
+    await seen(p.page, '.mention-pop .mention-opt.call', { text: '@all' });
+    await p.page.fill('#room-input', '');
+
+    t.step('an admin takes the role away: both go at once, with no reload (finding F111)');
+    const role = await admin('PUT', `/admin/users/${made.data.id}/role`, { role: 'user' });
+    assert(role.status === 204, `take the role: ${role.status} ${JSON.stringify(role.data)}`);
+    await until(async () => !(await meRows(p.page)).some((r) => r.includes('Control panel')), 'the control panel gone from Me');
+    await p.page.type('#room-input', '@all');
+    await never(async () => await p.page.locator('.mention-pop .mention-opt.call', { hasText: '@all' }).count(), '@all offered after the role was taken away');
+  }, { timeout: 150000, background: true }), // it waits for a fresh code
+
+  test('staff: a banned network keeps a guest\'s login, with Try again', ['SESSION-19'], async (t) => {
+    const admin = await adminApi(t, '198.18.9.19');
+    const a = await t.person({ label: 'Val' });
+    a.expectHttpError('/ws');
+    a.expectHttpError('/me');
+
+    t.step('another account that signed up on the same network is banned with its network');
+    const other = await signUpGuest(t.base, a.ip, { name: uniqueName('vnb') });
+    const ban = await admin('POST', `/admin/users/${other.user.id}/ban`, { minutes: 2, ip: true, reason: 'e2e: a banned network' });
+    assert(ban.status === 204, `ban: ${ban.status} ${JSON.stringify(ban.data)}`);
+
+    t.step('the socket drops, and coming back is refused for the network: the login stays, with Try again (finding F114)');
+    await dropSocket(a.page);
+    const refused = `${form} .error-state`;
+    await seen(a.page, refused, { text: 'you are banned' });
+    assert(await savedToken(a.page) === a.token, 'the refusal dropped the login');
+    t.step('a reload says the same, and keeps the login');
+    await a.page.reload();
+    await seen(a.page, refused, { text: 'you are banned' });
+    assert(await savedToken(a.page) === a.token, 'the reload dropped the login');
+
+    t.step('on another network, Try again walks back in as the same guest');
+    await a.ctx.setExtraHTTPHeaders({ 'X-Forwarded-For': '198.18.9.20' });
+    await a.page.click(`${refused} button`);
+    await waitLive(a.page);
+    assert(await meName(a.page) === a.name, 'came back as someone else');
   }),
 ];
