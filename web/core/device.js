@@ -66,34 +66,41 @@ async function keptId(fresh) {
 let deviceId = [readStore(DEVICE_KEY), cookieId()].find(isDeviceId) || crypto.randomUUID?.() || '';
 keptId(deviceId).then((id) => { deviceId = id; }).catch(() => {});
 
-// traits are coarse and stable: no canvas or audio tricks, nothing that
-// reads more than the browser shows every site anyway. Screen sides are
-// sorted, so turning a phone does not change them. The pixel ratio is
-// left out: page zoom changes it in Chrome and Firefox, so a zoomed page
-// looked like another device (docs/research/fingerprinting.md, F120).
-function traits() {
+// traitGroups are the print's traits in its three parts: screen, locale
+// and hardware. They are coarse and stable: no canvas or audio tricks,
+// nothing that reads more than the browser shows every site anyway.
+// Screen sides are sorted, so turning a phone does not change them. The
+// pixel ratio is left out: page zoom changes it in Chrome and Firefox, so
+// a zoomed page looked like another device (finding F120). Each part is
+// sent alone too, so one changed setting still leaves two parts that
+// match, a hint for a moderator (finding F122).
+function traitGroups() {
   const sides = [screen.width, screen.height].sort((a, b) => a - b);
   return [
-    sides.join('x'), screen.colorDepth,
-    Intl.DateTimeFormat().resolvedOptions().timeZone,
-    (navigator.languages || [navigator.language]).join(','),
-    navigator.hardwareConcurrency || 0, navigator.deviceMemory || 0,
-    navigator.userAgentData?.platform || navigator.platform || '',
-    navigator.maxTouchPoints || 0,
-  ].join('|');
+    [sides.join('x'), screen.colorDepth],
+    [Intl.DateTimeFormat().resolvedOptions().timeZone, (navigator.languages || [navigator.language]).join(',')],
+    [navigator.hardwareConcurrency || 0, navigator.deviceMemory || 0,
+      navigator.userAgentData?.platform || navigator.platform || '', navigator.maxTouchPoints || 0],
+  ];
 }
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const sha256 = (text) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(hex);
 
 let print = '';
-// The hash needs a promise; it starts at load and is ready long before
+let parts = '';
+// The hashes need a promise; they start at load and are ready long before
 // the first socket (sign-up alone does a proof of work). A socket opened
-// before it finishes simply goes without it.
-crypto.subtle?.digest('SHA-256', new TextEncoder().encode(traits()))
-  .then((d) => { print = hex(d); })
-  .catch(() => {});
+// before they finish simply goes without them. The print hashes the
+// traits in the order it always has, so bans already kept still match.
+if (crypto.subtle) {
+  const groups = traitGroups();
+  Promise.all([sha256(groups.flat().join('|')), ...groups.map((g) => sha256(g.join('|')))])
+    .then(([whole, ...each]) => { print = whole; parts = each.join('.'); })
+    .catch(() => {});
+}
 
-// deviceQuery is the socket URL's device part: "&device=...&print=...".
+// deviceQuery is the socket URL's device part: "&device=...&print=...&parts=...".
 export function deviceQuery() {
-  return `&device=${encodeURIComponent(deviceId)}&print=${print}`;
+  return `&device=${encodeURIComponent(deviceId)}&print=${print}&parts=${parts}`;
 }

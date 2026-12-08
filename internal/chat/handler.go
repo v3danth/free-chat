@@ -73,7 +73,7 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 	}
 	if check := h.hub.CheckDevice; check != nil {
 		q := r.URL.Query()
-		if check(r.Context(), u, q.Get("device"), q.Get("print")) {
+		if check(r.Context(), u, q.Get("device"), q.Get("print"), q.Get("parts")) {
 			httpx.Error(w, auth.ErrBanned) // a banned browser, back as a new account
 			return
 		}

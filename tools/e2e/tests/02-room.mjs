@@ -183,21 +183,23 @@ export default [
     await never(async () => (await b.page.locator('#feed .line', { hasText: 'hotpics' }).count()) > 0, 'a link reached the room');
   }),
 
-  test('device: the socket carries the device signals; the id stays across a reload', ['DESK-32', 'DESK-53', 'DESK-54'], async (t) => {
+  test('device: the socket carries the device signals; the id stays across a reload', ['DESK-32', 'DESK-53', 'DESK-54', 'DESK-56'], async (t) => {
     const a = await t.person({ label: 'Dev' });
     const params = () => a.page.evaluate(() => Object.fromEntries(new URL(window.__e2e.sockets.at(-1).url).searchParams));
     const first = await params();
     assert(/^[0-9a-f-]{36}$/.test(first.device), `device id: ${first.device}`);
     assert(/^[0-9a-f]{64}$/.test(first.print), `print: ${first.print}`);
+    assert(/^[0-9a-f]{64}(\.[0-9a-f]{64}){2}$/.test(first.parts), `the print's parts (DESK-56): ${first.parts}`);
     await a.page.reload();
     await waitLive(a.page);
     const again = await params();
-    assert(again.device === first.device && again.print === first.print, 'the signals changed across a reload');
+    assert(again.device === first.device && again.print === first.print && again.parts === first.parts, 'the signals changed across a reload');
     t.step('page zoom does not change the print (DESK-53)');
     await a.page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 1.75 }));
     await a.page.reload();
     await waitLive(a.page);
-    assert((await params()).print === first.print, 'a zoomed page sent another print');
+    const zoomed = await params();
+    assert(zoomed.print === first.print && zoomed.parts === first.parts, 'a zoomed page sent another print');
     t.step('the id comes back when one or two of its three places are cleared (DESK-54)');
     const clears = {
       'local storage': () => localStorage.removeItem('drift.device'),

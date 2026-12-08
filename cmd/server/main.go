@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/pprof"
@@ -399,9 +400,10 @@ func entryGuards(ctx context.Context, cfg config.Config) auth.Guards {
 // hands-off. Otherwise the signals are recorded off the connect path. A
 // failed check lets the person in and is logged: a database hiccup must
 // not lock everyone out.
-func checkDevice(devices *device.Recorder, mod *moderation.Service, hash device.Hasher) func(context.Context, user.User, string, string) bool {
-	return func(ctx context.Context, u user.User, id, print string) bool {
+func checkDevice(devices *device.Recorder, mod *moderation.Service, hash device.Hasher) func(context.Context, user.User, string, string, string) bool {
+	return func(ctx context.Context, u user.User, id, print, parts string) bool {
 		signals := device.ParseSignals(hash, id, print)
+		maps.Copy(signals, device.ParseParts(hash, parts))
 		if len(signals) == 0 {
 			return false
 		}

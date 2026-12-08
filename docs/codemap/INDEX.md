@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 2728250 (plus uncommitted changes). If the code changed since, run the
+Generated at commit 65bd610 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -70,7 +70,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/config](go/internal-config.md) | 10 | (no doc comment) |
 | [internal/database](go/internal-database.md) | 23 | Package database opens the app's SQLite database and holds the small helpers every repository shares. |
 | [internal/database/dbtest](go/internal-database-dbtest.md) | 2 | Package dbtest gives each test its own fresh database file, so database tests need no server and no setup and run in plain `go test`. |
-| [internal/device](go/internal-device.md) | 19 | Package device recognises a browser that comes back after its account was banned (docs/requirements.md item 4). |
+| [internal/device](go/internal-device.md) | 20 | Package device recognises a browser that comes back after its account was banned (docs/requirements.md item 4). |
 | [internal/dictcomp](go/internal-dictcomp.md) | 8 | Package dictcomp sends an updated app bundle as the difference from the version the browser already has (Compression Dictionary Transport, RFC 9842: Chrome 130, Firefox 161). |
 | [internal/fanout](go/internal-fanout.md) | 72 | Package fanout writes WebSocket messages to thousands of connections from one goroutine. |
 | [internal/filter](go/internal-filter.md) | 43 | Package filter is a pure content filter. |
@@ -104,7 +104,7 @@ The output is sorted, so the same code gives the same files.
 | [web/core/api](web/core-api.md) | 2 | Drift: the HTTP boundary. |
 | [web/core/back](web/core-back.md) | 3 | Drift: the phone back button. |
 | [web/core/cards](web/core-cards.md) | 3 | Drift: cards in their short form (internal/chat/protocol.go, compactCard), as the people list and presence notices carry them: each card is an array in a fixed order, which made a newcomer's hello les... |
-| [web/core/device](web/core-device.md) | 8 | Drift: the device signals a socket carries (internal/device on the server). |
+| [web/core/device](web/core-device.md) | 9 | Drift: the device signals a socket carries (internal/device on the server). |
 | [web/core/dom](web/core-dom.md) | 11 | Drift: building blocks for the DOM. |
 | [web/core/errors](web/core-errors.md) | 2 | Drift: reports this page's JavaScript errors to the server, so a bug that breaks the page for some people shows on the control panel (internal/clienterrors). |
 | [web/core/events](web/core-events.md) | 2 | Drift: counts taps by name (internal/uievents), so the team can see which ways in and which buttons people use. |

@@ -27,6 +27,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/v3danth/free-chat/internal/database"
@@ -38,7 +39,20 @@ type Kind string
 const (
 	KindID    Kind = "id"    // the browser's stored random id: the same browser
 	KindPrint Kind = "print" // its traits: a similar device
+	// The print's three parts. One part alone is shared by a whole city
+	// or a whole phone model, so only two of them together say anything,
+	// and then only to a moderator (Suspects): one changed setting, a new
+	// monitor or a travel time zone, no longer hides a similar device
+	// (docs/research/fingerprinting.md, finding F122). They never ban.
+	KindScreen   Kind = "screen"
+	KindLocale   Kind = "locale"
+	KindHardware Kind = "hardware"
+	// KindParts is no stored kind: Suspects names a match on two parts.
+	KindParts Kind = "parts"
 )
+
+// partKinds are the print's parts, in the order the browser sends them.
+var partKinds = [...]Kind{KindScreen, KindLocale, KindHardware}
 
 // recentFor is how long ago an account must have been seen to be listed
 // as a suspect.
@@ -71,6 +85,24 @@ func ParseSignals(hash Hasher, id, print string) Signals {
 	return s
 }
 
+// ParseParts checks the print's parts the browser sent, "screen.locale.
+// hardware" as three 64-digit hex hashes, and hashes each with its kind
+// folded in. A value of the wrong shape gives nothing, as in ParseSignals.
+func ParseParts(hash Hasher, parts string) Signals {
+	values := strings.Split(parts, ".")
+	if len(values) != len(partKinds) {
+		return Signals{}
+	}
+	s := make(Signals, len(partKinds))
+	for i, v := range values {
+		if !isToken(v, 64, 64) {
+			return Signals{}
+		}
+		s[partKinds[i]] = hash("device-" + string(partKinds[i]) + ":" + v)
+	}
+	return s
+}
+
 // isToken reports whether v is between min and max letters, digits or '-'.
 func isToken(v string, min, max int) bool {
 	if len(v) < min || len(v) > max {
@@ -97,8 +129,9 @@ type Suspect struct {
 	BannedName string    `json:"banned_name"`
 	// BannedUntil is when the banned account's ban ends.
 	BannedUntil time.Time `json:"banned_until"`
-	// Kind is the strongest signal that matched: "id" (the same browser)
-	// or "print" (a similar device).
+	// Kind is the strongest signal that matched: "id" (the same browser),
+	// "print" (a similar device) or "parts" (two of the print's three
+	// parts: a partly similar device).
 	Kind Kind `json:"signal"`
 	// Until is when this account's own ban ends. It is set only while an
 	// automatic ban on a similar device to the banned account runs: that
@@ -293,7 +326,8 @@ func (r *Repository) Unban(ctx context.Context, user uint64) error {
 
 // Suspects lists accounts seen in the last week on a device of an account
 // whose ban is still running: one row per pair, with the strongest signal
-// that matched, newest first. An account that is banned itself is left
+// that matched, newest first. A pair that shares only the print's parts
+// is listed when two of the three match; one alone says nothing. An account that is banned itself is left
 // out, unless it is an automatic ban on a similar device to that very
 // account (Ban's matched) that still runs: that ban is short, so a
 // moderator should see it. Pairing such a ban only with the account it
@@ -303,7 +337,7 @@ func (r *Repository) Suspects(ctx context.Context) ([]Suspect, error) {
 	now := time.Now()
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT d.user_id, u.name, MAX(d.last_seen), b.banned_user_id, b.banned_name, MAX(b.expires_at),
-		       MIN(CASE d.kind WHEN 'id' THEN 0 ELSE 1 END), u.banned_until
+		       MIN(CASE d.kind WHEN 'id' THEN 0 WHEN 'print' THEN 1 ELSE 2 END), u.banned_until
 		FROM devices d
 		JOIN banned_devices b ON b.kind = d.kind AND b.hash = d.hash
 		     AND b.banned_user_id != d.user_id AND b.expires_at > CURRENT_TIMESTAMP
@@ -314,6 +348,8 @@ func (r *Repository) Suspects(ctx context.Context) ([]Suspect, error) {
 		                AND a.expires_at > CURRENT_TIMESTAMP))
 		WHERE d.last_seen > ?
 		GROUP BY d.user_id, b.banned_user_id
+		HAVING MIN(CASE WHEN d.kind IN ('id', 'print') THEN 0 ELSE 1 END) = 0
+		    OR COUNT(DISTINCT CASE WHEN d.kind IN ('screen', 'locale', 'hardware') THEN d.kind END) >= 2
 		ORDER BY MAX(d.last_seen) DESC
 		LIMIT 200`, database.Time(now.Add(-recentFor)))
 	if err != nil {
@@ -343,10 +379,7 @@ func scanSuspect(rows *sql.Rows, now time.Time) (Suspect, error) {
 	if err := rows.Scan(&s.UserID, &s.Name, &seen, &s.BannedID, &s.BannedName, &bannedUntil, &strong, &until); err != nil {
 		return Suspect{}, fmt.Errorf("scan device suspect: %w", err)
 	}
-	s.Kind = KindPrint
-	if strong == 0 {
-		s.Kind = KindID
-	}
+	s.Kind = [...]Kind{KindID, KindPrint, KindParts}[strong]
 	s.LastSeen, _ = time.Parse(time.DateTime, seen)
 	s.BannedUntil, _ = time.Parse(time.DateTime, bannedUntil)
 	if until.Valid && until.Time.After(now) {

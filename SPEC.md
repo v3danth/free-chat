@@ -591,13 +591,16 @@ frames) and the chance of each rank.
 
 ---
 
-## 3. WebSocket: GET /ws?token=...&device=...&print=...
+## 3. WebSocket: GET /ws?token=...&device=...&print=...&parts=...
 
 `device` and `print` are optional device signals (internal/device):
 `device` is a random id the browser keeps (16 to 64 letters, digits or
 `-`) in local storage, IndexedDB and a cookie, putting it back wherever
 it went missing (F121); `print` a 64-digit hex SHA-256 of coarse traits,
-never the pixel ratio, which page zoom changes (F120). The server stores
+never the pixel ratio, which page zoom changes (F120); `parts` the same
+traits in three groups (screen, locale, hardware), three such hashes
+joined by `.`. Two parts of three shared with a banned account list it
+for a moderator as `parts`; parts never ban (F122). The server stores
 only keyed hashes of them and ignores values of the wrong shape. A ban
 keeps the banned account's device hashes, with its network's, until it
 ends; an unban drops them, and also keeps a similar device (`print`) from
@@ -928,7 +931,7 @@ lists open reports oldest first, and closed reports newest first.
 | GET /admin/overview | moderator, admin | Live counts (online, guests, members, staff, open chats, knocks waiting, by country and top tags), sign-ups for 24h and 7 days, messages per hour for 24h, open reports, report reasons for 7 days, bans, mutes, device bans |
 | GET /admin/mutes | moderator, admin | Everyone muted now: `[{"user_id": 7, "until": "..."}]`. Only staff see mutes, on the desk's people list and on a person's card sheet, which asks each time it opens; Cards never carry them |
 | GET /admin/karma?ids=1,2,3 | moderator, admin | Trust scores for up to 200 users: `[{"user_id", "points", "band": "low"\|"normal"\|"trusted", "reasons": [{"event", "why", "count", "points"}]}]`, reasons largest first. A score is the last 30 days' karma events, each capped per day, worth what `internal/karma` Rules say now |
-| GET /admin/evasion | moderator, admin | Possible ban evasion: accounts seen in the last 7 days on a device an account with a running ban used. Banned accounts are left out, except the short automatic bans below. `[{"user_id", "name", "last_seen", "banned_user_id", "banned_name", "banned_until", "signal": "id"\|"print", "until"}]`, newest first, at most 200. `id` is the same browser (strong); `print` a similar device (weak: two people with the same phone model can match). `banned_until` is when the banned account's ban ends. The same browser is banned on arrival until then and never listed here. A similar device on the banned account's network, in the first 7 days of that ban, is banned on arrival for at most 7 days and listed here against that account, with `until`, its own ban's end, until a moderator bans it themselves; the desk offers "Same ban as X" when `banned_until` is later. The rest are the weak ones, a hint for a moderator, never acted on by itself |
+| GET /admin/evasion | moderator, admin | Possible ban evasion: accounts seen in the last 7 days on a device an account with a running ban used. Banned accounts are left out, except the short automatic bans below. `[{"user_id", "name", "last_seen", "banned_user_id", "banned_name", "banned_until", "signal": "id"\|"print"\|"parts", "until"}]`, newest first, at most 200. `id` is the same browser (strong); `print` a similar device (weak: two people with the same phone model can match); `parts` two of the print's three parts (weaker: one setting changed, such as a new screen). `banned_until` is when the banned account's ban ends. The same browser is banned on arrival until then and never listed here. A similar device on the banned account's network, in the first 7 days of that ban, is banned on arrival for at most 7 days and listed here against that account, with `until`, its own ban's end, until a moderator bans it themselves; the desk offers "Same ban as X" when `banned_until` is later. The rest are the weak ones, a hint for a moderator, never acted on by itself |
 | GET /admin/staff | admin | Every moderator and admin, with email. One who deleted their account is left out until they bring it back |
 | POST /admin/staff | admin | Creates a staff account. Body: the member sign-up fields plus `"role": "moderator"` or `"admin"`. Written to the audit log |
 | GET /admin/rooms | admin | Open rooms: `[{"id": 1, "slug": "main", "name": "Main Room", "people": 12}]`. `people` is how many are in it now |

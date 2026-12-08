@@ -69,13 +69,13 @@ All findings are listed together at the end.
 | 23 | REPORT | web/ui/report.js | doc only | 5 | 17 |
 | 24 | BLOCK | web/room/people.js, web/ui/blocks.js | doc only | 3 | 13 |
 | 25 | SESSION | web/session/session.js, app.js | doc only | 4 | 20 |
-| 26 | DESK | web/desk/desk.js, overview.js | doc only | 5 | 54 |
+| 26 | DESK | web/desk/desk.js, overview.js | doc only | 5 | 56 |
 | 27 | PUBLIC | internal/site, web/faces.* | doc only | 2 | 14 |
 | 28 | PHONE | web/room/layout.js | doc only | 3 | 15 |
 | 29 | ROOM | web/room/rooms.js | doc only | 2 | 17 |
 | 30 | VOICE | web/media/voice.js | doc only | 5 | 8 |
 
-30 machines, 468 moves. Each move has an id below. The PROMISE and NOTE
+30 machines, 470 moves. Each move has an id below. The PROMISE and NOTE
 machines, the knock tray and the chat menu were cut with the Tonight design
 (docs/design/tonight/README.md); REACH and ACCOUNT are new. The GIF picker
 was cut from chats too; SHARE (Photo, Voice note) took its place.
@@ -1051,6 +1051,8 @@ The control panel for staff. Every page loads the same way.
 | DESK-52 | any page, staff with two-step on | an admin takes my staff role away | the same page, as a user | Me no longer offers the control panel, at once, with no reload: my own card brings the new role, which counts once two-step is on (finding F111) |
 | DESK-53 | a browser connected once | zoom the page; reload | same | the print is the same: page zoom changes the pixel ratio in Chrome and Firefox, so it is not one of the traits (finding F120) |
 | DESK-54 | a browser with its device id | clear the id from local storage, or from local storage and the cookie; reload | same | the id comes back from the places left (local storage, IndexedDB, a cookie), so clearing one does not make a new browser; clearing all site data still does (finding F121) |
+| DESK-55 | an account shares two of the print's three parts with a banned one | open People online | same | the evasion box says "Partly similar device to banned X", with no ban button: a weak hint only (finding F122) |
+| DESK-56 | a browser connected once | look at the socket | same | it sends the print's three parts (screen, locale, hardware) as three hashes beside the print, the same across a reload and page zoom (finding F122) |
 
 ```mermaid
 stateDiagram-v2
@@ -1345,6 +1347,7 @@ fix was small, and a test failed before it and passes after it.
 | F119 | After Leave Drift the enter card came back empty, so a returning person typed their name, age and gender again (asked for by the owner). Now the browser keeps the name, age, gender and tags last used (`LAST_CARD_KEY`, kept by Leave like the sound settings) and the card is filled from them; never the email. A `?name=` link still starts a new card. The privacy page says anyone using the browser next sees them. | web/core/keys.js, web/session/profile.js, internal/site/legal.go, tools/e2e/tests/01-entry.mjs | 2 | fixed; the new step in `entry: a guest saves the card, leaves, and signs in` (ENTRY-42) failed in two runs with the card not kept (`Leave kept drift.device, drift.sendPrefs, drift.sounds`) and with the card not read back (`after Leave the card held ["Kit_16",""], not mara_... with an age`), and passes now; `TestPrivacyNamesWhatTheBrowserKeeps` pins the privacy sentence |
 | F120 | Zooming the page (Ctrl+ or Ctrl-) changed the device print in Chrome and Firefox, since the pixel ratio was one of its traits, so a banned person who zoomed looked like another device (docs/research/fingerprinting.md). Now the pixel ratio is left out. Drift has not launched, so no ban kept from before loses its match in practice. | web/core/device.js, tools/e2e/tests/02-room.mjs | 2 | fixed; the new step in `device: the socket carries the device signals; the id stays across a reload` (DESK-53) failed with the pixel ratio back in the traits, in two runs (`a zoomed page sent another print`), and passes now |
 | F121 | The device id lived only in local storage, so clearing that one store made a banned person's browser look new (docs/research/fingerprinting.md, item 2; asked for by the owner). Now it is kept in local storage, IndexedDB and a first-party cookie (400 days, SameSite=Strict), and put back wherever it went missing. Clearing all site data or a private window still gives a new one. The privacy page says so. | web/core/device.js, internal/site/legal.go, tools/e2e/tests/02-room.mjs | 2 | fixed; the new step in `device: the socket carries the device signals; the id stays across a reload` (DESK-54) failed with the id read from local storage alone, in two runs (`never got the same id after clearing local storage and the cookie`), and passes now; `TestPrivacyNamesWhatTheBrowserKeeps` pins the privacy sentence |
+| F122 | The device print was one hash over every trait, so one changed setting (a new monitor, another time zone on a trip) hid a similar device completely (docs/research/fingerprinting.md, item 1; asked for by the owner). Now the browser also sends the traits in three parts (screen, locale, hardware), each hashed alone, stored as kinds of their own (schema 18 rebuilds `devices` and `banned_devices` to allow them). A pair sharing two of the three parts with a banned account is listed for a moderator as "Partly similar device"; one part alone is shared by a whole city or phone model, so it lists nothing, and parts never ban. | web/core/device.js, internal/device/device.go, internal/database/schema.sql, internal/database/sqlite.go, internal/chat/handler.go, cmd/server/main.go, web/desk/desk.js, internal/site/legal.go | 2 | fixed; `TestTwoPrintPartsListASuspectOneDoesNot` failed in two runs with parts never counted (`suspects "", missing two matching parts`) and with any one part listing (`suspects "newscreen:troll:parts sametown:troll:parts": one matching part listed`); `TestUpgradeTakesPrintParts` checks a database from before keeps its rows; the browser tests failed in two runs with the old desk words (`never saw :scope with "cousin · Partly similar device to banned troll"`, DESK-55) and with no parts sent (`the print's parts (DESK-56): undefined`). All pass now |
 
 Severity: 1 cosmetic or doc, 2 minor, 3 major, 4 blocker.
 

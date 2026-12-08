@@ -21,7 +21,7 @@ func TestSchemaAndSettings(t *testing.T) {
 	ctx := context.Background()
 	for pragma, want := range map[string]string{
 		"journal_mode": "wal", "synchronous": "1", "foreign_keys": "1", "temp_store": "2",
-		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "17", "cache_size": "-65536",
+		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "18", "cache_size": "-65536",
 	} {
 		var got string
 		if err := db.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
@@ -112,7 +112,7 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	}
 	defer db.Close()
 	var version, users, durations int
-	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 17 {
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 18 {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil || users != 1 {
@@ -454,6 +454,53 @@ func TestUpgradeAddsNetworkWindow(t *testing.T) {
 	for _, q := range []string{
 		`INSERT INTO devices_cleared (user_id) SELECT id FROM users LIMIT 0`,
 		`INSERT INTO banned_emails (email_hash, expires_at) VALUES (x'04', '` + soon + `')`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("after the upgrade: %s: %v", q, err)
+		}
+	}
+}
+
+// The print's parts are kinds of their own (finding F122): a database
+// made before keeps its device rows, and takes the new kinds.
+func TestUpgradeTakesPrintParts(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "drift.db")
+	db, err := database.Open(ctx, database.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`PRAGMA writable_schema = ON`,
+		`UPDATE sqlite_schema SET sql = replace(sql, ', ''screen'', ''locale'', ''hardware''', '') WHERE name IN ('devices', 'banned_devices')`,
+		`PRAGMA writable_schema = OFF`,
+		`INSERT INTO users (id, kind, name, name_key, gender, age) VALUES (7, 'guest', 'troll', 'troll', 'male', 30)`,
+		`INSERT INTO devices (user_id, kind, hash, last_seen) VALUES (7, 'print', x'01', '2026-12-01 00:00:00')`,
+		`INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, ip_hash, expires_at, network_until) VALUES ('id', x'02', 7, 'troll', x'03', '9999-12-31 00:00:00', '2026-12-08 00:00:00')`,
+		`PRAGMA user_version = 17`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+
+	db, err = database.Open(ctx, database.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var kept int
+	if err := db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM devices WHERE user_id = 7 AND kind = 'print')
+		+ (SELECT count(*) FROM banned_devices WHERE banned_name = 'troll' AND ip_hash = x'03' AND network_until IS NOT NULL)`).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if kept != 2 {
+		t.Errorf("the upgrade kept %d of the 2 device rows", kept)
+	}
+	for _, q := range []string{
+		`INSERT INTO devices (user_id, kind, hash, last_seen) VALUES (7, 'screen', x'04', '2026-12-01 00:00:00')`,
+		`INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, expires_at) VALUES ('hardware', x'05', 7, 'troll', '9999-12-31 00:00:00')`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			t.Fatalf("after the upgrade: %s: %v", q, err)

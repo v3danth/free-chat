@@ -23,7 +23,7 @@ import (
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 17
+const schemaVersion = 18
 
 // upgrades bring a database from the version it is keyed by to the next,
 // so a dev database keeps its accounts across a small schema change.
@@ -164,6 +164,37 @@ var upgrades = map[int]string{
 		email_hash BLOB NOT NULL PRIMARY KEY,
 		expires_at DATETIME NOT NULL
 	);`,
+	// The print's parts (screen, locale, hardware) are kinds of their own,
+	// so two of three matching is a hint when one setting changed
+	// (internal/device, finding F122). SQLite cannot change a CHECK, so
+	// both tables are made again with their rows.
+	17: `CREATE TABLE devices_new (
+		user_id   INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+		kind      TEXT NOT NULL CHECK (kind IN ('id', 'print', 'screen', 'locale', 'hardware')),
+		hash      BLOB NOT NULL,
+		last_seen DATETIME NOT NULL,
+		PRIMARY KEY (user_id, kind, hash)
+	);
+	INSERT INTO devices_new SELECT user_id, kind, hash, last_seen FROM devices;
+	DROP TABLE devices;
+	ALTER TABLE devices_new RENAME TO devices;
+	CREATE INDEX idx_devices_hash ON devices (kind, hash);
+	CREATE INDEX idx_devices_seen ON devices (last_seen);
+	CREATE TABLE banned_devices_new (
+		kind           TEXT NOT NULL CHECK (kind IN ('id', 'print', 'screen', 'locale', 'hardware')),
+		hash           BLOB NOT NULL,
+		banned_user_id INTEGER NOT NULL,
+		banned_name    TEXT NOT NULL,
+		ip_hash        BLOB NULL,
+		matched_user_id INTEGER NULL,
+		expires_at     DATETIME NOT NULL,
+		network_until  DATETIME NULL,
+		PRIMARY KEY (kind, hash, banned_user_id)
+	);
+	INSERT INTO banned_devices_new SELECT kind, hash, banned_user_id, banned_name, ip_hash, matched_user_id, expires_at, network_until FROM banned_devices;
+	DROP TABLE banned_devices;
+	ALTER TABLE banned_devices_new RENAME TO banned_devices;
+	CREATE INDEX idx_banned_devices_user ON banned_devices (banned_user_id);`,
 }
 
 // DefaultMaxConns sizes the pool. WAL lets readers run beside the one

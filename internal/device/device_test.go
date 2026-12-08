@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -558,5 +559,63 @@ func TestUnbanStopsASimilarDeviceMatch(t *testing.T) {
 	}
 	if err := r.Unban(ctx, twin); err != nil {
 		t.Fatalf("a second unban: %v", err)
+	}
+}
+
+// partsOf is a browser's three print parts, "screen.locale.hardware".
+func partsOf(screen, locale, hardware string) string {
+	return strings.Repeat(screen, 32) + "." + strings.Repeat(locale, 32) + "." + strings.Repeat(hardware, 32)
+}
+
+func TestParsePartsWantsThreeHashes(t *testing.T) {
+	if s := ParseParts(testHash, partsOf("aa", "bb", "cc")); len(s) != 3 || len(s[KindScreen]) == 0 || len(s[KindLocale]) == 0 || len(s[KindHardware]) == 0 {
+		t.Fatalf("good parts: %v", s)
+	}
+	same := strings.Repeat("aa", 32)
+	if s := ParseParts(testHash, same+"."+same+"."+same); string(s[KindScreen]) == string(s[KindLocale]) {
+		t.Error("the same value in two parts must hash apart, as each part is its own kind")
+	}
+	for _, bad := range []string{"", "aa", partsOf("aa", "bb", "cc") + "." + same, same + ".." + same, same + "." + same + ".<script>"} {
+		if s := ParseParts(testHash, bad); len(s) != 0 {
+			t.Errorf("ParseParts(%q) = %v, want nothing", bad, s)
+		}
+	}
+}
+
+// One part is shared by a whole city or phone model, so only two of the
+// three together list a pair for a moderator; and parts never ban
+// (finding F122).
+func TestTwoPrintPartsListASuspectOneDoesNot(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	r := NewRepository(db)
+	home := testHash("ip:home")
+	seen := func(name, id, print, parts string) uint64 {
+		u := dbtest.Guest(t, db, name, 0)
+		s := ParseSignals(testHash, id, print)
+		maps.Copy(s, ParseParts(testHash, parts))
+		if err := r.Seen(ctx, u, s); err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	troll := seen("troll", browserA, phone, partsOf("aa", "bb", "cc"))
+	seen("newscreen", browserB, laptop, partsOf("dd", "bb", "cc")) // a new monitor: two parts match
+	seen("sametown", browserB, laptop, partsOf("dd", "bb", "ee"))  // the same time zone only
+	banUntil(t, db, r, troll, "troll", time.Now().Add(24*time.Hour), 0)
+	if err := r.Ban(ctx, troll, "troll", home, moderatorBan(time.Now().Add(24*time.Hour))); err != nil { // on its network
+		t.Fatal(err)
+	}
+	got := strings.Join(suspectsBy(t, r), " ")
+	if !strings.Contains(got, "newscreen:troll:parts") {
+		t.Errorf("suspects %q, missing two matching parts", got)
+	}
+	if strings.Contains(got, "sametown") {
+		t.Errorf("suspects %q: one matching part listed", got)
+	}
+	s := ParseSignals(testHash, browserB, laptop)
+	maps.Copy(s, ParseParts(testHash, partsOf("aa", "bb", "cc")))
+	if _, found, err := r.Match(ctx, 0, s, home); err != nil || found {
+		t.Errorf("all three parts on the banned network matched (%v, %v); parts must never ban", found, err)
 	}
 }

@@ -253,6 +253,16 @@ export default [
     await toastSeen(p.page, 'troll is no longer banned.');
   }),
 
+  test('desk: two of the print\'s three parts read as a partly similar device', onFakeDesk(['DESK-55']), async (t) => {
+    const { p, d } = await staff(t, 'Uma', 'moderator');
+    d.evasion.push({ user_id: 48, name: 'cousin', last_seen: new Date().toISOString(), signal: 'parts',
+      banned_user_id: 30, banned_name: 'troll', banned_until: '9999-12-31T00:00:00Z' });
+    await deskTab(p.page, 'People online');
+    const cousin = p.page.locator(`${deskMain} .evasion li`, { hasText: 'cousin' });
+    await seen(cousin, ':scope', { text: 'cousin · Partly similar device to banned troll' });
+    assert(!(await cousin.locator('button').count()), 'a hint that is not a ban offered a ban');
+  }),
+
   test('desk: an automatic ban on a similar device is listed and can get the full ban', onFakeDesk(['DESK-48']), async (t) => {
     const { p, d } = await staff(t, 'Vic', 'moderator');
     const inMinutes = (n) => new Date(Date.now() + n * 60_000).toISOString();

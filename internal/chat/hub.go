@@ -149,7 +149,7 @@ type Deps struct {
 	// socket (internal/device) before it is accepted: it bans the account
 	// at once when the browser is a banned one, and reports so; otherwise
 	// it records the signals. Nil checks nothing.
-	CheckDevice func(ctx context.Context, u user.User, id, print string) (banned bool)
+	CheckDevice func(ctx context.Context, u user.User, id, print, parts string) (banned bool)
 	// Place finds where an address is (internal/geo), and PlaceRooms opens
 	// and closes the rooms for those places (places.go). Either nil means
 	// no place rooms: everyone is in the main room only.
