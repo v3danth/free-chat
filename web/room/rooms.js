@@ -61,10 +61,12 @@ export function enterRooms(f) {
   redrawRoomsSheet();
 }
 
-// A refused Leave or Join comes back as an error frame: too fast, or a
-// room this person can no longer pick. The page took the step before the
-// answer, so it puts the room back as the server has it (review note 71).
-const isRoomRefusal = (f) => f.type === 'error' && (f.code === 'RATE_LIMITED' || f.code === 'NOT_FOUND');
+// A refused Leave or Join comes back as an error frame that names the
+// command and the room: too fast, or a room this person can no longer
+// pick. The page took the step before the answer, so it puts the room back
+// as the server has it (review note 71). Only that frame counts: a refused
+// message in the meantime is another step's (F128).
+const isRoomRefusal = (command, id) => (f) => f.type === 'error' && f.command === command && f.room_id === id;
 
 // LEAVE_ANSWER_MS is how long a Leave waits for a refusal: the server
 // sends nothing for one it takes, and a later refusal is another step's.
@@ -72,7 +74,8 @@ const LEAVE_ANSWER_MS = 3000;
 
 function join(id) {
   joined.add(id);
-  const isAnswer = (f) => (f.type === 'history' && f.room_id === id) || isRoomRefusal(f);
+  const isRefusal = isRoomRefusal('join', id);
+  const isAnswer = (f) => (f.type === 'history' && f.room_id === id) || isRefusal(f);
   sendForReply({ type: 'join', room_id: id }, isAnswer, (f) => {
     if (f?.type !== 'error') return false;
     joined.delete(id);
@@ -200,7 +203,7 @@ export function roomHead() {
 // back to the main room.
 function leaveRoom(id) {
   if (id === MAIN_ROOM || !joined.has(id)) return;
-  const sent = sendForReply({ type: 'leave', room_id: id }, isRoomRefusal, (f) => {
+  const sent = sendForReply({ type: 'leave', room_id: id }, isRoomRefusal('leave', id), (f) => {
     if (!f) return false;
     joined.add(id);
     redrawRoomsSheet();

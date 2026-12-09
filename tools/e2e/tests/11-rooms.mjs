@@ -370,17 +370,25 @@ export default [
       const send = ws.send.bind(ws);
       ws.send = (data) => { if (!/"type":"(leave|join)"/.test(data)) send(data); };
     });
+    const roomId = Number(await row().getAttribute('data-room'));
+    const slowDown = { type: 'error', code: 'RATE_LIMITED', error: 'slow down, you are sending too fast' };
     await row().locator('button.btn', { hasText: 'Leave' }).click();
     await seen(row(), 'button.btn', { text: 'Join' });
-    await deliverFrame(p.page, { type: 'error', code: 'RATE_LIMITED', error: 'slow down, you are sending too fast' });
+    await deliverFrame(p.page, { ...slowDown, command: 'leave', room_id: roomId });
     await seen(row(), 'button.btn', { text: 'Leave' });
-    t.step('a Join the server refuses: the room goes back to More rooms');
+    t.step('a refusal of something else while a Leave waits leaves the Leave as it is (F128)');
     await row().locator('button.btn', { hasText: 'Leave' }).click();
-    await new Promise((r) => setTimeout(r, 3500)); // the Leave's wait for a refusal ends: it was taken
     await seen(row(), 'button.btn', { text: 'Join' });
+    await deliverFrame(p.page, slowDown); // a refused message: no command, no room
+    await deliverFrame(p.page, { ...slowDown, command: 'leave', room_id: roomId + 1000 });
+    await never(async () => (await row().locator('button.btn', { hasText: 'Leave' }).count()) > 0, 'another refusal undid the Leave', 1500);
+    await new Promise((r) => setTimeout(r, 2000)); // the Leave's wait for a refusal ends: it was taken
+    t.step('a Join the server refuses: the room goes back to More rooms; another refusal does not');
     await row().locator('button.btn', { hasText: 'Join' }).click();
     await seen(row(), 'button.btn', { text: 'Leave' });
-    await deliverFrame(p.page, { type: 'error', code: 'NOT_FOUND', error: 'that room does not exist' });
+    await deliverFrame(p.page, { type: 'error', code: 'NOT_FOUND', error: 'they are not available' });
+    await never(async () => (await row().locator('button.btn', { hasText: 'Join' }).count()) > 0, 'another refusal undid the Join', 1000);
+    await deliverFrame(p.page, { type: 'error', code: 'NOT_FOUND', error: 'that room does not exist', command: 'join', room_id: roomId });
     await seen(row(), 'button.btn', { text: 'Join' });
   }),
 

@@ -253,7 +253,7 @@ func (c *Client) handle(h *Hub, raw []byte) {
 		err = h.dispatch(c, cmd)
 	}
 	if err != nil {
-		c.deliver(errorFrame(err))
+		c.deliver(errorFrame(err, cmd))
 	}
 }
 

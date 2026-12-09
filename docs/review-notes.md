@@ -1035,6 +1035,11 @@ Items keep their numbers from the lists below.
     **Fixed (2026-12-09), finding F127.** Leave and Join go with
     `sendForReply`; a refusal (too fast, or a room no longer theirs) puts
     the room back as the server has it.
+    **Follow-up (2026-12-09), finding F128.** The review of that fix found
+    the page took any refusal with those codes as the answer, such as a
+    refused message, and undid a Leave or Join the server had made. A
+    refused join or leave now names its `command` and `room_id`, and the
+    page waits for that frame only.
 
 72. **Socket refusals show the server's words as they come.**
     `web/session/frames.js` shows an `error` frame with `toast(f.error,
@@ -1071,6 +1076,8 @@ Items keep their numbers from the lists below.
     not carry their name, and the viewer says "Marked with your name"
     only on a still photo someone else sent. Fix: add the GIF state to the
     board when it is next redrawn.
+    **Fixed (2026-12-09).** The board has the send sheet for a moving GIF
+    and a moving GIF open in the viewer.
 
 ## Checked and fine
 

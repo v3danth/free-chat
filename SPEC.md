@@ -710,7 +710,7 @@ sends that `join` first.
 | `viewed` | someone opened your view-once image (the viewer's own tabs get it too) | `id` (the message), `by` |
 | `removed` | a moderator removed a message | `message_id` |
 | `notice` | you were muted, kicked or banned, staff acted on a report you sent, or your `@any` went out without its highlight | `code` (`muted`, `kicked`, `banned`, `report_actioned`, `any_plain`), `text, until?` |
-| `error` | a command failed | `error`, `code`: INVALID, FORBIDDEN, NOT_FOUND, RATE_LIMITED, CONFLICT, UNSUPPORTED, RECONSIDER, ... |
+| `error` | a command failed | `error`, `code`: INVALID, FORBIDDEN, NOT_FOUND, RATE_LIMITED, CONFLICT, UNSUPPORTED, RECONSIDER, ...; a refused `join` or `leave` also has `command` and `room_id`, so the page puts that room back and takes no other refusal for it (F128) |
 
 ### Client → server
 

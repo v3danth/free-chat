@@ -423,6 +423,11 @@ type errorEvent struct {
 	Type  string `json:"type"`
 	Error string `json:"error"`
 	Code  string `json:"code,omitempty"`
+	// Command and RoomID name a refused join or leave, so the page puts
+	// that room back and never mistakes another refusal for it (review
+	// note 71, F128).
+	Command string `json:"command,omitempty"`
+	RoomID  uint64 `json:"room_id,omitempty"`
 }
 
 var codeByKind = map[apperr.Kind]string{
@@ -571,12 +576,20 @@ func noticeFrame(code, text string, until time.Time) []byte {
 }
 
 // errorFrame exposes client-safe errors verbatim and hides everything else.
-func errorFrame(err error) []byte {
+// cmd is the refused command, or nil when it could not be read.
+func errorFrame(err error, cmd command) []byte {
 	if errors.Is(err, errReconsider) {
 		return encode(errorEvent{Type: "error", Error: errReconsider.Msg, Code: "RECONSIDER"})
 	}
 	if e, ok := apperr.As(err); ok {
-		return encode(errorEvent{Type: "error", Error: e.Msg, Code: codeByKind[e.Kind]})
+		ev := errorEvent{Type: "error", Error: e.Msg, Code: codeByKind[e.Kind]}
+		switch cmd := cmd.(type) {
+		case joinCmd:
+			ev.Command, ev.RoomID = "join", cmd.room
+		case leaveCmd:
+			ev.Command, ev.RoomID = "leave", cmd.room
+		}
+		return encode(ev)
 	}
 	slog.Error("websocket internal error", "err", err)
 	return encode(errorEvent{Type: "error", Error: "internal server error", Code: "INTERNAL"})

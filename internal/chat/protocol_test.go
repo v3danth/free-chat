@@ -101,3 +101,23 @@ func TestRoomLineFrame(t *testing.T) {
 		t.Errorf("short line is %d bytes, the object %d; want at least 30%% less", short, long)
 	}
 }
+
+// A refused join or leave names its command and room, so the page puts
+// that room back and takes no other refusal for it; any other refusal
+// names neither (review note 71, F128).
+func TestErrorFrameNamesARefusedRoomStep(t *testing.T) {
+	cases := []struct {
+		cmd  command
+		want string
+	}{
+		{joinCmd{room: 7}, `{"type":"error","error":"slow down, you are sending too fast","code":"RATE_LIMITED","command":"join","room_id":7}`},
+		{leaveCmd{room: 9}, `{"type":"error","error":"slow down, you are sending too fast","code":"RATE_LIMITED","command":"leave","room_id":9}`},
+		{roomSendCmd{room: 7}, `{"type":"error","error":"slow down, you are sending too fast","code":"RATE_LIMITED"}`},
+		{nil, `{"type":"error","error":"slow down, you are sending too fast","code":"RATE_LIMITED"}`},
+	}
+	for _, tc := range cases {
+		if got := string(errorFrame(errRateLimited, tc.cmd)); got != tc.want {
+			t.Errorf("errorFrame for %T = %s, want %s", tc.cmd, got, tc.want)
+		}
+	}
+}
