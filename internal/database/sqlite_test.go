@@ -21,7 +21,7 @@ func TestSchemaAndSettings(t *testing.T) {
 	ctx := context.Background()
 	for pragma, want := range map[string]string{
 		"journal_mode": "wal", "synchronous": "1", "foreign_keys": "1", "temp_store": "2",
-		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "19", "cache_size": "-65536",
+		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "20", "cache_size": "-65536",
 	} {
 		var got string
 		if err := db.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
@@ -67,8 +67,10 @@ var undoNetworkWindow = slices.Concat(undoWatchedNetworks, []string{
 	`DROP TABLE banned_emails`,
 })
 
-// undoWatchedNetworks takes a new database back to before upgrade 18.
+// undoWatchedNetworks takes a new database back to before upgrade 18,
+// and so before 19 too.
 var undoWatchedNetworks = []string{
+	`ALTER TABLE banned_devices DROP COLUMN source_user_id`,
 	`ALTER TABLE users DROP COLUMN net_hash`,
 	`DROP TABLE watched_networks`,
 }
@@ -118,7 +120,7 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	}
 	defer db.Close()
 	var version, users, durations int
-	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 19 {
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 20 {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil || users != 1 {

@@ -591,6 +591,17 @@ frames) and the chance of each rank.
 
 ---
 
+### A moderator's decision reaches same-browser copies
+
+An automatic ban on the same browser copies the ban it matched, and
+remembers whose ban that was (`banned_devices.source_user_id`). A
+moderator's later ban of that account, shorter or longer, gives the
+copies the same end, and an Unban drops them, so the browser is not
+banned again through a copy (review note 78, finding F125). A browser on
+the list stays banned while its ban runs even for an account a moderator
+unbanned: a shared browser is taken to be one person (note 76, the
+owner's decision).
+
 ### Slowing down after a ban
 
 A new account keeps a keyed hash of the network it was made on (the

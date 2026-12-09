@@ -180,17 +180,27 @@ func (r *Repository) Ban(ctx context.Context, user uint64, name string, ipHash [
 	}
 	defer func() { _ = tx.Rollback() }() // a no-op once committed
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE banned_devices SET banned_name = ?, ip_hash = ?, matched_user_id = NULLIF(?, 0), expires_at = ?, network_until = ?
+		UPDATE banned_devices SET banned_name = ?, ip_hash = ?, matched_user_id = NULLIF(?, 0), expires_at = ?, network_until = ?,
+		       source_user_id = NULLIF(?, 0)
 		WHERE banned_user_id = ?`,
-		name, ipHash, t.Matched, until, network, user); err != nil {
+		name, ipHash, t.Matched, until, network, t.Source, user); err != nil {
 		return fmt.Errorf("ban listed devices of %d: %w", user, err)
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, ip_hash, matched_user_id, expires_at, network_until)
-		SELECT kind, hash, user_id, ?, ?, NULLIF(?, 0), ?, ? FROM devices WHERE user_id = ?
+		INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, ip_hash, matched_user_id, expires_at, network_until, source_user_id)
+		SELECT kind, hash, user_id, ?, ?, NULLIF(?, 0), ?, ?, NULLIF(?, 0) FROM devices WHERE user_id = ?
 		ON CONFLICT (kind, hash, banned_user_id) DO NOTHING`,
-		name, ipHash, t.Matched, until, network, user); err != nil {
+		name, ipHash, t.Matched, until, network, t.Source, user); err != nil {
 		return fmt.Errorf("ban devices of %d: %w", user, err)
+	}
+	// A moderator's ban decides for the copies an automatic ban on the
+	// same browser made of this one: they end when it does (review note
+	// 78). An automatic ban leaves them as they are.
+	if t.Moderator {
+		if _, err := tx.ExecContext(ctx, `UPDATE banned_devices SET expires_at = ?, network_until = ? WHERE source_user_id = ?`,
+			until, network, user); err != nil {
+			return fmt.Errorf("ban copies of %d: %w", user, err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("ban devices of %d: %w", user, err)
@@ -208,6 +218,13 @@ type Terms struct {
 	// NetworkUntil is when a similar device on the account's network
 	// stops counting as the banned person (Match); nil, never.
 	NetworkUntil *time.Time
+	// Source is the account whose ban an automatic ban on the same
+	// browser copied, or 0. Its moderator's later ban or Unban reaches
+	// the copy (review note 78).
+	Source uint64
+	// Moderator says a moderator decided this ban, so it also decides the
+	// copies made of it.
+	Moderator bool
 }
 
 // ModeratorTerms are the terms of a moderator's ban that ends at until,
@@ -216,7 +233,7 @@ type Terms struct {
 // later ban starts it again.
 func ModeratorTerms(until, now time.Time) Terms {
 	network := earliest(now.Add(NetworkMatchFor), until)
-	return Terms{Until: until, NetworkUntil: &network}
+	return Terms{Until: until, NetworkUntil: &network, Moderator: true}
 }
 
 // AutoTerms are the terms of an automatic ban on m that ends at until.
@@ -236,7 +253,7 @@ func AutoTerms(m Match, until time.Time) Terms {
 	if m.Kind != KindID {
 		return Terms{Until: until, Matched: m.BannedID}
 	}
-	t := Terms{Until: until}
+	t := Terms{Until: until, Source: m.Source}
 	if m.NetworkUntil != nil {
 		network := earliest(*m.NetworkUntil, until)
 		t.NetworkUntil = &network
@@ -264,6 +281,9 @@ type Match struct {
 	// NetworkUntil is the matched ban's network time (Terms), which an
 	// automatic ban on the same browser keeps (AutoTerms).
 	NetworkUntil *time.Time
+	// Source is the account the matched ban began with: the banned
+	// account, or the one its own copy came from.
+	Source uint64
 }
 
 // Match finds the running ban that user, connecting with s from ipHash
@@ -282,14 +302,14 @@ func (r *Repository) Match(ctx context.Context, user uint64, s Signals, ipHash [
 		network sql.NullTime
 	)
 	err := r.stmts.QueryRowContext(ctx, `
-		SELECT banned_user_id, banned_name, expires_at, kind, network_until FROM banned_devices
+		SELECT banned_user_id, banned_name, expires_at, kind, network_until, COALESCE(source_user_id, banned_user_id) FROM banned_devices
 		WHERE expires_at > ?1 AND (
 			(kind = 'id' AND hash = ?2) OR
 			(kind = 'print' AND hash = ?3 AND ip_hash IS NOT NULL AND ip_hash = ?4 AND network_until > ?1
 			 AND NOT EXISTS (SELECT 1 FROM devices_cleared WHERE user_id = ?5)))
 		ORDER BY kind = 'id' DESC, expires_at DESC
 		LIMIT 1`,
-		database.Time(time.Now()), s[KindID], s[KindPrint], ipHash, user).Scan(&m.BannedID, &m.BannedName, &m.Until, &kind, &network)
+		database.Time(time.Now()), s[KindID], s[KindPrint], ipHash, user).Scan(&m.BannedID, &m.BannedName, &m.Until, &kind, &network, &m.Source)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Match{}, false, nil
 	}
@@ -311,7 +331,9 @@ func (r *Repository) Unban(ctx context.Context, user uint64) error {
 		return fmt.Errorf("unban devices of %d: %w", user, err)
 	}
 	defer func() { _ = tx.Rollback() }() // a no-op once committed
-	if _, err := tx.ExecContext(ctx, `DELETE FROM banned_devices WHERE banned_user_id = ?`, user); err != nil {
+	// The copies an automatic ban on the same browser made of this ban go
+	// too: the moderator's Unban decides for them (review note 78).
+	if _, err := tx.ExecContext(ctx, `DELETE FROM banned_devices WHERE banned_user_id = ? OR source_user_id = ?`, user, user); err != nil {
 		return fmt.Errorf("unban devices of %d: %w", user, err)
 	}
 	// An account already erased has nothing left to clear.

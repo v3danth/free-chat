@@ -619,3 +619,44 @@ func TestTwoPrintPartsListASuspectOneDoesNot(t *testing.T) {
 		t.Errorf("all three parts on the banned network matched (%v, %v); parts must never ban", found, err)
 	}
 }
+
+// A same-browser copy of a ban follows a moderator's later decision about
+// the ban it copied: a shorter ban ends it too, and an Unban drops it, so
+// the browser is not banned again through the copy (review note 78).
+func TestASameBrowserCopyFollowsTheModerator(t *testing.T) {
+	ctx := context.Background()
+	for _, decide := range []string{"shorter ban", "unban"} {
+		t.Run(decide, func(t *testing.T) {
+			db := dbtest.Open(t)
+			r := NewRepository(db)
+			troll := dbtest.Guest(t, db, "troll", time.Hour)
+			alt := dbtest.Guest(t, db, "alt", 0)
+			for _, u := range []uint64{troll, alt} {
+				if err := r.Seen(ctx, u, ParseSignals(testHash, browserA, phone)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := r.Ban(ctx, troll, "troll", nil, moderatorBan(time.Now().Add(30*24*time.Hour))); err != nil {
+				t.Fatal(err)
+			}
+			m, found, err := r.Match(ctx, alt, ParseSignals(testHash, browserA, ""), nil)
+			if err != nil || !found {
+				t.Fatalf("the alt on the same browser did not match: %v", err)
+			}
+			if err := r.Ban(ctx, alt, "alt", nil, AutoTerms(m, m.Until)); err != nil {
+				t.Fatal(err)
+			}
+			if decide == "unban" {
+				err = r.Unban(ctx, troll)
+			} else {
+				err = r.Ban(ctx, troll, "troll", nil, moderatorBan(time.Now().Add(-time.Second)))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m, found, _ := r.Match(ctx, 0, ParseSignals(testHash, browserA, ""), nil); found {
+				t.Errorf("after the moderator's %s the browser still matches %s's ban until %v", decide, m.BannedName, m.Until)
+			}
+		})
+	}
+}

@@ -278,6 +278,11 @@ CREATE TABLE banned_devices (
     -- most 7 days into the ban, as networks are shared. NULL: never (an
     -- automatic ban on a similar device; internal/device networkMatchEnd).
     network_until  DATETIME NULL,
+    -- Set by an automatic ban on the same browser: the account whose ban
+    -- it copied (or that one's own source). A moderator's later ban or
+    -- Unban of that account carries to the copy (internal/device, review
+    -- note 78).
+    source_user_id INTEGER NULL,
     PRIMARY KEY (kind, hash, banned_user_id)
 );
 CREATE INDEX idx_banned_devices_user ON banned_devices (banned_user_id);

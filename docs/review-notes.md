@@ -500,6 +500,10 @@ Items keep their numbers from the lists below.
     computer. Fix, if the owner wants it: let `devices_cleared` skip the
     same-browser match too for that account, or let Unban ask whether to
     trust this browser.
+    **Owner's decision (2026-12-09): no change.** A family computer is
+    taken to be one person, so a browser on the banned list stays banned
+    while the ban it came from runs, even for an account a moderator
+    unbanned.
 
 77. **A similar device is matched against the network the account
     signed up from, not the one it connects from** (`AutoBan` in
@@ -530,6 +534,10 @@ Items keep their numbers from the lists below.
     `source_user_id` on `banned_devices`, not `matched_user_id`, so the
     evasion list stays as it is), and let a moderator's ban or Unban of
     that account carry its new end to the copies, or drop them.
+    **Fixed (2026-12-09, owner's decision: the moderator decides),
+    finding F125.** A same-browser copy now keeps `source_user_id`, and
+    a moderator's later ban of that account gives the copies its new end;
+    an Unban drops them.
 
 
 80. **Notes still have smaller tap problems, found while fixing F118**
