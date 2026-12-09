@@ -94,6 +94,9 @@ function openSendSheet(file, title, deliver) {
     type: 'checkbox', role: 'switch', class: 'switch', checked: prefs.blur && !gif, disabled: true,
     onchange: () => { savePrefs(); if (blurBox.checked) blur(false); else show(upload, ''); },
   });
+  // The upload decides, as for moving: a GIF that arrives still can be
+  // blurred, so only a moving one says it cannot (review note 74).
+  const blurHelp = h('small', {}, gif ? t('gifNoBlur') : '');
   const onceHelp = h('p', { class: 'fine' });
   const sayOnce = () => { onceHelp.textContent = onceHelpText(onceBox.checked, moving); };
   const onceBox = h('input', {
@@ -150,7 +153,7 @@ function openSendSheet(file, title, deliver) {
     canvas,
     h('div', { class: 'send-status-row' }, status, wholeBtn, pen.button),
     pen.bar,
-    labelledSwitch(t('blurFaces'), gif ? 'GIFs can\'t be blurred' : '', blurBox),
+    labelledSwitch(t('blurFaces'), blurHelp, blurBox),
     labelledSwitch(t('openOnce'), '', onceBox),
     onceHelp,
     err,
@@ -167,6 +170,7 @@ function openSendSheet(file, title, deliver) {
     moving = Boolean(m.animated);
     sayOnce();
     blurBox.disabled = moving;
+    blurHelp.textContent = moving ? t('gifNoBlur') : '';
     pen.button.hidden = moving;
     if (blurBox.checked && !moving) blur(false);
     else show(m, '');

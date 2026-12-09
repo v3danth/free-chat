@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 20e687c (plus uncommitted changes). If the code changed since, run the
+Generated at commit b1169ba (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -143,7 +143,7 @@ The output is sorted, so the same code gives the same files.
 | [web/room/letters](web/room-letters.md) | 7 | Drift: letters between members. |
 | [web/room/people](web/room-people.md) | 34 | Drift: Tonight, the home tab: who can knock on you, then the people in your city as big mask cards with one button each, and the country below when the city is quiet (room/tonight.js has the rules). |
 | [web/room/reconsider](web/room-reconsider.md) | 2 | Drift: the second look before a message with flagged words goes out. |
-| [web/room/rooms](web/room-rooms.md) | 24 | Drift: the public rooms. |
+| [web/room/rooms](web/room-rooms.md) | 25 | Drift: the public rooms. |
 | [web/room/sendguard](web/room-sendguard.md) | 4 | Drift: checks a line before it is sent, so a person hears "no" at once and keeps their words, instead of waiting for the server to refuse. |
 | [web/room/shell](web/room-shell.md) | 2 | Drift: the signed-in screen's frame: the top bar, the three tabs (Tonight, Lounge, Chats), the Lounge feed and its composer, and the pane for Tonight or Chats. |
 | [web/room/swipe](web/room-swipe.md) | 3 | Drift: swipe right to leave a chat on a phone, as in WhatsApp. |

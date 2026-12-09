@@ -8,7 +8,7 @@
 
 import { $, focusedKey, h, icon, refocus, toast } from '../core/dom.js';
 import { sheet } from '../ui/controls.js';
-import { send } from '../core/socket.js';
+import { sendForReply } from '../core/socket.js';
 import { FEED_KEEP, MAIN_ROOM, screen, state } from '../core/state.js';
 import { t } from '../core/words.js';
 import { redrawFeed, showLine } from './feed.js';
@@ -61,9 +61,24 @@ export function enterRooms(f) {
   redrawRoomsSheet();
 }
 
+// A refused Leave or Join comes back as an error frame: too fast, or a
+// room this person can no longer pick. The page took the step before the
+// answer, so it puts the room back as the server has it (review note 71).
+const isRoomRefusal = (f) => f.type === 'error' && (f.code === 'RATE_LIMITED' || f.code === 'NOT_FOUND');
+
+// LEAVE_ANSWER_MS is how long a Leave waits for a refusal: the server
+// sends nothing for one it takes, and a later refusal is another step's.
+const LEAVE_ANSWER_MS = 3000;
+
 function join(id) {
   joined.add(id);
-  send({ type: 'join', room_id: id });
+  const isAnswer = (f) => (f.type === 'history' && f.room_id === id) || isRoomRefusal(f);
+  sendForReply({ type: 'join', room_id: id }, isAnswer, (f) => {
+    if (f?.type !== 'error') return false;
+    joined.delete(id);
+    redrawRoomsSheet();
+    return false; // the refusal still shows as a note
+  });
 }
 
 // showRoom puts room id on screen. It never leaves a room: the others keep
@@ -115,8 +130,20 @@ export function keepLine(ev) {
 }
 
 // forgetLine drops a removed message from the rooms not on screen.
+// A removed line that was one of the counted ones (the newest unseen of
+// its room) lowers the count, so "1 new" never names a line that is gone
+// (review note 70).
 export function forgetLine(id) {
-  for (const [room, lines] of feeds) feeds.set(room, lines.filter((m) => m.id !== id));
+  for (const [room, lines] of feeds) {
+    const at = lines.findIndex((m) => m.id === id);
+    if (at < 0) continue;
+    feeds.set(room, lines.filter((m) => m.id !== id));
+    const counted = unseen.get(room) || 0;
+    if (at < lines.length - counted) continue;
+    if (counted > 1) unseen.set(room, counted - 1);
+    else unseen.delete(room);
+    if (roomsSheet) showUnseen(roomsSheet.list, room);
+  }
 }
 
 // forgetRoomsGone forgets the joined rooms this person can no longer
@@ -173,7 +200,13 @@ export function roomHead() {
 // back to the main room.
 function leaveRoom(id) {
   if (id === MAIN_ROOM || !joined.has(id)) return;
-  if (!send({ type: 'leave', room_id: id })) return;
+  const sent = sendForReply({ type: 'leave', room_id: id }, isRoomRefusal, (f) => {
+    if (!f) return false;
+    joined.add(id);
+    redrawRoomsSheet();
+    return false;
+  }, LEAVE_ANSWER_MS);
+  if (!sent) return;
   joined.delete(id);
   feeds.delete(id);
   unseen.delete(id);
@@ -251,10 +284,11 @@ const unseenNote = (n) => h('small', { class: 'room-new' }, t('roomNew', { n }))
 function showUnseen(list, id) {
   const open = list.querySelector(`[data-room="${CSS.escape(String(id))}"] .room-open`);
   if (!open) return;
-  const note = unseenNote(unseen.get(id));
   const old = open.querySelector('.room-new');
-  if (old) old.replaceWith(note);
-  else open.append(note);
+  const n = unseen.get(id);
+  if (!n) old?.remove();
+  else if (old) old.replaceWith(unseenNote(n));
+  else open.append(unseenNote(n));
 }
 
 // redrawRoomsSheet draws the open Rooms sheet again after its rooms

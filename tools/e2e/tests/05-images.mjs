@@ -102,7 +102,13 @@ export default [
     t.step('the Lounge refuses a photo sent anyway');
     const up = await uploadAs(t.base, a, photoFile(47));
     await sendRaw(a.page, { type: 'chat', room_id: 1, media_id: up.id });
-    await toastSeen(a.page, 'rooms are text only; send photos in a private chat');
+    // The server's words as a sentence (review note 72).
+    await exactToastSeen(a.page, 'Rooms are text only; send photos in a private chat.');
+    t.step('a photo that cannot be fetched at all says so in plain words (review note 73)');
+    b.expectHttpError('/media/t/');
+    await b.page.route('**/media/t/**/full', (route) => route.abort('internetdisconnected'));
+    await b.page.locator(theirs).last().click();
+    await exactToastSeen(b.page, 'Could not reach Drift. Check your internet connection and try again.');
   }),
 
   test('images: the same photo over and over mutes the sender', ['PHOTO-18'], async (t) => {
@@ -208,9 +214,16 @@ export default [
     'UPLOAD-8', 'UPLOAD-10', 'UPLOAD-13', 'UPLOAD-14', 'ONCE-3',
   ], async (t) => {
     const { a, b } = await closeChat(t, 'Pim', 'Pom');
+    t.step('a GIF of one frame arrives as a still photo: it can be blurred, so the help does not say otherwise (review note 74)');
+    await pickSharePhoto(a.page, animatedGif(1));
+    assert(await onceHelpOf(a.page) === STILL_ONCE_HELP, 'a one-frame GIF was taken as moving');
+    await unseen(a.page, `${sheet} .switch-row small`, { text: 'can\'t be blurred', timeout: 1000 });
+    assert(!(await a.page.locator(`${sheet} .switch-row`, { hasText: 'Blur faces' }).locator('input').isDisabled()), 'a still GIF\'s blur switch is off limits');
+    await a.page.keyboard.press('Escape');
+    await unseen(a.page, sheet);
     t.step('a moving GIF: the server puts no name on it, so the sheet does not promise one');
     await pickSharePhoto(a.page, animatedGif());
-    await seen(a.page, sheet, { text: 'GIFs can\'t be blurred' });
+    await seen(a.page, `${sheet} .switch-row small`, { text: 'Moving GIFs can\'t be blurred' });
     const onceHelp = await onceHelpOf(a.page);
     assert(onceHelp === GIF_ONCE_HELP, `a moving GIF's Open once line says "${onceHelp}"`);
     assert(await a.page.locator(`${sheet} .switch-row`, { hasText: 'Blur faces' }).locator('input').isDisabled(), 'GIF blur switch is enabled');

@@ -10,7 +10,7 @@
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import { deliverFakeFrame, deskMain, installFakeDesk, onFakeDesk } from '../lib/fake-desk.mjs';
 import {
-  RUN, chimeCount, dropSocket, helloCount, listenForChimes, said, sayInRoom, sendRaw, showSide, waitLive,
+  RUN, chimeCount, deliverFrame, dropSocket, helloCount, listenForChimes, said, sayInRoom, sendRaw, showSide, waitLive,
 } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
@@ -341,6 +341,47 @@ export default [
     await waitLive(p.page, again);
     await p.page.click('#room-head .room-switch');
     await seen(sheetRow('night owl'), 'button.btn', { text: 'Leave' });
+  }),
+
+  test('rooms: a removed line leaves the count; a refused Leave or Join is put back (review notes 70, 71)', ['ROOM-25', 'ROOM-26'], async (t) => {
+    const tag = `larks ${RUN}`;
+    const p = await t.person({ label: 'Vio', card: { tags: [tag] } });
+    const other = await t.person({ label: 'Wim', card: { tags: [tag] } });
+    for (const who of [p, other]) {
+      await until(() => who.page.evaluate(() => (window.__e2e.frames.history || 0) >= 2), 'both room histories');
+    }
+    const row = () => p.page.locator('dialog[open] .room-row', { hasText: tag }).first();
+    t.step('a line in the tag room counts as 1 new; its removal takes the count away');
+    await other.page.click('#room-head .room-switch');
+    await other.page.locator('dialog[open] .room-open', { hasText: tag }).click();
+    await seen(other.page, '#room-head', { text: tag });
+    const words = said('a lark line');
+    await sayInRoom(other.page, words);
+    const id = Number(await (await seen(other.page, '#feed .line', { text: words })).getAttribute('data-id'));
+    await p.page.click('#room-head .room-switch');
+    await seen(row(), '.room-new', { text: '1 new' });
+    await deliverFrame(p.page, { type: 'removed', message_id: id });
+    await unseen(row(), '.room-new', { timeout: 1000 });
+    t.step('a Leave the server refuses: the room stays joined');
+    // The frames never reach the server, so it keeps its own view; the
+    // refusal is the one it would send.
+    await p.page.evaluate(() => {
+      const ws = window.__e2e.sockets.at(-1);
+      const send = ws.send.bind(ws);
+      ws.send = (data) => { if (!/"type":"(leave|join)"/.test(data)) send(data); };
+    });
+    await row().locator('button.btn', { hasText: 'Leave' }).click();
+    await seen(row(), 'button.btn', { text: 'Join' });
+    await deliverFrame(p.page, { type: 'error', code: 'RATE_LIMITED', error: 'slow down, you are sending too fast' });
+    await seen(row(), 'button.btn', { text: 'Leave' });
+    t.step('a Join the server refuses: the room goes back to More rooms');
+    await row().locator('button.btn', { hasText: 'Leave' }).click();
+    await new Promise((r) => setTimeout(r, 3500)); // the Leave's wait for a refusal ends: it was taken
+    await seen(row(), 'button.btn', { text: 'Join' });
+    await row().locator('button.btn', { hasText: 'Join' }).click();
+    await seen(row(), 'button.btn', { text: 'Leave' });
+    await deliverFrame(p.page, { type: 'error', code: 'NOT_FOUND', error: 'that room does not exist' });
+    await seen(row(), 'button.btn', { text: 'Join' });
   }),
 
   test('rooms: @ offers and marks only the people in the room on screen', [

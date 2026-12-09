@@ -154,7 +154,7 @@ const WORDS = {
   holdToView: 'Press and hold to view', holdTag: 'Hold to view', curtain: 'Hidden while you are away',
   captured: '{name} may have taken a screenshot of your photo',
   sendPhotoBtn: 'Send photo', sendTo: 'Send to {name}', cancel: 'Cancel',
-  blurFaces: 'Blur faces',
+  blurFaces: 'Blur faces', gifNoBlur: 'Moving GIFs can\'t be blurred',
   onceHelp: 'View once: they can open it one time, for 10 seconds.',
   keepHelp: 'They can look again: it stays blurred in the chat and shows while held.',
   copiesNamed: 'Screenshots can\'t be blocked on the web, so every copy carries their name.',

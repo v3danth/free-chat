@@ -6,6 +6,7 @@
 // web can. Every copy the server sends carries the viewer's name for that
 // reason, and the UI never claims screenshots are blocked.
 
+import { NO_NETWORK } from '../core/api.js';
 import { nextState } from '../core/machine.js';
 
 // ONCE is the view-once bubble (docs/chat-states.md). "spent" is final: a
@@ -36,7 +37,12 @@ class ImageError extends Error {
 // is never stored by the browser: the server forbids it, and cache: no-store
 // keeps the fetch itself from writing to the HTTP cache.
 export async function fetchImage(url, token) {
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit' });
+  let res;
+  try {
+    res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit' });
+  } catch {
+    throw new ImageError(NO_NETWORK, 0); // no answer came back (review note 73)
+  }
   if (!res.ok) {
     let msg = `Could not open the photo (${res.status})`;
     try { msg = (await res.json()).error || msg; } catch { /* not JSON */ }

@@ -1019,6 +1019,8 @@ Items keep their numbers from the lists below.
     for it). Fix: when a removed line is one of the counted ones (the
     newest `unseen` lines of that room), lower the count and redraw that
     row's note with `showUnseen`.
+    **Fixed (2026-12-09), finding F127.** `forgetLine` lowers the count
+    when the removed line was a counted one, and the row's note goes at 0.
 
 71. **The page does not undo a Leave or Join the server refuses.**
     `leaveRoom` and `join` in `web/room/rooms.js` change `joined` before
@@ -1030,6 +1032,9 @@ Items keep their numbers from the lists below.
     can still do it. Fix: send them with `sendForReply`
     (`web/core/socket.js`) and put the room back when the answer is a
     refusal.
+    **Fixed (2026-12-09), finding F127.** Leave and Join go with
+    `sendForReply`; a refusal (too fast, or a room no longer theirs) puts
+    the room back as the server has it.
 
 72. **Socket refusals show the server's words as they come.**
     `web/session/frames.js` shows an `error` frame with `toast(f.error,
@@ -1039,12 +1044,16 @@ Items keep their numbers from the lists below.
     desk with `toastError`. Fix: pass the words through `asSentence`, and
     check one refusal's exact words in a browser test (Playwright's
     `hasText` ignores case; use `exactToastSeen`).
+    **Fixed (2026-12-09), finding F127.** The words go through
+    `asSentence`; a browser test checks one refusal exactly.
 
 73. **A photo that cannot be fetched says "Failed to fetch."**
     `fetchImage` in `web/media/private-image.js` does not catch a network
     failure, so the browser's own words reach the toast. `web/core/api.js`
     says "Could not reach Drift. Check your internet connection and try
     again." for the same case. Fix: catch it the same way.
+    **Fixed (2026-12-09), finding F127.** `fetchImage` says the same words
+    (`NO_NETWORK`, now shared from `web/core/api.js`).
 
 74. **The Blur faces help for GIFs is not in words.js.** `media.js` has
     "GIFs can't be blurred" written in the code and picks it by file type.
@@ -1052,6 +1061,9 @@ Items keep their numbers from the lists below.
     help still says it cannot. Fix: move the words to `web/core/words.js`
     and pick them by the upload's `animated`, as F86 does for the Open
     once line.
+    **Fixed (2026-12-09), finding F127.** The words are `gifNoBlur` in
+    words.js, and the upload's `animated` picks them: a GIF that arrives
+    still says nothing and can be blurred.
 
 75. **The design boards have no moving-GIF case.** The send-sheet board
     (docs/design/tonight, panels-photos) shows only a still photo, with

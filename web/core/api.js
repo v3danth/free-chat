@@ -3,6 +3,11 @@
 
 import { state } from './state.js';
 
+// NO_NETWORK is what a request that got no answer says, here and for
+// photos (media/private-image.js): fetch's own "Failed to fetch" means
+// nothing to people.
+export const NO_NETWORK = 'Could not reach Drift. Check your internet connection and try again.';
+
 export async function api(method, path, body) {
   const headers = {};
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
@@ -12,9 +17,7 @@ export async function api(method, path, body) {
   try {
     res = await fetch(path, { method, headers, body: isForm ? body : body && JSON.stringify(body) });
   } catch {
-    // fetch only throws when no answer came back; its own text ("Failed
-    // to fetch") means nothing to people.
-    const err = new Error('Could not reach Drift. Check your internet connection and try again.');
+    const err = new Error(NO_NETWORK);
     err.status = 0;
     throw err;
   }

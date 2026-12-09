@@ -16,7 +16,7 @@ import { notify } from '../ui/sounds.js';
 import { FEED_KEEP, LADDER, conn, screen, state } from '../core/state.js';
 import { readJSON } from '../core/store.js';
 import { clock } from '../core/time.js';
-import { t } from '../core/words.js';
+import { asSentence, t } from '../core/words.js';
 import { redrawChatsSoon, showNewMessage } from '../room/chats.js';
 import {
   addMarker, convo, hasDoor, keepMessage, ladderOf, markRestart, moveChat, revealedPhoto, saveArchive, saveArchiveSoon, syncChat,
@@ -356,7 +356,7 @@ const HANDLERS = {
 
   error(f) {
     if (f.code === 'RECONSIDER') openReconsider(f.error);
-    else toast(f.error, true);
+    else toast(asSentence(f.error), true);
   },
 };
 

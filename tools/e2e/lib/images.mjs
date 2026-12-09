@@ -65,8 +65,8 @@ export const heicPhoto = () => {
 };
 
 // animatedGif is a 1 x 1 GIF with two frames, so the server keeps it
-// animated.
-export function animatedGif() {
+// animated; with frames 1 it is a GIF the server turns into a still photo.
+export function animatedGif(frames = 2) {
   const frame = (pixelData) => [
     0x21, 0xf9, 0x04, 0x00, 0x0a, 0x00, 0x00, 0x00, // graphic control: 0.1 s
     0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, // image descriptor
@@ -76,10 +76,10 @@ export function animatedGif() {
     ...Buffer.from('GIF89a'), 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00,
     0x00, 0x00, 0x00, 0xff, 0xff, 0xff, // two colours
     0x21, 0xff, 0x0b, ...Buffer.from('NETSCAPE2.0'), 0x03, 0x01, 0x00, 0x00, 0x00,
-    ...frame([0x44, 0x01]), ...frame([0x4c, 0x01]),
+    ...frame([0x44, 0x01]), ...(frames > 1 ? frame([0x4c, 0x01]) : []),
     0x3b,
   ];
-  return { name: 'moving.gif', mimeType: 'image/gif', buffer: Buffer.from(bytes) };
+  return { name: frames > 1 ? 'moving.gif' : 'still.gif', mimeType: 'image/gif', buffer: Buffer.from(bytes) };
 }
 
 // hugeImage is over the 10 MB upload limit.

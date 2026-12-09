@@ -201,9 +201,10 @@ export function switchRow(label, help, checked, onChange) {
 
 // labelledSwitch wraps a switch the caller keeps hold of (to read or
 // disable it later) in the same row as switchRow.
+// help is words, or a <small> the caller changes later.
 export function labelledSwitch(label, help, box) {
-  return h('label', { class: 'switch-row' },
-    h('span', {}, h('b', {}, label), help ? h('small', {}, help) : null), box);
+  const helpNode = help instanceof Node ? help : help ? h('small', {}, help) : null;
+  return h('label', { class: 'switch-row' }, h('span', {}, h('b', {}, label), helpNode), box);
 }
 
 // chipGroup is a single choice among options ({ value: label }).
