@@ -557,6 +557,13 @@ Items keep their numbers from the lists below.
     of unseen lines before the feed is redrawn, so a jump button that
     was showing stays on screen with an old count; dropping that line
     fixes it.
+    **Fixed (2026-12-09), finding F126.** (a) A note with a button now
+    takes taps on its words too, and has a small close button. (b) The
+    stepped away, get closer and screenshot notes open that chat, and the
+    letter note opens the letters. (c) While a sheet is open the notes
+    live inside it (`placeToasts`), so they show over it and a tap on one
+    leaves the sheet open. (d) Leave Drift clears the notes
+    (`clearToasts`). (e) The line is gone.
 
 ## Improve
 

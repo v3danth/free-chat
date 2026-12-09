@@ -77,7 +77,6 @@ function showRoom(id) {
   state.feed = feeds.get(id) || [];
   feeds.delete(id);
   unseen.delete(id);
-  state.unseenFeed = 0;
   if (!joined.has(id)) join(id);
   redrawFeed();
   redrawRoomHead();

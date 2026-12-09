@@ -4,7 +4,7 @@
 // with its badge kept whole.
 
 import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
-import { cardOf, deliverFrame, dialogOpen, knock, openMe, said, sayInRoom, showSide, uniqueName, waitPhase } from '../lib/drift.mjs';
+import { cardOf, deliverFrame, dialogOpen, knock, leaveDrift, openMe, said, sayInRoom, showSide, uniqueName, waitPhase, writeInChat } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
 const tab = (page, label) => page.locator('.phone-tabs .tab', { hasText: label });
@@ -84,6 +84,8 @@ export default [
     t.step('Chats, the chat, Back to the list');
     await tab(b.page, 'Chats').click();
     assert(await view(b.page) === 'chats', 'the Chats tab did not show chats');
+    // The knock note takes taps and may sit over the first row (F126).
+    await toast.locator('.toast-close').tap();
     await b.page.click(`.convo-item[data-peer="${a.user.id}"]`);
     await waitPhase(b.page, a.user.id, 'incoming');
     await fits(b.page, 'a knock');
@@ -119,6 +121,54 @@ export default [
     await seen(b.page, '#feed .line.jumped', { text: words });
     assert(await b.page.locator('.chats[data-open="true"]').count() === 0, 'the tap opened a private chat');
     await unseen(b.page, '.phone-tabs .tab .badge', { text: '@1' });
+  }),
+
+  test('phone: notes with a button, over a sheet, after Leave, and the closer note (finding F126)', ['PHONE-16', 'PHONE-17', 'FEED-10', 'LADDER-11', 'SESSION-21'], async (t) => {
+    const a = await t.person({ label: 'Ula', phone: true });
+    const b = await t.person({ label: 'Val', phone: true });
+    const c = await t.person({ label: 'Wes', phone: true });
+    t.step('Val has a chat in the list, on the Chats tab: its first row sits under the notes');
+    await tab(a.page, 'Tonight').click();
+    await knock(a.page, b.user.id, 'a chat under the notes');
+    await toastSeen(b.page, `${a.name} knocked`);
+    await tab(b.page, 'Chats').click();
+    await seen(b.page, `.chats[data-open="false"] .convo-item[data-peer="${a.user.id}"]`);
+    await clearToasts(b.page);
+    t.step('a tap on the words of a note with a button reaches nothing under it; its close button closes it (PHONE-16)');
+    await tab(c.page, 'Tonight').click();
+    await knock(c.page, b.user.id, 'a second knock');
+    const note = await toastSeen(b.page, `${c.name} knocked`);
+    await tapMiddle(b.page, note.locator('span').first());
+    await never(async () => await view(b.page) !== 'chats' || await b.page.locator('.chats[data-open="true"]').count() > 0,
+      'the tap on the words of a note with a button opening the chat under it');
+    await note.locator('.toast-close').tap();
+    await unseen(b.page, '#toasts .toast', { text: `${c.name} knocked`, timeout: 1000 });
+    t.step('a note shows over an open sheet, and a tap on it leaves the sheet open (PHONE-17)');
+    await openMe(b.page);
+    await deliverFrame(b.page, { type: 'notice', code: 'e2e_note', text: 'A note over the sheet.' });
+    const over = await toastSeen(b.page, 'A note over the sheet.');
+    const onTop = await over.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+    assert(onTop, 'the note is under the sheet');
+    await tapMiddle(b.page, over);
+    assert(await dialogOpen(b.page), 'a tap on the note closed the sheet');
+    await b.page.keyboard.press('Escape');
+    t.step('Ula asks to get closer while Val is elsewhere: a tap on the note opens that chat (LADDER-11)');
+    await b.page.click(`.convo-item[data-peer="${a.user.id}"]`);
+    await waitPhase(b.page, a.user.id, 'incoming');
+    await writeInChat(b.page, `hi ${a.name}`);
+    await waitPhase(a.page, b.user.id, 'open');
+    await tab(b.page, 'Tonight').click();
+    await a.page.locator(`.convo[data-peer="${b.user.id}"] .closer-bar button`, { hasText: 'Get closer' }).click();
+    await tapMiddle(b.page, await toastSeen(b.page, `${a.name} wants to get closer.`));
+    await seen(b.page, `.convo[data-peer="${a.user.id}"] .closer-bar`, { text: `${a.name} wants to get closer.` });
+    t.step('Leave Drift takes the notes away with the session (SESSION-21)');
+    await deliverFrame(b.page, { type: 'notice', code: 'e2e_note', text: 'A note from the session.' });
+    await toastSeen(b.page, 'A note from the session.');
+    await leaveDrift(b.page);
+    await unseen(b.page, '#toasts .toast', { text: 'A note from the session.', timeout: 1000 });
   }),
 
   test('phone: a long word and right-to-left text stay in their box', ['PHONE-11', 'PHONE-12'], async (t) => {

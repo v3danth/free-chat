@@ -4,6 +4,7 @@
 // session without importing the screens.
 
 import { api } from '../core/api.js';
+import { clearToasts } from '../core/dom.js';
 import { PLACE_KEY, TOKEN_KEY, isAccountKey } from '../core/keys.js';
 import { draftFromProfile, forgetEarlierGuest, rememberProfile, savedProfile } from './profile.js';
 import { renderEnter, resumeSession } from '../core/redraw.js';
@@ -68,6 +69,7 @@ export function endSession(message, { forget = false, keepLogin = false } = {}) 
   state.spent = new Set();
   state.openedByThem.clear();
   photos.clear();
+  clearToasts();
   location.hash = '';
   if (!keepLogin) forgetPlace();
   renderEnter(message, keepLogin ? resumeSession : null);

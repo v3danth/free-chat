@@ -526,7 +526,6 @@ dialog::backdrop { background: rgba(5,6,8,0.7); }
    note with Undo lets them through but for its button, as Undo must never
    run from a stray tap. */
 .toast { pointer-events: auto; }
-.toast.with-act { pointer-events: none; }
 .toast.go { cursor: pointer; }
 /* The line a mention's note led to: a ring, a shape and not a colour
    alone, that stays still with reduced motion (feed.js showLine). */
@@ -982,3 +981,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, 
 @media (pointer: coarse) and (max-width: 768px) {
   .convo { touch-action: pan-y; }
 }
+
+/* A note with a button (Undo, See) closes from its own small button
+   (dom.js toastBody, F126). */
+.toast-close { background: none; border: 0; color: var(--muted); padding: 4px; margin-left: 4px; cursor: pointer; display: inline-flex; }

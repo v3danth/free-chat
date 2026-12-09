@@ -99,11 +99,14 @@ const TOAST_MS = 4200;
 // key replace each other, so a burst of knocks is one toast that keeps count.
 // A note takes the taps that land on it: a tap on its words once fell
 // through to the page under it, such as the first chat row on a phone,
-// and opened that chat (finding F118). action adds one button:
+// and opened that chat (findings F118, F126). action adds one button:
 // { label, go } makes the whole note go somewhere, as a mention to its
 // line; { label, run }, such as Undo, acts only from its button, since a
-// stray tap must never undo, and keeps the note up longer so there is time
-// to press it. Any other note closes when tapped.
+// stray tap must never undo, keeps the note up longer so there is time to
+// press it, and gets a close button, so it never hides what is under it
+// for that long. Any other note closes when tapped. Notes show over an
+// open sheet too: a note under the sheet's backdrop closed the sheet when
+// tapped, and an unsaved letter with it (placeToasts).
 export function toast(text, bad = false, key = null, action = null, ms = 0) {
   let el = key && $(`#toasts [data-key="${CSS.escape(key)}"]`);
   if (el) {
@@ -121,12 +124,39 @@ export function toast(text, bad = false, key = null, action = null, ms = 0) {
   // the same key is a new one, not this one on its way out.
   note.onclick = action?.run ? null : () => { close(); action?.go(); };
   note.timer = setTimeout(close, ms || (action?.run ? 2 * TOAST_MS : TOAST_MS));
+  placeToasts();
+}
+
+// placeToasts keeps the notes inside the open sheet, if any, else on the
+// page. A sheet opened with showModal sits over every z-index and makes
+// the rest of the page take no taps, so a note outside it shows under its
+// backdrop and a tap there closes the sheet. Inside it, the note still
+// shows at the top of the screen (#toasts is position: fixed). Called when
+// a note shows and when a sheet opens or closes (ui/controls.js dialog).
+export function placeToasts() {
+  const box = $('#toasts');
+  if (!box) return;
+  const host = [...document.querySelectorAll('dialog[open]')].at(-1) || document.body;
+  if (box.parentElement !== host) host.append(box);
+}
+
+// clearToasts removes every note, for the end of a session: what it said
+// belongs to the session that ended.
+export function clearToasts() {
+  for (const note of document.querySelectorAll('#toasts .toast')) {
+    clearTimeout(note.timer);
+    note.remove();
+  }
 }
 
 // toastBody is a note's words and its button, if it has one. A go
 // button acts through the note's own tap (toast), so it needs no handler.
 function toastBody(text, action, close) {
   if (!action) return [text];
-  const onclick = action.run ? () => { action.run(); close(); } : null;
-  return [h('span', {}, text), h('button', { class: 'toast-act', type: 'button', onclick }, action.label)];
+  if (!action.run) return [h('span', {}, text), h('button', { class: 'toast-act', type: 'button' }, action.label)];
+  return [
+    h('span', {}, text),
+    h('button', { class: 'toast-act', type: 'button', onclick: () => { action.run(); close(); } }, action.label),
+    h('button', { class: 'toast-close', type: 'button', 'aria-label': 'Close', title: 'Close', onclick: close }, icon('x', 14)),
+  ];
 }

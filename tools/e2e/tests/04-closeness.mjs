@@ -311,8 +311,7 @@ export default [
     const hellos = await helloCount(a.page);
     await signIn(a.page, next.email, next.password);
     await waitLive(a.page, hellos);
-    t.step('the old toast\'s Undo brings nothing back for them');
-    await a.page.locator('#toasts .toast', { hasText: `${b.name} is blocked` }).locator('.toast-act', { hasText: 'Undo' }).click();
+    t.step('the old toast and its Undo are gone with the session (F126), so nothing comes back for them');
     await unseen(a.page, '#toasts .toast', { text: `${b.name} is blocked` });
     await never(async () => (await a.page.locator(`.convo[data-peer="${b.user.id}"]`).count()) > 0, 'the chat of the person who left came back');
     await showSide(a.page, 'Chats');

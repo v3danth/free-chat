@@ -10,7 +10,7 @@
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import { deliverFakeFrame, deskMain, installFakeDesk, onFakeDesk } from '../lib/fake-desk.mjs';
 import {
-  RUN, chimeCount, dropSocket, helloCount, listenForChimes, said, sendRaw, showSide, waitLive,
+  RUN, chimeCount, dropSocket, helloCount, listenForChimes, said, sayInRoom, sendRaw, showSide, waitLive,
 } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
@@ -389,6 +389,31 @@ export default [
     await rua.page.keyboard.press('Escape');
     await sendRaw(tia.page, { type: 'join', room_id: tagRoomId });
     await toastSeen(tia.page, 'that room does not exist');
+  }),
+
+  test('rooms: another room on screen takes the jump button away (finding F126)', ['FEED-10'], async (t) => {
+    const tag = `moths ${RUN}`;
+    const yul = await t.person({ label: 'Yul', card: { tags: [tag] } });
+    const zed = await t.person({ label: 'Zed', card: { tags: [tag] } });
+    t.step('Zed reads up in the Lounge, made short so a few lines scroll');
+    if (!(await isMainOnScreen(zed.page))) await showRoom(zed.page, 'Lounge');
+    await zed.page.evaluate(() => { document.querySelector('#feed').style.maxHeight = '24px'; });
+    for (let i = 0; i < 3; i++) {
+      const line = said(`filler ${i} from yul`);
+      await sayInRoom(yul.page, line);
+      await seen(zed.page, '#feed .line .text', { text: line });
+    }
+    await zed.page.evaluate(() => {
+      const feed = document.querySelector('#feed');
+      feed.scrollTop = 0;
+      feed.dispatchEvent(new Event('scroll'));
+    });
+    await sayInRoom(yul.page, said('news while zed reads'));
+    await seen(zed.page, '#feed-jump', { text: '1 new message' });
+    t.step('the tag room on screen: no jump button left over from the Lounge');
+    await showRoom(zed.page, `#${tag}`);
+    await seen(zed.page, '#room-head', { text: `#${tag}` });
+    await unseen(zed.page, '#feed-jump', { timeout: 1000 });
   }),
 
   test('rooms: a click on a mention note puts its room and line on screen', ['MENTION-25'], async (t) => {

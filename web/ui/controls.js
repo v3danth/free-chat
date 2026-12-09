@@ -3,7 +3,7 @@
 // and the composer submit. Built on dom.js, words.js and the FORM machine
 // only, so any screen can use them.
 
-import { h, icon, toast } from '../core/dom.js';
+import { h, icon, placeToasts, toast } from '../core/dom.js';
 import { pushLayer } from '../core/back.js';
 import { FORM, isFormLocked } from '../core/forms.js';
 import { createMachine } from '../core/machine.js';
@@ -21,10 +21,11 @@ const TAG_SHAPE = /^[\p{L}\p{M}\p{N}_ -]{1,20}$/u;
 // dialog shows children in a modal that closes on a click outside it and
 // removes itself once closed.
 export function dialog(...children) {
-  const d = h('dialog', { onclose: () => { release(); d.remove(); } }, ...children);
+  const d = h('dialog', { onclose: () => { release(); placeToasts(); d.remove(); } }, ...children);
   d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
   document.body.append(d);
   d.showModal();
+  placeToasts();
   // The phone back button closes the dialog instead of leaving Drift.
   const release = pushLayer(() => d.close(), () => d.open);
   return d;

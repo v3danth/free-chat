@@ -23,8 +23,8 @@ import {
 } from '../room/convos.js';
 import { addFeed, redrawFeed } from '../room/feed.js';
 import { announceKnock } from '../room/knocks.js';
-import { isRoomVisible, isViewing, refreshCounts, renderTabs, restorePlace } from '../room/layout.js';
-import { keepLetter } from '../room/letters.js';
+import { isRoomVisible, isViewing, openChat, refreshCounts, renderTabs, restorePlace } from '../room/layout.js';
+import { keepLetter, openLetters } from '../room/letters.js';
 import { markPeopleStale, refreshPerson, refreshSheetKnock } from '../room/people.js';
 import { openReconsider } from '../room/reconsider.js';
 import {
@@ -186,7 +186,7 @@ const HANDLERS = {
         // their connection drops; door_closed 'left' ends it if they do not
         // come back.
         c.away = true;
-        toast(`${c.peer.name} stepped away. Your chat stays open in case they come back.`, false, `away-${f.user_id}`);
+        toast(`${c.peer.name} stepped away. Your chat stays open in case they come back.`, false, `away-${f.user_id}`, { label: t('see'), go: () => openChat(f.user_id) });
       } else if (c) {
         moved = endLeftChat(f.user_id, c);
       }
@@ -298,7 +298,7 @@ const HANDLERS = {
     }
     if (next === 'invited' && was !== 'invited') {
       notify('knock');
-      if (!isViewing(f.with)) toast(t('closerAsked', { name: c.peer.name }), false, `closer-${f.with}`);
+      if (!isViewing(f.with)) toast(t('closerAsked', { name: c.peer.name }), false, `closer-${f.with}`, { label: t('see'), go: () => openChat(f.with) });
     }
     saveArchiveSoon();
     redrawChatsSoon();
@@ -307,7 +307,7 @@ const HANDLERS = {
   letter(f) {
     keepLetter(f);
     notify('dm');
-    toast(t('letterIn', { name: f.name }), false, `letter-${f.id}`);
+    toast(t('letterIn', { name: f.name }), false, `letter-${f.id}`, { label: t('see'), go: openLetters });
     redrawChatsSoon();
   },
 
@@ -327,7 +327,7 @@ const HANDLERS = {
   captured(f) {
     const name = state.convos.get(f.by)?.peer.name || state.online.get(f.by)?.name || 'Someone';
     notify('dm');
-    toast(t('captured', { name }), true, `captured-${f.id}-${f.by}`);
+    toast(t('captured', { name }), true, `captured-${f.id}-${f.by}`, { label: t('see'), go: () => openChat(f.by) });
   },
 
   removed(f) {

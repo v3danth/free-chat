@@ -47,11 +47,11 @@ All findings are listed together at the end.
 | 1 | SCREEN | web/core/state.js | code | 5 | 17 |
 | 2 | CONN | web/core/state.js, web/session/offline.js | code | 7 | 19 |
 | 3 | CHAT | web/core/state.js | code | 7 | 20 |
-| 4 | LADDER | web/core/state.js | code | 4 | 10 |
+| 4 | LADDER | web/core/state.js | code | 4 | 11 |
 | 5 | ONCE | web/media/private-image.js | code | 4 | 8 |
 | 6 | ENTRY | web/session/enter.js, app.js | doc only | 5 | 42 |
 | 7 | COMPOSER | web/room/shell.js | doc only | 3 | 14 |
-| 8 | FEED | web/room/feed.js | doc only | 2 | 9 |
+| 8 | FEED | web/room/feed.js | doc only | 2 | 10 |
 | 9 | MENTION | web/ui/mentions.js, web/core/roompeople.js | doc only | 2 | 24 |
 | 10 | UPLOAD | web/media/media.js | doc only | 5 | 18 |
 | 11 | SHARE | web/media/media.js | doc only | 3 | 6 |
@@ -68,14 +68,14 @@ All findings are listed together at the end.
 | 22 | SOUNDS | web/ui/me.js, sounds.js | doc only | 2 | 6 |
 | 23 | REPORT | web/ui/report.js | doc only | 5 | 17 |
 | 24 | BLOCK | web/room/people.js, web/ui/blocks.js | doc only | 3 | 13 |
-| 25 | SESSION | web/session/session.js, app.js | doc only | 4 | 20 |
+| 25 | SESSION | web/session/session.js, app.js | doc only | 4 | 21 |
 | 26 | DESK | web/desk/desk.js, overview.js | doc only | 5 | 57 |
 | 27 | PUBLIC | internal/site, web/faces.* | doc only | 2 | 14 |
-| 28 | PHONE | web/room/layout.js | doc only | 3 | 15 |
+| 28 | PHONE | web/room/layout.js | doc only | 3 | 17 |
 | 29 | ROOM | web/room/rooms.js | doc only | 2 | 17 |
 | 30 | VOICE | web/media/voice.js | doc only | 5 | 8 |
 
-30 machines, 471 moves. Each move has an id below. The PROMISE and NOTE
+30 machines, 476 moves. Each move has an id below. The PROMISE and NOTE
 machines, the knock tray and the chat menu were cut with the Tonight design
 (docs/design/tonight/README.md); REACH and ACCOUNT are new. The GIF picker
 was cut from chats too; SHARE (Photo, Voice note) took its place.
@@ -272,6 +272,7 @@ The reveal ladder inside an open chat. The table is `LADDER` in
 | LADDER-8 | invited | close | close | I pressed Get closer (the bar said they want to) |
 | LADDER-9 | close | close | close | |
 | LADDER-10 | close | photos | close | profile photos show, Share appears |
+| LADDER-11 | invited (them) | tap on the "wants to get closer" note | invited | that chat opens with its closer bar (F126) |
 
 `LADDER-10` is not a table move. It is what `close` unlocks: the other
 person's `photo_url`, and photos in the composer.
@@ -448,6 +449,7 @@ The room's lines.
 | FEED-7 | any | removed | same | the line disappears |
 | FEED-8 | any | line @me, room not showing | same | mention toast and `@n` badge |
 | FEED-9 | any | line with a phone number, UPI ID or email | same | shown with `[hidden]` in its place |
+| FEED-10 | reading | another room on screen | pinned | the jump button goes; its count was zeroed before the redraw and it stayed (F126) |
 
 ```mermaid
 stateDiagram-v2
@@ -978,6 +980,7 @@ How a session in a tab ends, or moves to another tab.
 | SESSION-18 | room as an earlier guest, in a browser without tab messages (no `BroadcastChannel`) | another account signs in in tab B; tab A is hidden, then kicked | room, then enter | tab A never hears of it and stays in, but writes nothing of the earlier guest back, since the saved card is no longer its own; when its session ends, the login tab B saved stays (findings F110 and F113) |
 | SESSION-19 | room as a guest | the server refuses the network (`403`: a VPN, a banned network) on a reconnect, or on a reload | enter, with Try again | the reason and Try again, and the login is kept: a guest has no password, so dropping it ended that guest for good. From a network that is let in, Try again walks straight back in as the same guest. Only a refused login (`401`) drops it (finding F114) |
 | SESSION-20 | enter, with Try again, as a guest (the network failed at boot) | another tab makes a new card; then Try again | room | Try again comes back as the login saved now, the new card, as a reload would; not as the earlier guest, whose chats the new card removed (finding F116) |
+| SESSION-21 | room, a note showing | Leave Drift | enter | the note goes with the session (F126) |
 
 ```mermaid
 stateDiagram-v2
@@ -1116,6 +1119,8 @@ the bottom; a wide screen has the same three in the top bar.
 | PHONE-13 | any screen | tap a text box | same | no zoom: every text box is 16 px or more (iPhone Safari zooms in under 16 px; seen on an iPhone 12, iOS 27) |
 | PHONE-14 | lounge | a line from staff with a long name (32 characters) | same | the name is cut with "..." and the staff badge stays whole beside it: on the line, in the @ list, in the chat header and in the chat list; the chat stays as wide as the screen, with Leave on it; the person sheet shows the whole name (finding F24) |
 | PHONE-15 | any tab | tap a note that has no button | same | the note closes, and the tap never reaches what is under it (a chat row, Get closer, a staff button). A note with Undo still lets taps through but for its button, so a stray tap never undoes (finding F118) |
+| PHONE-16 | any | tap on the words of a note with a button | same | nothing under it opens; the note closes from its own close button (F126) |
+| PHONE-17 | sheet open | a note shows, then a tap on it | sheet open | the note shows over the sheet and the sheet stays open (F126) |
 
 ```mermaid
 stateDiagram-v2
@@ -1352,6 +1357,7 @@ fix was small, and a test failed before it and passes after it.
 | F123 | Someone banned could come straight back from the same home line with a new card and reach new people at once (docs/research/fingerprinting.md, item 3; asked for by the owner). Now a new account keeps a keyed hash of its network (the address on IPv4, the /64 on IPv6), a ban watches that network for 7 days (`watched_networks`, schema 19), and while it is watched the sign-up proof of work from there is 4 bits harder and a new account made there cannot knock or send photos for 30 minutes. The janitor forgets ended watches. The privacy page says so. | internal/auth/service.go, internal/moderation/watch.go, internal/moderation/service.go, internal/chat/hub.go, internal/chat/private.go, internal/chat/safety.go, internal/user, internal/database, internal/janitor/janitor.go, internal/site/legal.go, cmd/server/main.go | 2 | fixed; each new test failed in two runs with its part taken away: no extra bits (`challenge from 2001:db8:1:2::77: 8 bits (<nil>), want 12`), no network kept (`a new card does not keep the network it was made on`), a ban that watches nothing (`a ban did not watch its network`), no wait on knocks (`waiting for "error", skipped [history dm]`) and none on photos (`waiting for "error", skipped [dm]`). `TestPrivacyNamesTheNetworkWatch` pins the privacy sentence. All pass now |
 | F124 | The print's parts held only the print's own traits (docs/research/fingerprinting.md, item 5; asked for by the owner). Now each part also holds cheap, stable traits the print never had: the screen space the taskbar or dock leaves (screen), the calendar and number system (locale), and how the engine rounds a few maths results (hardware). They go into the parts only, so the print and its matches stay as they were. No canvas, audio, font or WebGL drawing, which the research advises against. The privacy page says so. | web/core/device.js, internal/site/legal.go | 2 | fixed; the new step in `device: the socket carries the device signals; the id stays across a reload` (DESK-57) failed in two runs with the extras left out of the parts (`the taskbar did not change the screen part alone`) and with them in the print too (`the taskbar changed the print`); `TestPrivacyNamesTheNetworkWatch` pins the privacy words. All pass now |
 | F125 | A same-browser copy of a ban kept the end it was copied with: a moderator's later, shorter ban of the first account, or an Unban, never reached it, so that browser, the first account's owner too, was banned again until the copy ended (review note 78; the owner decided the moderator decides). Now a copy keeps `source_user_id` (schema 20); a moderator's ban of that account gives the copies its end, and an Unban drops them. | internal/device/device.go, internal/database/schema.sql, internal/database/sqlite.go | 2 | fixed; `TestASameBrowserCopyFollowsTheModerator` failed in two runs with the moderator's ban not reaching the copies (`after the moderator's shorter ban the browser still matches alt's ban until 2027-01-08 ...`) and with the Unban leaving them (`after the moderator's unban the browser still matches alt's ban ...`), and passes now |
+| F126 | Notes had smaller tap problems (review note 80): (a) a tap on the words of a note with a button (See, Undo) fell through to the page under it, such as the first chat row; (b) the stepped away, get closer, screenshot and letter notes led nowhere; (c) a note under an open sheet sat under its backdrop, so a tap on it closed the sheet and any unsaved edit; (d) notes outlived Leave Drift; (e) another room on screen left the jump button with an old count. Now a note with a button takes its taps and has a close button, the four notes open their chat or the letters, notes live inside an open sheet, Leave clears them, and the jump button goes. | web/core/dom.js, web/ui/controls.js, web/session/frames.js, web/session/session.js, web/room/rooms.js, web/style.css | 2 | fixed; the two new tests (PHONE-16, PHONE-17, LADDER-11, SESSION-21, FEED-10) failed in two runs with each part taken away: (a) `the tap on the words of a note with a button opening the chat under it happened` and, with no close button, `locator.tap: Timeout`; (b) `never saw .convo[...] .closer-bar with "... wants to get closer."`; (c) `the note is under the sheet`; (d) `#toasts .toast with "A note from the session." still showing`; (e) `#feed-jump still showing`; and pass now. Two older tests changed with the design: the phone tabs test closes the knock note before tapping the chat row under it, and BLOCK-13 now checks that the old Undo note is gone after Leave instead of tapping it |
 
 Severity: 1 cosmetic or doc, 2 minor, 3 major, 4 blocker.
 
