@@ -9,8 +9,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -135,6 +137,16 @@ type harness struct {
 	// lost all its peers at once (TestFirstRoomNeedsFivePeople, about one
 	// run in 20 with -race).
 	peers []*peer
+	// guests numbers each guest's own test address, so a test with more
+	// people than auth.SignupsPerWindow is not refused as one network.
+	guests atomic.Uint32
+}
+
+// guestOrigin is a new address for each test guest (TEST-NET-3, then
+// a counter), as real people arrive from their own networks.
+func (h *harness) guestOrigin() auth.Origin {
+	n := h.guests.Add(1)
+	return auth.Origin{IP: "203.0." + strconv.Itoa(int(n/250)) + "." + strconv.Itoa(int(n%250+1))}
 }
 
 // testSendModes are DRIFT_TEST_SEND's values: set it to run every hub test
@@ -213,7 +225,7 @@ func (h *harness) join(name string) *peer {
 func (h *harness) joinTags(name string, tags []string) *peer {
 	h.t.Helper()
 	s, err := h.auth.CreateGuest(context.Background(), auth.GuestSignup{
-		Profile: user.Profile{Name: name, Gender: user.GenderOther, Age: 22, Tags: tags}, Entry: auth.Entry{AcceptTerms: true},
+		Profile: user.Profile{Name: name, Gender: user.GenderOther, Age: 22, Tags: tags}, Origin: h.guestOrigin(), Entry: auth.Entry{AcceptTerms: true},
 	})
 	if err != nil {
 		h.t.Fatal(err)
@@ -226,7 +238,7 @@ func (h *harness) joinTags(name string, tags []string) *peer {
 func (h *harness) joinAbout(name, about string) *peer {
 	h.t.Helper()
 	s, err := h.auth.CreateGuest(context.Background(), auth.GuestSignup{
-		Profile: user.Profile{Name: name, Gender: user.GenderOther, Age: 22, About: about}, Entry: auth.Entry{AcceptTerms: true},
+		Profile: user.Profile{Name: name, Gender: user.GenderOther, Age: 22, About: about}, Origin: h.guestOrigin(), Entry: auth.Entry{AcceptTerms: true},
 	})
 	if err != nil {
 		h.t.Fatal(err)

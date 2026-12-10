@@ -53,7 +53,7 @@ func NewService(repo Repository, storage *Storage, tickets *mediaticket.Signer) 
 		repo:    repo,
 		storage: storage,
 		tickets: tickets,
-		uploads: ratelimit.New(ratelimit.Config{Rate: 20, Window: 10 * time.Minute}),
+		uploads: ratelimit.New(ratelimit.Config{Rate: 6, Window: 10 * time.Minute}),
 	}
 	s.setBudget(decodeBudget)
 	return s

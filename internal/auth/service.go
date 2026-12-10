@@ -242,21 +242,30 @@ type Service struct {
 
 func NewService(users user.Repository, tokens Tokens, ipBans IPBans, presence Presence, locator geo.Locator, words *filter.Live, guards Guards, ipKey string) *Service {
 	return &Service{
-		users:    users,
-		tokens:   tokens,
-		ipBans:   ipBans,
-		presence: presence,
-		geo:      locator,
-		words:    words,
-		guards:   guards,
-		ipKey:    mac.New([]byte(ipKey)),
-		// Generous: Indian mobile carriers put many people behind one IP.
-		signups:       ratelimit.New(ratelimit.Config{Rate: 30, Window: 10 * time.Minute}),
-		loginsByIP:    ratelimit.New(ratelimit.Config{Rate: 20, Window: 10 * time.Minute}),
+		users:         users,
+		tokens:        tokens,
+		ipBans:        ipBans,
+		presence:      presence,
+		geo:           locator,
+		words:         words,
+		guards:        guards,
+		ipKey:         mac.New([]byte(ipKey)),
+		signups:       ratelimit.New(ratelimit.Config{Rate: SignupsPerWindow, Window: 10 * time.Minute}),
+		loginsByIP:    ratelimit.New(ratelimit.Config{Rate: LoginsPerNetwork, Window: 10 * time.Minute}),
 		membersByIP:   ratelimit.New(ratelimit.Config{Rate: 3, Window: 24 * time.Hour}),
-		loginsByEmail: ratelimit.New(ratelimit.Config{Rate: 8, Window: 10 * time.Minute}),
+		loginsByEmail: ratelimit.New(ratelimit.Config{Rate: LoginsPerEmail, Window: 10 * time.Minute}),
 	}
 }
+
+// The sign-up and sign-in limits per 10 minutes. Strict, the owner's
+// choice (2026-12-10): mobile carriers can put many people behind one
+// IPv4 address, so watch for refusals after launch. A right password
+// gives its sign-in try back, so only guesses use these up.
+const (
+	SignupsPerWindow = 5 // new cards from one network
+	LoginsPerNetwork = 6 // sign-in tries from one network
+	LoginsPerEmail   = 3 // sign-in tries on one email
+)
 
 // HashIP is a keyed hash, so stored values cannot be reversed by
 // brute-forcing the IPv4 space.
@@ -488,8 +497,10 @@ func (s *Service) Login(ctx context.Context, c Credentials) (Session, error) {
 		return Session{}, err
 	}
 	// Both limits count every attempt, so neither one can be used to probe
-	// whether the other is exhausted.
-	byIP, byEmail := s.loginsByIP.Allow(s.limitKey(c.Origin.IP)), s.loginsByEmail.Allow(bucket(s.HashEmail(c.Email)))
+	// whether the other is exhausted. A right password gives its try back
+	// below: the limits are strict, and only guesses should use them up.
+	ipKey, emailKey := s.limitKey(c.Origin.IP), bucket(s.HashEmail(c.Email))
+	byIP, byEmail := s.loginsByIP.Allow(ipKey), s.loginsByEmail.Allow(emailKey)
 	if !byIP || !byEmail {
 		return Session{}, ErrTooManyLogins
 	}
@@ -508,7 +519,15 @@ func (s *Service) Login(ctx context.Context, c Credentials) (Session, error) {
 	if u.BannedAt(time.Now()) {
 		return Session{}, ErrBanned
 	}
-	if err := s.checkSecondStep(ctx, u, c.Code); err != nil {
+	// A right password gives its try back once the staff code passes, or
+	// when no code was sent yet (the page then asks for it). A wrong code
+	// keeps it, so neither a password nor a code can be guessed for free.
+	err = s.checkSecondStep(ctx, u, c.Code)
+	if err == nil || errors.Is(err, ErrCodeNeeded) {
+		s.loginsByIP.Refund(ipKey)
+		s.loginsByEmail.Refund(emailKey)
+	}
+	if err != nil {
 		return Session{}, err
 	}
 	if u.IsDeleted() {

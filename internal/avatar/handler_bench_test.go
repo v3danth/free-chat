@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-func BenchmarkServeMark(b *testing.B) {
+func BenchmarkServeFace(b *testing.B) {
 	mux := http.NewServeMux()
-	Routes(mux, StylePoly)
-	for _, target := range []string{"/avatar/v2/night_owl", "/avatar/v2/night_owl?style=pixel"} {
+	Routes(mux)
+	for _, target := range []string{"/avatar/v3/female/night_owl"} {
 		b.Run(target, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
@@ -21,14 +21,14 @@ func BenchmarkServeMark(b *testing.B) {
 	}
 }
 
-// BenchmarkServeMarkParallel is many visitors loading the same faces at
+// BenchmarkServeFaceParallel is many visitors loading the same faces at
 // once: hits must not queue behind each other.
-func BenchmarkServeMarkParallel(b *testing.B) {
+func BenchmarkServeFaceParallel(b *testing.B) {
 	mux := http.NewServeMux()
-	Routes(mux, StylePoly)
+	Routes(mux)
 	names := make([]string, 200)
 	for i := range names {
-		names[i] = "/avatar/v2/person" + strconv.Itoa(i)
+		names[i] = "/avatar/v3/male/person" + strconv.Itoa(i)
 	}
 	b.ReportAllocs()
 	b.RunParallel(func(pb *testing.PB) {

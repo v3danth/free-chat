@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 46d35a7 (plus uncommitted changes). If the code changed since, run the
+Generated at commit a4e0d92 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -60,7 +60,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/anonymizer](go/internal-anonymizer.md) | 18 | Package anonymizer tells whether an IP belongs to a VPN, proxy, Tor exit or hosting provider, so Drift can refuse anonymous networks: a person banned here should not be back a minute later on a fresh ... |
 | [internal/apperr](go/internal-apperr.md) | 4 | Package apperr defines the client-safe error vocabulary shared by every boundary (HTTP and WebSocket). |
 | [internal/auth](go/internal-auth.md) | 67 | (no doc comment) |
-| [internal/avatar](go/internal-avatar.md) | 87 | Package avatar draws a pixel-art animal face from a name. |
+| [internal/avatar](go/internal-avatar.md) | 37 | Package avatar draws a masked animal face from a name. |
 | [internal/block](go/internal-block.md) | 4 | Package block stores who has blocked whom. |
 | [internal/botclient](go/internal-botclient.md) | 16 | Package botclient is the client side of Drift's API for programs that act as people: the simulator and the load tester. |
 | [internal/busy](go/internal-busy.md) | 14 | Package busy learns when each place is busy. |
@@ -88,7 +88,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/message](go/internal-message.md) | 21 | (no doc comment) |
 | [internal/moderation](go/internal-moderation.md) | 83 | Package moderation is the trust-and-safety core: reports with evidence, moderator actions ranked by role, the live banned-word list, IP bans and an append-only audit log. |
 | [internal/pow](go/internal-pow.md) | 6 | Package pow is a proof-of-work check for sign-ups. |
-| [internal/ratelimit](go/internal-ratelimit.md) | 8 | Package ratelimit is a fixed-window limiter. |
+| [internal/ratelimit](go/internal-ratelimit.md) | 9 | Package ratelimit is a fixed-window limiter. |
 | [internal/rooms](go/internal-rooms.md) | 14 | Package rooms is the list of public chat rooms: the main room, which always exists, the rooms admins open and close from the desk, and the place rooms (a country, a city) that open by themselves when ... |
 | [internal/site](go/internal-site.md) | 18 | Package site serves Drift's public pages for people and search engines: landing pages for what people actually search for, the terms of use, the privacy policy, robots.txt and sitemap.xml. |
 | [internal/static](go/internal-static.md) | 32 | Package static serves the web client. |

@@ -176,3 +176,31 @@ func TestSwitchesPauseTheWaysIn(t *testing.T) {
 		t.Fatalf("members must still sign in: %v", err)
 	}
 }
+
+// Wrong staff codes use up the sign-in limit even with the right
+// password, so a code cannot be guessed for free; asking for the code
+// does not (F130).
+func TestWrongStaffCodesAreLimited(t *testing.T) {
+	ctx := context.Background()
+	steps := fakeTwoStep{on: map[uint64]bool{}}
+	svc, _ := newGuardedService(auth.Guards{TwoStep: steps})
+	mod, err := svc.CreateStaff(ctx, auth.Registration{Profile: profile("mod_lee"), Email: "lee@example.com", Password: "a-good-password"}, user.RoleModerator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps.on[mod.ID] = true
+	creds := auth.Credentials{Email: "lee@example.com", Password: "a-good-password", Origin: home, AcceptTerms: true}
+	for i := range auth.LoginsPerEmail * 2 {
+		if _, err := svc.Login(ctx, creds); !errors.Is(err, auth.ErrCodeNeeded) {
+			t.Fatalf("ask %d for the code: %v, want ErrCodeNeeded", i+1, err)
+		}
+	}
+	creds.Code = "222222"
+	for range auth.LoginsPerEmail {
+		_, _ = svc.Login(ctx, creds) // the wrong codes only spend tries
+	}
+	creds.Code = "111111"
+	if _, err := svc.Login(ctx, creds); !errors.Is(err, auth.ErrTooManyLogins) {
+		t.Fatalf("after %d wrong codes: %v, want ErrTooManyLogins", auth.LoginsPerEmail, err)
+	}
+}

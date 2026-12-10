@@ -9,7 +9,7 @@ address or from many. No VPN, so the VPN block does not catch them.
 |---|---|---|
 | Proof of work | Every sign-up solves a small puzzle. 18 bits takes a phone about 0.5 s. | `internal/pow` |
 | Surge puzzle | Sign-up attempts across the whole site are counted over 10 minutes. Past 50, each doubling makes the puzzle twice as hard, up to 22 bits (16 times the work, about 8 s on a phone). | `internal/auth/surge.go` |
-| Cards per network | 30 new cards (guests and accounts) per network per 10 minutes. Kept generous because Indian mobile carriers put many people behind one address. An IPv6 /64 is one network (review note 79). | `internal/auth/service.go` |
+| Cards per network | 5 new cards (guests and accounts) per network per 10 minutes. Strict, the owner's choice (2026-12-10); mobile carriers put many people behind one IPv4 address, so watch for refusals after launch. An IPv6 /64 is one network (review note 79). | `internal/auth/service.go` |
 | Accounts per network | 3 new accounts per network per day (Create account and Save my card). An IPv6 /64 is one network. | `internal/auth/service.go` |
 | Email providers | New accounts must use Gmail, Outlook, Yahoo, iCloud or AOL. | `internal/auth/email.go` |
 | Hidden field | A form field people never see. Bots that fill it in are refused. | `internal/auth` |

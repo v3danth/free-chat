@@ -205,6 +205,7 @@ func (s *Service) ChangePassword(ctx context.Context, id Identity, in PasswordCh
 	if u.PasswordHash == nil || bcrypt.CompareHashAndPassword([]byte(*u.PasswordHash), []byte(in.Old)) != nil {
 		return Session{}, errOldPassword
 	}
+	s.loginsByEmail.Refund(bucket(s.HashEmail(*u.Email))) // a right password uses no try
 	hash, err := hashPassword(in.New)
 	if err != nil {
 		return Session{}, err

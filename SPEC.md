@@ -124,7 +124,7 @@ iCloud or AOL". Upgrade (`/auth/upgrade`) has the same rule. Sign-in does
 not check it, so older accounts still work. `EXTRA_EMAIL_DOMAINS` adds
 domains for a test server.
 
-Register, guest sign-up and upgrade share one limit: 30 new profiles per network per
+Register, guest sign-up and upgrade share one limit: 5 new profiles per network per
 10 minutes. After that, the server returns `429`. A new account (register
 or upgrade) also has a tighter limit: 3 per network per day ("too many new
 accounts from your network today, try again tomorrow"). Guests come and go,
@@ -180,9 +180,10 @@ guest who joined before members' names were kept): that guest's tokens are
 revoked, they leave at once, their chats end, and their next request gets
 `401` "that name belongs to a member, pick another" (review note 65).
 
-The limit is 8 attempts per email and 20 per network (one IPv4 address,
-or one IPv6 /64, as for sign-up) in 10 minutes. After that, the server
-returns `429`. This happens even with the right password,
+The limit is 3 attempts per email and 6 per network (one IPv4 address,
+or one IPv6 /64, as for sign-up) in 10 minutes. A right password gives
+its attempt back, so only wrong ones use the limit up. After that, the
+server returns `429`. This happens even with the right password,
 until the 10 minutes end.
 
 ### POST /auth/upgrade → 200
@@ -213,7 +214,7 @@ Save the new token and reconnect with it.
 
 Errors: `403` "only members have a password" (a guest), `403` "your
 current password is not right", `400` a bad new password, `429` too many
-tries (the same per-email limit as login: 8 in 10 minutes), `404` "user
+tries (the same per-email limit as login: 3 wrong in 10 minutes), `404` "user
 not found" (the account was deleted while the request ran; nothing
 changes, and no token is made).
 
@@ -320,7 +321,7 @@ yourself.
 }
 ```
 - There is no face address: the client draws the face from `name` and
-  `gender` (`GET /avatar/v3/{gender}/{name}`, section 2c; `unset` when the
+  `gender` (`GET /avatar/v3/{gender}/{name}`, section 2b; `unset` when the
   gender is hidden).
 - `country` is a two-letter code (ISO 3166-1 alpha-2). The server finds it
   from the visitor's IP at sign-up. It is empty when unknown. Show it as an
@@ -373,7 +374,7 @@ shows the right way up.
   "width": 1280, "height": 960 }
 ```
 Errors: 413 too large, 415 not an image, 403 a banned image, 429 more than
-20 uploads in 10 minutes, 404 "user not found" when the account was
+6 uploads in 10 minutes, 404 "user not found" when the account was
 deleted while the upload ran (nothing is kept; the same for every upload
 below). A 415 for a HEIC photo says "HEIC photos are not
 supported yet. Choose a JPEG or PNG." A 415 for a moving (animated) WebP
@@ -521,37 +522,12 @@ deleted account's images go when it is deleted (DELETE /me).
 
 ## 2b. Faces
 
-Every name has a pixel-art animal face. The same name always gives the same
-face. Case, spacing and characters that look alike do not matter. Because
-of this, the server stores nothing. Responses are cached for a year.
-
-### GET /avatar/v1/{name}?scale=1..16&blink=1 → 200 image/png
-24 x 24 pixels for each scale step (default 1). `blink=1` draws the eyes
-closed, for an idle animation. Show it with `image-rendering: pixelated`.
-
-### GET /avatar/v1/{name}/info → 200
-```json
-{ "name": "night_owl", "tier": "common", "species": "mouse", "animal": "Mouse",
-  "colour": "Field", "face": [16, 14], "roundness": 2.19, "ears": "round",
-  "ear_size": 3, "eye_shape": "sparkle", "eye_size": 2, "eye_gap": 3,
-  "muzzle": [4, 3], "mouth": "o", "markings": "none", "blush": true,
-  "extra": "shades", "url": "/avatar/v1/night_owl" }
-```
-`tier` is common (75%), rare (17%), epic (6%) or legendary (2%).
-
-### GET /avatar/rules → 200
-Returns the limits every animal follows (face size, ears, eye shapes and
-sizes, mouths, colours), the chance of getting each animal, and an
-`example` name that draws it.
-
----
-
-## 2c. Society marks (faces V2)
-
-Clients show the V3 face (`GET /avatar/v3/{gender}/{name}`, a bust with a
-mask; `unset` for a hidden gender), made from the card's name and gender. The server still serves V2
-below, for old links. The `/faces` page uses V3 too: you type a name, pick a
-gender, and see the face.
+Every name has a face: a bust with an animal mask
+(`GET /avatar/v3/{gender}/{name}`, SVG; `unset` for a hidden gender), made
+from the card's name and gender. The same name always gives the same face.
+Case, spacing and characters that look alike do not matter. Because of
+this, the server stores nothing. Responses are cached for a year. The
+`/faces` page uses it too: you type a name, pick a gender, and see the face.
 
 Some V3 faces are rare. The name decides it, like everything else about the
 face. A rare face keeps its animal, shape and colours, and gets a finish on
@@ -565,28 +541,9 @@ top:
 
 Nothing else shows the rarity: no badge, no label. You see it in the face.
 
-Before V3, everyone's face was a society mark. A mark has an animal mask, a
-metal, a mark on the forehead, a rank and a member number. The server makes
-all of it from the name alone. In V2 the rank was initiate (75%), adept (17%), keeper (6%) or
-grandmaster (2%).
-
-### GET /avatar/v2/{name}?style=poly|pixel&scale=1..16&anim=1
-`poly` is a low-poly SVG. `pixel` is a 32 x 32 PNG (`scale` multiplies it).
-`anim=1` adds the Grandmaster shine (sheen) to a poly mark. It is hidden
-when the user asks for reduced motion. Without `style`, the server's
-`AVATAR_STYLE` config decides, and the response is cached for a day. With
-`style`, it is cached for a year.
-
-### GET /avatar/v2/{name}/info → 200
-```json
-{ "name": "night_owl", "rank": "grandmaster", "title": "The Lantern Fox", "number": "2101",
-  "animal": "Fox", "metal": "Gold", "eyes": "glow", "glow": "Lantern", "mark": "third eye",
-  "frame": "Circle", "face_width": 0.95, "ears": 0.88, "snout": 0.99, "url": "/avatar/v2/night_owl" }
-```
-
-### GET /avatar/parts → 200
-Returns every part a mark can have (animals, metals, eyes, glows, marks,
-frames) and the chance of each rank.
+The older faces (V1 pixel animals and V2 society marks, with
+`/avatar/rules` and `/avatar/parts`) were removed on 2026-12-10; their
+links now answer `404`. They live on in the `drift-pixel` branch.
 
 ---
 
@@ -784,7 +741,7 @@ button (finding F118).
 ### Knocking (private chat)
 1. Your first message to someone is a **knock**. It must be text. A knock
    follows their `knocks_from` setting (`FORBIDDEN`). Each person can start
-   at most `KNOCK_RATE_LIMIT` chats per `KNOCK_RATE_WINDOW` (default 6 per
+   at most `KNOCK_RATE_LIMIT` chats per `KNOCK_RATE_WINDOW` (default 3 per
    10 minutes, then `RATE_LIMITED`).
 2. Until they reply, you cannot send a second message (`FORBIDDEN`).
 3. When they reply, both sides receive `door` with the other's Card. If

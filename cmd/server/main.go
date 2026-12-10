@@ -259,7 +259,7 @@ func run() error {
 	mux.Handle("GET /", web)
 	mux.HandleFunc("GET /healthz", healthCheck(db))
 	mux.HandleFunc("GET /faces", site.FacesPage("./web"))
-	avatar.Routes(mux, cfg.AvatarStyle)
+	avatar.Routes(mux)
 	auth.Routes(mux, authSvc, ipOf)
 	auth.AccountRoutes(mux, authSvc, ipOf)
 	media.Routes(mux, mediaSvc, authSvc, ipOf, media.RoutesConfig{

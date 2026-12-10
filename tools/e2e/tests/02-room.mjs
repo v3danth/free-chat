@@ -404,8 +404,10 @@ export default [
     await toastSeen(a.page, 'Reconnecting...');
     t.step('someone takes the guest name once its wait is over');
     // The name waits REJOIN_GRACE (4 seconds in this suite) for its owner
-    // first, so the tries before that are refused.
-    await until(async () => (await signUpGuest(t.base, '10.250.1.7', { name: a.name }).catch(() => null)), 'the name to be free', 15000);
+    // first, so the tries before that are refused. Each try comes from
+    // its own address: one address may make only a few cards (F130).
+    let tries = 0;
+    await until(async () => (await signUpGuest(t.base, `10.250.1.${++tries}`, { name: a.name }).catch(() => null)), 'the name to be free', 15000);
     await a.ctx.setOffline(false);
     await seen(a.page, 'form.make-card .error-text', { text: 'someone took your name while you were away, pick another', timeout: 20000 });
   }, { timeout: 60000 }),

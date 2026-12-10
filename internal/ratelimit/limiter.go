@@ -68,6 +68,18 @@ func (l *Limiter) Allow(userID uint64) bool {
 	return ok
 }
 
+// Refund gives back one event Allow counted for userID in its current
+// window, for a caller that counts only failures: a right password must
+// not use up the strict sign-in limits (internal/auth Login).
+func (l *Limiter) Refund(userID uint64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if w, ok := l.windows[userID]; ok && w.count > 0 {
+		w.count--
+		l.windows[userID] = w
+	}
+}
+
 // ResetIn is how long until userID's current window ends (0 if none).
 func (l *Limiter) ResetIn(userID uint64) time.Duration {
 	l.mu.Lock()

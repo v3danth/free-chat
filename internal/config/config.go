@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/v3danth/free-chat/internal/avatar"
 	"github.com/v3danth/free-chat/internal/database"
 	"github.com/v3danth/free-chat/internal/httpx"
 
@@ -36,8 +35,6 @@ type Config struct {
 	// (development), 127.0.0.1 behind a proxy on the same machine, so the
 	// app's plain HTTP port cannot be reached from outside.
 	ServerHost string
-	// AvatarStyle draws society marks as "poly" (SVG) or "pixel" (PNG).
-	AvatarStyle string
 	// BehindProxy reads the client's address from X-Forwarded-For, sent by
 	// a proxy on this machine or one in TrustedProxies (httpx.NewIPResolver).
 	BehindProxy bool
@@ -199,7 +196,6 @@ func Load() (Config, error) {
 	cfg := Config{
 		ServerPort:     e.required("SERVER_PORT"),
 		ServerHost:     get(e, "SERVER_HOST", "", text),
-		AvatarStyle:    get(e, "AVATAR_STYLE", avatar.StylePoly, avatar.ParseStyle),
 		BehindProxy:    get(e, "BEHIND_PROXY", false, strconv.ParseBool),
 		TrustedProxies: get(e, "TRUSTED_PROXIES", []netip.Prefix(nil), httpx.ParsePrefixes),
 
@@ -229,12 +225,12 @@ func Load() (Config, error) {
 
 		MessageHistoryLimit: get(e, "MESSAGE_HISTORY_LIMIT", 20, strconv.Atoi),
 		MessageMaxLength:    get(e, "MESSAGE_MAX_LENGTH", 1000, strconv.Atoi),
-		MessageRateLimit:    get(e, "MESSAGE_RATE_LIMIT", 30, strconv.Atoi),
+		MessageRateLimit:    get(e, "MESSAGE_RATE_LIMIT", 12, strconv.Atoi),
 		MessageRateWindow:   get(e, "MESSAGE_RATE_WINDOW", 60*time.Second, seconds),
-		MessageBurstLimit:   get(e, "MESSAGE_BURST_LIMIT", 5, strconv.Atoi),
+		MessageBurstLimit:   get(e, "MESSAGE_BURST_LIMIT", 3, strconv.Atoi),
 		MessageBurstWindow:  get(e, "MESSAGE_BURST_WINDOW", 5*time.Second, seconds),
 
-		KnockRateLimit:  get(e, "KNOCK_RATE_LIMIT", 6, strconv.Atoi),
+		KnockRateLimit:  get(e, "KNOCK_RATE_LIMIT", 3, strconv.Atoi),
 		KnockRateWindow: get(e, "KNOCK_RATE_WINDOW", 10*time.Minute, seconds),
 		LetterDelay:     get(e, "LETTER_DELAY", 6*time.Hour, seconds),
 		RejoinGrace:     get(e, "REJOIN_GRACE", 10*time.Minute, seconds),

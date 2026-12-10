@@ -84,7 +84,8 @@ admin. Every change goes to the audit log, and a restart keeps it.
 ### 4b. Password guessing
 
 What stops it today (`internal/auth/service.go`, Login):
-- 20 tries per network and 8 per email in 10 minutes
+- 6 tries per network and 3 per email in 10 minutes (a right password
+  uses none)
 - bcrypt makes each guess slow
 - a wrong email takes as long as a wrong password
 - VPNs, proxies and Tor are refused, so new addresses are not cheap

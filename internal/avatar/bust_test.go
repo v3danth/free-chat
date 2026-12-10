@@ -82,7 +82,7 @@ func abs(x float64) float64 {
 
 func TestFaceEndpoint(t *testing.T) {
 	mux := http.NewServeMux()
-	Routes(mux, StylePoly)
+	Routes(mux)
 	get := func(path string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))

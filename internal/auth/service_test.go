@@ -287,7 +287,7 @@ func TestTheEmailBanIsAnsweredOnlyWithinTheSignUpLimit(t *testing.T) {
 		t.Fatalf("Register past the limit: %v, want ErrTooManyAccounts and no word on the email", err)
 	}
 	id := auth.Identity{UserID: g.User.ID, Kind: user.KindGuest, Name: "kit"}
-	if _, err := svc.Upgrade(ctx, id, auth.Upgrade{Email: "gone@example.com", Password: "hunter22!"}, home); !errors.Is(err, auth.ErrTooManyAccounts) {
+	if _, err := svc.Upgrade(ctx, id, auth.Upgrade{Email: "gone@example.com", Password: "hunter22!"}, home); !isSignupRefusal(err) {
 		t.Fatalf("Upgrade past the limit: %v, want ErrTooManyAccounts and no word on the email", err)
 	}
 }
@@ -319,7 +319,7 @@ func TestSignUpLimitsCountAnIPv6Network(t *testing.T) {
 		t.Fatalf("a guest from the /64: %v", err)
 	}
 	id := auth.Identity{UserID: guest.User.ID, Kind: user.KindGuest, Name: "sixguest"}
-	if _, err := svc.Upgrade(ctx, id, auth.Upgrade{Email: "six9@example.com", Password: "hunter22!"}, auth.Origin{IP: "2001:db8:5:6::78"}); !errors.Is(err, auth.ErrTooManyAccounts) {
+	if _, err := svc.Upgrade(ctx, id, auth.Upgrade{Email: "six9@example.com", Password: "hunter22!"}, auth.Origin{IP: "2001:db8:5:6::78"}); !isSignupRefusal(err) {
 		t.Fatalf("saving a card from the /64: %v, want ErrTooManyAccounts", err)
 	}
 	if err := register(4, "2001:db8:5:7::1"); err != nil {
@@ -327,21 +327,21 @@ func TestSignUpLimitsCountAnIPv6Network(t *testing.T) {
 	}
 }
 
-// Guests have only the looser limit, 30 new cards in 10 minutes, and it
+// Guests have only the looser limit, SignupsPerWindow cards in 10 minutes, and it
 // counts an IPv6 /64 too (review note 79).
 func TestGuestCardsCountAnIPv6Network(t *testing.T) {
 	svc, _, _ := newService()
 	ctx := context.Background()
 	var err error
-	for i := range 31 {
+	for i := range auth.SignupsPerWindow + 1 {
 		ip := "2001:db8:9:9::" + strconv.FormatInt(int64(i+1), 16)
 		_, err = svc.CreateGuest(ctx, auth.GuestSignup{Profile: profile("card" + strconv.Itoa(i)), Origin: auth.Origin{IP: ip}, Entry: agreed})
-		if i < 30 && err != nil {
+		if i < auth.SignupsPerWindow && err != nil {
 			t.Fatalf("card %d from %s: %v", i+1, ip, err)
 		}
 	}
 	if !errors.Is(err, auth.ErrTooManySignups) {
-		t.Fatalf("a 31st card from the /64: %v, want ErrTooManySignups", err)
+		t.Fatalf("one card past the limit from the /64: %v, want ErrTooManySignups", err)
 	}
 }
 
@@ -355,16 +355,16 @@ func TestSignInTriesCountAnIPv6Network(t *testing.T) {
 		_, err := svc.Login(ctx, auth.Credentials{Email: "nobody" + strconv.Itoa(i) + "@example.com", Password: "a-guess", Origin: auth.Origin{IP: ip}, AcceptTerms: true})
 		return err
 	}
-	for i := range 20 {
+	for i := range auth.LoginsPerNetwork {
 		ip := "2001:db8:7:7::" + strconv.FormatInt(int64(i+1), 16)
 		if err := try(i, ip); !errors.Is(err, auth.ErrInvalidCredentials) {
 			t.Fatalf("try %d from %s: %v, want ErrInvalidCredentials", i+1, ip, err)
 		}
 	}
-	if err := try(20, "2001:db8:7:7::ff"); !errors.Is(err, auth.ErrTooManyLogins) {
-		t.Fatalf("a 21st try from the /64: %v, want ErrTooManyLogins", err)
+	if err := try(auth.LoginsPerNetwork, "2001:db8:7:7::ff"); !errors.Is(err, auth.ErrTooManyLogins) {
+		t.Fatalf("one try past the limit from the /64: %v, want ErrTooManyLogins", err)
 	}
-	if err := try(21, "2001:db8:7:8::1"); !errors.Is(err, auth.ErrInvalidCredentials) {
+	if err := try(auth.LoginsPerNetwork+1, "2001:db8:7:8::1"); !errors.Is(err, auth.ErrInvalidCredentials) {
 		t.Fatalf("the next /64 is another network: %v, want ErrInvalidCredentials", err)
 	}
 }
@@ -539,7 +539,7 @@ func TestLoginAttemptsAreLimited(t *testing.T) {
 		t.Fatal(err)
 	}
 	wrong := auth.Credentials{Email: "m@example.com", Password: "wrong-password", Origin: home, AcceptTerms: true}
-	for i := range 8 {
+	for i := range auth.LoginsPerEmail {
 		if _, err := svc.Login(ctx, wrong); !errors.Is(err, auth.ErrInvalidCredentials) {
 			t.Fatalf("attempt %d: %v", i+1, err)
 		}
@@ -547,7 +547,7 @@ func TestLoginAttemptsAreLimited(t *testing.T) {
 	right := wrong
 	right.Password = "right-password"
 	if _, err := svc.Login(ctx, right); !errors.Is(err, auth.ErrTooManyLogins) {
-		t.Fatalf("ninth attempt on one email must be refused, even with the right password: %v", err)
+		t.Fatalf("one attempt past the email limit must be refused, even with the right password: %v", err)
 	}
 	// Another email from the same IP still works (the IP limit is higher).
 	if _, err := svc.Register(ctx, auth.Registration{Profile: profile("member2"), Email: "n@example.com", Password: "right-password", Origin: home, Entry: agreed}); err != nil {
@@ -668,5 +668,35 @@ func TestANewCardKeepsItsNetwork(t *testing.T) {
 	}
 	if len(g.User.NetHash) == 0 || string(g.User.NetHash) != string(svc.NetHash("2001:db8:1:2::1")) {
 		t.Error("a new card does not keep the network it was made on")
+	}
+}
+
+// isSignupRefusal is either sign-up limit: both refuse without a word on
+// the email, which is what the email-ban tests care about.
+func isSignupRefusal(err error) bool {
+	return errors.Is(err, auth.ErrTooManyAccounts) || errors.Is(err, auth.ErrTooManySignups)
+}
+
+// A right password gives its try back: a member who signs in and out
+// all day never meets the strict limits, while guesses still do.
+func TestRightPasswordsUseNoTries(t *testing.T) {
+	svc, _, _ := newService()
+	ctx := context.Background()
+	if _, err := svc.Register(ctx, auth.Registration{Profile: profile("often"), Email: "often@example.com", Password: "right-password", Origin: home, Entry: agreed}); err != nil {
+		t.Fatal(err)
+	}
+	right := auth.Credentials{Email: "often@example.com", Password: "right-password", Origin: home, AcceptTerms: true}
+	for i := range auth.LoginsPerNetwork * 2 {
+		if _, err := svc.Login(ctx, right); err != nil {
+			t.Fatalf("sign-in %d with the right password: %v", i+1, err)
+		}
+	}
+	wrong := right
+	wrong.Password = "a-guess"
+	for range auth.LoginsPerEmail {
+		_, _ = svc.Login(ctx, wrong) // the guesses only spend tries
+	}
+	if _, err := svc.Login(ctx, right); !errors.Is(err, auth.ErrTooManyLogins) {
+		t.Fatalf("after %d guesses: %v, want ErrTooManyLogins", auth.LoginsPerEmail, err)
 	}
 }

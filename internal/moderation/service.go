@@ -241,7 +241,7 @@ type Service struct {
 }
 
 func NewService(d Deps) *Service {
-	return &Service{Deps: d, reports: ratelimit.New(ratelimit.Config{Rate: 10, Window: 10 * time.Minute})}
+	return &Service{Deps: d, reports: ratelimit.New(ratelimit.Config{Rate: 4, Window: 10 * time.Minute})}
 }
 
 // ---------------------------------------------------------------------------

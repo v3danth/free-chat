@@ -445,7 +445,8 @@ export default [
     p.expectHttpError('/auth/login');
     await p.page.goto('/');
     await signIn(p.page, `${p.name}@e2e.example.test`, 'not the password');
-    for (let i = 0; i < 8; i++) {
+    // The per-email limit is 3 wrong tries in 10 minutes (F130).
+    for (let i = 0; i < 3; i++) {
       await expectError(p.page, 'Wrong email or password.');
       await p.page.evaluate((sel) => { document.querySelector(sel).textContent = ''; }, errorText);
       await p.page.click(submit);

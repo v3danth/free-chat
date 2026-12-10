@@ -78,7 +78,7 @@ each band changes.
 **Want:** a stranger sends one short request before a 1-on-1 chat opens.
 This stops inbox spam.
 
-**Status: built.** Knocks have a rate limit (6 per 10 minutes by
+**Status: built.** Knocks have a rate limit (3 per 10 minutes by
 default). See "Knocking" in SPEC.md.
 
 ### 3. Hide phone numbers, UPI IDs and outside links

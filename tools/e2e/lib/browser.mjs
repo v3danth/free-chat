@@ -89,6 +89,14 @@ export async function createPerson(browser, { base, ip, label, phone = false }) 
     permissions: ['clipboard-read', 'clipboard-write'],
   });
   await ctx.addInitScript(watchSockets);
+  // Every test browser is the same headless Chrome, so all would share one
+  // render print, and one ban would then ban every later person on the
+  // render print (F129). Real people draw differently: tag each person's
+  // drawing with their address, so each has a render print of their own.
+  await ctx.addInitScript((tag) => {
+    const draw = HTMLCanvasElement.prototype.toDataURL;
+    HTMLCanvasElement.prototype.toDataURL = function toDataURL(...args) { return `${draw.apply(this, args)}#${tag}`; };
+  }, ip);
   const errors = [];
   const allowed = [];
   const watch = (page) => {
