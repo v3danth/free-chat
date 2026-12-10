@@ -15,6 +15,7 @@ import { openChat, renderTabs, showChat, showView } from './layout.js';
 import { openLetters } from './letters.js';
 import { bubbleRow, convoView, markerText } from './thread.js';
 import { isPassing } from './knocks.js';
+import { markSeen } from './receipts.js';
 
 function convoPreview(c) {
   if (c.phase === 'gone') return t('gone', { name: c.peer.name });
@@ -89,6 +90,7 @@ export function showNewMessage(peerId, c, m) {
   }
   bubbles.append(bubbleRow(m, prev, undefined, mine));
   if (atBottom || mine) scrollToEndSoon(bubbles);
+  if (!mine) markSeen(peerId);
 }
 
 // A burst of messages (a reconnect, a fast chat) arrives in one task.

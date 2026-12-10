@@ -1017,10 +1017,15 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, 
 .call-row { display: flex; gap: 28px; margin-top: 18px; }
 .call-choice { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .call-round { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line); background: none; color: var(--text); cursor: pointer; }
-.call-round.end, .call-bar .end { background: var(--danger, #ff5a4e); border-color: var(--danger, #ff5a4e); color: #fff; }
+/* --error, not --danger: v2.css turns --danger white, which drew a white
+   icon on a white circle. Hanging up is the one red control here. */
+.call-round.end, .call-bar .end { background: var(--error); border-color: var(--error); color: #000; }
 .call-round.go { background: var(--text); color: var(--bg, #000); }
 .call-round:focus-visible, .call-bar button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .call-bar { display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: 14px; }
 .call-bar b { flex: 1; font-weight: 600; }
 .call-bar .icon-btn.on { background: var(--text); color: var(--bg, #000); }
 .call-line { align-self: center; margin: 6px 0; font-size: 14px; color: var(--muted); }
+
+/* Read receipts (docs/design/tonight/receipts.html). */
+.seen-line { align-self: flex-end; margin: 2px 6px 0; font-size: 12px; color: var(--muted); }

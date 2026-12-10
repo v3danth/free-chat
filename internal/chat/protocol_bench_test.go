@@ -56,3 +56,23 @@ func BenchmarkCallSteps(b *testing.B) {
 		})
 	}
 }
+
+// A "seen" is sent once per message the other person reads, so it is the
+// most frequent new frame: parse plus encode must stay near a plain dm's.
+func BenchmarkSeen(b *testing.B) {
+	raw := []byte(`{"type":"seen","to":7123456789012,"message_id":7123456789099}`)
+	b.Run("parse", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := parseCommand(raw); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("encode", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			_ = encode(seenEvent{Type: "seen", From: 42, MessageID: 7123456789099, Timestamp: 1796900000})
+		}
+	})
+}

@@ -75,7 +75,7 @@ func NewRepository(db *sql.DB) *SQLiteRepository {
 
 const selectUser = `
 	SELECT u.id, u.kind, u.role, u.name, u.gender, u.age, u.tags, u.about, u.location,
-	       u.knocks_from, u.hide_gender, u.hide_city, u.country_code, u.photo_media_id, m.file_key, u.email, u.password_hash,
+	       u.knocks_from, u.hide_gender, u.hide_city, u.no_receipts, u.no_calls, u.country_code, u.photo_media_id, m.file_key, u.email, u.password_hash,
 	       u.token_version, u.banned_until, u.muted_until, u.deleted_at, u.ip_hash, u.net_hash, u.terms_version, u.last_seen_at, u.created_at
 	FROM users u
 	LEFT JOIN media m ON m.id = u.photo_media_id AND m.removed_at IS NULL `
@@ -129,8 +129,8 @@ func (r *SQLiteRepository) UpdateCard(ctx context.Context, id uint64, tags []str
 
 func (r *SQLiteRepository) UpdateSettings(ctx context.Context, id uint64, s Settings) error {
 	_, err := r.db.ExecContext(ctx, `
-		UPDATE users SET knocks_from = ?, hide_gender = ?, hide_city = ? WHERE id = ?`,
-		s.KnocksFrom, s.HideGender, s.HideCity, id)
+		UPDATE users SET knocks_from = ?, hide_gender = ?, hide_city = ?, no_receipts = ?, no_calls = ? WHERE id = ?`,
+		s.KnocksFrom, s.HideGender, s.HideCity, s.NoReceipts, s.NoCalls, id)
 	return err
 }
 
@@ -286,7 +286,7 @@ func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	err := row.Scan(
 		&u.ID, &u.Kind, &u.Role, &u.Profile.Name, &u.Profile.Gender, &u.Profile.Age,
 		&tags, &u.Profile.About, &u.Profile.Location, &u.Settings.KnocksFrom,
-		&u.Settings.HideGender, &u.Settings.HideCity, &country, &u.PhotoID,
+		&u.Settings.HideGender, &u.Settings.HideCity, &u.Settings.NoReceipts, &u.Settings.NoCalls, &country, &u.PhotoID,
 		&u.PhotoKey, &u.Email, &u.PasswordHash, &u.TokenVersion, &banned, &muted,
 		&deleted, &u.IPHash, &u.NetHash, &terms, &u.LastSeenAt, &u.CreatedAt,
 	)

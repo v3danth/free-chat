@@ -1228,6 +1228,8 @@ and refuses them unless the chat is open and close.
 | CALL-6 | calling or ringing | 30 seconds pass | idle | "NAME did not answer" for the caller, "Missed call from NAME" for the callee |
 | CALL-7 | any call | they leave, block, or go away | idle | the call ends at once |
 | CALL-8 | open chat, not close | look for the phone | none | no button; a call step sent anyway is refused by the server |
+| CALL-10 | connecting | the first try does not connect (20 s, or ICE failed) | connecting | one automatic ICE restart: the caller sends a new offer (`restart`), or the callee asks for one (`retry`); only a second failure ends the call |
+| CALL-11 | either side has Voice calls off (My card) | ring | idle | no phone for whoever turned it off; a ring to them is refused ("They do not take calls.") and the caller's ringing screen closes at once |
 | CALL-9 | connecting | the networks block a direct call | idle | toast "The call could not connect"; the server logs result=failed (counted to decide on a relay) |
 
 ```mermaid
@@ -1243,6 +1245,21 @@ stateDiagram-v2
     connecting --> idle: end
     live --> idle: end
 ```
+
+---
+
+## 32. RECEIPT (doc only)
+
+Read receipts (web/room/receipts.js, internal/chat/receipts.go): one
+"Seen" line under the newest of my messages the other person has read.
+The server passes a `seen` only between close people who both have
+receipts on, and drops the rest silently.
+
+| id | state | event | next | notes |
+| --- | --- | --- | --- | --- |
+| RECEIPT-1 | open chat, not close, or a knock | they read my message | none | no Seen line; the server drops the step |
+| RECEIPT-2 | close chat, both on | they read my message with the chat on screen and the tab in front | seen | "Seen HH:MM" under that message |
+| RECEIPT-3 | either side has Read receipts off (My card) | they read my message | none | neither side sends or sees Seen |
 
 ---
 
@@ -1418,6 +1435,13 @@ fix was small, and a test failed before it and passes after it.
 | F138 | Review of F136: two close people tapping the phone at the same moment each saw the other's ring as a busy line, so both read "could not take the call" and no call connected. The lower id now keeps calling and the other page takes the ring (keepsMyCall); a second ring from the same person also replaces a call their reloaded page lost. | web/room/call.js, web/room/callflow.js | 2 | fixed; e2e `call: both ring at once and still talk` failed twice on the old code, passes twice now; unit callflow.test.mjs. |
 | F139 | Review of F136: a TURN relay could never work, as there was no way to give its sign-in; and CALL_ICE_SERVERS was checked even with calls off, so a leftover could stop the server. hello's `call_ice` now carries `{urls, username?, credential?}` from CALL_TURN_USERNAME and CALL_TURN_CREDENTIAL, and the check runs only with CALLS=on. | internal/config/config.go, cmd/server/main.go, internal/chat/voicecall.go | 2 | fixed; Go TestHelloListsICEServersOnlyWhenCallsAreOn. |
 | F140 | Review of F136, smaller ones: a callee's ring timeout sent 'decline' (now 'end', so the caller reads "did not answer"); someone leaving after answering read as "did not answer" (endNote now leaves no line once answered); no timeout while connecting (CONNECT_MS, 20 s) or after a drop (DROP_MS, 10 s); a bad answer left the screen stuck; one clock interval per bar leaked (now one per page); Enter declined an incoming call (Answer now has focus); focus was lost when the screen closed; the screen did not keep Tab inside or close on Escape; the bar was a live region read out every second; Mute redrew the chat and lost focus; iPhone Safari needs play() in the Answer tap and playsinline. | web/room/call.js, web/room/callflow.js | 2 | fixed; unit callflow.test.mjs (endNote), e2e mute keeps focus. |
+| F141 | The hang-up and cancel circles were white on the live site: v2.css turns --danger white for its black-and-white look, which drew a white icon on a white circle. They use --error (red) now. | web/style.css | 2 | fixed; e2e `call: two close people talk` checks the colour; failed twice on the old page, passes now. |
+| F142 | A call that could not connect told only the caller (a toast); the other side's call just vanished. failCall now sends 'failed', and both chats show "The call could not connect". | web/room/call.js | 2 | fixed; e2e `call: a call that cannot connect says so on both sides` failed twice on the old page, passes now. |
+| F143 | Read receipts (owner's choice 2026-12-11, design receipts.html): one "Seen" line in close chats only, never on a knock; on by default, a switch on My card turns them off both ways. The server passes `seen` only when allowed and drops the rest silently. | internal/chat/receipts.go, web/room/receipts.js, internal/database (upgrade 21) | 2 | done; Go TestSeenPassesOnlyBetweenClosePeople and TestReceiptsOffStopBothWays (both failed without the rule), e2e `receipts:` and `browsers: webkit and firefox read receipts` (RECEIPT-1 to 3). Lines already on screen now go when the switch is turned off (found by the e2e). |
+| F144 | The owner's first call from iPhone Safari to Firefox always failed, later ones worked. Browsers on one Wi-Fi share their address under a new .local name, and the first look-up of a new name often fails. A call that does not connect now gets one automatic ICE restart (`retry`, `restart`, `reanswer`) before it fails. | web/room/call.js, internal/chat/voicecall.go | 2 | fixed; e2e `call: a first try that fails connects on the automatic retry` (first-round candidates dropped) failed twice without the restart, passes twice. |
+| F145 | Firefox throws when it is given a STUN or TURN address on a port it blocks, and the call then vanished with no word to either side. Starting a call now catches it, tells this side, and declines the ring. Found by the new cross-browser tests. | web/room/call.js | 2 | fixed; e2e `browsers:` WebKit, Firefox and Chromium call each other twice each, all pass. |
+| F146 | The GIF picker loaded GIPHY's GIF previews: a page of 24 tiles was about 24 MB. It now loads the WebP copy of the same animation, 71% smaller (12 trending tiles: 12 MB as GIF, 3.6 MB as WebP, measured 2026-12-11). | internal/gifs/gifs.go, web/media/gifs.js | 2 | done; Go TestPreviewPrefersWebP. |
+| F147 | A Voice calls switch on My card (owner's ask 2026-12-11), on by default: off hides the phone and the server refuses any ring to or from that person ("They do not take calls"). The refusal names the call (`command: call`, `to`), so the caller's ringing screen closes at once instead of ringing 30 seconds. | internal/chat/voicecall.go, internal/user, web/ui/me.js, web/room/call.js | 2 | done; Go TestCallsOffRefusesRings, e2e `call: the Voice calls switch hides the phone and refuses rings` (CALL-11). |
 
 Severity: 1 cosmetic or doc, 2 minor, 3 major, 4 blocker.
 

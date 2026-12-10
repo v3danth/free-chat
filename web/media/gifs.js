@@ -56,7 +56,7 @@ export function openGifPicker(onSend, title) {
       // grid otherwise overlap on a phone, and rows of two keep the arrows
       // simple.
       class: 'gif-tile', type: 'button', 'aria-label': g.title || t('gif'), onclick: () => send(tile, g.id),
-    }, h('img', { src: g.preview_url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }));
+    }, h('img', { src: g.preview_url, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }));
     return tile;
   };
 

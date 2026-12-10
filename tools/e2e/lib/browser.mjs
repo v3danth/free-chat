@@ -4,7 +4,7 @@
 // sign-up limit. Every console error and page error a person's tabs hit
 // is kept, and fails the test.
 
-import { chromium } from 'playwright-core';
+import { chromium, firefox, webkit } from 'playwright-core';
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -29,6 +29,18 @@ function chromiumPath() {
 export async function launchBrowser({ headed = false } = {}) {
   const executablePath = headed ? undefined : chromiumPath() ?? undefined;
   return chromium.launch({ headless: !headed, executablePath, args: ['--disable-features=LocalNetworkAccessChecks', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+}
+
+// launchEngine starts Firefox or WebKit (Safari's engine) for the tests
+// that cross browsers, with a fake microphone that needs no prompt, as
+// launchBrowser does for Chromium.
+export async function launchEngine(name) {
+  if (name === 'firefox') {
+    return firefox.launch({
+      firefoxUserPrefs: { 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true, 'media.autoplay.default': 0 },
+    });
+  }
+  return webkit.launch();
 }
 
 // watchSockets runs in every page before the app. It keeps each WebSocket
@@ -73,20 +85,26 @@ const FAILED_RESOURCE = /^(Failed to load resource|WebSocket connection to)/;
 // Only INFO lines from that one runtime pass; its errors still fail a test.
 const isRuntimeInfo = (text, url) => url.includes('/vendor/mediapipe/') && text.startsWith('INFO:');
 
+// isWebKitTextStyle is WebKit styling a plain-text page with its own
+// inline stylesheet, which the site's CSP refuses. Only enterWithToken's
+// stop on /robots.txt shows a plain-text page; the app never does.
+const isWebKitTextStyle = (text, url) => url.endsWith('/robots.txt') && text.startsWith('Refused to apply a stylesheet');
+
 // Console lines can carry a socket URL with the session token in it; it
 // never reaches the test output.
 const redact = (text) => text.replace(/token=[^&\s'"]+/g, 'token=[hidden]');
 
 // createPerson opens a context for one test user. ip is their made-up
 // address; label names them in errors.
-export async function createPerson(browser, { base, ip, label, phone = false }) {
+export async function createPerson(browser, { base, ip, label, phone = false, engine = 'chromium' }) {
   const ctx = await browser.newContext({
     baseURL: base,
     viewport: phone ? PHONE : DESKTOP,
     isMobile: false,
     hasTouch: phone,
     extraHTTPHeaders: { 'X-Forwarded-For': ip },
-    permissions: ['clipboard-read', 'clipboard-write'],
+    // Clipboard grants are Chromium's; WebKit's fake microphone needs a grant.
+    permissions: { chromium: ['clipboard-read', 'clipboard-write'], webkit: ['microphone'], firefox: [] }[engine],
   });
   await ctx.addInitScript(watchSockets);
   // Every test browser is the same headless Chrome, so all would share one
@@ -107,7 +125,7 @@ export async function createPerson(browser, { base, ip, label, phone = false }) 
       const url = m.location()?.url || '';
       const text = m.text();
       if (FAILED_RESOURCE.test(text) && allowed.some((part) => url.includes(part) || text.includes(part))) return;
-      if (isRuntimeInfo(text, url)) return;
+      if (isRuntimeInfo(text, url) || isWebKitTextStyle(text, url)) return;
       errors.push(redact(`${label}: console error: ${text}${url ? ` (${url})` : ''}`));
     });
   };

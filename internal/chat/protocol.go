@@ -41,6 +41,8 @@ type inbound struct {
 	// passed on unread.
 	Call   string `json:"call"`
 	Signal string `json:"signal"`
+	// MessageID is the newest message a "seen" step covers (receipts.go).
+	MessageID uint64 `json:"message_id"`
 }
 
 // command is a closed set of validated client intents.
@@ -155,6 +157,11 @@ func parseCommand(raw []byte) (command, error) {
 		return letterCmd{to: in.To, content: in.Content, confirm: in.Confirm}, nil
 	case "call":
 		return parseCall(in)
+	case "seen":
+		if in.To == 0 || in.MessageID == 0 {
+			return nil, errTarget
+		}
+		return seenCmd{to: in.To, message: in.MessageID}, nil
 	case "block", "unblock":
 		if in.UserID == 0 {
 			return nil, errTarget
@@ -446,6 +453,9 @@ type errorEvent struct {
 	// note 71, F128).
 	Command string `json:"command,omitempty"`
 	RoomID  uint64 `json:"room_id,omitempty"`
+	// To names the person a refused call step was for, so the page ends
+	// that call at once instead of ringing on (F147).
+	To uint64 `json:"to,omitempty"`
 	// RetryIn is how many seconds until a RATE_LIMITED sender may send
 	// again, so the page can say when instead of only "slow down".
 	RetryIn int64 `json:"retry_in,omitempty"`
@@ -609,6 +619,8 @@ func errorFrame(err error, cmd command, retryIn time.Duration) []byte {
 			ev.Command, ev.RoomID = "join", cmd.room
 		case leaveCmd:
 			ev.Command, ev.RoomID = "leave", cmd.room
+		case callCmd:
+			ev.Command, ev.To = "call", cmd.to
 		}
 		return encode(ev)
 	}

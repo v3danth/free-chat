@@ -46,6 +46,13 @@ type Settings struct {
 	// HideCity keeps the city off the card and out of the city room, so
 	// someone in a small town is placed by country only.
 	HideCity bool
+	// NoReceipts turns read receipts off, both ways: this user sends no
+	// "seen" and gets none (WhatsApp's rule). Stored inverted so the zero
+	// value, and every account made before, has them on.
+	NoReceipts bool
+	// NoCalls turns voice calls off for this user: no call button, and
+	// nobody can ring them. Inverted for the same reason as NoReceipts.
+	NoCalls bool
 }
 
 var errKnockFrom = apperr.New(apperr.Invalid, "knocks_from must be anyone, members, women, men or nobody")

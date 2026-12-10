@@ -11,7 +11,7 @@
 // opts.background runs the test beside the others, for one that mostly
 // waits (a letter takes a minute or two to arrive).
 
-import { createPerson } from './browser.mjs';
+import { createPerson, launchEngine } from './browser.mjs';
 import { apiFor, createBot, enterWithToken, showSide, signUpGuest, signUpMember, uniqueName } from './drift.mjs';
 
 export function test(name, covers, run, opts = {}) {
@@ -39,6 +39,7 @@ const nextIP = () => {
 export function createTestContext({ browser, base }) {
   const people = [];
   const bots = [];
+  const engines = {};
   const steps = [];
   const t = {
     base,
@@ -49,9 +50,16 @@ export function createTestContext({ browser, base }) {
     // 'member'. enter: false makes the card but leaves the page blank.
     // tab is the tab to stand on once in: most tests talk in the Lounge,
     // so that is where they start; the app itself opens on Tonight.
-    async person({ label, kind = 'guest', phone = false, card = {}, enter = true, tab = 'Lounge' } = {}) {
+    // engine 'firefox' or 'webkit' opens the person in that browser, for
+    // the tests that cross browsers; each engine starts once per test.
+    async person({ label, kind = 'guest', phone = false, card = {}, enter = true, tab = 'Lounge', engine = 'chromium' } = {}) {
       const name = card.name ?? uniqueName(label.toLowerCase().replace(/[^a-z]/g, '').slice(0, 10) || 'p');
-      const p = await createPerson(browser, { base, ip: nextIP(), label: `${label}(${name})`, phone });
+      let host = browser;
+      if (engine !== 'chromium') {
+        engines[engine] ??= await launchEngine(engine);
+        host = engines[engine];
+      }
+      const p = await createPerson(host, { base, ip: nextIP(), label: `${label}(${name})`, phone, engine });
       people.push(p);
       p.name = name;
       p.api = apiFor(base, p.ip);
@@ -79,6 +87,7 @@ export function createTestContext({ browser, base }) {
     async closeAll() {
       for (const b of bots) b.close();
       for (const p of people) await p.close();
+      for (const e of Object.values(engines)) await e.close();
     },
     errors: () => people.flatMap((p) => p.errors),
   };

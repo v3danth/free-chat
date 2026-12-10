@@ -11,7 +11,8 @@ import { avatar, messageHalo, whoName } from '../ui/person.js';
 import { renderSide } from '../core/redraw.js';
 import { openPhotoReport, openReport } from '../ui/report.js';
 import { attachment } from '../media/attachment.js';
-import { callBar, callButton, callMarkerText, canCall, isInCallWith } from './call.js';
+import { callBar, callMarkerText, canCall, isInCallWith, startCall } from './callhooks.js';
+import { markSeen, placeSeenLine } from './receipts.js';
 import { send } from '../core/socket.js';
 import { state } from '../core/state.js';
 import { clock } from '../core/time.js';
@@ -63,7 +64,7 @@ export function convoView(peerId, c) {
     h('button', { class: 'who-btn', type: 'button', onclick: () => openPerson(peerId, peer.name), 'aria-label': `${t('viewCard')}: ${peer.name}` },
       avatar(peer, 44),
       h('span', { class: 'who' }, h('b', {}, whoName(peer)), h('small', {}, c.phase === 'past' ? t('pastChat') : gone ? t('ended', { name: peer.name }) : meta))),
-    canCall(c) ? callButton(peerId) : null,
+    canCall(c) ? h('button', { class: 'icon-btn call-btn', type: 'button', 'aria-label': t('callVoice'), title: t('callVoice'), onclick: () => startCall(peerId) }, icon('phone', 18)) : null,
     h('button', { class: 'btn sm', type: 'button', 'data-key': `leave-${peerId}`, onclick: () => openLeave(peerId) }, t('leave')));
 
   const bubbles = h('div', { class: 'bubbles', id: 'bubbles' });
@@ -99,7 +100,11 @@ export function convoView(peerId, c) {
   const view = h('div', { class: 'convo', 'data-phase': c.phase, 'data-peer': peerId },
     head, isInCallWith(peerId) ? callBar() : null, c.phase === 'open' ? closerBar(peerId, c) : null,
     h('div', { class: 'bubbles-wrap', 'data-curtain': t('curtain') }, bubbles), footer);
-  setTimeout(() => { bubbles.scrollTop = bubbles.scrollHeight; });
+  setTimeout(() => {
+    bubbles.scrollTop = bubbles.scrollHeight;
+    placeSeenLine(bubbles, peerId);
+    markSeen(peerId);
+  });
   swipeToClose(view, closeChat);
   return view;
 }

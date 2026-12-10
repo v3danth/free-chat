@@ -56,3 +56,16 @@ func TestProviderHosts(t *testing.T) {
 		}
 	}
 }
+
+// The picker shows the WebP copy, far smaller than the GIF, and falls
+// back to the GIF when GIPHY has none.
+func TestPreviewPrefersWebP(t *testing.T) {
+	both := giphyRendition{URL: "https://media0.giphy.com/a/200w.gif", WebP: "https://media0.giphy.com/a/200w.webp"}
+	if got := previewURL(both); got != both.WebP {
+		t.Errorf("previewURL = %q, want the WebP", got)
+	}
+	gifOnly := giphyRendition{URL: "https://media0.giphy.com/b/200w.gif"}
+	if got := previewURL(gifOnly); got != gifOnly.URL {
+		t.Errorf("previewURL = %q, want the GIF", got)
+	}
+}

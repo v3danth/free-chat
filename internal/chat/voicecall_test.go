@@ -1,6 +1,10 @@
 package chat
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/v3danth/free-chat/internal/user"
+)
 
 func callFrame(to *peer, step, signal string) map[string]any {
 	f := map[string]any{"type": "call", "to": to.id, "call": step}
@@ -70,5 +74,23 @@ func TestHelloListsICEServersOnlyWhenCallsAreOn(t *testing.T) {
 	ice, _ := hello["call_ice"].([]any)
 	if len(ice) != 1 || ice[0].(map[string]any)["urls"] != "stun:stun.example:3478" {
 		t.Fatalf("call_ice = %v", hello["call_ice"])
+	}
+}
+
+// A person with calls off cannot be rung, and cannot ring anyone.
+func TestCallsOffRefusesRings(t *testing.T) {
+	h := newHarness(t)
+	h.hub.CallICE = []ICEServer{{URLs: "stun:stun.example:3478"}}
+	quiet := h.joinMember("quiet", user.Settings{NoCalls: true})
+	ravi := h.join("ravi")
+	openDoor(ravi, quiet)
+	getCloser(ravi, quiet)
+	ravi.send(callFrame(quiet, "ring", "offer"))
+	if e := ravi.expect("error"); e["error"] != errNoCalls.Msg || e["command"] != "call" || uint64(e["to"].(float64)) != quiet.id {
+		t.Fatalf("ringing someone with calls off: %v", e)
+	}
+	quiet.send(callFrame(ravi, "ring", "offer"))
+	if e := quiet.expect("error"); e["error"] != errMyCalls.Msg {
+		t.Fatalf("ringing with my own calls off: %v", e)
 	}
 }

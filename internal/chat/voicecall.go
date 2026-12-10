@@ -18,7 +18,14 @@ var callSteps = map[string]bool{
 	"answer":  true,  // the callee's answer
 	"ice":     true,  // one network candidate, either side
 	"decline": false, // the callee said no
-	"end":     false, // either side hung up, or the caller gave up
+	// One ICE restart when the first try does not connect: browsers on the
+	// same Wi-Fi share their address under a .local name, and the first
+	// look-up of a new name often fails (seen: the first call always
+	// failed, later ones worked).
+	"retry":    false, // the callee asks the caller to restart
+	"restart":  true,  // the caller's new offer
+	"reanswer": true,  // the callee's answer to it
+	"end":      false, // either side hung up, or the caller gave up
 	// The outcome, so the log can count how often peer to peer connects
 	// before a relay is chosen (docs/todo.md).
 	"connected": false,
@@ -34,6 +41,8 @@ var (
 	errCallStep  = apperr.New(apperr.Invalid, "unknown call step")
 	errSignal    = apperr.New(apperr.Invalid, "a call step is missing its signal or is too long")
 	errNotCloser = apperr.New(apperr.Forbidden, "calls open once you both choose to get closer")
+	errNoCalls   = apperr.New(apperr.Forbidden, "they do not take calls")
+	errMyCalls   = apperr.New(apperr.Forbidden, "turn on voice calls on your card to call")
 )
 
 // ICEServer is one entry of the page's RTCPeerConnection iceServers:
@@ -80,8 +89,14 @@ func (h *Hub) relayCall(c *Client, cmd callCmd) error {
 	}
 	h.mu.Lock()
 	peer, d, err := h.openPeerLocked(c, cmd.to)
-	if err == nil && !d.isClose() {
+	switch {
+	case err != nil:
+	case !d.isClose():
 		err = errNotCloser
+	case cmd.step == "ring" && c.user.Settings.NoCalls:
+		err = errMyCalls
+	case cmd.step == "ring" && peer.user.Settings.NoCalls:
+		err = errNoCalls
 	}
 	h.mu.Unlock()
 	if err != nil {

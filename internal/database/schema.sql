@@ -31,6 +31,8 @@ CREATE TABLE users (
     knocks_from    TEXT NOT NULL DEFAULT 'anyone' CHECK (knocks_from IN ('anyone', 'members', 'nobody', 'women', 'men')),
     hide_gender    INTEGER NOT NULL DEFAULT 0,
     hide_city      INTEGER NOT NULL DEFAULT 0,
+    no_receipts    INTEGER NOT NULL DEFAULT 0,
+    no_calls       INTEGER NOT NULL DEFAULT 0,
     -- Typed by the user ("Mumbai"). Optional.
     location       TEXT NOT NULL DEFAULT '' CHECK (length(location) <= 40),
     -- Two-letter country code from GeoIP at sign-up. NULL when unknown.

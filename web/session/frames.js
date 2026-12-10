@@ -26,7 +26,8 @@ import {
 import { addFeed, redrawFeed } from '../room/feed.js';
 import { announceKnock } from '../room/knocks.js';
 import { isRoomVisible, isViewing, openChat, refreshCounts, renderTabs, restorePlace } from '../room/layout.js';
-import { endCallWith, onCallFrame } from '../room/call.js';
+import { callRefused, endCallWith, onCallFrame } from '../room/callhooks.js';
+import { onSeen } from '../room/receipts.js';
 import { keepLetter, openLetters } from '../room/letters.js';
 import { markPeopleStale, refreshPerson, refreshSheetKnock } from '../room/people.js';
 import { openReconsider } from '../room/reconsider.js';
@@ -315,6 +316,10 @@ const HANDLERS = {
     onCallFrame(f);
   },
 
+  seen(f) {
+    onSeen(f);
+  },
+
   letter(f) {
     keepLetter(f);
     notify('dm');
@@ -366,6 +371,7 @@ const HANDLERS = {
   },
 
   error(f) {
+    if (f.command === 'call') callRefused(f.to);
     if (f.code === 'RECONSIDER') openReconsider(f.error);
     else if (f.code === 'RATE_LIMITED' && f.retry_in) {
       waitMinute(f.retry_in);

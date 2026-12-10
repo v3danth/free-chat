@@ -416,6 +416,9 @@ func (h *Hub) run(c *Client, cmd command) error {
 		return h.sendLetter(c, cmd)
 	case callCmd:
 		return h.relayCall(c, cmd)
+	case seenCmd:
+		h.relaySeen(c, cmd)
+		return nil
 	}
 	return errUnknown
 }

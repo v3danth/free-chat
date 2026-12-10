@@ -14,12 +14,13 @@ import { filePicker } from '../media/media.js';
 import { avatar, pictureStyle } from './person.js';
 import { reachChoices } from './reach.js';
 import { rememberProfile } from '../session/profile.js';
-import { renderSignedIn } from '../core/redraw.js';
+import { redrawChatsSoon, renderSignedIn } from '../core/redraw.js';
 import { endSession, setSession } from '../session/session.js';
 import { setSoundSettings, soundSettings } from './sounds.js';
 import { isStaff, photos, state } from '../core/state.js';
 import { asSentence, deleteHelpText, deletedText, genderAge, t } from '../core/words.js';
 import { countTap } from '../core/events.js';
+import { forgetReceipts } from '../room/receipts.js';
 
 export function meButton() {
   return h('button', { class: 'me-pill', type: 'button', onclick: openMe, 'aria-label': `${t('me')}: ${state.me.name}` },
@@ -80,7 +81,7 @@ function openLeaveDrift() {
 }
 
 // savedSettings are the switches the server holds for me.
-const savedSettings = (me) => ({ hide_gender: !!me.hide_gender, hide_city: !!me.hide_city });
+const savedSettings = (me) => ({ hide_gender: !!me.hide_gender, hide_city: !!me.hide_city, read_receipts: me.read_receipts !== false, calls: me.calls !== false });
 
 // saveSwitch saves one switch the moment it changes, like any toggle; a
 // failed save puts it back to what the server has and says why.
@@ -89,6 +90,8 @@ function saveSwitch(key, box, err) {
     clearFormError(err);
     try {
       state.me = await api('PATCH', '/me', { [key]: box.checked });
+      if (key === 'read_receipts') forgetReceipts();
+      if (key === 'calls') redrawChatsSoon(); // the phone comes and goes
       toast(t('saved'), false, 'setting');
     } catch (ex) {
       box.checked = savedSettings(state.me)[key];
@@ -104,7 +107,7 @@ function settingSwitch(key, label, help, err) {
 }
 
 // openEditCard is My card: photo (members), one line about you, what you
-// are into, and the two privacy switches.
+// are into, and the privacy switches.
 function openEditCard() {
   const me = state.me;
   const tagBox = tagEditor([...(me.tags || [])]);
@@ -145,6 +148,8 @@ function openEditCard() {
     h('div', { class: 'field' }, h('span', {}, t('tags')), tagBox.el),
     settingSwitch('hide_gender', t('hideGender'), t('hideGenderHelp'), err),
     settingSwitch('hide_city', t('hideCity'), t('hideCityHelp'), err),
+    settingSwitch('read_receipts', t('readReceipts'), t('readReceiptsHelp'), err),
+    state.callIce ? settingSwitch('calls', t('voiceCalls'), t('voiceCallsHelp'), err) : null,
     err,
     h('div', { class: 'actions' },
       closeButton(),

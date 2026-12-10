@@ -21,7 +21,7 @@ import { isPeopleShowing, openChat, refreshCounts, showChat } from './layout.js'
 import { QUIET, busyHours, hereCount, tonightList, whereIAm } from './tonight.js';
 import { countTap } from '../core/events.js';
 import { NICKNAME_MAX, nicknameOf, setNickname } from '../core/nicknames.js';
-import { endCallWith } from './call.js';
+import { endCallWith } from './callhooks.js';
 import { clock } from '../core/time.js';
 
 // peopleCards maps id -> card element in the pane on screen; peopleStale

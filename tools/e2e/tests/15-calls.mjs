@@ -3,8 +3,8 @@
 // (--use-fake-device-for-media-stream), so a real peer-to-peer
 // connection forms and real audio flows between the two pages.
 
-import { assert, seen, unseen, until } from '../lib/check.mjs';
-import { getCloser, openDoor } from '../lib/drift.mjs';
+import { assert, seen, toastSeen, unseen, until } from '../lib/check.mjs';
+import { dialogOpen, getCloser, openDoor, openMe } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
 const phone = (p, peer) => p.page.locator(`.convo[data-peer="${peer.id}"] .call-btn`);
@@ -27,6 +27,9 @@ export default [
     // Decline first.
     await phone(a, b.user).click();
     await seen(a.page, '#call-screen', { text: 'Ringing...' });
+    // v2.css turns --danger white; hanging up must stay a red circle.
+    const endColour = await a.page.locator('#call-screen .call-round.end').evaluate((el) => getComputedStyle(el).backgroundColor);
+    assert(endColour === 'rgb(255, 107, 97)', `the hang-up circle is red, not ${endColour}`);
     await seen(b.page, '#call-screen', { text: 'Voice only' });
     await b.page.locator('#call-screen .call-round.end').click();
     await unseen(a.page, '#call-screen');
@@ -73,6 +76,72 @@ export default [
     await phone(a, b.user).click();
     await a.page.locator('#call-screen .call-round.end').click();
     await until(() => a.page.evaluate(() => window.mics.length === 1 && window.mics[0].getTracks().every((tr) => tr.readyState === 'ended')), 'the microphone is let go');
+  }),
+
+  test('call: a call that cannot connect says so on both sides', ['CALL-9'], async (t) => {
+    const a = await t.person({ label: 'Jo' });
+    const b = await t.person({ label: 'Kit' });
+    await openDoor(a, b, a.user, b.user);
+    await getCloser(a, b, a.user, b.user);
+    // No network candidates ever leave either page, as when both sit
+    // behind NATs that block a direct call: it never connects.
+    for (const p of [a, b]) {
+      await p.page.evaluate(() => {
+        Object.defineProperty(RTCPeerConnection.prototype, 'onicecandidate', { set() {}, get() { return null; }, configurable: true });
+      });
+    }
+    await phone(a, b.user).click();
+    await b.page.locator('#call-screen .call-round.go').click();
+    for (const p of [a, b]) await seen(p.page, '.call-line', { text: 'The call could not connect', timeout: 50000 });
+    for (const p of [a, b]) await unseen(p.page, '.call-bar');
+  }),
+
+  test('call: a first try that fails connects on the automatic retry', ['CALL-10'], async (t) => {
+    const a = await t.person({ label: 'Lea' });
+    const b = await t.person({ label: 'Max' });
+    await openDoor(a, b, a.user, b.user);
+    await getCloser(a, b, a.user, b.user);
+    // Candidates from the first round never leave either page, as when a
+    // new .local name cannot be looked up yet; the ICE restart's round has
+    // a new usernameFragment and goes through.
+    for (const p of [a, b]) {
+      await p.page.evaluate(() => {
+        const real = Object.getOwnPropertyDescriptor(RTCPeerConnection.prototype, 'onicecandidate');
+        Object.defineProperty(RTCPeerConnection.prototype, 'onicecandidate', {
+          configurable: true,
+          get() { return real.get.call(this); },
+          set(handler) {
+            real.set.call(this, (e) => {
+              const frag = e.candidate?.usernameFragment;
+              this.firstFrag ??= frag;
+              if (frag && frag === this.firstFrag) return;
+              handler(e);
+            });
+          },
+        });
+      });
+    }
+    await phone(a, b.user).click();
+    await b.page.locator('#call-screen .call-round.go').click();
+    for (const p of [a, b]) await seen(p.page, '.call-bar', { text: 'On a call', timeout: 40000 });
+    await a.page.locator('.call-bar .end').click();
+    for (const p of [a, b]) await seen(p.page, '.call-line', { text: 'Voice call, 1 min' });
+  }),
+
+  test('call: the Voice calls switch hides the phone and refuses rings', ['CALL-11'], async (t) => {
+    const a = await t.person({ label: 'Ned' });
+    const b = await t.person({ label: 'Ola' });
+    await openDoor(a, b, a.user, b.user);
+    await getCloser(a, b, a.user, b.user);
+    await openMe(b.page, 'My card');
+    await dialogOpen(b.page, 'My card');
+    await b.page.locator('dialog[open] .switch-row', { hasText: 'Voice calls' }).locator('input').uncheck();
+    await toastSeen(b.page, 'Saved');
+    await b.page.keyboard.press('Escape');
+    await until(async () => (await phone(b, a.user).count()) === 0, 'Ola has no phone with calls off');
+    await phone(a, b.user).click();
+    await toastSeen(a.page, 'They do not take calls.');
+    await unseen(a.page, '#call-screen');
   }),
 
   test('call: both ring at once and still talk', ['CALL-1', 'CALL-3'], async (t) => {

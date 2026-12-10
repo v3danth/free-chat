@@ -152,6 +152,9 @@ type cardUpdate struct {
 	KnocksFrom *string         `json:"knocks_from"`
 	HideGender *bool           `json:"hide_gender"`
 	HideCity   *bool           `json:"hide_city"`
+	// ReadReceipts is the switch's side of Settings.NoReceipts.
+	ReadReceipts *bool `json:"read_receipts"`
+	Calls        *bool `json:"calls"`
 }
 
 // changesCard reports whether the update touches the card itself, so
@@ -163,7 +166,7 @@ func (req cardUpdate) changesCard() bool {
 // changesSettings reports whether the update touches any setting, so a
 // plain card edit costs no extra write.
 func (req cardUpdate) changesSettings() bool {
-	return req.KnocksFrom != nil || req.HideGender != nil || req.HideCity != nil
+	return req.KnocksFrom != nil || req.HideGender != nil || req.HideCity != nil || req.ReadReceipts != nil || req.Calls != nil
 }
 
 // applySettings merges the update into the current settings, parsing each
@@ -180,6 +183,12 @@ func (req cardUpdate) applySettings(s user.Settings) (user.Settings, error) {
 	}
 	if req.HideCity != nil {
 		s.HideCity = *req.HideCity
+	}
+	if req.ReadReceipts != nil {
+		s.NoReceipts = !*req.ReadReceipts
+	}
+	if req.Calls != nil {
+		s.NoCalls = !*req.Calls
 	}
 	return s, nil
 }

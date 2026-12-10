@@ -27,7 +27,7 @@ const step = (peerId, name, signal = '') => send({ type: 'call', to: peerId, cal
 // sent ICE servers), the two are close, the chat is open and no call is
 // going.
 export function canCall(c) {
-  return !!state.callIce && c.phase === 'open' && c.ladder === 'close' && !c.away && !call;
+  return !!state.callIce && state.me?.calls !== false && c.phase === 'open' && c.ladder === 'close' && !c.away && !call;
 }
 
 // isInCallWith says whether the chat with peerId shows the call bar.
@@ -42,7 +42,7 @@ function move(event) {
   if (next === 'connecting') {
     clearTimeout(call.timer);
     const mine = call;
-    mine.timer = setTimeout(() => { if (call === mine && mine.phase === 'connecting') failCall(); }, CONNECT_MS);
+    mine.timer = setTimeout(() => { if (call === mine && mine.phase === 'connecting') tryAgainOrFail(); }, CONNECT_MS);
   }
   return true;
 }
@@ -78,7 +78,7 @@ function connection(peerId) {
       announce(t('callOn'));
       redrawChatsSoon();
     } else if (pc.connectionState === 'failed') {
-      failCall();
+      tryAgainOrFail();
     } else if (pc.connectionState === 'disconnected' && c.phase === 'live') {
       c.drop = setTimeout(() => { if (call === c) endCall(null); }, DROP_MS);
     }
@@ -86,10 +86,49 @@ function connection(peerId) {
   return pc;
 }
 
+// tryAgainOrFail gives a call that did not connect one ICE restart before
+// giving up. The caller makes the new offer; the callee asks for one.
+function tryAgainOrFail() {
+  const c = call;
+  if (c.restarted) {
+    failCall();
+    return;
+  }
+  c.restarted = true;
+  clearTimeout(c.timer);
+  c.timer = setTimeout(() => { if (call === c && c.phase !== 'live') failCall(); }, CONNECT_MS);
+  if (c.caller) restartIce(c);
+  else step(c.peer, 'retry');
+}
+
+async function restartIce(c) {
+  try {
+    const offer = await c.pc.createOffer({ iceRestart: true });
+    await c.pc.setLocalDescription(offer);
+    if (call === c) step(c.peer, 'restart', JSON.stringify(offer));
+  } catch {
+    if (call === c) failCall();
+  }
+}
+
+// failCall ends a call that could not connect, and says so on both
+// sides: 'failed' tells the other page, which shows the same words.
 function failCall() {
-  if (call.caller) step(call.peer, 'failed');
+  step(call.peer, 'failed');
   toast(t('callFailed'), true);
-  endCall(null);
+  finish('failed');
+}
+
+// newConnection is connection, or null with a toast when the browser
+// refuses to make one: Firefox throws on a STUN or TURN address it will
+// not use (a blocked port), and the call would otherwise vanish.
+function newConnection(peerId) {
+  try {
+    return connection(peerId);
+  } catch {
+    toast(t('callUnsupported'), true);
+    return null;
+  }
 }
 
 // audioOut is the hidden player for the other side's voice, kept in the
@@ -120,8 +159,9 @@ async function takeMicrophone(mine) {
 
 // startCall rings peerId: the microphone, then the offer.
 export async function startCall(peerId) {
-  if (!move('dial')) return;
-  call = { peer: peerId, phase: 'calling', caller: true, pending: [], pc: connection(peerId), opener: document.activeElement };
+  const pc = newConnection(peerId);
+  if (!pc || !move('dial')) return;
+  call = { peer: peerId, phase: 'calling', caller: true, pending: [], pc, opener: document.activeElement };
   const mine = call;
   drawScreen();
   try {
@@ -196,6 +236,12 @@ function finish(note) {
   redrawChatsSoon();
 }
 
+// callRefused ends a call the server would not pass on (they do not take
+// calls, the chat ended); the error's own words are shown as a toast.
+export function callRefused(peerId) {
+  if (call?.peer === peerId) finish(null);
+}
+
 // endCallWith ends any call with peerId: the chat ended, they left or
 // were blocked.
 export function endCallWith(peerId) {
@@ -214,11 +260,13 @@ function takeRing(f) {
     if (call.phase === 'calling' && keepsMyCall(state.me.id, f.from)) return; // they take mine
     finish(null); // my ring, or a call their page has lost; theirs wins
   }
-  if (call || !state.convos.get(f.from) || !move('ring')) {
+  const pc = !call && state.convos.get(f.from) ? newConnection(f.from) : null;
+  if (!pc || !move('ring')) {
+    pc?.close();
     step(f.from, 'decline');
     return;
   }
-  call = { peer: f.from, phase: 'ringing', caller: false, pending: [], offer: f.signal, pc: connection(f.from), opener: document.activeElement };
+  call = { peer: f.from, phase: 'ringing', caller: false, pending: [], offer: f.signal, pc, opener: document.activeElement };
   const mine = call;
   mine.timer = setTimeout(() => { if (call === mine && mine.phase === 'ringing') endCall('missed'); }, RING_MS);
   notify('knock');
@@ -251,6 +299,27 @@ export async function onCallFrame(f) {
       case 'decline':
         finish(c.started ? null : 'declined');
         return;
+      case 'retry':
+        if (c.caller && !c.restarted && c.phase === 'connecting') tryAgainOrFail();
+        return;
+      case 'restart': {
+        if (c.caller || c.phase === 'live') return;
+        c.restarted = true;
+        clearTimeout(c.timer);
+        c.timer = setTimeout(() => { if (call === c && c.phase !== 'live') failCall(); }, CONNECT_MS);
+        await c.pc.setRemoteDescription(JSON.parse(f.signal));
+        const answer = await c.pc.createAnswer();
+        await c.pc.setLocalDescription(answer);
+        if (call === c) step(c.peer, 'reanswer', JSON.stringify(answer));
+        return;
+      }
+      case 'reanswer':
+        if (c.caller) await c.pc.setRemoteDescription(JSON.parse(f.signal));
+        return;
+      case 'failed':
+        toast(t('callFailed'), true);
+        finish('failed');
+        return;
       case 'end':
         finish(c.started ? null : endNote(c.phase, c.caller));
     }
@@ -259,10 +328,6 @@ export async function onCallFrame(f) {
   }
 }
 
-// callButton is the phone in a close chat's header.
-export function callButton(peerId) {
-  return h('button', { class: 'icon-btn call-btn', type: 'button', 'aria-label': t('callVoice'), title: t('callVoice'), onclick: () => startCall(peerId) }, icon('phone', 18));
-}
 
 function startTicker() {
   clearInterval(ticker);
@@ -341,15 +406,4 @@ function drawScreen() {
   // Answer first: Enter on an incoming call picks up.
   (screen.querySelector('.call-round.go') || screen.querySelector('.call-round.end')).focus();
   announce(t(incoming ? 'callIncoming' : 'callRinging'));
-}
-
-// callMarkerText is the chat line a call leaves.
-export function callMarkerText(m, peerName) {
-  switch (m.call) {
-    case 'done': return t('callDone', { mins: m.mins });
-    case 'missed': return t('callMissed', { name: peerName });
-    case 'noAnswer': return t('callNoAnswer', { name: peerName });
-    case 'declined': return t('callDeclined', { name: peerName });
-  }
-  return '';
 }

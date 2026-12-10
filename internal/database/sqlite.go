@@ -23,7 +23,7 @@ import (
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 21
+const schemaVersion = 23
 
 // upgrades bring a database from the version it is keyed by to the next,
 // so a dev database keeps its accounts across a small schema change.
@@ -235,6 +235,10 @@ var upgrades = map[int]string{
 	DROP TABLE banned_devices;
 	ALTER TABLE banned_devices_new RENAME TO banned_devices;
 	CREATE INDEX idx_banned_devices_user ON banned_devices (banned_user_id);`,
+	// Read receipts are on unless turned off, both ways (F143).
+	21: `ALTER TABLE users ADD COLUMN no_receipts INTEGER NOT NULL DEFAULT 0`,
+	// Voice calls can be turned off per person (F147).
+	22: `ALTER TABLE users ADD COLUMN no_calls INTEGER NOT NULL DEFAULT 0`,
 }
 
 // DefaultMaxConns sizes the pool. WAL lets readers run beside the one

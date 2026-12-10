@@ -49,6 +49,10 @@ type Self struct {
 	KnocksFrom KnockPolicy `json:"knocks_from"`
 	HideGender bool        `json:"hide_gender"`
 	HideCity   bool        `json:"hide_city"`
+	// ReadReceipts is Settings.NoReceipts the right way up, for the switch.
+	ReadReceipts bool `json:"read_receipts"`
+	// Calls is Settings.NoCalls the right way up, for the switch.
+	Calls bool `json:"calls"`
 }
 
 func ToCard(u User, onlineSince time.Time) Card {
@@ -101,5 +105,6 @@ func ToSelf(u User) Self {
 		own = mediapath.OwnURL(*u.PhotoID, mediapath.Full)
 	}
 	return Self{Revealed: ToRevealed(u, time.Time{}, own), Email: u.Email,
-		KnocksFrom: u.Settings.KnocksFrom, HideGender: u.Settings.HideGender, HideCity: u.Settings.HideCity}
+		KnocksFrom: u.Settings.KnocksFrom, HideGender: u.Settings.HideGender, HideCity: u.Settings.HideCity,
+		ReadReceipts: !u.Settings.NoReceipts, Calls: !u.Settings.NoCalls}
 }
