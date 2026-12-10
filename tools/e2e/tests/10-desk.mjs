@@ -263,6 +263,16 @@ export default [
     assert(!(await cousin.locator('button').count()), 'a hint that is not a ban offered a ban');
   }),
 
+  test('desk: the same render print alone reads as a hint (finding F129)', onFakeDesk(['DESK-59']), async (t) => {
+    const { p, d } = await staff(t, 'Una', 'moderator');
+    d.evasion.push({ user_id: 49, name: 'twinphone', last_seen: new Date().toISOString(), signal: 'render',
+      banned_user_id: 30, banned_name: 'troll', banned_until: '9999-12-31T00:00:00Z' });
+    await deskTab(p.page, 'People online');
+    const twin = p.page.locator(`${deskMain} .evasion li`, { hasText: 'twinphone' });
+    await seen(twin, ':scope', { text: 'twinphone · Draws like the device of banned troll' });
+    assert(!(await twin.locator('button').count()), 'a hint that is not a ban offered a ban');
+  }),
+
   test('desk: an automatic ban on a similar device is listed and can get the full ban', onFakeDesk(['DESK-48']), async (t) => {
     const { p, d } = await staff(t, 'Vic', 'moderator');
     const inMinutes = (n) => new Date(Date.now() + n * 60_000).toISOString();

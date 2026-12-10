@@ -562,20 +562,30 @@ func TestUnbanStopsASimilarDeviceMatch(t *testing.T) {
 	}
 }
 
-// partsOf is a browser's three print parts, "screen.locale.hardware".
-func partsOf(screen, locale, hardware string) string {
-	return strings.Repeat(screen, 32) + "." + strings.Repeat(locale, 32) + "." + strings.Repeat(hardware, 32)
+// partsOf is the parts value for these two-letter seeds: the three print
+// parts, then the render print if a fourth is given.
+func partsOf(seeds ...string) string {
+	values := make([]string, len(seeds))
+	for i, seed := range seeds {
+		values[i] = strings.Repeat(seed, 32)
+	}
+	return strings.Join(values, ".")
 }
 
+// The parts are three hashes, and a fourth, the render print, when the
+// browser could make one (finding F129).
 func TestParsePartsWantsThreeHashes(t *testing.T) {
 	if s := ParseParts(testHash, partsOf("aa", "bb", "cc")); len(s) != 3 || len(s[KindScreen]) == 0 || len(s[KindLocale]) == 0 || len(s[KindHardware]) == 0 {
 		t.Fatalf("good parts: %v", s)
+	}
+	if s := ParseParts(testHash, partsOf("aa", "bb", "cc", "dd")); len(s) != 4 || len(s[KindRender]) == 0 {
+		t.Fatalf("good parts with a render print: %v", s)
 	}
 	same := strings.Repeat("aa", 32)
 	if s := ParseParts(testHash, same+"."+same+"."+same); string(s[KindScreen]) == string(s[KindLocale]) {
 		t.Error("the same value in two parts must hash apart, as each part is its own kind")
 	}
-	for _, bad := range []string{"", "aa", partsOf("aa", "bb", "cc") + "." + same, same + ".." + same, same + "." + same + ".<script>"} {
+	for _, bad := range []string{"", "aa", partsOf("aa", "bb", "cc", "dd") + "." + same, same + ".." + same, same + "." + same + ".<script>", partsOf("aa", "bb", "cc") + ".<script>"} {
 		if s := ParseParts(testHash, bad); len(s) != 0 {
 			t.Errorf("ParseParts(%q) = %v, want nothing", bad, s)
 		}
@@ -658,5 +668,54 @@ func TestASameBrowserCopyFollowsTheModerator(t *testing.T) {
 				t.Errorf("after the moderator's %s the browser still matches %s's ban until %v", decide, m.BannedName, m.Until)
 			}
 		})
+	}
+}
+
+// The render print bans on any network, but only with two of the print's
+// parts beside it; alone it is a hint for a moderator; and a moderator's
+// Unban keeps it from banning that account again (finding F129, the
+// owner's decision that a strong render match bans).
+func TestRenderPrintBansOnlyWithTwoParts(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	r := NewRepository(db)
+	elsewhere := testHash("ip:elsewhere")
+	signals := func(id, parts string) Signals {
+		s := ParseSignals(testHash, id, laptop)
+		maps.Copy(s, ParseParts(testHash, parts))
+		return s
+	}
+	troll := dbtest.Guest(t, db, "troll", 0)
+	if err := r.Seen(ctx, troll, signals(browserA, partsOf("aa", "bb", "cc", "rr"))); err != nil {
+		t.Fatal(err)
+	}
+	banUntil(t, db, r, troll, "troll", time.Now().Add(24*time.Hour), 0)
+	if err := r.Ban(ctx, troll, "troll", testHash("ip:home"), moderatorBan(time.Now().Add(24*time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+	m, found, err := r.Match(ctx, 0, signals(browserB, partsOf("dd", "bb", "cc", "rr")), elsewhere)
+	if err != nil || !found || m.Kind != KindRender || m.BannedID != troll {
+		t.Fatalf("the render print and two parts on another network = %+v, %v, %v; want a render match on troll", m, found, err)
+	}
+	if _, found, _ := r.Match(ctx, 0, signals(browserB, partsOf("dd", "ee", "cc", "rr")), elsewhere); found {
+		t.Error("the render print with one part banned; it needs two")
+	}
+	if _, found, _ := r.Match(ctx, 0, signals(browserB, partsOf("aa", "bb", "cc")), elsewhere); found {
+		t.Error("the parts without the render print banned")
+	}
+	same := dbtest.Guest(t, db, "samephone", 0)
+	samePhone := ParseSignals(testHash, browserB, phone) // another print: only the render print matches
+	maps.Copy(samePhone, ParseParts(testHash, partsOf("dd", "ee", "ff", "rr")))
+	if err := r.Seen(ctx, same, samePhone); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(suspectsBy(t, r), " "); !strings.Contains(got, "samephone:troll:render") {
+		t.Errorf("suspects %q, missing the render print alone as a hint", got)
+	}
+	if err := r.Unban(ctx, same); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, _ := r.Match(ctx, same, signals(browserB, partsOf("dd", "bb", "cc", "rr")), elsewhere); found {
+		t.Error("a render match banned an account a moderator unbanned")
 	}
 }

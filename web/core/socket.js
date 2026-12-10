@@ -6,7 +6,7 @@ import { api } from './api.js';
 import { toast } from './dom.js';
 import { conn, state } from './state.js';
 import { t } from './words.js';
-import { deviceQuery } from './device.js';
+import { deviceQuery, whenSignalsReady } from './device.js';
 import { isCompactLine, lineFromCompact } from './lines.js';
 
 const RETRY_FIRST_MS = 500;
@@ -35,10 +35,33 @@ const replyWaits = [];
 // the server's reason instead of a reconnect; if it refuses the network
 // (a VPN, a banned network), onRefused also hears that the login is still
 // good (keepLogin).
+//
+// The first socket of a page load may wait a moment for the device signals
+// (whenSignalsReady): a returning visitor reconnects at once, and a socket
+// without the render print is checked on less (finding F129).
 export function connect(onFrame, onRefused) {
   if (!state.token || !conn.send('connect')) return;
   handlers = { onFrame, onRefused };
   clearTimeout(retryTimer);
+  const waiting = whenSignalsReady(DEVICE_WAIT_MS);
+  if (!waiting) {
+    openSocket(onFrame, onRefused);
+    return;
+  }
+  const token = state.token;
+  waiting.then(() => {
+    // Left, or another session began, while it waited: that one decides.
+    if (state.token !== token || state.ws || !conn.is('connecting', 'reconnecting')) return;
+    openSocket(onFrame, onRefused);
+  });
+}
+
+// DEVICE_WAIT_MS is the longest the first socket waits for the device
+// signals; they are usually ready well before.
+const DEVICE_WAIT_MS = 1500;
+
+// openSocket opens the socket connect asked for.
+function openSocket(onFrame, onRefused) {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(state.token)}${deviceQuery()}`);
   state.ws = ws;

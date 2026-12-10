@@ -208,6 +208,22 @@ Keep the rule that a weak match is a hint, never a ban by itself. The numbers su
 
 So even a richer print will often point at an innocent person, and false bans hurt a women-first app the most. The existing exception stays as it is, with no wider scope: a print plus the same network can give a short automatic ban of at most `MaxIPBan` (7 days), inside the 7-day window. No kind of match except the device id may ban for longer than `MaxIPBan`. A partial match never bans.
 
+## Owner's decisions (2026-12-10)
+
+- Strongest free fingerprinting, with automatic bans. The render print
+  (canvas, WebGL, audio, fonts) is built (finding F129). It bans on
+  arrival only together with two of the three print parts, from any
+  network, for at most 7 days, and a moderator sees and can lift it.
+  Alone it is a hint. Questions 1 to 4 and 6 stay as built: iPhones rely
+  on friction and moderators; the device id is kept in three places; the
+  signals are the ones the privacy page lists; post-ban friction covers
+  the address or IPv6 /64; device data follows the retention schedule.
+- The JA4 TLS print is not possible on Render, which ends TLS before
+  Drift sees it. It waits for our own HAProxy (docs/deploy).
+- Question 7: drafts of the legitimate interests assessment and the DPIA
+  are in docs/legal/, for the owner or a lawyer to approve.
+- Questions 5 and 8 (phone checks, paid services) are on hold.
+
 ## Open questions for the owner
 
 1. Do you accept that iPhone users cannot be told apart by print, and rely on friction and moderators for them?

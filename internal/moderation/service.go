@@ -589,8 +589,9 @@ func (s *Service) AutoBan(ctx context.Context, u user.User, signals device.Signa
 // with the same phone behind the same shared address, so, like a network
 // ban, its ban lasts at most MaxIPBan, and its devices name the account it
 // matched (device.AutoTerms), so EvasionSuspects lists it for a moderator
-// to make longer. Any kind other than the same browser gets the short
-// ban, so a new kind fails safe.
+// to make longer. The render print with two print parts (finding F129) is
+// such a match too, on any network. Any kind other than the same browser
+// gets the short ban, so a new kind fails safe.
 func autoBanTerms(m device.Match, now time.Time) (until time.Time, why string) {
 	if m.Kind == device.KindID {
 		return m.Until, "same browser as banned " + m.BannedName
@@ -598,6 +599,9 @@ func autoBanTerms(m device.Match, now time.Time) (until time.Time, why string) {
 	until = m.Until
 	if capped := now.Add(MaxIPBan); capped.Before(until) {
 		until = capped
+	}
+	if m.Kind == device.KindRender {
+		return until, "same render print and a partly similar device as banned " + m.BannedName
 	}
 	return until, "similar device on the same network as banned " + m.BannedName
 }

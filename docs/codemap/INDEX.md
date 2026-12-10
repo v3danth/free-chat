@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 26d5aa0 (plus uncommitted changes). If the code changed since, run the
+Generated at commit 5b1c0da (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -104,7 +104,7 @@ The output is sorted, so the same code gives the same files.
 | [web/core/api](web/core-api.md) | 2 | Drift: the HTTP boundary. |
 | [web/core/back](web/core-back.md) | 3 | Drift: the phone back button. |
 | [web/core/cards](web/core-cards.md) | 3 | Drift: cards in their short form (internal/chat/protocol.go, compactCard), as the people list and presence notices carry them: each card is an array in a fixed order, which made a newcomer's hello les... |
-| [web/core/device](web/core-device.md) | 10 | Drift: the device signals a socket carries (internal/device on the server). |
+| [web/core/device](web/core-device.md) | 17 | Drift: the device signals a socket carries (internal/device on the server). |
 | [web/core/dom](web/core-dom.md) | 13 | Drift: building blocks for the DOM. |
 | [web/core/errors](web/core-errors.md) | 2 | Drift: reports this page's JavaScript errors to the server, so a bug that breaks the page for some people shows on the control panel (internal/clienterrors). |
 | [web/core/events](web/core-events.md) | 2 | Drift: counts taps by name (internal/uievents), so the team can see which ways in and which buttons people use. |
@@ -117,7 +117,7 @@ The output is sorted, so the same code gives the same files.
 | [web/core/nicknames](web/core-nicknames.md) | 3 | Drift: nicknames you give people, kept only in this browser. |
 | [web/core/redraw](web/core-redraw.md) | 9 | Drift: redraws that travel up the import graph. |
 | [web/core/roompeople](web/core-roompeople.md) | 6 | Drift: who is in each room this device is in, from the server's room_people frames. |
-| [web/core/socket](web/core-socket.md) | 8 | Drift: the WebSocket boundary. |
+| [web/core/socket](web/core-socket.md) | 9 | Drift: the WebSocket boundary. |
 | [web/core/state](web/core-state.md) | 4 | Drift: the client's shared mutable state, and the machines that say how the screen and the connection may move (docs/chat-states.md draws them). |
 | [web/core/store](web/core-store.md) | 5 | Browser storage that never throws. |
 | [web/core/time](web/core-time.md) | 7 | Drift: times as people read them. |

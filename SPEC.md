@@ -617,7 +617,7 @@ the ban, and ends, as networks are shared (finding F123).
 
 ## 3. WebSocket: GET /ws?token=...&device=...&print=...&parts=...
 
-`device` and `print` are optional device signals (internal/device):
+`device`, `print` and `parts` are optional device signals (internal/device):
 `device` is a random id the browser keeps (16 to 64 letters, digits or
 `-`) in local storage, IndexedDB and a cookie, putting it back wherever
 it went missing (F121); `print` a 64-digit hex SHA-256 of coarse traits,
@@ -626,7 +626,13 @@ traits in three groups (screen, locale, hardware), three such hashes
 joined by `.`. The parts also hold traits the print never had (F124):
 the screen space the taskbar leaves, the calendar and number system,
 and a few maths results the engine rounds its own way. Two parts of three shared with a banned account list it
-for a moderator as `parts`; parts never ban (F122). The server stores
+for a moderator as `parts`; parts alone never ban (F122). A fourth hash
+may follow the three: the render print (F129), a hash of how the browser
+draws a hidden canvas picture, the graphics chip and limits WebGL
+reports, how it renders a short tone offline (nothing plays), and which
+of a list of common fonts are installed. A page's first socket waits up
+to 1.5 seconds for it. Alone it lists the account for a moderator as
+`render`. The server stores
 only keyed hashes of them and ignores values of the wrong shape. A ban
 keeps the banned account's device hashes, with its network's, until it
 ends; an unban drops them, and also keeps a similar device (`print`) from
@@ -635,8 +641,11 @@ ever banning that account on arrival again (review note 31). The same
 deleted.
 
 Before the upgrade, a strong match against a running ban bans the account
-at once and answers `403` ("you are banned"): the same `device`, or the same
-`print` from the banned account's network. The same `device` gets a ban
+at once and answers `403` ("you are banned"): the same `device`; the same
+`print` from the banned account's network; or the same render print with
+two of the three parts, from any network (the owner's decision, F129;
+it is banned like a `print` match: at most 7 days, listed for a
+moderator, and never again after a moderator's unban). The same `device` gets a ban
 that ends with the old one. The same `print` from that network counts
 only in the first 7 days of the ban (or until it ends, if sooner), since
 two people with the same phone model can share one address; after that
@@ -646,11 +655,9 @@ chain of look-alikes cannot stretch the first; it is listed in `GET /admin/evasi
 moderator can make it longer. A ban on the same `device` keeps the 7 days
 of the ban it matched, and none if that had none, so coming back on the
 same browser, one's own or a look-alike's, never starts them again; only
-a moderator's ban does. Such a ban is a copy: a moderator who later
-shortens or lifts the ban it copied changes only that account's own
-list, so the copy keeps its end, and the same browser, the first
-account's owner included, is banned on arrival again until the copy
-ends (review note 78). The audit log records it as automatic (no
+a moderator's ban does. Such a ban is a copy, and remembers whose ban it
+copied: a moderator who later shortens or lifts that ban gives the copy
+the same end, or drops it (review note 78, F125). The audit log records it as automatic (no
 actor), and the account's own devices join the list, so the next account
 is caught too. As with any
 ban, its letters that have not arrived are deleted. If that delete
@@ -957,7 +964,7 @@ lists open reports oldest first, and closed reports newest first.
 | GET /admin/overview | moderator, admin | Live counts (online, guests, members, staff, open chats, knocks waiting, by country and top tags), sign-ups for 24h and 7 days, messages per hour for 24h, open reports, report reasons for 7 days, bans, mutes, device bans |
 | GET /admin/mutes | moderator, admin | Everyone muted now: `[{"user_id": 7, "until": "..."}]`. Only staff see mutes, on the desk's people list and on a person's card sheet, which asks each time it opens; Cards never carry them |
 | GET /admin/karma?ids=1,2,3 | moderator, admin | Trust scores for up to 200 users: `[{"user_id", "points", "band": "low"\|"normal"\|"trusted", "reasons": [{"event", "why", "count", "points"}]}]`, reasons largest first. A score is the last 30 days' karma events, each capped per day, worth what `internal/karma` Rules say now |
-| GET /admin/evasion | moderator, admin | Possible ban evasion: accounts seen in the last 7 days on a device an account with a running ban used. Banned accounts are left out, except the short automatic bans below. `[{"user_id", "name", "last_seen", "banned_user_id", "banned_name", "banned_until", "signal": "id"\|"print"\|"parts", "until"}]`, newest first, at most 200. `id` is the same browser (strong); `print` a similar device (weak: two people with the same phone model can match); `parts` two of the print's three parts (weaker: one setting changed, such as a new screen). `banned_until` is when the banned account's ban ends. The same browser is banned on arrival until then and never listed here. A similar device on the banned account's network, in the first 7 days of that ban, is banned on arrival for at most 7 days and listed here against that account, with `until`, its own ban's end, until a moderator bans it themselves; the desk offers "Same ban as X" when `banned_until` is later. The rest are the weak ones, a hint for a moderator, never acted on by itself |
+| GET /admin/evasion | moderator, admin | Possible ban evasion: accounts seen in the last 7 days on a device an account with a running ban used. Banned accounts are left out, except the short automatic bans below. `[{"user_id", "name", "last_seen", "banned_user_id", "banned_name", "banned_until", "signal": "id"\|"print"\|"render"\|"parts", "until"}]`, newest first, at most 200. `id` is the same browser (strong); `print` a similar device (weak: two people with the same phone model can match); `render` the same render print alone (weak, for the same reason; with two parts it bans, as below); `parts` two of the print's three parts (weaker: one setting changed, such as a new screen). `banned_until` is when the banned account's ban ends. The same browser is banned on arrival until then and never listed here. A similar device on the banned account's network, in the first 7 days of that ban, is banned on arrival for at most 7 days and listed here against that account, with `until`, its own ban's end, until a moderator bans it themselves; the desk offers "Same ban as X" when `banned_until` is later. The rest are the weak ones, a hint for a moderator, never acted on by itself |
 | GET /admin/staff | admin | Every moderator and admin, with email. One who deleted their account is left out until they bring it back |
 | POST /admin/staff | admin | Creates a staff account. Body: the member sign-up fields plus `"role": "moderator"` or `"admin"`. Written to the audit log |
 | GET /admin/rooms | admin | Open rooms: `[{"id": 1, "slug": "main", "name": "Main Room", "people": 12}]`. `people` is how many are in it now |

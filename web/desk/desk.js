@@ -164,7 +164,10 @@ function karmaTag(sc) {
 // evasionWords says which signal matched: the same stored browser id is
 // strong; similar traits may be two people with the same phone model, and
 // two of their three parts (finding F122) are weaker still.
-const EVASION_WORDS = { id: 'Same browser as', print: 'Similar device to', parts: 'Partly similar device to' };
+// render: the same render print (finding F129), alone a hint like parts.
+const EVASION_WORDS = {
+  id: 'Same browser as', print: 'Similar device to', render: 'Draws like the device of', parts: 'Partly similar device to',
+};
 const evasionWords = (s) => `${EVASION_WORDS[s.signal] || EVASION_WORDS.parts} banned ${s.banned_name}`;
 
 // hasShorterBan reports whether Drift banned s by itself for less time

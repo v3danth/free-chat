@@ -183,13 +183,13 @@ export default [
     await never(async () => (await b.page.locator('#feed .line', { hasText: 'hotpics' }).count()) > 0, 'a link reached the room');
   }),
 
-  test('device: the socket carries the device signals; the id stays across a reload', ['DESK-32', 'DESK-53', 'DESK-54', 'DESK-56', 'DESK-57'], async (t) => {
+  test('device: the socket carries the device signals; the id stays across a reload', ['DESK-32', 'DESK-53', 'DESK-54', 'DESK-56', 'DESK-57', 'DESK-58'], async (t) => {
     const a = await t.person({ label: 'Dev' });
     const params = () => a.page.evaluate(() => Object.fromEntries(new URL(window.__e2e.sockets.at(-1).url).searchParams));
     const first = await params();
     assert(/^[0-9a-f-]{36}$/.test(first.device), `device id: ${first.device}`);
     assert(/^[0-9a-f]{64}$/.test(first.print), `print: ${first.print}`);
-    assert(/^[0-9a-f]{64}(\.[0-9a-f]{64}){2}$/.test(first.parts), `the print's parts (DESK-56): ${first.parts}`);
+    assert(/^[0-9a-f]{64}(\.[0-9a-f]{64}){3}$/.test(first.parts), `the print's parts and the render print (DESK-56, DESK-58): ${first.parts}`);
     await a.page.reload();
     await waitLive(a.page);
     const again = await params();
@@ -209,6 +209,29 @@ export default [
     assert(docked.print === first.print, 'the taskbar changed the print');
     assert(screenPart !== first.parts.split('.')[0] && otherParts.join('.') === first.parts.split('.').slice(1).join('.'),
       `the taskbar did not change the screen part alone: ${docked.parts} after ${first.parts}`);
+    t.step('another way of drawing changes the render print only (DESK-58)');
+    await a.page.addInitScript(() => {
+      const draw = HTMLCanvasElement.prototype.toDataURL;
+      HTMLCanvasElement.prototype.toDataURL = function toDataURL(...args) { return `${draw.apply(this, args)}x`; };
+    });
+    await a.page.reload();
+    await waitLive(a.page);
+    const drawn = await params();
+    const before = docked.parts.split('.');
+    const after = drawn.parts.split('.');
+    assert(drawn.print === first.print && after.slice(0, 3).join('.') === before.slice(0, 3).join('.') && after[3] !== before[3],
+      `the drawing did not change the render print alone: ${drawn.parts} after ${docked.parts}`);
+    t.step('a slow render print still reaches the first socket of a page load: it waits for it (F129)');
+    await a.page.addInitScript(() => {
+      const render = OfflineAudioContext.prototype.startRendering;
+      OfflineAudioContext.prototype.startRendering = function startRendering() {
+        return new Promise((resolve) => { setTimeout(resolve, 700); }).then(() => render.call(this));
+      };
+    });
+    await a.page.reload();
+    await waitLive(a.page);
+    const slow = await params();
+    assert(slow.parts.split('.').length === 4, `the first socket went without the render print: ${slow.parts}`);
     t.step('the id comes back when one or two of its three places are cleared (DESK-54)');
     const clears = {
       'local storage': () => localStorage.removeItem('drift.device'),

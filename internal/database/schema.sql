@@ -251,7 +251,7 @@ CREATE TABLE banned_emails (
 -- never a ban on its own.
 CREATE TABLE devices (
     user_id   INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    kind      TEXT NOT NULL CHECK (kind IN ('id', 'print', 'screen', 'locale', 'hardware')),
+    kind      TEXT NOT NULL CHECK (kind IN ('id', 'print', 'screen', 'locale', 'hardware', 'render')),
     hash      BLOB NOT NULL,
     last_seen DATETIME NOT NULL,
     PRIMARY KEY (user_id, kind, hash)
@@ -262,7 +262,7 @@ CREATE INDEX idx_devices_seen ON devices (last_seen);
 -- A banned account's device hashes, kept for as long as the ban, even
 -- after the account is deleted (no foreign key on purpose).
 CREATE TABLE banned_devices (
-    kind           TEXT NOT NULL CHECK (kind IN ('id', 'print', 'screen', 'locale', 'hardware')),
+    kind           TEXT NOT NULL CHECK (kind IN ('id', 'print', 'screen', 'locale', 'hardware', 'render')),
     hash           BLOB NOT NULL,
     banned_user_id INTEGER NOT NULL,
     banned_name    TEXT NOT NULL,

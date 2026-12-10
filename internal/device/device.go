@@ -47,6 +47,13 @@ const (
 	KindScreen   Kind = "screen"
 	KindLocale   Kind = "locale"
 	KindHardware Kind = "hardware"
+	// KindRender is how the browser draws a hidden picture, which graphics
+	// chip it reports, how it renders a silent test sound and which fonts it
+	// has: much more telling than the print, but a whole phone model can
+	// share it too, so alone it is a hint (Suspects), and it bans only
+	// together with two of the print's parts (Match; the owner's decision,
+	// finding F129).
+	KindRender Kind = "render"
 	// KindParts is no stored kind: Suspects names a match on two parts.
 	KindParts Kind = "parts"
 )
@@ -86,19 +93,26 @@ func ParseSignals(hash Hasher, id, print string) Signals {
 }
 
 // ParseParts checks the print's parts the browser sent, "screen.locale.
-// hardware" as three 64-digit hex hashes, and hashes each with its kind
-// folded in. A value of the wrong shape gives nothing, as in ParseSignals.
+// hardware" as three 64-digit hex hashes, then the render print as a
+// fourth when the browser could make one, and hashes each with its kind
+// folded in. The render print rides with the parts so a page from before
+// it still sends a valid value. A value of the wrong shape gives nothing,
+// as in ParseSignals.
 func ParseParts(hash Hasher, parts string) Signals {
 	values := strings.Split(parts, ".")
-	if len(values) != len(partKinds) {
+	if len(values) != len(partKinds) && len(values) != len(partKinds)+1 {
 		return Signals{}
 	}
-	s := make(Signals, len(partKinds))
+	s := make(Signals, len(values))
 	for i, v := range values {
 		if !isToken(v, 64, 64) {
 			return Signals{}
 		}
-		s[partKinds[i]] = hash("device-" + string(partKinds[i]) + ":" + v)
+		kind := KindRender
+		if i < len(partKinds) {
+			kind = partKinds[i]
+		}
+		s[kind] = hash("device-" + string(kind) + ":" + v)
 	}
 	return s
 }
@@ -130,8 +144,9 @@ type Suspect struct {
 	// BannedUntil is when the banned account's ban ends.
 	BannedUntil time.Time `json:"banned_until"`
 	// Kind is the strongest signal that matched: "id" (the same browser),
-	// "print" (a similar device) or "parts" (two of the print's three
-	// parts: a partly similar device).
+	// "print" (a similar device), "render" (the same render print: it
+	// draws, plays and lists fonts the same way) or "parts" (two of the
+	// print's three parts: a partly similar device).
 	Kind Kind `json:"signal"`
 	// Until is when this account's own ban ends. It is set only while an
 	// automatic ban on a similar device to the banned account runs: that
@@ -275,8 +290,9 @@ type Match struct {
 	BannedID   uint64
 	BannedName string
 	Until      time.Time
-	// Kind is KindID (the same browser), or KindPrint for a similar device
-	// on the banned account's own network: two weak signals together.
+	// Kind is KindID (the same browser), KindPrint for a similar device
+	// on the banned account's own network (two weak signals together), or
+	// KindRender for the same render print and two of the print's parts.
 	Kind Kind
 	// NetworkUntil is the matched ban's network time (Terms), which an
 	// automatic ban on the same browser keeps (AutoTerms).
@@ -287,13 +303,16 @@ type Match struct {
 }
 
 // Match finds the running ban that user, connecting with s from ipHash
-// (their network), matches strongly: the same stored browser id, or the
-// same traits on the banned account's network in the first
-// NetworkMatchFor of its ban, unless a moderator unbanned user (Unban).
-// Traits alone never match here; Suspects lists them instead, since two
-// people with the same phone model share them.
+// (their network), matches strongly: the same stored browser id; the same
+// traits on the banned account's network in the first NetworkMatchFor of
+// its ban; or the same render print with two of the three print parts,
+// on any network (the owner chose that a strong render match bans,
+// finding F129). The last two never hold for an account a moderator
+// unbanned (Unban). The print alone never matches here; Suspects lists it
+// instead, since two people with the same phone model share it.
 func (r *Repository) Match(ctx context.Context, user uint64, s Signals, ipHash []byte) (Match, bool, error) {
-	if len(s[KindID]) == 0 && (len(s[KindPrint]) == 0 || len(ipHash) == 0) {
+	byPrint := len(s[KindPrint]) > 0 && len(ipHash) > 0
+	if len(s[KindID]) == 0 && !byPrint && len(s[KindRender]) == 0 {
 		return Match{}, false, nil
 	}
 	var (
@@ -306,10 +325,17 @@ func (r *Repository) Match(ctx context.Context, user uint64, s Signals, ipHash [
 		WHERE expires_at > ?1 AND (
 			(kind = 'id' AND hash = ?2) OR
 			(kind = 'print' AND hash = ?3 AND ip_hash IS NOT NULL AND ip_hash = ?4 AND network_until > ?1
+			 AND NOT EXISTS (SELECT 1 FROM devices_cleared WHERE user_id = ?5)) OR
+			(kind = 'render' AND hash = ?6
+			 AND (SELECT COUNT(DISTINCT p.kind) FROM banned_devices p
+			      WHERE p.banned_user_id = banned_devices.banned_user_id AND p.expires_at > ?1
+			        AND ((p.kind = 'screen' AND p.hash = ?7) OR (p.kind = 'locale' AND p.hash = ?8)
+			             OR (p.kind = 'hardware' AND p.hash = ?9))) >= 2
 			 AND NOT EXISTS (SELECT 1 FROM devices_cleared WHERE user_id = ?5)))
 		ORDER BY kind = 'id' DESC, expires_at DESC
 		LIMIT 1`,
-		database.Time(time.Now()), s[KindID], s[KindPrint], ipHash, user).Scan(&m.BannedID, &m.BannedName, &m.Until, &kind, &network, &m.Source)
+		database.Time(time.Now()), s[KindID], s[KindPrint], ipHash, user,
+		s[KindRender], s[KindScreen], s[KindLocale], s[KindHardware]).Scan(&m.BannedID, &m.BannedName, &m.Until, &kind, &network, &m.Source)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Match{}, false, nil
 	}
@@ -359,7 +385,7 @@ func (r *Repository) Suspects(ctx context.Context) ([]Suspect, error) {
 	now := time.Now()
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT d.user_id, u.name, MAX(d.last_seen), b.banned_user_id, b.banned_name, MAX(b.expires_at),
-		       MIN(CASE d.kind WHEN 'id' THEN 0 WHEN 'print' THEN 1 ELSE 2 END), u.banned_until
+		       MIN(CASE d.kind WHEN 'id' THEN 0 WHEN 'print' THEN 1 WHEN 'render' THEN 2 ELSE 3 END), u.banned_until
 		FROM devices d
 		JOIN banned_devices b ON b.kind = d.kind AND b.hash = d.hash
 		     AND b.banned_user_id != d.user_id AND b.expires_at > CURRENT_TIMESTAMP
@@ -370,7 +396,7 @@ func (r *Repository) Suspects(ctx context.Context) ([]Suspect, error) {
 		                AND a.expires_at > CURRENT_TIMESTAMP))
 		WHERE d.last_seen > ?
 		GROUP BY d.user_id, b.banned_user_id
-		HAVING MIN(CASE WHEN d.kind IN ('id', 'print') THEN 0 ELSE 1 END) = 0
+		HAVING MIN(CASE WHEN d.kind IN ('id', 'print', 'render') THEN 0 ELSE 1 END) = 0
 		    OR COUNT(DISTINCT CASE WHEN d.kind IN ('screen', 'locale', 'hardware') THEN d.kind END) >= 2
 		ORDER BY MAX(d.last_seen) DESC
 		LIMIT 200`, database.Time(now.Add(-recentFor)))
@@ -401,7 +427,7 @@ func scanSuspect(rows *sql.Rows, now time.Time) (Suspect, error) {
 	if err := rows.Scan(&s.UserID, &s.Name, &seen, &s.BannedID, &s.BannedName, &bannedUntil, &strong, &until); err != nil {
 		return Suspect{}, fmt.Errorf("scan device suspect: %w", err)
 	}
-	s.Kind = [...]Kind{KindID, KindPrint, KindParts}[strong]
+	s.Kind = [...]Kind{KindID, KindPrint, KindRender, KindParts}[strong]
 	s.LastSeen, _ = time.Parse(time.DateTime, seen)
 	s.BannedUntil, _ = time.Parse(time.DateTime, bannedUntil)
 	if until.Valid && until.Time.After(now) {
