@@ -52,8 +52,10 @@ export function openGifPicker(onSend, title) {
 
   const tileOf = (g) => {
     const tile = h('button', {
-      class: 'gif-tile', type: 'button', 'aria-label': g.title || t('gif'),
-      style: { aspectRatio: `${g.width || 1} / ${g.height || 1}` }, onclick: () => send(tile, g.id),
+      // Square tiles, each GIF cropped to fit: GIFs of every shape in one
+      // grid otherwise overlap on a phone, and rows of two keep the arrows
+      // simple.
+      class: 'gif-tile', type: 'button', 'aria-label': g.title || t('gif'), onclick: () => send(tile, g.id),
     }, h('img', { src: g.preview_url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }));
     return tile;
   };

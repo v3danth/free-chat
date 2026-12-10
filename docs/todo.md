@@ -86,3 +86,56 @@ signs, before an EU or UK launch. Two points are marked for a lawyer:
   lawyer reviewing item 4 whether a year fits each launch country.
 - Render auto-deploy is set to "After CI Checks Pass" and worked on
   2026-12-09.
+
+## 6. Page gaps found by the audit (2026-12-10)
+
+Four agents compared the page with the page before the Tonight redesign
+(f144bcc), SPEC.md, requirements.md and the mockups, and the desk with
+the staff server; a second agent checked each finding. The GIF picker
+was the first such gap (now rebuilt, F133). These are left, all small.
+The CEO review (docs/ceo-review-2026-12-10.md) says to freeze features
+until launch, so decide which, if any, go before it.
+
+1. **Sound switches for knocks and room messages.** `web/ui/sounds.js`
+   still reads `room` and `knock`, but the Sounds sheet
+   (`web/ui/me.js` openSounds) shows only Sound on and Vibrate. Room
+   sounds can never be turned on; knocks can be muted only with all
+   sound. Two switch rows and their words.
+2. **People filter and sort** (Everyone / Men / Women; Longest here /
+   A-Z). In the page before f144bcc (`web/room/people.js`
+   peopleControls); listed in the requirements decisions of
+   2026-11-28. One checker thought the cut was on purpose: owner's call.
+3. **Note to self about a person**, kept on the device only. Removed
+   with `web/room/closeness.js`; docs/design/README.md:311 still lists
+   it in the chat menu.
+4. **Opener questions as chips when knocking.** Removed with
+   closeness.js (OPENERS); docs/design/README.md:296 still asks for
+   "openers as chips".
+5. **Recent GIFs and photos in the GIF picker**, send again in one tap.
+   The old picker had a Recent tab (readRecents, writeRecents).
+6. **Handled reports on the desk.** `GET /admin/reports` takes
+   `status=actioned|dismissed`; the desk only asks for `open`
+   (`web/desk/desk.js`).
+7. **Undo after a plain block** (from a card or a knock). Only Leave
+   and block has Undo (`web/room/people.js` blockPerson).
+8. **The Tonight loading state.** Designed, not built: the page is
+   blank until hello arrives.
+
+Checked and not gaps (cut on purpose by the redesign): the typed city
+field, coloured names and glows, "pick this up tomorrow", the "you
+talked before" card. Loose end: the server still stores and checks the
+typed `location`, and the desk shows it, but nobody can set it now;
+remove it from the server or bring the field back.
+
+Fixed the same day: the GIF picker's tiles overlapped on phones (a grid
+squeezed to the sheet's height); they are now square tiles in wrapping
+rows that scroll.
+
+## 7. Set aside by the owner (2026-12-10)
+
+- **Photo safety from the CEO review** (matching uploads against
+  known-abuse hash lists such as PhotoDNA or PDQ with NCMEC reporting,
+  and a 48-hour takedown form for intimate images). The owner said to
+  ignore it for now. Note: US law (18 U.S.C. 2258A) requires a photo
+  host to report child abuse images it learns of from the first upload,
+  so revisit before real users arrive.

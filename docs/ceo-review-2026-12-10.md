@@ -105,8 +105,8 @@ These are small because the pieces exist.
 - **A daily knock budget for new accounts.** For example 10 knocks a
   day for a guest, more for members with good karma. Fewer, better
   knocks for women; a reason for men to become members and behave.
-  The rate limit (6 per 10 minutes) already exists; this is a second
-  number.
+  The rate limit (3 per 10 minutes since 2026-12-10, F130) already
+  exists; this is a second number.
 - **Web push.** Drift is installable from the browser. Push "your knock
   was answered" and "your city is busy now" (true counts only). A
   website with no push loses most people after day one; this is the
