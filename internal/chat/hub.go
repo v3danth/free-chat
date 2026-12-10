@@ -143,6 +143,11 @@ type Deps struct {
 	// CallICE turns on voice calls (CALLS=on) and lists the STUN or TURN
 	// servers hello hands the page. Empty means calls are off.
 	CallICE []ICEServer
+	// CallStepLimiter caps call steps per person, apart from the command
+	// limit: one setup is a ring and 15-25 ICE candidates in a second.
+	// RingLimiter caps rings, so nobody is rung over and over.
+	CallStepLimiter *ratelimit.Limiter
+	RingLimiter     *ratelimit.Limiter
 	// Fanout writes every socket from one shared goroutine (fanout.go)
 	// instead of a writer goroutine each; FanoutMode picks io_uring or plain
 	// writes. If the sender cannot start, the hub logs why and uses a
@@ -289,6 +294,12 @@ type nameHold struct {
 // NewHub starts with the live rooms and their recent messages (newest
 // first, as the repository returns them), so joining never reads the database.
 func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
+	if d.CallStepLimiter == nil {
+		d.CallStepLimiter = ratelimit.New(defaultCallStepRate)
+	}
+	if d.RingLimiter == nil {
+		d.RingLimiter = ratelimit.New(defaultRingRate)
+	}
 	if d.CommandLimiter == nil {
 		d.CommandLimiter = ratelimit.New(defaultCommandRate)
 	}
@@ -345,14 +356,29 @@ func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
 // room changes in a row) while capping a script at two commands a second.
 var defaultCommandRate = ratelimit.Config{Rate: 20, Window: 10 * time.Second}
 
+// defaultCallStepRate fits several call setups and one ICE restart in a
+// row (each a ring or answer and up to about 25 candidates) while capping
+// a script at 12 steps a second. Call steps used to spend the command
+// limit, which cut a phone's setup off after about 19 steps (F148).
+var defaultCallStepRate = ratelimit.Config{Rate: 120, Window: 10 * time.Second}
+
+// defaultRingRate allows calling back after a miss, not ringing someone
+// over and over.
+var defaultRingRate = ratelimit.Config{Rate: 6, Window: time.Minute}
+
 // dispatch runs one command. Messages spend the message limit in prepare,
 // after the filter, so being asked to reconsider never costs one; every
 // other command spends the command limit here.
 func (h *Hub) dispatch(c *Client, cmd command) error {
-	if !isMessage(cmd) && !h.CommandLimiter.Allow(c.id()) {
+	if !isMessage(cmd) && !isCallStep(cmd) && !h.CommandLimiter.Allow(c.id()) {
 		return errRateLimited
 	}
 	return h.run(c, cmd)
+}
+
+func isCallStep(cmd command) bool {
+	_, ok := cmd.(callCmd)
+	return ok
 }
 
 func isMessage(cmd command) bool {

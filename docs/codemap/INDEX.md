@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 666bb89 (plus uncommitted changes). If the code changed since, run the
+Generated at commit 39dd942 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -65,7 +65,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/botclient](go/internal-botclient.md) | 16 | Package botclient is the client side of Drift's API for programs that act as people: the simulator and the load tester. |
 | [internal/busy](go/internal-busy.md) | 14 | Package busy learns when each place is busy. |
 | [internal/capacity](go/internal-capacity.md) | 7 | Package capacity watches how close Drift is to the most people it was measured to hold. |
-| [internal/chat](go/internal-chat.md) | 265 | (no doc comment) |
+| [internal/chat](go/internal-chat.md) | 266 | (no doc comment) |
 | [internal/clienterrors](go/internal-clienterrors.md) | 7 | Package clienterrors counts the JavaScript errors browsers report, so a bug that breaks the page for some people shows on the control panel before anyone writes in. |
 | [internal/config](go/internal-config.md) | 11 | (no doc comment) |
 | [internal/database](go/internal-database.md) | 23 | Package database opens the app's SQLite database and holds the small helpers every repository shares. |

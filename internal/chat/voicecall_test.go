@@ -94,3 +94,50 @@ func TestCallsOffRefusesRings(t *testing.T) {
 		t.Fatalf("ringing with my own calls off: %v", e)
 	}
 }
+
+// A phone's call setup is one ring and a burst of ICE candidates (an
+// iPhone lists 15-25: Wi-Fi, mobile, IPv4 and IPv6), right after getting
+// closer used some of the command allowance. Every one must arrive, or
+// the call cannot connect (the owner's first calls always failed).
+func TestCallSetupBurstIsNotRateLimited(t *testing.T) {
+	h := newHarness(t)
+	h.hub.CallICE = []ICEServer{{URLs: "stun:stun.example:3478"}}
+	asha, ravi := h.join("asha"), h.join("ravi")
+	openDoor(asha, ravi)
+	getCloser(asha, ravi)
+	asha.send(callFrame(ravi, "ring", "offer"))
+	const candidates = 30
+	for range candidates {
+		asha.send(callFrame(ravi, "ice", `{"candidate":"c"}`))
+	}
+	asha.send(map[string]any{"type": "dm", "to": ravi.id, "content": "after the burst"})
+	got := 0
+	for {
+		f := ravi.next("call steps")
+		if f["type"] == "dm" {
+			break
+		}
+		if f["type"] == "call" {
+			got++
+		}
+	}
+	if got != candidates+1 {
+		t.Fatalf("ravi got %d call steps, want %d (ring and every candidate)", got, candidates+1)
+	}
+}
+
+// Rings have their own small limit: calling back after a miss is fine,
+// ringing someone over and over is not.
+func TestRingsAreLimited(t *testing.T) {
+	h := newHarness(t)
+	h.hub.CallICE = []ICEServer{{URLs: "stun:stun.example:3478"}}
+	asha, ravi := h.join("asha"), h.join("ravi")
+	openDoor(asha, ravi)
+	getCloser(asha, ravi)
+	for range defaultRingRate.Rate {
+		asha.send(callFrame(ravi, "ring", "offer"))
+		ravi.expect("call")
+	}
+	asha.send(callFrame(ravi, "ring", "offer"))
+	asha.expectError("RATE_LIMITED")
+}

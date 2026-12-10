@@ -87,6 +87,9 @@ func (h *Hub) relayCall(c *Client, cmd callCmd) error {
 	if len(h.CallICE) == 0 {
 		return errCallsOff
 	}
+	if !h.CallStepLimiter.Allow(c.id()) || cmd.step == "ring" && !h.RingLimiter.Allow(c.id()) {
+		return errRateLimited
+	}
 	h.mu.Lock()
 	peer, d, err := h.openPeerLocked(c, cmd.to)
 	switch {
