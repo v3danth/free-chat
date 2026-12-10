@@ -51,15 +51,15 @@ func TestNameHoldAfter(t *testing.T) {
 }
 
 // DELETED_ACCOUNT_DAYS is how long a deleted account waits for its owner
-// before the janitor erases it. Unset never erases it;
-// the cap stops a typo from keeping deleted accounts for years.
+// before the janitor erases it. Unset is the owner's 365 days; 0 never
+// erases it; the cap stops a typo from keeping deleted accounts for years.
 func TestDeletedAccountDays(t *testing.T) {
 	for _, tc := range []struct {
 		name, raw string
 		want      time.Duration
 		ok        bool
 	}{
-		{"unset keeps them", "", 0, true},
+		{"unset is a year", "", 365 * 24 * time.Hour, true},
 		{"zero keeps them", "0", 0, true},
 		{"whole days", "28", 28 * 24 * time.Hour, true},
 		{"the longest", "365", 365 * 24 * time.Hour, true},

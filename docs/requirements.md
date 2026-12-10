@@ -248,10 +248,9 @@ is erased for good.
 Moderators can still ban a deleted account. The research and every
 decision are in [account-deletion.md](account-deletion.md).
 
-**Open:** how long a deleted account is kept before it is erased for
-good (`DELETED_ACCOUNT_DAYS`, 0 keeps it). It must be set before launch:
-the GDPR, UK GDPR, India's DPDP Act and the app stores all want a stated
-limit. 28 days is suggested.
+**Decided (2026-12-10):** a deleted account is kept 365 days before it is
+erased for good (`DELETED_ACCOUNT_DAYS`). The GDPR, UK GDPR, India's DPDP
+Act and the app stores all want a stated limit.
 
 ## 3. Voice
 

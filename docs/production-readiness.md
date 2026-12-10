@@ -49,9 +49,9 @@ From docs/go-to-market.md:
   decision is still open.
 - **Deleted accounts:** Delete my account switches an account off and
   keeps it, so its owner can come back (docs/account-deletion.md).
-  `DELETED_ACCOUNT_DAYS` says when it is erased for good; 0, the default,
-  keeps it for ever. Set it before launch (28 days suggested); the privacy
-  page then says the number. The GDPR (Art. 5(1)(e), Art. 17), UK GDPR,
+  `DELETED_ACCOUNT_DAYS` says when it is erased for good: 365 days, set
+  by the owner on 2026-12-10 (0 would keep it for ever); the privacy page
+  says the number. Done. The GDPR (Art. 5(1)(e), Art. 17), UK GDPR,
   India's DPDP Act (s.8(7)) and the app stores (Apple, Google Play) all
   want a stated limit.
 

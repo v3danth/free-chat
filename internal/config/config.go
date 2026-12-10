@@ -225,7 +225,7 @@ func Load() (Config, error) {
 
 		Retention:       get(e, "DATA_RETENTION", 7*24*time.Hour, seconds),
 		JanitorInterval: get(e, "JANITOR_INTERVAL", 10*time.Minute, seconds),
-		KeepDeleted:     get(e, "DELETED_ACCOUNT_DAYS", 0, days),
+		KeepDeleted:     get(e, "DELETED_ACCOUNT_DAYS", 365*24*time.Hour, days), // the owner's choice, 2026-12-10
 
 		MessageHistoryLimit: get(e, "MESSAGE_HISTORY_LIMIT", 20, strconv.Atoi),
 		MessageMaxLength:    get(e, "MESSAGE_MAX_LENGTH", 1000, strconv.Atoi),

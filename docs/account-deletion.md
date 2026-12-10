@@ -14,8 +14,8 @@ launch.
   voice note that an open report still needs: it is kept, taken down, for
   the moderators.
 - How long a switched-off account is kept before it is erased for good is
-  a setting, `DELETED_ACCOUNT_DAYS`. Today it is 0, which never erases it.
-  **It must be set before launch.** We suggest 28 days.
+  a setting, `DELETED_ACCOUNT_DAYS`: 365 days, the owner set 365 days on 2026-12-10
+  (0 never erases it).
 
 ## What happens at the delete
 
@@ -112,9 +112,8 @@ on type a fresh code for that second sign-in, since each code works once.
 ## How long a deleted account is kept
 
 The janitor sweep erases a deleted account for good
-`DELETED_ACCOUNT_DAYS` days after the delete. 0 (the default) keeps it
-until the owner of Drift decides. Before launch there are only test
-accounts, so 0 is fine. **Before launch it must be set.** The privacy page
+`DELETED_ACCOUNT_DAYS` days after the delete: 365 by default, the owner set 365 days on 2026-12-10.
+0 keeps it for ever. The privacy page
 follows the setting: while it is 0, the page says the time "is not set
 yet" and that it will say before Drift opens to the public; once it is
 set, the page says the number of days. So does the app: hello sends the

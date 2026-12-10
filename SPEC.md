@@ -266,9 +266,8 @@ still act on its reports: Remove message, Remove photo or voice note (the
 image is kept, above) and the bans work. Its report cards say "Deleted by
 its owner on <date>." and leave out Mute and Kick, which do nothing while
 it is switched off. The retention job
-erases it for good `DELETED_ACCOUNT_DAYS` days after the delete (0, the
-default, never erases it; it must be set before launch,
-docs/production-readiness.md). The page is told, so its words never
+erases it for good `DELETED_ACCOUNT_DAYS` days after the delete (365 by
+default, the owner set 365 days on 2026-12-10; 0 never erases it). The page is told, so its words never
 promise more: hello's `keep_deleted_days`, and the `account_deleted`
 answer's `erase_at` (see login). The erase removes the row with all that
 hangs on it, kept images included. A ban still running outlives it in a

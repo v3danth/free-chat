@@ -82,8 +82,7 @@ signs, before an EU or UK launch. Two points are marked for a lawyer:
   the desk ("Draws like the device of banned X" for hints; automatic
   bans are listed with their end) and can lift it. If wrong bans show
   up, tighten the rule (for example require the same network too).
-- `DELETED_ACCOUNT_DAYS` is 0 (deleted accounts are switched off, never
-  erased). It must get a number of days before launch: privacy laws and
-  app stores require it.
+- `DELETED_ACCOUNT_DAYS` is now 365 days (decided 2026-12-10). Ask the
+  lawyer reviewing item 4 whether a year fits each launch country.
 - Render auto-deploy is set to "After CI Checks Pass" and worked on
   2026-12-09.
