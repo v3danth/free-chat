@@ -985,3 +985,22 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, 
 /* A note with a button (Undo, See) closes from its own small button
    (dom.js toastBody, F126). */
 .toast-close { background: none; border: 0; color: var(--muted); padding: 4px; margin-left: 4px; cursor: pointer; display: inline-flex; }
+
+/* GIF picker (docs/design/tonight/gifs.html): two columns, a still
+   placeholder while loading, the library's credit always in view. */
+.gif-picker { display: flex; flex-direction: column; gap: 12px; padding: 16px; height: 100%; box-sizing: border-box; }
+.gif-picker-head { display: flex; gap: 8px; align-items: center; }
+.gif-picker-head .input { flex: 1; min-width: 0; border-radius: 999px; }
+.gif-picker .gif-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; overflow-y: auto; flex: 1; min-height: 0; align-content: start; }
+.gif-picker .gif-tile { padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--card); cursor: pointer; }
+.gif-picker .gif-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gif-picker .gif-tile:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.gif-picker .gif-tile.loading { opacity: 0.5; }
+.gif-picker .gif-tile.skeleton { aspect-ratio: 4 / 3; animation: gif-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes gif-pulse { from { opacity: 0.5; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .gif-picker .gif-tile.skeleton { animation: none; } .gif-picker .gif-tile img { content-visibility: auto; } }
+.gif-status:not(:empty) { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 8px; text-align: center; color: var(--text-2); }
+.gif-status p { margin: 0; }
+.gif-more { height: 1px; }
+.gif-picker-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+.gif-credit { color: var(--text); font-weight: 600; letter-spacing: 0.04em; }

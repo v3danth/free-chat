@@ -489,7 +489,9 @@ person can search 60 times a minute.
 { "results": [{ "id": "abc", "title": "...", "preview_url": "https://media.giphy.com/...", "width": 200, "height": 150 }],
   "next": "24", "provider": "giphy" }
 ```
-Show the provider's name and logo (attribution) in the picker.
+Show the provider's name and logo (attribution) in the picker. The page
+opens the picker from GIF, the third choice in a close chat's Share sheet
+(docs/design/tonight/gifs.html); after a `404` it leaves GIF out of Share.
 
 ### POST /gifs/import → 201
 `{ "id": "abc" }`

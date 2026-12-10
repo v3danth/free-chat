@@ -16,6 +16,7 @@ import { blockSaving, wipe } from './private-image.js';
 import { readJSON, writeJSON } from '../core/store.js';
 import { onceHelpText, t } from '../core/words.js';
 import { canRecord, recordVoice } from './voice.js';
+import { openGifPicker } from './gifs.js';
 import { countTap } from '../core/events.js';
 
 const PREVIEW_MAX_SIDE = 1280;
@@ -35,7 +36,7 @@ export function shareButton(onSend, title) {
 }
 
 // openShare is the Share sheet: Photo, Voice note (where the browser can
-// record), Cancel.
+// record), GIF (unless the server has no GIF library), Cancel.
 function openShare(onSend, title) {
   countTap('share_open');
   const fileId = 'share-photo';
@@ -48,6 +49,7 @@ function openShare(onSend, title) {
       // Browsers give the microphone only to secure pages (HTTPS, or
       // localhost): say so rather than hide the choice.
       : h('button', { class: 'sheet-item muted', type: 'button', disabled: true }, t('shareVoice'), h('small', {}, window.isSecureContext ? t('voiceUnsupported') : t('voiceNeedsHttps'))),
+    state.gifsOff ? null : item(t('shareGif'), () => openGifPicker(onSend, title)),
     item(t('cancel'), () => {})));
 }
 

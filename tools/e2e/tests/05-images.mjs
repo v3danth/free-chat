@@ -313,4 +313,55 @@ export default [
     await unseen(b.page, viewer, { timeout: 14000 });
     await seen(b.page, `${third}[data-state="spent"]`);
   }, { timeout: 90000 }),
+  test('images: GIFs from the Share sheet', ['UPLOAD-19', 'UPLOAD-20', 'UPLOAD-21', 'UPLOAD-22'], async (t) => {
+    const a = await t.person({ label: 'Gia' });
+    const b = await t.person({ label: 'Hal' });
+    await openDoor(a, b, a.user, b.user);
+    await getCloser(a, b, a.user, b.user);
+    // The suite's server has no GIF library (GIF_PROVIDER is empty), so the
+    // page's two GIF requests are answered here: a search gives two tiles,
+    // and an import uploads a real GIF, as the server does after its
+    // download.
+    const preview = `data:image/gif;base64,${animatedGif().buffer.toString('base64')}`;
+    const searches = [];
+    await a.page.route('**/gifs?*', (route) => {
+      searches.push(new URL(route.request().url()).searchParams.get('q'));
+      return route.fulfill({ json: { provider: 'giphy', next: '', results: [
+        { id: 'g1', title: 'eye roll', preview_url: preview, width: 200, height: 150 },
+        { id: 'g2', title: 'slow clap', preview_url: preview, width: 200, height: 200 },
+      ] } });
+    });
+    await a.page.route('**/gifs/import', async (route) => {
+      const up = await uploadAs(t.base, a, animatedGif());
+      return route.fulfill({ status: 201, json: up });
+    });
+    const picker = 'dialog[open] .gif-picker';
+    t.step('Share, GIF opens trending GIFs with the credit (UPLOAD-19)');
+    const share = await openShare(a.page);
+    await share.locator('.sheet-item', { hasText: /^GIF$/ }).click();
+    await seen(a.page, `${picker} .gif-credit`, { text: 'Powered by GIPHY' });
+    await until(async () => (await a.page.locator(`${picker} button.gif-tile`).count()) === 2, 'two trending tiles');
+    assert(searches[0] === '', `the first load searched for "${searches[0]}", want trending`);
+    t.step('typing searches once after a pause; arrows move between tiles (UPLOAD-20)');
+    await a.page.locator(`${picker} input[type="search"]`).pressSequentially('mon', { delay: 30 });
+    await until(async () => searches.at(-1) === 'mon', 'a search for "mon"');
+    assert(searches.length === 2, `typing three letters searched ${searches.length - 1} times: ${searches.join(', ')}`);
+    await a.page.locator(`${picker} button.gif-tile`).first().focus();
+    await a.page.keyboard.press('ArrowRight');
+    assert(await a.page.evaluate(() => document.activeElement.getAttribute('aria-label')) === 'slow clap', 'ArrowRight did not move to the next tile');
+    t.step('a tap sends it and closes the picker; the other side gets it (UPLOAD-21)');
+    const before = await lineCount(b.page);
+    await a.page.locator(`${picker} button.gif-tile`).first().click();
+    await unseen(a.page, picker);
+    await until(async () => (await lineCount(b.page)) === before + 1, 'the GIF to reach the other side');
+    t.step('no GIF library: the picker says so, and Share leaves GIF out (UPLOAD-22)');
+    await a.page.unroute('**/gifs?*');
+    a.expectHttpError('/gifs');
+    await (await openShare(a.page)).locator('.sheet-item', { hasText: /^GIF$/ }).click();
+    await seen(a.page, `${picker} .gif-status`, { text: 'GIFs are not set up on this server yet.' });
+    await a.page.keyboard.press('Escape');
+    await unseen(a.page, picker);
+    const again = await openShare(a.page);
+    assert(!(await again.locator('.sheet-item', { hasText: /^GIF$/ }).count()), 'Share still offers GIF after the server said it has none');
+  }, { timeout: 60000 }),
 ];

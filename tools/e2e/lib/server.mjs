@@ -60,6 +60,9 @@ const SUITE_ENV = {
   BEHIND_PROXY: 'true', METRICS_ADDR: '', PPROF_ADDR: '', LETTER_DELAY: '60', REJOIN_GRACE: '4',
   NAME_HOLD_AFTER: String(NAME_HOLD_AFTER_MS / 1000),
   EXTRA_EMAIL_DOMAINS: 'e2e.example.test', CALM_SIGNUPS: '100000',
+  // Never the real GIF library from .env: the GIF test answers the
+  // page's GIF requests itself, and needs the server to have none.
+  GIF_PROVIDER: '', GIF_API_KEY: '',
   ADMIN_EMAIL: SUITE_ADMIN.email, ADMIN_PASSWORD: SUITE_ADMIN.password, ADMIN_NAME: SUITE_ADMIN.name, STAFF_TWO_STEP: 'true',
   DELETED_ACCOUNT_DAYS: String(SUITE_KEEP_DELETED_DAYS),
 };

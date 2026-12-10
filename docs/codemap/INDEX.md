@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit a4e0d92 (plus uncommitted changes). If the code changed since, run the
+Generated at commit e9d0360 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -130,6 +130,7 @@ The output is sorted, so the same code gives the same files.
 | [web/media/attachment](web/media-attachment.md) | 1 | Drift: what a message carries, drawn in chat: a voice note (voice.js) or an image (shots.js). |
 | [web/media/blur](web/media-blur.md) | 6 | Drift: photo blur in the browser. |
 | [web/media/blur-core](web/media-blur-core.md) | 11 | Drift: finding and destroying faces in a photo, shared by the blur worker (web/blur-worker.js, off the main thread) and by blur.js when a worker cannot run. |
+| [web/media/gifs](web/media-gifs.md) | 1 | Drift: the GIF picker, the third choice in a close chat's Share sheet. |
 | [web/media/media](web/media-media.md) | 9 | Drift: sharing in a close private chat. |
 | [web/media/private-image](web/media-private-image.md) | 17 | Drift: private images. |
 | [web/media/shots](web/media-shots.md) | 13 | Drift: images inside chats. |
