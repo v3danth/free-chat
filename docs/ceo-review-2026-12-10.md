@@ -69,7 +69,7 @@ Each of these blocks launch, and none needs code:
 | Domain | Buy it the same day as the name check passes |
 | Launch city | Do not guess. Run the $500 test in two candidate cities and let the cost per woman who sends a first message choose. Rule out the UK, Australia and India (age-check and obscenity laws) |
 | Operator, contact, jurisdiction | Fill them in. Meta, the law and the legal pages all wait on them |
-| `DELETED_ACCOUNT_DAYS` | 28 |
+| `DELETED_ACCOUNT_DAYS` | Done: 365 days (commit a4e0d92). The privacy page must say it |
 | UK and Australia | Block both at launch |
 | Budget | $500 test, then $5,000 only if the test shows women arrive and stay |
 
