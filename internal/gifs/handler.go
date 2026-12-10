@@ -39,7 +39,7 @@ func Routes(mux *http.ServeMux, lib *Library, images *media.Service, authSvc *au
 			httpx.Error(w, ErrDisabled)
 			return
 		}
-		if err := images.Admit(id.UserID); err != nil {
+		if err := images.AdmitGIF(id.UserID); err != nil {
 			httpx.Error(w, err)
 			return
 		}
@@ -48,7 +48,7 @@ func Routes(mux *http.ServeMux, lib *Library, images *media.Service, authSvc *au
 			httpx.Error(w, err)
 			return
 		}
-		m, err := images.Upload(r.Context(), id.UserID, raw)
+		m, err := images.ImportGIF(r.Context(), id.UserID, raw)
 		httpx.Reply(w, http.StatusCreated, media.ViewOf(m), err)
 	}))
 }

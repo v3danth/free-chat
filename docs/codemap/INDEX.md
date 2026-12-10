@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit e9d0360 (plus uncommitted changes). If the code changed since, run the
+Generated at commit 417bcd7 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -65,7 +65,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/botclient](go/internal-botclient.md) | 16 | Package botclient is the client side of Drift's API for programs that act as people: the simulator and the load tester. |
 | [internal/busy](go/internal-busy.md) | 14 | Package busy learns when each place is busy. |
 | [internal/capacity](go/internal-capacity.md) | 7 | Package capacity watches how close Drift is to the most people it was measured to hold. |
-| [internal/chat](go/internal-chat.md) | 258 | (no doc comment) |
+| [internal/chat](go/internal-chat.md) | 260 | (no doc comment) |
 | [internal/clienterrors](go/internal-clienterrors.md) | 7 | Package clienterrors counts the JavaScript errors browsers report, so a bug that breaks the page for some people shows on the control panel before anyone writes in. |
 | [internal/config](go/internal-config.md) | 10 | (no doc comment) |
 | [internal/database](go/internal-database.md) | 23 | Package database opens the app's SQLite database and holds the small helpers every repository shares. |
@@ -75,15 +75,15 @@ The output is sorted, so the same code gives the same files.
 | [internal/fanout](go/internal-fanout.md) | 72 | Package fanout writes WebSocket messages to thousands of connections from one goroutine. |
 | [internal/filter](go/internal-filter.md) | 43 | Package filter is a pure content filter. |
 | [internal/geo](go/internal-geo.md) | 6 | Package geo maps a client IP to an ISO 3166-1 alpha-2 country code using a local MaxMind-format database (e.g. |
-| [internal/gifs](go/internal-gifs.md) | 12 | Package gifs searches a GIF library (GIPHY or Tenor) on the server's key and brings a chosen GIF into Drift as an ordinary upload, so it is stored, reported and removed like any other image and never ... |
+| [internal/gifs](go/internal-gifs.md) | 9 | Package gifs searches the GIF library (GIPHY) on the server's key and brings a chosen GIF into Drift as an ordinary upload, so it is stored, reported and removed like any other image and never hotlink... |
 | [internal/httpx](go/internal-httpx.md) | 34 | Package httpx holds the HTTP boundary helpers: decoding untrusted request bodies and encoding responses/errors. |
 | [internal/id](go/internal-id.md) | 3 | Package id issues unique, time-ordered 64-bit ids without a database round trip, so a message can be broadcast before it is written. |
 | [internal/janitor](go/internal-janitor.md) | 25 | Package janitor enforces retention: old messages, letters and images, guests who left long ago (with their image files), and expired IP bans. |
 | [internal/karma](go/internal-karma.md) | 14 | Package karma keeps a trust score for each person from what they do: good behaviour raises it, spam and abuse lower it (docs/requirements.md item 1). |
 | [internal/letters](go/internal-letters.md) | 10 | Package letters is slow mail between members. |
 | [internal/mac](go/internal-mac.md) | 4 | Package mac makes HMAC-SHA256 tags with one server key, for the session token, the photo tickets and the IP hashes. |
-| [internal/media](go/internal-media.md) | 101 | (no doc comment) |
-| [internal/mediapath](go/internal-mediapath.md) | 7 | Package mediapath is the single definition of where image variants live on disk and at which URLs they are opened. |
+| [internal/media](go/internal-media.md) | 105 | (no doc comment) |
+| [internal/mediapath](go/internal-mediapath.md) | 8 | Package mediapath is the single definition of where image variants live on disk and at which URLs they are opened. |
 | [internal/mediaticket](go/internal-mediaticket.md) | 7 | Package mediaticket signs the capability a viewer needs to open an image. |
 | [internal/message](go/internal-message.md) | 21 | (no doc comment) |
 | [internal/moderation](go/internal-moderation.md) | 83 | Package moderation is the trust-and-safety core: reports with evidence, moderator actions ranked by role, the live banned-word list, IP bans and an append-only audit log. |
@@ -145,7 +145,8 @@ The output is sorted, so the same code gives the same files.
 | [web/room/people](web/room-people.md) | 34 | Drift: Tonight, the home tab: who can knock on you, then the people in your city as big mask cards with one button each, and the country below when the city is quiet (room/tonight.js has the rules). |
 | [web/room/reconsider](web/room-reconsider.md) | 2 | Drift: the second look before a message with flagged words goes out. |
 | [web/room/rooms](web/room-rooms.md) | 25 | Drift: the public rooms. |
-| [web/room/sendguard](web/room-sendguard.md) | 4 | Drift: checks a line before it is sent, so a person hears "no" at once and keeps their words, instead of waiting for the server to refuse. |
+| [web/room/sendguard](web/room-sendguard.md) | 7 | Drift: checks a line before it is sent, so a person hears "no" at once and keeps their words, instead of waiting for the server to refuse. |
+| [web/room/sendpace](web/room-sendpace.md) | 3 | Drift: the per-minute message limit, counted in the page like the server's fixed window (internal/ratelimit), so it can warn before the server refuses and say when sending works again (F134). |
 | [web/room/shell](web/room-shell.md) | 2 | Drift: the signed-in screen's frame: the top bar, the three tabs (Tonight, Lounge, Chats), the Lounge feed and its composer, and the pane for Tonight or Chats. |
 | [web/room/swipe](web/room-swipe.md) | 3 | Drift: swipe right to leave a chat on a phone, as in WhatsApp. |
 | [web/room/thread](web/room-thread.md) | 13 | Drift: one private chat on screen: its header with Leave, the knock panel or the thread of bubbles and markers, the closer bar (one sentence, at most one button), and the composer or the bar that repl... |

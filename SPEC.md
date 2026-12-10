@@ -482,8 +482,8 @@ sender gets a `captured` event
 
 ### GET /gifs?q=&next= → 200
 Searches a GIF library. When `q` is empty, it returns trending GIFs. It
-works only when the server sets `GIF_PROVIDER` (giphy, rating r; or tenor,
-contentfilter off) and `GIF_API_KEY`. Otherwise it returns `404`. Each
+works only when the server sets `GIF_PROVIDER` (giphy, rating r; Tenor
+shut its API down on 2026-06-30) and `GIF_API_KEY`. Otherwise it returns `404`. Each
 person can search 60 times a minute.
 ```json
 { "results": [{ "id": "abc", "title": "...", "preview_url": "https://media.giphy.com/...", "width": 200, "height": 150 }],
@@ -497,8 +497,12 @@ opens the picker from GIF, the third choice in a close chat's Share sheet
 `{ "id": "abc" }`
 
 The server downloads that GIF from the library's own media servers. It
-stores it as your upload, with the same limits, rate and response as
-`POST /media/upload`. Send it with its `media_id` like any image.
+stores it as your upload, with the same size limits and response as
+`POST /media/upload`, but its own rate: 30 GIFs per 10 minutes, apart
+from the 6 photo uploads. Send it with its `media_id` like any image. A
+moving library GIF is public art, so its chat `image` has
+`"library": true` and the page plays it openly; a GIF from someone's own
+gallery stays a private photo.
 
 ### How long images are kept
 The retention job deletes a photo, voice note or GIF, rows and files, once
@@ -659,7 +663,7 @@ sends that `join` first.
 | type | When | Payload |
 |---|---|---|
 | `people` | on connect, just before `hello` | `people`: everyone online (you included; leave yourself out), each Card in short form: `[id, name, gender, age, online_since, flags, tags?, about?, location?, country?, knocks_from?, city?]`; `flags` adds 1 member, 2 has a photo, 4 moderator, 8 admin; empty fields at the end are left off, and an empty field before a set one keeps its place (`""`, or `null` for tags), so a card with a city and no limit on knocks ends `..., "", "Mumbai"]`; `gender` is "" when hidden. Every newcomer in the same second gets the same message |
-| `hello` | on connect | `you` (Self), `rooms` (`[{id, name}]`), `rate_limit` (`{remaining, reset_in_seconds}`: seconds left in the current window), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this. `places` (`[{id, name}]`, city first, then country; only the country when `hide_city` is on) and `tag_rooms` (`[{id, name}]`, one per tag on your card) are your own rooms, and `first_room` is the room to show first: the most specific place room with 5 people in it, else the main room. Right after hello the server puts you in the rooms listed in `in` (room ids) and sends a `history` for each: do not send `join` for them. `in` is the main room, your places and tag rooms minus any you left, plus other rooms you joined: the server remembers each `join`, and each `leave` that took you out of a room (in memory, and in the `room_choices` table, so across reconnects and restarts). The main room cannot be left; a `leave` for it is ignored. `letter_to` (`[{id, name, until}]`, left out when empty; members only): people whose open chat with you ended less than 24 hours ago, whom you may still send one `letter`; `until` is the Unix second the chance ends. `busy` (`{place_id, from_utc, to_utc}`, left out when there is no data): the busiest 4 hours of the first of your `places` (city, then country) with a week of samples; `place_id` is that room's id from `places`, and the hours are UTC hours of the day (0 to 23) from `from_utc` up to, not including, `to_utc`, which may wrap past midnight (`22` to `2`). See Busy hours. `staff_ready` (`true`, left out otherwise): this connection may use staff powers, such as `@all` (see Calling the room). You are staff and, while `STAFF_TWO_STEP` is on, your two-step sign-in is on. It is worked out when you connect: a role taken away counts at once, a role given counts from the next connect. `keep_deleted_days` (a number, left out at 0): how many days a deleted account waits before it is erased for good (`DELETED_ACCOUNT_DAYS`), so the delete sheet and the note after a delete say by when signing in still brings it back |
+| `hello` | on connect | `you` (Self), `rooms` (`[{id, name}]`), `rate_limit` (`{limit, window_seconds, remaining, reset_in_seconds}`: the per-minute message limit and where you are in it, so the page warns at 3 or fewer left), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this. `places` (`[{id, name}]`, city first, then country; only the country when `hide_city` is on) and `tag_rooms` (`[{id, name}]`, one per tag on your card) are your own rooms, and `first_room` is the room to show first: the most specific place room with 5 people in it, else the main room. Right after hello the server puts you in the rooms listed in `in` (room ids) and sends a `history` for each: do not send `join` for them. `in` is the main room, your places and tag rooms minus any you left, plus other rooms you joined: the server remembers each `join`, and each `leave` that took you out of a room (in memory, and in the `room_choices` table, so across reconnects and restarts). The main room cannot be left; a `leave` for it is ignored. `letter_to` (`[{id, name, until}]`, left out when empty; members only): people whose open chat with you ended less than 24 hours ago, whom you may still send one `letter`; `until` is the Unix second the chance ends. `busy` (`{place_id, from_utc, to_utc}`, left out when there is no data): the busiest 4 hours of the first of your `places` (city, then country) with a week of samples; `place_id` is that room's id from `places`, and the hours are UTC hours of the day (0 to 23) from `from_utc` up to, not including, `to_utc`, which may wrap past midnight (`22` to `2`). See Busy hours. `staff_ready` (`true`, left out otherwise): this connection may use staff powers, such as `@all` (see Calling the room). You are staff and, while `STAFF_TWO_STEP` is on, your two-step sign-in is on. It is worked out when you connect: a role taken away counts at once, a role given counts from the next connect. `keep_deleted_days` (a number, left out at 0): how many days a deleted account waits before it is erased for good (`DELETED_ACCOUNT_DAYS`), so the delete sheet and the note after a delete say by when signing in still brings it back |
 | `rooms` | an admin opened, renamed or closed a room | `rooms` (`[{id, name}]`): the main room and every room an admin opened, in order. Place and tag rooms are not in it; each person gets their own in `hello`. If your room is gone, the server has already taken you out of it; show another (the main room) |
 | `presence` | someone joins, edits, leaves (sent in a batch each second) | `event`: `join` (also a reconnect), `update`, `leave`; `user_id`; `user` (the Card in the same short form as `people`, not on leave). You get your own `update` too. With `staff_ready` its role is your role, so a role taken away counts at once; without it, a staff card says `user`, so keep the role from `you` |
 | `history` | after `join` | `room_id`, `messages`: up to 20 chat events, **newest first**. A line that called the room keeps its `call`, but history plays no sound and counts no badge |
@@ -675,7 +679,7 @@ sends that `join` first.
 | `viewed` | someone opened your view-once image (the viewer's own tabs get it too) | `id` (the message), `by` |
 | `removed` | a moderator removed a message | `message_id` |
 | `notice` | you were muted, kicked or banned, staff acted on a report you sent, or your `@any` went out without its highlight | `code` (`muted`, `kicked`, `banned`, `report_actioned`, `any_plain`), `text, until?` |
-| `error` | a command failed | `error`, `code`: INVALID, FORBIDDEN, NOT_FOUND, RATE_LIMITED, CONFLICT, UNSUPPORTED, RECONSIDER, ...; a refused `join` or `leave` also has `command` and `room_id`, so the page puts that room back and takes no other refusal for it (F128) |
+| `error` | a command failed | `error`, `code`: INVALID, FORBIDDEN, NOT_FOUND, RATE_LIMITED, CONFLICT, UNSUPPORTED, RECONSIDER, ...; a refused `join` or `leave` also has `command` and `room_id`, so the page puts that room back and takes no other refusal for it (F128); a RATE_LIMITED message also has `retry_in`, the whole seconds until sending works again (F134) |
 
 ### Client → server
 
@@ -1064,7 +1068,7 @@ Every response has these headers:
 
 | Header | Value |
 |---|---|
-| `Content-Security-Policy` | `default-src 'self'`; images also from `blob:`, `data:` and the GIF hosts (`*.giphy.com`, `*.tenor.com`); `font-src 'self'`; `connect-src 'self'` plus the `wss://` address of `PUBLIC_URL`; `frame-ancestors 'none'`; `object-src 'none'`; `base-uri 'none'`; `form-action 'self'` |
+| `Content-Security-Policy` | `default-src 'self'`; images also from `blob:`, `data:` and the GIF host (`*.giphy.com`); `font-src 'self'`; `connect-src 'self'` plus the `wss://` address of `PUBLIC_URL`; `frame-ancestors 'none'`; `object-src 'none'`; `base-uri 'none'`; `form-action 'self'` |
 | `X-Frame-Options` | `DENY` |
 | `Referrer-Policy` | `same-origin` |
 | `X-Content-Type-Options` | `nosniff` |

@@ -34,7 +34,9 @@ export function shot(image, { id = null, mine = false, veil = false, held = fals
   if (image.once) return onceBubble(image, id, mine, onReport);
   const gif = image.animated;
   const label = gif ? 'Open GIF' : 'Open photo';
-  if (held) return heldShot(image, label, onReport);
+  // A GIF from the GIF library is public art, not someone's photo: it
+  // plays openly. A GIF from someone's own gallery stays held.
+  if (held && !image.library) return heldShot(image, label, onReport);
   const veiled = veil && !state.unveiled.has(id);
   // A blurred GIF stays still: nobody chose to see it move yet.
   const { canvas, animation } = thumbCanvas(image, label, veiled);

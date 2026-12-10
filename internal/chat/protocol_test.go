@@ -1,8 +1,11 @@
 package chat
 
 import (
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/v3danth/free-chat/internal/media"
 	"github.com/v3danth/free-chat/internal/user"
 )
 
@@ -116,8 +119,30 @@ func TestErrorFrameNamesARefusedRoomStep(t *testing.T) {
 		{nil, `{"type":"error","error":"slow down, you are sending too fast","code":"RATE_LIMITED"}`},
 	}
 	for _, tc := range cases {
-		if got := string(errorFrame(errRateLimited, tc.cmd)); got != tc.want {
+		if got := string(errorFrame(errRateLimited, tc.cmd, 0)); got != tc.want {
 			t.Errorf("errorFrame for %T = %s, want %s", tc.cmd, got, tc.want)
 		}
+	}
+}
+
+// A sender who is going too fast is told how long to wait, rounded up
+// to whole seconds, so the page can say when they may send again (F134).
+func TestRateLimitedSaysHowLongToWait(t *testing.T) {
+	got := string(errorFrame(errRateLimited, roomSendCmd{room: 7}, 41200*time.Millisecond))
+	if want := `{"type":"error","error":"slow down, you are sending too fast","code":"RATE_LIMITED","retry_in":42}`; got != want {
+		t.Fatalf("errorFrame = %s, want %s", got, want)
+	}
+}
+
+// A GIF from the GIF library is flagged in the chat frame, so the page
+// plays it openly; a gallery GIF is not (F134).
+func TestImageViewFlagsLibraryGIFs(t *testing.T) {
+	lib := imageOf(media.Attachment{ID: 1, Animated: true, Library: true}, "tk", false)
+	own := imageOf(media.Attachment{ID: 2, Animated: true}, "tk", false)
+	if !lib.Library || own.Library {
+		t.Fatalf("library = %v, gallery = %v; want only the library GIF flagged", lib.Library, own.Library)
+	}
+	if got := string(encode(lib)); !strings.Contains(got, `"library":true`) {
+		t.Fatalf("library GIF frame %s has no library flag", got)
 	}
 }

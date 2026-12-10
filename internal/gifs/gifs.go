@@ -1,4 +1,4 @@
-// Package gifs searches a GIF library (GIPHY or Tenor) on the server's key
+// Package gifs searches the GIF library (GIPHY) on the server's key
 // and brings a chosen GIF into Drift as an ordinary upload, so it is stored,
 // reported and removed like any other image and never hotlinked in chat.
 //
@@ -90,10 +90,8 @@ func New(name, key string) (*Library, error) {
 	switch name {
 	case "giphy":
 		p = giphy{key: key, client: client}
-	case "tenor":
-		p = tenor{key: key, client: client}
 	default:
-		return nil, fmt.Errorf("GIF_PROVIDER must be giphy or tenor, not %q", name)
+		return nil, fmt.Errorf("GIF_PROVIDER must be giphy, not %q (Tenor shut its API down on 2026-06-30)", name)
 	}
 	l := &Library{p: p, name: name, cache: map[string]cached{}}
 	// Files may only come from the library's media hosts, redirects included.
@@ -273,66 +271,3 @@ func (g giphy) fileURL(ctx context.Context, id string) (string, error) {
 func (giphy) mediaHost(host string) bool {
 	return host == "i.giphy.com" || (strings.HasPrefix(host, "media") && strings.HasSuffix(host, ".giphy.com"))
 }
-
-// ---------------------------------------------------------------------------
-// Tenor: contentfilter=off is its most permissive setting.
-// ---------------------------------------------------------------------------
-
-type tenor struct {
-	key    string
-	client *http.Client
-}
-
-type tenorPost struct {
-	ID           string `json:"id"`
-	Description  string `json:"content_description"`
-	MediaFormats map[string]struct {
-		URL  string `json:"url"`
-		Dims []int  `json:"dims"`
-	} `json:"media_formats"`
-}
-
-func (t tenor) search(ctx context.Context, q, next string) (Page, error) {
-	vals := url.Values{"key": {t.key}, "client_key": {"drift"}, "limit": {strconv.Itoa(pageSize)},
-		"contentfilter": {"off"}, "media_filter": {"tinygif,gif"}}
-	if next != "" {
-		vals.Set("pos", next)
-	}
-	endpoint := "https://tenor.googleapis.com/v2/featured"
-	if q != "" {
-		endpoint = "https://tenor.googleapis.com/v2/search"
-		vals.Set("q", q)
-	}
-	var body struct {
-		Results []tenorPost `json:"results"`
-		Next    string      `json:"next"`
-	}
-	if err := getJSON(ctx, t.client, endpoint, vals, &body); err != nil {
-		return Page{}, err
-	}
-	page := Page{Results: make([]Result, 0, len(body.Results)), Next: body.Next}
-	for _, p := range body.Results {
-		f, ok := p.MediaFormats["tinygif"]
-		if !ok || len(f.Dims) != 2 {
-			continue
-		}
-		page.Results = append(page.Results, Result{ID: p.ID, Title: p.Description, PreviewURL: f.URL, Width: f.Dims[0], Height: f.Dims[1]})
-	}
-	return page, nil
-}
-
-func (t tenor) fileURL(ctx context.Context, id string) (string, error) {
-	var body struct {
-		Results []tenorPost `json:"results"`
-	}
-	vals := url.Values{"key": {t.key}, "client_key": {"drift"}, "ids": {id}, "media_filter": {"gif"}}
-	if err := getJSON(ctx, t.client, "https://tenor.googleapis.com/v2/posts", vals, &body); err != nil {
-		return "", err
-	}
-	if len(body.Results) == 0 || body.Results[0].MediaFormats["gif"].URL == "" {
-		return "", ErrBadID
-	}
-	return body.Results[0].MediaFormats["gif"].URL, nil
-}
-
-func (tenor) mediaHost(host string) bool { return host == "media.tenor.com" }

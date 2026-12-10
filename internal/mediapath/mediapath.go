@@ -31,7 +31,16 @@ var Variants = []Variant{Full, Thumb}
 // the key alone says which file type to serve: no column, no lookup.
 const AnimatedPrefix = "0"
 
-func Animated(key string) bool { return strings.HasPrefix(key, AnimatedPrefix) }
+// LibraryGIFPrefix starts the key of an animated GIF copied from the GIF
+// library (POST /gifs/import), which base32 never uses either. It is
+// public art, not someone's photo, so the chat plays it openly.
+const LibraryGIFPrefix = "8"
+
+func Animated(key string) bool {
+	return strings.HasPrefix(key, AnimatedPrefix) || LibraryGIF(key)
+}
+
+func LibraryGIF(key string) bool { return strings.HasPrefix(key, LibraryGIFPrefix) }
 
 // Voice notes are keyed the same way, by a first character base32 never
 // uses: "1" for WebM (Chrome, Firefox, Android), "9" for MP4 (Safari).
@@ -48,9 +57,10 @@ func Voice(key string) bool {
 // kinds maps a key's first character to its file ending and type; any
 // other first character is a still image.
 var kinds = map[byte]struct{ ext, contentType string }{
-	AnimatedPrefix[0]:  {".gif", "image/gif"},
-	VoiceWebMPrefix[0]: {".webm", "audio/webm"},
-	VoiceMP4Prefix[0]:  {".m4a", "audio/mp4"},
+	AnimatedPrefix[0]:   {".gif", "image/gif"},
+	LibraryGIFPrefix[0]: {".gif", "image/gif"},
+	VoiceWebMPrefix[0]:  {".webm", "audio/webm"},
+	VoiceMP4Prefix[0]:   {".m4a", "audio/mp4"},
 }
 
 func kindOf(key string) (ext, contentType string) {

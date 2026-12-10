@@ -25,19 +25,23 @@ type Media struct {
 }
 
 func (m Media) Animated() bool { return mediapath.Animated(m.Key) }
+func (m Media) Library() bool  { return mediapath.LibraryGIF(m.Key) }
 func (m Media) Voice() bool    { return mediapath.Voice(m.Key) }
 
 // Attachment is an image or voice note cleared for sharing in chat. It
 // carries no URL: the message it travels in decides who may open it.
 type Attachment struct {
-	ID         uint64
-	Animated   bool
+	ID       uint64
+	Animated bool
+	// Library is a moving GIF from the GIF library: public art, played
+	// openly instead of held like a photo.
+	Library    bool
 	Voice      bool
 	DurationMS int
 }
 
 func AttachmentOf(id uint64, key string, durationMS int) Attachment {
-	return Attachment{ID: id, Animated: mediapath.Animated(key), Voice: mediapath.Voice(key), DurationMS: durationMS}
+	return Attachment{ID: id, Animated: mediapath.Animated(key), Library: mediapath.LibraryGIF(key), Voice: mediapath.Voice(key), DurationMS: durationMS}
 }
 
 // Viewer is the signed-in person opening an image.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"math"
 	"strings"
 	"time"
 
@@ -185,6 +186,9 @@ type imageView struct {
 	ThumbURL string `json:"thumb_url,omitempty"`
 	Once     bool   `json:"once,omitempty"`
 	Animated bool   `json:"animated,omitempty"`
+	// Library is a moving GIF from the GIF library: the chat plays it
+	// openly, not held like a photo.
+	Library bool `json:"library,omitempty"`
 	// Voice notes only: the length, shown before playing.
 	Voice      bool `json:"voice,omitempty"`
 	DurationMS int  `json:"duration_ms,omitempty"`
@@ -193,7 +197,7 @@ type imageView struct {
 func imageOf(a media.Attachment, ticket string, once bool) *imageView {
 	v := &imageView{
 		MediaID: a.ID, URL: mediapath.TicketURL(ticket, mediapath.Full), Once: once,
-		Animated: a.Animated, Voice: a.Voice, DurationMS: a.DurationMS,
+		Animated: a.Animated, Library: a.Library, Voice: a.Voice, DurationMS: a.DurationMS,
 	}
 	if !once && !a.Voice {
 		v.ThumbURL = mediapath.TicketURL(ticket, mediapath.Thumb)
@@ -252,7 +256,11 @@ type placesEvent struct {
 	TagRooms []roomView `json:"tag_rooms"`
 }
 
+// rateLimitView is the per-minute message limit, so the page can warn
+// before it refuses: the limit, its window, and where this person is in it.
 type rateLimitView struct {
+	Limit     int   `json:"limit"`
+	Window    int64 `json:"window_seconds"`
 	Remaining int   `json:"remaining"`
 	ResetIn   int64 `json:"reset_in_seconds"`
 }
@@ -428,6 +436,9 @@ type errorEvent struct {
 	// note 71, F128).
 	Command string `json:"command,omitempty"`
 	RoomID  uint64 `json:"room_id,omitempty"`
+	// RetryIn is how many seconds until a RATE_LIMITED sender may send
+	// again, so the page can say when instead of only "slow down".
+	RetryIn int64 `json:"retry_in,omitempty"`
 }
 
 var codeByKind = map[apperr.Kind]string{
@@ -577,12 +588,12 @@ func noticeFrame(code, text string, until time.Time) []byte {
 
 // errorFrame exposes client-safe errors verbatim and hides everything else.
 // cmd is the refused command, or nil when it could not be read.
-func errorFrame(err error, cmd command) []byte {
+func errorFrame(err error, cmd command, retryIn time.Duration) []byte {
 	if errors.Is(err, errReconsider) {
 		return encode(errorEvent{Type: "error", Error: errReconsider.Msg, Code: "RECONSIDER"})
 	}
 	if e, ok := apperr.As(err); ok {
-		ev := errorEvent{Type: "error", Error: e.Msg, Code: codeByKind[e.Kind]}
+		ev := errorEvent{Type: "error", Error: e.Msg, Code: codeByKind[e.Kind], RetryIn: ceilSeconds(retryIn)}
 		switch cmd := cmd.(type) {
 		case joinCmd:
 			ev.Command, ev.RoomID = "join", cmd.room
@@ -594,6 +605,8 @@ func errorFrame(err error, cmd command) []byte {
 	slog.Error("websocket internal error", "err", err)
 	return encode(errorEvent{Type: "error", Error: "internal server error", Code: "INTERNAL"})
 }
+
+func ceilSeconds(d time.Duration) int64 { return int64(math.Ceil(d.Seconds())) }
 
 // awakeFrame answers a tab coming back into view (hiddenCmd), proof the
 // socket still works. Built once: it never changes.

@@ -16,6 +16,22 @@ const lineCount = (page) => page.locator('#feed .line').count();
 const tag = (i) => String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + Math.floor(i / 26));
 
 export default [
+  test('room: too fast says when you can send again', ['COMPOSER-15'], async (t) => {
+    const a = await t.person({ label: 'Ren' });
+    await showSide(a.page, 'Lounge');
+    t.step('a RATE_LIMITED refusal names the wait');
+    await deliverFrame(a.page, { type: 'error', error: 'slow down, you are sending too fast', code: 'RATE_LIMITED', retry_in: 30 });
+    await toastSeen(a.page, 'Slow down: you can send again in 30 seconds.');
+    await clearToasts(a.page);
+    t.step('a line typed meanwhile stays in the box, and the page says when');
+    const before = await lineCount(a.page);
+    await a.page.fill('#room-input', 'still here');
+    await a.page.press('#room-input', 'Enter');
+    await toastSeen(a.page, 'Slow down: you can send again in');
+    assert(await a.page.inputValue('#room-input') === 'still here', 'the refused line left the box');
+    await never(async () => (await lineCount(a.page)) > before, 'a line went out while the minute was used up', 1500);
+  }),
+
   test('room: send a line, mention someone, both see it', [
     'COMPOSER-1', 'COMPOSER-2', 'FEED-1', 'MENTION-1', 'MENTION-2', 'MENTION-3', 'MENTION-4', 'MENTION-5', 'MENTION-6',
     'MENTION-7', 'MENTION-22', 'PEOPLE-7', 'PERSON-1', 'PERSON-7', 'SCREEN-7', 'ROOM-1', 'ROOM-12',

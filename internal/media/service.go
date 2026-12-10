@@ -32,6 +32,7 @@ type Service struct {
 	// once, so a burst of small uploads cannot take every CPU from chat.
 	minCost int64
 	uploads *ratelimit.Limiter
+	gifs    *ratelimit.Limiter
 }
 
 const (
@@ -54,6 +55,9 @@ func NewService(repo Repository, storage *Storage, tickets *mediaticket.Signer) 
 		storage: storage,
 		tickets: tickets,
 		uploads: ratelimit.New(ratelimit.Config{Rate: 6, Window: 10 * time.Minute}),
+		// GIFs are quick replies, not photos: their own, looser limit, so a
+		// few in a row do not use up the photo limit (owner, 2026-12-10).
+		gifs: ratelimit.New(ratelimit.Config{Rate: 30, Window: 10 * time.Minute}),
 	}
 	s.setBudget(decodeBudget)
 	return s
@@ -68,8 +72,26 @@ func (s *Service) Admit(owner uint64) error {
 	return nil
 }
 
+// AdmitGIF spends one of owner's GIF imports, the GIF library's own limit.
+func (s *Service) AdmitGIF(owner uint64) error {
+	if !s.gifs.Allow(owner) {
+		return ErrUploadRate
+	}
+	return nil
+}
+
 // Upload processes and stores an image; the caller has called Admit.
 func (s *Service) Upload(ctx context.Context, owner uint64, raw []byte) (Media, error) {
+	return s.upload(ctx, owner, raw, false)
+}
+
+// ImportGIF stores a GIF fetched from the GIF library; the caller has
+// called AdmitGIF. A moving one is keyed as library art (mediapath).
+func (s *Service) ImportGIF(ctx context.Context, owner uint64, raw []byte) (Media, error) {
+	return s.upload(ctx, owner, raw, true)
+}
+
+func (s *Service) upload(ctx context.Context, owner uint64, raw []byte, library bool) (Media, error) {
 	p, err := s.process(ctx, raw)
 	if err != nil {
 		return Media{}, err
@@ -81,7 +103,7 @@ func (s *Service) Upload(ctx context.Context, owner uint64, raw []byte) (Media, 
 	if banned {
 		return Media{}, ErrBannedImage
 	}
-	return s.save(ctx, Media{OwnerID: owner, SHA256: p.SHA256[:]}, p)
+	return s.save(ctx, Media{OwnerID: owner, SHA256: p.SHA256[:]}, p, library)
 }
 
 // UploadVoice stores a voice note: re-encoded and measured when the
@@ -144,7 +166,7 @@ func (s *Service) AttachBlurred(ctx context.Context, owner, id uint64, raw []byt
 	if p.Width != src.Width || p.Height != src.Height {
 		return Media{}, ErrBlurredSize
 	}
-	return s.save(ctx, Media{OwnerID: owner, SourceID: src.ID, SHA256: src.SHA256}, p)
+	return s.save(ctx, Media{OwnerID: owner, SourceID: src.ID, SHA256: src.SHA256}, p, false)
 }
 
 // process decodes and re-encodes raw once the memory it needs is free.
@@ -191,9 +213,12 @@ func withMemory[T any](ctx context.Context, s *Service, cost int64, fn func() (T
 }
 
 // save stores a processed image's files and records m for them.
-func (s *Service) save(ctx context.Context, m Media, p Processed) (Media, error) {
+func (s *Service) save(ctx context.Context, m Media, p Processed, library bool) (Media, error) {
 	prefix := ""
-	if p.Animated {
+	switch {
+	case p.Animated && library:
+		prefix = mediapath.LibraryGIFPrefix
+	case p.Animated:
 		prefix = mediapath.AnimatedPrefix
 	}
 	m.Width, m.Height, m.Bytes = p.Width, p.Height, len(p.Full)

@@ -128,7 +128,7 @@ func privacy() Page {
 			// Fonts and the face detector are served by Drift itself
 			// (web/style.css, web/media/blur.js), so neither is listed.
 			{H2: "Other services involved", Items: []string{
-				"GIF search is sent from our server to GIPHY or Tenor. They receive the search words, not your IP address.",
+				"GIF search is sent from our server to GIPHY. It receives the search words, not your IP address.",
 				"Lists of VPN, proxy and Tor addresses are downloaded from public sources. Nothing about you is sent to them.",
 				"Face blurring runs in your browser, on your device, with a face detector that Drift serves itself. Your photos are never sent anywhere else to be blurred. Our server does none of the blurring: it keeps the blurred copy your browser made next to your photo.",
 			}},

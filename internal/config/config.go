@@ -130,7 +130,7 @@ type Config struct {
 
 	ReportAutoHideThreshold int
 
-	// GIFProvider is "giphy" or "tenor"; with GIFAPIKey it turns on GIF
+	// GIFProvider is "giphy" (Tenor shut down on 2026-06-30); with GIFAPIKey it turns on GIF
 	// search in the picker. Empty leaves only uploads and recents.
 	GIFProvider string
 	GIFAPIKey   string
@@ -282,7 +282,7 @@ func Load() (Config, error) {
 	e.check(cfg.ReportAutoHideThreshold > 0, "REPORT_AUTOHIDE_THRESHOLD must be positive")
 	e.check(cfg.PowDifficulty >= 0 && cfg.PowDifficulty <= 24, "POW_DIFFICULTY must be 0-24 (0 turns it off)")
 	e.check(cfg.PublicURL == "" || strings.HasPrefix(cfg.PublicURL, "https://") || strings.HasPrefix(cfg.PublicURL, "http://"), "PUBLIC_URL must start with https:// or http://")
-	e.check(cfg.GIFProvider == "" || cfg.GIFProvider == "giphy" || cfg.GIFProvider == "tenor", "GIF_PROVIDER must be giphy, tenor or empty")
+	e.check(cfg.GIFProvider == "" || cfg.GIFProvider == "giphy", "GIF_PROVIDER must be giphy or empty")
 	e.check((cfg.AdminEmail == "") == (cfg.AdminPassword == ""), "set both ADMIN_EMAIL and ADMIN_PASSWORD, or neither")
 	e.check(cfg.ServerHost == "" || cfg.ServerHost == "localhost" || net.ParseIP(cfg.ServerHost) != nil, "SERVER_HOST must be an IP address such as 127.0.0.1, or empty for every address")
 	e.check(cfg.PprofAddr == "" || isLoopback(cfg.PprofAddr), "PPROF_ADDR must be a loopback address such as localhost:6060")

@@ -4,6 +4,8 @@
 
 import { cardFromCompact, meFromCard } from '../core/cards.js';
 import { toast } from '../core/dom.js';
+import { startMinute, waitMinute } from '../room/sendguard.js';
+import { sendAgainText } from '../room/sendpace.js';
 import { spentKey } from '../core/keys.js';
 import { nextState, refuse } from '../core/machine.js';
 import { forgetMentionNames, isAtMe } from '../ui/mentions.js';
@@ -81,6 +83,7 @@ const HANDLERS = {
     if (!conn.send('hello')) return;
     state.me = f.you;
     state.pace = f.pace || null;
+    startMinute(f.rate_limit);
     state.staffReady = !!f.staff_ready;
     state.keepDeletedDays = f.keep_deleted_days || 0;
     state.spent = new Set(readJSON(spentKey(f.you.id)) || []);
@@ -356,7 +359,10 @@ const HANDLERS = {
 
   error(f) {
     if (f.code === 'RECONSIDER') openReconsider(f.error);
-    else toast(asSentence(f.error), true);
+    else if (f.code === 'RATE_LIMITED' && f.retry_in) {
+      waitMinute(f.retry_in);
+      toast(sendAgainText(f.retry_in * 1000), true, 'send-guard');
+    } else toast(asSentence(f.error), true);
   },
 };
 

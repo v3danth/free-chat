@@ -49,13 +49,10 @@ func TestFetchOnlyFromMediaHosts(t *testing.T) {
 }
 
 func TestProviderHosts(t *testing.T) {
-	g, tn := giphy{}, tenor{}
+	g := giphy{}
 	for host, want := range map[string]bool{"media0.giphy.com": true, "i.giphy.com": true, "giphy.com": false, "media.giphy.com.evil.io": false} {
 		if g.mediaHost(host) != want {
 			t.Errorf("giphy %s = %v", host, !want)
 		}
-	}
-	if !tn.mediaHost("media.tenor.com") || tn.mediaHost("tenor.com") {
-		t.Error("tenor hosts")
 	}
 }

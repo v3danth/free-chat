@@ -131,6 +131,8 @@ const WORDS = {
   reconnecting: 'Reconnecting...',
   noLinks: 'Links to other websites are not allowed on Drift.',
   slowDown: 'Slow down, you are sending too fast.',
+  messagesLeft: '{n} messages left this minute.', oneMessageLeft: '1 message left this minute.',
+  sendAgainIn: 'Slow down: you can send again in {s} seconds.', sendAgainSoon: 'Slow down: you can send again in a second.',
   sameLine: 'You already sent that. Say something new.',
   micBlocked: 'Drift cannot use your microphone. Allow it in your browser settings to send voice notes.',
   recording: 'Recording... up to 60 seconds.',

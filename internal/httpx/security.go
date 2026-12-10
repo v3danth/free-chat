@@ -8,7 +8,7 @@ import (
 // gifHosts serve the previews in the GIF picker. The browser loads them
 // directly, so they must be allowed as images; imported GIFs are served by
 // Drift itself.
-const gifHosts = "https://*.giphy.com https://*.tenor.com"
+const gifHosts = "https://*.giphy.com"
 
 // ContentSecurityPolicy is the policy every response carries. Scripts,
 // styles, fonts, workers and connections may only come from Drift itself,

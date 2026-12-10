@@ -2,6 +2,7 @@ package chat
 
 import (
 	"encoding/json"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -253,7 +254,11 @@ func (c *Client) handle(h *Hub, raw []byte) {
 		err = h.dispatch(c, cmd)
 	}
 	if err != nil {
-		c.deliver(errorFrame(err, cmd))
+		var wait time.Duration
+		if errors.Is(err, errRateLimited) {
+			wait = h.sendWait(c.id())
+		}
+		c.deliver(errorFrame(err, cmd, wait))
 	}
 }
 

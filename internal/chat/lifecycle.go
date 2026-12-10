@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"math"
 	"time"
 
 	"github.com/v3danth/free-chat/internal/karma"
@@ -40,8 +39,10 @@ func (h *Hub) register(c *Client) {
 		You:   selfWithCity(c.user, c.city),
 		Rooms: h.roomList,
 		RateLimit: rateLimitView{
+			Limit:     h.Limiter.Config().Rate,
+			Window:    int64(h.Limiter.Config().Window / time.Second),
 			Remaining: h.Limiter.Remaining(c.id()),
-			ResetIn:   int64(math.Ceil(h.Limiter.ResetIn(c.id()).Seconds())),
+			ResetIn:   ceilSeconds(h.Limiter.ResetIn(c.id())),
 		},
 		Pace:            h.paceView(),
 		Doors:           doors,
@@ -451,6 +452,19 @@ func (h *Hub) leaveLocked(c *Client, rid uint64) bool {
 }
 
 // paceView is the burst limit for hello, or nil when there is none.
+// sendWait is how long until uid may send again after errRateLimited:
+// the end of whichever limit, burst or minute, is used up.
+func (h *Hub) sendWait(uid uint64) time.Duration {
+	var wait time.Duration
+	if h.BurstLimiter != nil && h.BurstLimiter.Remaining(uid) == 0 {
+		wait = h.BurstLimiter.ResetIn(uid)
+	}
+	if h.Limiter.Remaining(uid) == 0 {
+		wait = max(wait, h.Limiter.ResetIn(uid))
+	}
+	return wait
+}
+
 func (h *Hub) paceView() *paceView {
 	if h.BurstLimiter == nil {
 		return nil

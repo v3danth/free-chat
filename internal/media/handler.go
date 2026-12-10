@@ -288,6 +288,7 @@ type View struct {
 	Width    int    `json:"width"`
 	Height   int    `json:"height"`
 	Animated bool   `json:"animated,omitempty"`
+	Library  bool   `json:"library,omitempty"` // a moving GIF from the GIF library
 	// Voice notes only: their length.
 	Voice      bool `json:"voice,omitempty"`
 	DurationMS int  `json:"duration_ms,omitempty"`
@@ -310,7 +311,7 @@ func idInPath(r *http.Request) (uint64, error) {
 func ViewOf(m Media) View {
 	v := View{
 		ID: m.ID, URL: mediapath.OwnURL(m.ID, mediapath.Full), ThumbURL: mediapath.OwnURL(m.ID, mediapath.Thumb),
-		Width: m.Width, Height: m.Height, Animated: m.Animated(), Voice: m.Voice(), DurationMS: m.DurationMS,
+		Width: m.Width, Height: m.Height, Animated: m.Animated(), Library: m.Library(), Voice: m.Voice(), DurationMS: m.DurationMS,
 	}
 	if m.Voice() {
 		v.ThumbURL = "" // a voice note has only its recording

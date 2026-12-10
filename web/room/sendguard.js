@@ -7,6 +7,7 @@
 import { toast } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { t } from '../core/words.js';
+import { minuteLeft, sendAgainText, spendMinute } from './sendpace.js';
 
 // LINK finds the plain shapes of a web address: a scheme, "www.", a host
 // with a common ending ("pics.com", "t.me/x") or one spelled out
@@ -41,9 +42,32 @@ const lineKey = (to, text) => {
   return `${to}:${words || text.replace(/[\p{Cc}\p{Cf}]+/gu, '').trim().split(/\s+/).join(' ')}`;
 };
 
+// startMinute sets the per-minute limit from hello's rate_limit, so the
+// page warns before the server refuses (F134).
+export function startMinute(rate, now = Date.now()) {
+  state.minute = rate?.limit ? {
+    limit: rate.limit, seconds: rate.window_seconds || 60,
+    left: rate.remaining, resetAt: now + (rate.reset_in_seconds || 0) * 1000,
+  } : null;
+}
+
+// waitMinute records a RATE_LIMITED refusal: nothing more until retry_in.
+export function waitMinute(retryIn, now = Date.now()) {
+  if (state.minute && retryIn > 0) state.minute = { ...state.minute, left: 0, resetAt: now + retryIn * 1000 };
+}
+
+// countMinute spends one message of the minute, and warns once few are left.
+function countMinute(now) {
+  if (!state.minute) return;
+  const { minute, warn } = spendMinute(state.minute, now);
+  state.minute = minute;
+  if (warn) toast(warn, false, 'send-pace');
+}
+
 // refusalFor is why text to destination `to` must not go out now, or null.
 function refusalFor(to, text, now) {
   if (LINK.test(text)) return t('noLinks');
+  if (minuteLeft(state.minute, now) === 0) return sendAgainText(state.minute.resetAt - now);
   const pace = state.pace || DEFAULT_PACE;
   while (sentAt.length && now - sentAt[0] >= pace.seconds * 1000) sentAt.shift();
   if (sentAt.length >= pace.lines) return t('slowDown');
@@ -55,6 +79,7 @@ function refusalFor(to, text, now) {
 // noteSent records a line that went out, for the pace and repeat checks.
 function noteSent(to, text, now) {
   sentAt.push(now);
+  countMinute(now);
   const key = lineKey(to, text);
   const same = key === lastLine.key && now - lastLine.at < REPEAT_MS;
   lastLine = { key, count: same ? lastLine.count + 1 : 1, at: now };
