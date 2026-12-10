@@ -139,3 +139,19 @@ rows that scroll.
   ignore it for now. Note: US law (18 U.S.C. 2258A) requires a photo
   host to report child abuse images it learns of from the first upload,
   so revisit before real users arrive.
+
+## 8. Voice calls before real users (2026-12-10)
+
+Calls are built as a peer-to-peer test, off unless `CALLS=on` (F136).
+Before turning them on for real users:
+
+1. **A TURN relay** (coturn), listed in `CALL_ICE_SERVERS`, and the page
+   set to relay-only (`iceTransportPolicy: 'relay'`). Peer to peer shows
+   each side the other's IP address, so rough location. On Indian mobile
+   networks (CGNAT, often symmetric) many direct calls also fail without
+   one; Jio-to-Jio over IPv6 usually works.
+2. **Count first:** the server logs `voice call result=connected|failed`
+   for each call; read the share that connects directly.
+3. **A rate limit on call steps** (docs/perf/calls-2026-12-10.md).
+4. **The law in each launch country** for internet calling (India: the
+   2023 Telecommunications Act rules are still being written).

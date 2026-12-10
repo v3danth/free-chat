@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit f5829ed (plus uncommitted changes). If the code changed since, run the
+Generated at commit a744f48 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -53,7 +53,7 @@ The output is sorted, so the same code gives the same files.
 | Package | Functions | Purpose |
 |---|---|---|
 | [cmd/loadtest](go/cmd-loadtest.md) | 29 | Command loadtest measures what a visitor waits for, as percentiles: static files, faces, a signed-in API call, and the round trip of a room message through the websocket (sent, fanned out, and back to... |
-| [cmd/server](go/cmd-server.md) | 19 | (no doc comment) |
+| [cmd/server](go/cmd-server.md) | 20 | (no doc comment) |
 | [cmd/simulate](go/cmd-simulate.md) | 69 | Command simulate fills a local Drift server with scripted guests, so a person testing in a browser meets every chat state from both sides: knocks in and out, replies, declines, the reveal ladder, relo... |
 | [cmd/spambot](go/cmd-spambot.md) | 28 | Command spambot attacks a Drift server the way a spammer would and reports, tactic by tactic, what reached other people. |
 | [internal/admin](go/internal-admin.md) | 22 | Package admin is the control panel's backend: live and recent numbers, and staff accounts, which only the admin can create. |
@@ -65,9 +65,9 @@ The output is sorted, so the same code gives the same files.
 | [internal/botclient](go/internal-botclient.md) | 16 | Package botclient is the client side of Drift's API for programs that act as people: the simulator and the load tester. |
 | [internal/busy](go/internal-busy.md) | 14 | Package busy learns when each place is busy. |
 | [internal/capacity](go/internal-capacity.md) | 7 | Package capacity watches how close Drift is to the most people it was measured to hold. |
-| [internal/chat](go/internal-chat.md) | 260 | (no doc comment) |
+| [internal/chat](go/internal-chat.md) | 263 | (no doc comment) |
 | [internal/clienterrors](go/internal-clienterrors.md) | 7 | Package clienterrors counts the JavaScript errors browsers report, so a bug that breaks the page for some people shows on the control panel before anyone writes in. |
-| [internal/config](go/internal-config.md) | 10 | (no doc comment) |
+| [internal/config](go/internal-config.md) | 11 | (no doc comment) |
 | [internal/database](go/internal-database.md) | 23 | Package database opens the app's SQLite database and holds the small helpers every repository shares. |
 | [internal/database/dbtest](go/internal-database-dbtest.md) | 2 | Package dbtest gives each test its own fresh database file, so database tests need no server and no setup and run in plain `go test`. |
 | [internal/device](go/internal-device.md) | 20 | Package device recognises a browser that comes back after its account was banned (docs/requirements.md item 4). |
@@ -136,6 +136,8 @@ The output is sorted, so the same code gives the same files.
 | [web/media/shots](web/media-shots.md) | 13 | Drift: images inside chats. |
 | [web/media/voice](web/media-voice.md) | 6 | Drift: voice notes. |
 | [web/pow-worker](web/pow-worker.md) | 5 | Drift: proof-of-work solver (internal/pow). |
+| [web/room/call](web/room-call.md) | 25 | Drift: voice calls between two people who both chose to get closer. |
+| [web/room/callflow](web/room-callflow.md) | 5 | Drift: the voice call as a state machine, pure data so the unit tests can walk it. |
 | [web/room/chats](web/room-chats.md) | 8 | Drift: the chats pane: the list of chats (knocks first, then by last message, then past chats) beside the open one. |
 | [web/room/convos](web/room-convos.md) | 21 | Drift: private chats as data, with no DOM. |
 | [web/room/feed](web/room-feed.md) | 9 | Drift: the room feed. |

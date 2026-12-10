@@ -36,6 +36,11 @@ type inbound struct {
 	// Undo marks a block its sender may take back for a few seconds
 	// (Leave and block), and the unblock that takes it back.
 	Undo bool `json:"undo"`
+	// Call and Signal carry a voice call step (voicecall.go): Call names
+	// the step, Signal is the browser's offer, answer or ICE candidate,
+	// passed on unread.
+	Call   string `json:"call"`
+	Signal string `json:"signal"`
 }
 
 // command is a closed set of validated client intents.
@@ -148,6 +153,8 @@ func parseCommand(raw []byte) (command, error) {
 			return nil, errNoText
 		}
 		return letterCmd{to: in.To, content: in.Content, confirm: in.Confirm}, nil
+	case "call":
+		return parseCall(in)
 	case "block", "unblock":
 		if in.UserID == 0 {
 			return nil, errTarget
@@ -303,6 +310,9 @@ type helloEvent struct {
 	// page's delete words say by when signing in still brings it back.
 	// Left out at 0, which never erases it.
 	KeepDeletedDays int `json:"keep_deleted_days,omitempty"`
+	// CallICE is set only when voice calls are on: the STUN or TURN URLs
+	// the page gives RTCPeerConnection.
+	CallICE []ICEServer `json:"call_ice,omitempty"`
 }
 
 // letterToView is someone a letter may still go to after a chat ended,

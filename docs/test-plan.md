@@ -1210,6 +1210,42 @@ stateDiagram-v2
 
 ---
 
+## 31. CALL (doc only)
+
+A voice call between two people who both chose to get closer
+(web/room/call.js, web/room/callflow.js, internal/chat/voicecall.go).
+Calls show only when the server has them on (CALLS=on). The browsers send
+the audio to each other (peer to peer); the server passes the setup steps
+and refuses them unless the chat is open and close.
+
+| id | state | event | next | notes |
+| --- | --- | --- | --- | --- |
+| CALL-1 | idle, close chat | tap the phone in the header | calling | the microphone is asked for; refused: toast "Calls need your microphone", idle |
+| CALL-2 | idle | their ring arrives | ringing | full screen: their face, Decline and Answer; a knock sound |
+| CALL-3 | ringing | Answer | connecting, then live | both see the call bar "On a call m:ss" with Mute and Hang up; the chat stays usable |
+| CALL-4 | live | Hang up, either side | idle | both chats get "Voice call, N min" |
+| CALL-5 | ringing | Decline | idle | the caller's chat says "NAME could not take the call" |
+| CALL-6 | calling or ringing | 30 seconds pass | idle | "NAME did not answer" for the caller, "Missed call from NAME" for the callee |
+| CALL-7 | any call | they leave, block, or go away | idle | the call ends at once |
+| CALL-8 | open chat, not close | look for the phone | none | no button; a call step sent anyway is refused by the server |
+| CALL-9 | connecting | the networks block a direct call | idle | toast "The call could not connect"; the server logs result=failed (counted to decide on a relay) |
+
+```mermaid
+stateDiagram-v2
+    [*] --> idle
+    idle --> calling: dial
+    idle --> ringing: ring
+    calling --> connecting: answered
+    ringing --> connecting: accept
+    connecting --> live: connected
+    calling --> idle: end
+    ringing --> idle: end
+    connecting --> idle: end
+    live --> idle: end
+```
+
+---
+
 ## Coverage list
 
 Every row above is one (state, event) pair. Its id is the first column.
@@ -1377,6 +1413,11 @@ fix was small, and a test failed before it and passes after it.
 | F133 | The GIF picker was lost in the Tonight redesign: the server could search and import GIFs but the page had no way in. Option A of docs/design/tonight/gifs.html, chosen by the owner (2026-12-10): GIF is the third choice in a close chat's Share sheet. | web/media/gifs.js, web/media/media.js | 2 | done; e2e `images: GIFs from the Share sheet` (UPLOAD-19 to UPLOAD-22). |
 | F134 | The owner asked for all four follow-ups to GIFs (2026-12-10). (1) A GIF from the GIF library is keyed as library art (`8` prefix, mediapath) and plays openly in chat; a GIF from someone's own gallery stays a held private photo. (2) GIF imports have their own limit, 30 per 10 minutes, apart from the 6 photo uploads. (3) Tenor, shut down on 2026-06-30, is removed. (4) hello's `rate_limit` names the minute limit, the page warns at 3 or fewer messages left and keeps a line it cannot send with "you can send again in N seconds", and a RATE_LIMITED refusal carries `retry_in`. | internal/mediapath, internal/media, internal/gifs, internal/chat, web/room/sendguard.js, web/room/sendpace.js, web/media/shots.js | 2 | done; tests `TestOnlyLibraryGIFsAreLibraryArt` (failed in two runs with the library key taken out: `a library GIF: library false`), `TestGIFsHaveTheirOwnLimit`, `TestImageViewFlagsLibraryGIFs`, `TestRateLimitedSaysHowLongToWait`, unit `sendpace.test.mjs`, e2e `room: too fast says when you can send again` (COMPOSER-15). |
 | F135 | On phones the GIF picker's tiles overlapped: the grid had to fit the sheet's height, so its rows were squeezed to about 116 px while each tile, sized by its GIF's shape, stayed taller. Tiles are now squares in wrapping rows that scroll, each GIF cropped to fit. | web/style.css, web/media/gifs.js | 2 | fixed; seen in a 375 px screenshot before (tiles 167 px tall in 116 px rows) and after (clean rows of two). |
+| F136 | Voice calls (test build, owner's choice 2026-12-10): peer to peer between close people, off unless CALLS=on, so each side sees the other's IP only in the test. A relay (TURN, CALL_ICE_SERVERS) must be set before real users; the server logs each call's result so the share that connects directly is known first. | internal/chat/voicecall.go, web/room/call.js | 2 | done; e2e `call: two close people talk` (CALL-1 to CALL-5, CALL-8), Go TestCallsPassOnlyBetweenClosePeople, unit callflow.test.mjs. |
+| F137 | Review of F136: hanging up while the microphone prompt was open (or while the offer was being made) left the microphone on until the tab closed; the stream arrived after the call had ended and nothing stopped it. Every await in call.js now checks the call is still the same one, and lets the microphone go if not. | web/room/call.js | 2 | fixed; e2e `call: hanging up during the microphone prompt lets the microphone go` failed twice on the old code, passes twice now. |
+| F138 | Review of F136: two close people tapping the phone at the same moment each saw the other's ring as a busy line, so both read "could not take the call" and no call connected. The lower id now keeps calling and the other page takes the ring (keepsMyCall); a second ring from the same person also replaces a call their reloaded page lost. | web/room/call.js, web/room/callflow.js | 2 | fixed; e2e `call: both ring at once and still talk` failed twice on the old code, passes twice now; unit callflow.test.mjs. |
+| F139 | Review of F136: a TURN relay could never work, as there was no way to give its sign-in; and CALL_ICE_SERVERS was checked even with calls off, so a leftover could stop the server. hello's `call_ice` now carries `{urls, username?, credential?}` from CALL_TURN_USERNAME and CALL_TURN_CREDENTIAL, and the check runs only with CALLS=on. | internal/config/config.go, cmd/server/main.go, internal/chat/voicecall.go | 2 | fixed; Go TestHelloListsICEServersOnlyWhenCallsAreOn. |
+| F140 | Review of F136, smaller ones: a callee's ring timeout sent 'decline' (now 'end', so the caller reads "did not answer"); someone leaving after answering read as "did not answer" (endNote now leaves no line once answered); no timeout while connecting (CONNECT_MS, 20 s) or after a drop (DROP_MS, 10 s); a bad answer left the screen stuck; one clock interval per bar leaked (now one per page); Enter declined an incoming call (Answer now has focus); focus was lost when the screen closed; the screen did not keep Tab inside or close on Escape; the bar was a live region read out every second; Mute redrew the chat and lost focus; iPhone Safari needs play() in the Answer tap and playsinline. | web/room/call.js, web/room/callflow.js | 2 | fixed; unit callflow.test.mjs (endNote), e2e mute keeps focus. |
 
 Severity: 1 cosmetic or doc, 2 minor, 3 major, 4 blocker.
 

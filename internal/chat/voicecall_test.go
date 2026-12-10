@@ -1,0 +1,74 @@
+package chat
+
+import "testing"
+
+func callFrame(to *peer, step, signal string) map[string]any {
+	f := map[string]any{"type": "call", "to": to.id, "call": step}
+	if signal != "" {
+		f["signal"] = signal
+	}
+	return f
+}
+
+// Calls show each side the other's address, so the hub passes a call only
+// when they are switched on, and only between two people in an open chat
+// who both chose to get closer.
+func TestCallsPassOnlyBetweenClosePeople(t *testing.T) {
+	h := newHarness(t)
+	asha, ravi := h.join("asha"), h.join("ravi")
+	openDoor(asha, ravi)
+
+	asha.send(callFrame(ravi, "ring", "offer"))
+	asha.expectError("UNSUPPORTED")
+
+	h.hub.CallICE = []ICEServer{{URLs: "stun:stun.example:3478"}}
+	asha.send(callFrame(ravi, "ring", "offer"))
+	if e := asha.expect("error"); e["error"] != errNotCloser.Msg {
+		t.Fatalf("a call before getting closer: %v", e)
+	}
+
+	getCloser(asha, ravi)
+	asha.send(callFrame(ravi, "ring", "v=0 offer"))
+	got := ravi.expect("call")
+	if got["call"] != "ring" || got["signal"] != "v=0 offer" || uint64(got["from"].(float64)) != asha.id {
+		t.Fatalf("ravi got %v; want asha's ring with her offer", got)
+	}
+	ravi.send(callFrame(asha, "end", ""))
+	if got := asha.expect("call"); got["call"] != "end" {
+		t.Fatalf("asha got %v; want end", got)
+	}
+}
+
+// A step is checked at the door: an unknown step, a ring with no offer, or
+// an end that carries one never reaches the other side.
+func TestBadCallStepsAreRefused(t *testing.T) {
+	h := newHarness(t)
+	h.hub.CallICE = []ICEServer{{URLs: "stun:stun.example:3478"}}
+	asha, ravi := h.join("asha"), h.join("ravi")
+	openDoor(asha, ravi)
+	getCloser(asha, ravi)
+	for _, f := range []map[string]any{
+		callFrame(ravi, "video", "x"),
+		callFrame(ravi, "ring", ""),
+		callFrame(ravi, "end", "x"),
+		{"type": "call", "call": "ring", "signal": "x"},
+	} {
+		asha.send(f)
+		asha.expectError("INVALID")
+	}
+}
+
+// The page shows a call button only when hello lists ICE servers.
+func TestHelloListsICEServersOnlyWhenCallsAreOn(t *testing.T) {
+	h := newHarness(t)
+	asha := h.join("asha")
+	if hello := asha.reconnect(); hello["call_ice"] != nil {
+		t.Fatalf("calls off, hello has call_ice %v", hello["call_ice"])
+	}
+	h.hub.CallICE = []ICEServer{{URLs: "stun:stun.example:3478"}}
+	hello := asha.reconnect()
+	ice, _ := hello["call_ice"].([]any)
+	if len(ice) != 1 || ice[0].(map[string]any)["urls"] != "stun:stun.example:3478" {
+		t.Fatalf("call_ice = %v", hello["call_ice"])
+	}
+}

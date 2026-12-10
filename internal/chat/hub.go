@@ -140,6 +140,9 @@ type Deps struct {
 	// in days, so the page's delete words say by when the account can
 	// still come back; 0 never erases it.
 	KeepDeleted time.Duration
+	// CallICE turns on voice calls (CALLS=on) and lists the STUN or TURN
+	// servers hello hands the page. Empty means calls are off.
+	CallICE []ICEServer
 	// Fanout writes every socket from one shared goroutine (fanout.go)
 	// instead of a writer goroutine each; FanoutMode picks io_uring or plain
 	// writes. If the sender cannot start, the hub logs why and uses a
@@ -411,6 +414,8 @@ func (h *Hub) run(c *Client, cmd command) error {
 		return h.decline(c, cmd.user)
 	case letterCmd:
 		return h.sendLetter(c, cmd)
+	case callCmd:
+		return h.relayCall(c, cmd)
 	}
 	return errUnknown
 }

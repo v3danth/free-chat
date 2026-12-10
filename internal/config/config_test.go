@@ -1,6 +1,7 @@
 package config
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -83,5 +84,19 @@ func TestDeletedAccountDays(t *testing.T) {
 				t.Fatalf("DELETED_ACCOUNT_DAYS=%s gave %v, want %v", tc.raw, cfg.KeepDeleted, tc.want)
 			}
 		})
+	}
+}
+
+// CALL_ICE_SERVERS lists several URLs in one variable; empty falls back to
+// Cloudflare's STUN server.
+func TestICEServers(t *testing.T) {
+	for raw, want := range map[string][]string{
+		"":                        {defaultICEServer},
+		" stun:a:1 , turn:b:2 ,":  {"stun:a:1", "turn:b:2"},
+		"turns:relay.example:443": {"turns:relay.example:443"},
+	} {
+		if got := iceServers(raw); !slices.Equal(got, want) {
+			t.Errorf("iceServers(%q) = %v, want %v", raw, got, want)
+		}
 	}
 }

@@ -21,7 +21,7 @@ function convoPreview(c) {
   if (c.phase === 'declined') return t('declined', { name: c.peer.name });
   if (c.phase === 'incoming') return `${t('knocked')}: ${c.msgs[0]?.content || ''}`;
   const last = c.msgs[c.msgs.length - 1];
-  return !last ? '' : isMessage(last) ? last.content || 'Photo' : markerText(last);
+  return !last ? '' : isMessage(last) ? last.content || 'Photo' : markerText(last, c.peer.name);
 }
 
 function convoItem(id, c) {

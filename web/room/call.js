@@ -1,0 +1,355 @@
+// Drift: voice calls between two people who both chose to get closer.
+// The browsers send the audio to each other (peer to peer); the server
+// only passes the setup steps (internal/chat/voicecall.go). One call at a
+// time; its phase follows CALL_FLOW and nothing else sets it.
+
+import { h, icon, toast } from '../core/dom.js';
+import { redrawChatsSoon } from '../core/redraw.js';
+import { send } from '../core/socket.js';
+import { state } from '../core/state.js';
+import { t } from '../core/words.js';
+import { notify } from '../ui/sounds.js';
+import { avatar } from '../ui/person.js';
+import { CONNECT_MS, DROP_MS, RING_MS, callClock, callMinutes, endNote, keepsMyCall, nextCallPhase } from './callflow.js';
+import { addMarker } from './convos.js';
+
+// call is the one call in progress, or null. pc and mic are the browser's
+// connection and microphone; pending holds ICE candidates that arrive
+// before the other side's description is set.
+let call = null;
+// ticker updates the call bar's clock; one for the page, so a chat view
+// rebuilt or closed leaves no interval behind.
+let ticker = 0;
+
+const step = (peerId, name, signal = '') => send({ type: 'call', to: peerId, call: name, ...(signal ? { signal } : {}) });
+
+// canCall says whether a chat shows the call button: calls are on (hello
+// sent ICE servers), the two are close, the chat is open and no call is
+// going.
+export function canCall(c) {
+  return !!state.callIce && c.phase === 'open' && c.ladder === 'close' && !c.away && !call;
+}
+
+// isInCallWith says whether the chat with peerId shows the call bar.
+export function isInCallWith(peerId) {
+  return call?.peer === peerId && (call.phase === 'connecting' || call.phase === 'live');
+}
+
+function move(event) {
+  const next = nextCallPhase(call ? call.phase : 'idle', event);
+  if (next == null) return false;
+  if (call) call.phase = next;
+  if (next === 'connecting') {
+    clearTimeout(call.timer);
+    const mine = call;
+    mine.timer = setTimeout(() => { if (call === mine && mine.phase === 'connecting') failCall(); }, CONNECT_MS);
+  }
+  return true;
+}
+
+// announce tells screen readers what changed, once, from a region that
+// stays on the page (the call bar's clock is not read out).
+function announce(text) {
+  let region = document.getElementById('call-live');
+  if (!region) {
+    region = h('div', { id: 'call-live', class: 'sr', 'aria-live': 'polite' });
+    document.body.append(region);
+  }
+  region.textContent = text;
+}
+
+function connection(peerId) {
+  const pc = new RTCPeerConnection({ iceServers: state.callIce });
+  pc.onicecandidate = (e) => { if (e.candidate) step(peerId, 'ice', JSON.stringify(e.candidate)); };
+  pc.ontrack = (e) => {
+    const out = audioOut();
+    out.srcObject = e.streams[0];
+    out.play().catch(() => {});
+  };
+  pc.onconnectionstatechange = () => {
+    const c = call;
+    if (c?.pc !== pc) return;
+    clearTimeout(c.drop);
+    if (pc.connectionState === 'connected' && move('connected')) {
+      clearTimeout(c.timer);
+      c.started = performance.now();
+      if (c.caller) step(peerId, 'connected');
+      startTicker();
+      announce(t('callOn'));
+      redrawChatsSoon();
+    } else if (pc.connectionState === 'failed') {
+      failCall();
+    } else if (pc.connectionState === 'disconnected' && c.phase === 'live') {
+      c.drop = setTimeout(() => { if (call === c) endCall(null); }, DROP_MS);
+    }
+  };
+  return pc;
+}
+
+function failCall() {
+  if (call.caller) step(call.peer, 'failed');
+  toast(t('callFailed'), true);
+  endCall(null);
+}
+
+// audioOut is the hidden player for the other side's voice, kept in the
+// page across chat redraws. playsinline keeps iPhone Safari from going
+// full screen.
+function audioOut() {
+  let el = document.getElementById('call-audio');
+  if (!el) {
+    el = h('audio', { id: 'call-audio', autoplay: true, playsinline: true });
+    document.body.append(el);
+  }
+  return el;
+}
+
+// isStale says whether mine was ended while an await was pending, and if
+// so lets go of the microphone it may have just been given.
+function isStale(mine) {
+  if (call === mine) return false;
+  mine.mic?.getTracks().forEach((track) => track.stop());
+  return true;
+}
+
+async function takeMicrophone(mine) {
+  mine.mic = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+  if (isStale(mine)) throw new Error('call ended');
+  for (const track of mine.mic.getTracks()) mine.pc.addTrack(track, mine.mic);
+}
+
+// startCall rings peerId: the microphone, then the offer.
+export async function startCall(peerId) {
+  if (!move('dial')) return;
+  call = { peer: peerId, phase: 'calling', caller: true, pending: [], pc: connection(peerId), opener: document.activeElement };
+  const mine = call;
+  drawScreen();
+  try {
+    await takeMicrophone(mine);
+    const offer = await mine.pc.createOffer();
+    await mine.pc.setLocalDescription(offer);
+    if (isStale(mine)) return;
+    step(peerId, 'ring', JSON.stringify(offer));
+    mine.timer = setTimeout(() => { if (call === mine && mine.phase === 'calling') endCall('noAnswer'); }, RING_MS);
+  } catch {
+    if (!isStale(mine)) {
+      toast(t('callNoMic'), true);
+      endCall(null);
+    }
+  }
+}
+
+// answerCall takes the ringing call. The remote audio is started inside
+// this tap, which iPhone Safari needs to let it play.
+async function answerCall() {
+  const mine = call;
+  if (!mine || !move('accept')) return;
+  audioOut().play().catch(() => {});
+  drawScreen();
+  redrawChatsSoon();
+  try {
+    await takeMicrophone(mine);
+    await mine.pc.setRemoteDescription(JSON.parse(mine.offer));
+    await flushCandidates(mine);
+    const answer = await mine.pc.createAnswer();
+    await mine.pc.setLocalDescription(answer);
+    if (!isStale(mine)) step(mine.peer, 'answer', JSON.stringify(answer));
+  } catch {
+    if (!isStale(mine)) {
+      toast(t('callNoMic'), true);
+      endCall(null);
+    }
+  }
+}
+
+async function flushCandidates(c) {
+  for (const cand of c.pending.splice(0)) await c.pc.addIceCandidate(cand).catch(() => {});
+}
+
+// endCall hangs up here and tells the other side. stepName is 'decline'
+// only from the Decline button; a ring that timed out sends 'end', so
+// the caller reads "did not answer", not a refusal.
+function endCall(note, stepName = 'end') {
+  if (!call) return;
+  step(call.peer, stepName);
+  finish(note);
+}
+
+// finish closes the call without telling the other side: they ended it,
+// they are gone, or the page already told them.
+function finish(note) {
+  const c = call;
+  if (!c || !move('end')) return;
+  call = null;
+  clearTimeout(c.timer);
+  clearTimeout(c.drop);
+  clearInterval(ticker);
+  c.mic?.getTracks().forEach((track) => track.stop());
+  c.pc.close();
+  const chat = state.convos.get(c.peer);
+  if (chat) {
+    if (c.started) addMarker(chat, { call: 'done', mins: callMinutes((performance.now() - c.started) / 1000) });
+    else if (note) addMarker(chat, { call: note });
+  }
+  closeScreen(c);
+  announce(t('callEnded'));
+  redrawChatsSoon();
+}
+
+// endCallWith ends any call with peerId: the chat ended, they left or
+// were blocked.
+export function endCallWith(peerId) {
+  if (call?.peer === peerId) finish(endNote(call.phase, call.caller));
+}
+
+// A page closed or reloaded mid-call tells the other side at once, so its
+// call does not hang on until the network gives up.
+addEventListener('pagehide', () => { if (call) step(call.peer, 'end'); });
+
+// takeRing answers a ring's arrival: a new call, a second ring from the
+// same person (both dialled at once, or their page reloaded mid-call), or
+// a busy line.
+function takeRing(f) {
+  if (call?.peer === f.from) {
+    if (call.phase === 'calling' && keepsMyCall(state.me.id, f.from)) return; // they take mine
+    finish(null); // my ring, or a call their page has lost; theirs wins
+  }
+  if (call || !state.convos.get(f.from) || !move('ring')) {
+    step(f.from, 'decline');
+    return;
+  }
+  call = { peer: f.from, phase: 'ringing', caller: false, pending: [], offer: f.signal, pc: connection(f.from), opener: document.activeElement };
+  const mine = call;
+  mine.timer = setTimeout(() => { if (call === mine && mine.phase === 'ringing') endCall('missed'); }, RING_MS);
+  notify('knock');
+  drawScreen();
+}
+
+// onCallFrame is one step from the other side.
+export async function onCallFrame(f) {
+  if (f.call === 'ring') {
+    takeRing(f);
+    return;
+  }
+  const c = call;
+  if (c?.peer !== f.from) return;
+  try {
+    switch (f.call) {
+      case 'answer':
+        if (!move('answered')) return;
+        drawScreen();
+        redrawChatsSoon();
+        await c.pc.setRemoteDescription(JSON.parse(f.signal));
+        await flushCandidates(c);
+        return;
+      case 'ice': {
+        const cand = JSON.parse(f.signal);
+        if (c.pc.remoteDescription) await c.pc.addIceCandidate(cand).catch(() => {});
+        else c.pending.push(cand);
+        return;
+      }
+      case 'decline':
+        finish(c.started ? null : 'declined');
+        return;
+      case 'end':
+        finish(c.started ? null : endNote(c.phase, c.caller));
+    }
+  } catch {
+    if (call === c) failCall(); // an answer the browser could not use
+  }
+}
+
+// callButton is the phone in a close chat's header.
+export function callButton(peerId) {
+  return h('button', { class: 'icon-btn call-btn', type: 'button', 'aria-label': t('callVoice'), title: t('callVoice'), onclick: () => startCall(peerId) }, icon('phone', 18));
+}
+
+function startTicker() {
+  clearInterval(ticker);
+  ticker = setInterval(() => {
+    const el = document.querySelector('.call-time');
+    if (el && call?.started) el.textContent = callClock((performance.now() - call.started) / 1000);
+  }, 1000);
+}
+
+// callBar sits under the header during a call, so the chat stays usable.
+// It is not a live region: the clock would be read out every second.
+export function callBar() {
+  const live = call.phase === 'live';
+  return h('div', { class: 'call-bar' },
+    h('b', {}, live ? t('callOn') : t('callConnecting'), ' ',
+      h('time', { class: 'call-time', 'aria-hidden': 'true' }, live ? callClock((performance.now() - call.started) / 1000) : '')),
+    h('button', { class: `icon-btn bare call-mute${call.muted ? ' on' : ''}`, type: 'button', 'aria-pressed': String(!!call.muted), 'aria-label': t('callMute'), onclick: toggleMute }, icon(call.muted ? 'micOff' : 'mic', 18)),
+    h('button', { class: 'icon-btn end', type: 'button', 'aria-label': t('callHangUp'), onclick: () => endCall(null) }, icon('phoneEnd', 18)));
+}
+
+// toggleMute changes the button in place, so keyboard focus stays on it.
+function toggleMute(e) {
+  if (!call?.mic) return;
+  call.muted = !call.muted;
+  for (const track of call.mic.getAudioTracks()) track.enabled = !call.muted;
+  const btn = e.currentTarget;
+  btn.setAttribute('aria-pressed', String(call.muted));
+  btn.classList.toggle('on', call.muted);
+  btn.replaceChildren(icon(call.muted ? 'micOff' : 'mic', 18));
+}
+
+// closeScreen removes the ringing screen and puts focus back: on the
+// call bar's hang-up once connected, or where it was before.
+function closeScreen(c) {
+  const screen = document.getElementById('call-screen');
+  if (!screen) return;
+  const hadFocus = screen.contains(document.activeElement);
+  screen.remove();
+  if (!hadFocus) return;
+  if (call === c && isInCallWith(c.peer)) setTimeout(() => document.querySelector('.call-bar .end')?.focus());
+  else if (c.opener?.isConnected) c.opener.focus();
+}
+
+// drawScreen shows the full screen while ringing either way, and removes
+// it once the call is answered (the bar takes over). It is a modal: Tab
+// stays on its buttons and Escape cancels or declines.
+function drawScreen() {
+  if (!call || (call.phase !== 'calling' && call.phase !== 'ringing')) {
+    if (call) closeScreen(call);
+    return;
+  }
+  document.getElementById('call-screen')?.remove();
+  const peer = state.convos.get(call.peer)?.peer;
+  if (!peer) return;
+  const incoming = call.phase === 'ringing';
+  const refuse = () => (incoming ? endCall(null, 'decline') : endCall(null));
+  const round = (name, label, cls, onclick) => h('div', { class: 'call-choice' },
+    h('button', { class: `call-round ${cls}`, type: 'button', 'aria-label': label, onclick }, icon(name, 26)), h('span', { 'aria-hidden': 'true' }, label));
+  const screen = h('div', { id: 'call-screen', class: 'call-screen', role: 'dialog', 'aria-modal': 'true', 'aria-label': t(incoming ? 'callIncoming' : 'callRinging') },
+    avatar(peer, 96),
+    h('h2', {}, peer.name),
+    h('p', {}, t(incoming ? 'callVoiceOnly' : 'callRinging')),
+    h('div', { class: 'call-row' },
+      round('phoneEnd', t(incoming ? 'decline' : 'cancel'), 'end', refuse),
+      incoming ? round('phone', t('callAnswer'), 'go', answerCall) : null),
+    incoming ? h('p', { class: 'fine' }, t('callRingsFor')) : null);
+  screen.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') refuse();
+    if (e.key !== 'Tab') return;
+    const buttons = [...screen.querySelectorAll('button')];
+    const at = buttons.indexOf(document.activeElement);
+    e.preventDefault();
+    buttons[(at + (e.shiftKey ? buttons.length - 1 : 1)) % buttons.length].focus();
+  });
+  document.body.append(screen);
+  // Answer first: Enter on an incoming call picks up.
+  (screen.querySelector('.call-round.go') || screen.querySelector('.call-round.end')).focus();
+  announce(t(incoming ? 'callIncoming' : 'callRinging'));
+}
+
+// callMarkerText is the chat line a call leaves.
+export function callMarkerText(m, peerName) {
+  switch (m.call) {
+    case 'done': return t('callDone', { mins: m.mins });
+    case 'missed': return t('callMissed', { name: peerName });
+    case 'noAnswer': return t('callNoAnswer', { name: peerName });
+    case 'declined': return t('callDeclined', { name: peerName });
+  }
+  return '';
+}

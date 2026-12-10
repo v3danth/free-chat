@@ -54,6 +54,7 @@ func (h *Hub) register(c *Client) {
 		Busy:            h.busyLocked(c.places),
 		StaffReady:      c.staffReady,
 		KeepDeletedDays: int(h.KeepDeleted / (24 * time.Hour)),
+		CallICE:         h.CallICE,
 	}))
 	h.mu.Unlock()
 

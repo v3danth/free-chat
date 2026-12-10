@@ -135,6 +135,19 @@ type Config struct {
 	GIFProvider string
 	GIFAPIKey   string
 
+	// Calls turns on voice calls between people who both chose to get
+	// closer (CALLS=on). Off by default: the test build is peer to peer,
+	// which shows each side the other's IP address. CallICEServers are the
+	// STUN or TURN URLs browsers use to connect; a TURN relay hides the
+	// addresses and must be set before real users get calls.
+	Calls          bool
+	CallICEServers []string
+	// CallTURNUser and CallTURNCredential sign in to the TURN relay in
+	// CallICEServers (coturn's static user). Every signed-in page gets
+	// them in hello while calls are on, so use a relay-only account.
+	CallTURNUser       string
+	CallTURNCredential string
+
 	// BlockAnonymizers refuses VPN, proxy, Tor and hosting IPs at sign-up,
 	// sign-in and on every request (internal/anonymizer). The public lists
 	// live in AnonymizerDir and are refreshed daily.
@@ -253,11 +266,15 @@ func Load() (Config, error) {
 		SiteContact:       os.Getenv("SITE_CONTACT"),
 		SiteJurisdiction:  os.Getenv("SITE_JURISDICTION"),
 
-		GIFProvider:   os.Getenv("GIF_PROVIDER"),
-		GIFAPIKey:     os.Getenv("GIF_API_KEY"),
-		PprofAddr:     os.Getenv("PPROF_ADDR"),
-		MetricsAddr:   os.Getenv("METRICS_ADDR"),
-		CapacityUsers: get(e, "CAPACITY_USERS", defaultCapacity, strconv.Atoi),
+		GIFProvider:        os.Getenv("GIF_PROVIDER"),
+		GIFAPIKey:          os.Getenv("GIF_API_KEY"),
+		Calls:              os.Getenv("CALLS") == "on",
+		CallICEServers:     iceServers(os.Getenv("CALL_ICE_SERVERS")),
+		CallTURNUser:       os.Getenv("CALL_TURN_USERNAME"),
+		CallTURNCredential: os.Getenv("CALL_TURN_CREDENTIAL"),
+		PprofAddr:          os.Getenv("PPROF_ADDR"),
+		MetricsAddr:        os.Getenv("METRICS_ADDR"),
+		CapacityUsers:      get(e, "CAPACITY_USERS", defaultCapacity, strconv.Atoi),
 	}
 	// A public address means a live site, where first-load size matters;
 	// local development sets none and wants modules as written.
@@ -283,6 +300,11 @@ func Load() (Config, error) {
 	e.check(cfg.PowDifficulty >= 0 && cfg.PowDifficulty <= 24, "POW_DIFFICULTY must be 0-24 (0 turns it off)")
 	e.check(cfg.PublicURL == "" || strings.HasPrefix(cfg.PublicURL, "https://") || strings.HasPrefix(cfg.PublicURL, "http://"), "PUBLIC_URL must start with https:// or http://")
 	e.check(cfg.GIFProvider == "" || cfg.GIFProvider == "giphy", "GIF_PROVIDER must be giphy or empty")
+	if cfg.Calls { // a leftover setting must not stop a server whose calls are off
+		for _, u := range cfg.CallICEServers {
+			e.check(strings.HasPrefix(u, "stun:") || strings.HasPrefix(u, "turn:") || strings.HasPrefix(u, "turns:"), "CALL_ICE_SERVERS entries must start with stun:, turn: or turns:")
+		}
+	}
 	e.check((cfg.AdminEmail == "") == (cfg.AdminPassword == ""), "set both ADMIN_EMAIL and ADMIN_PASSWORD, or neither")
 	e.check(cfg.ServerHost == "" || cfg.ServerHost == "localhost" || net.ParseIP(cfg.ServerHost) != nil, "SERVER_HOST must be an IP address such as 127.0.0.1, or empty for every address")
 	e.check(cfg.PprofAddr == "" || isLoopback(cfg.PprofAddr), "PPROF_ADDR must be a loopback address such as localhost:6060")
@@ -348,4 +370,24 @@ func seconds(s string) (time.Duration, error) {
 func days(s string) (time.Duration, error) {
 	n, err := strconv.Atoi(s)
 	return time.Duration(n) * 24 * time.Hour, err
+}
+
+// defaultICEServer is Cloudflare's free STUN server, used when
+// CALL_ICE_SERVERS is empty: unlike Google's, it is not run by an ad
+// company that would see who calls.
+const defaultICEServer = "stun:stun.cloudflare.com:3478"
+
+// iceServers splits CALL_ICE_SERVERS on commas, so several STUN and TURN
+// URLs can be listed in one variable.
+func iceServers(raw string) []string {
+	var out []string
+	for _, s := range strings.Split(raw, ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			out = append(out, s)
+		}
+	}
+	if len(out) == 0 {
+		return []string{defaultICEServer}
+	}
+	return out
 }

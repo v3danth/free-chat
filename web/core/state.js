@@ -31,6 +31,7 @@ export const state = {
   pace: null,        // { lines, seconds }: the server's burst limit, from hello
   minute: null,      // { limit, seconds, left, resetAt }: the per-minute message limit (sendguard.js)
   staffReady: false, // hello says my connection may use staff powers (isStaffReady)
+  callIce: null, // hello: STUN/TURN URLs when voice calls are on (CALLS=on); null hides the call button
   keepDeletedDays: 0, // hello: days a deleted account waits before it is erased for good; 0 never (DELETED_ACCOUNT_DAYS)
   mentions: 0,       // mentions of me not yet seen in the room
   unseenFeed: 0,     // room lines that arrived while scrolled up

@@ -11,6 +11,7 @@ import { avatar, messageHalo, whoName } from '../ui/person.js';
 import { renderSide } from '../core/redraw.js';
 import { openPhotoReport, openReport } from '../ui/report.js';
 import { attachment } from '../media/attachment.js';
+import { callBar, callButton, callMarkerText, canCall, isInCallWith } from './call.js';
 import { send } from '../core/socket.js';
 import { state } from '../core/state.js';
 import { clock } from '../core/time.js';
@@ -27,7 +28,8 @@ import { swipeToClose } from './swipe.js';
 // markerText is what a marker says, in the thread and in the chat list.
 // Chats kept from before may hold "pick this up tomorrow" markers, which
 // say nothing now.
-export function markerText(m) {
+export function markerText(m, peerName = '') {
+  if (m.call) return callMarkerText(m, peerName);
   if (m.door) return t('doorOpen');
   if (m.ladder) return t('closeBanner');
   if (m.restart) return t('chatRestarted');
@@ -61,6 +63,7 @@ export function convoView(peerId, c) {
     h('button', { class: 'who-btn', type: 'button', onclick: () => openPerson(peerId, peer.name), 'aria-label': `${t('viewCard')}: ${peer.name}` },
       avatar(peer, 44),
       h('span', { class: 'who' }, h('b', {}, whoName(peer)), h('small', {}, c.phase === 'past' ? t('pastChat') : gone ? t('ended', { name: peer.name }) : meta))),
+    canCall(c) ? callButton(peerId) : null,
     h('button', { class: 'btn sm', type: 'button', 'data-key': `leave-${peerId}`, onclick: () => openLeave(peerId) }, t('leave')));
 
   const bubbles = h('div', { class: 'bubbles', id: 'bubbles' });
@@ -94,7 +97,7 @@ export function convoView(peerId, c) {
     : c.phase === 'declined' ? endedBar(t('declined', { name: peer.name }))
       : gone ? endedBar(t('ended', { name: peer.name }), letterButton(peerId)) : dmComposer(peerId, c);
   const view = h('div', { class: 'convo', 'data-phase': c.phase, 'data-peer': peerId },
-    head, c.phase === 'open' ? closerBar(peerId, c) : null,
+    head, isInCallWith(peerId) ? callBar() : null, c.phase === 'open' ? closerBar(peerId, c) : null,
     h('div', { class: 'bubbles-wrap', 'data-curtain': t('curtain') }, bubbles), footer);
   setTimeout(() => { bubbles.scrollTop = bubbles.scrollHeight; });
   swipeToClose(view, closeChat);
@@ -141,9 +144,10 @@ export function bubbleRow(m, prev, next, mine) {
 // message, so the reveal animation plays only the first time a marker from
 // this visit is drawn.
 function markerBanner(m, peer) {
-  const text = markerText(m);
+  const text = markerText(m, peer.name);
   if (!text) return null;
   const fresh = takeFreshMarker(m);
+  if (m.call) return h('p', { class: 'call-line' }, text);
   return h('div', { class: `door-banner${fresh ? ' fresh' : ''}` }, m.door ? avatar(peer, 56) : icon(m.restart ? 'door' : 'photo', 22), h('span', {}, text));
 }
 

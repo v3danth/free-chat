@@ -21,6 +21,7 @@ import { isPeopleShowing, openChat, refreshCounts, showChat } from './layout.js'
 import { QUIET, busyHours, hereCount, tonightList, whereIAm } from './tonight.js';
 import { countTap } from '../core/events.js';
 import { NICKNAME_MAX, nicknameOf, setNickname } from '../core/nicknames.js';
+import { endCallWith } from './call.js';
 import { clock } from '../core/time.js';
 
 // peopleCards maps id -> card element in the pane on screen; peopleStale
@@ -487,6 +488,7 @@ function blockAndForget(peerId, opts = {}, fallbackName = '?') {
   const name = state.online.get(peerId)?.name ?? state.convos.get(peerId)?.peer.name ?? state.archive.get(peerId)?.peer.name ?? fallbackName;
   const person = { id: peerId, name };
   if (!sendBlock(person, opts)) return null;
+  endCallWith(peerId);
   state.convos.delete(peerId);
   state.archive.delete(peerId);
   saveArchive();

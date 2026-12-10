@@ -359,6 +359,7 @@ func newHub(ctx context.Context, cfg config.Config, roomStore *rooms.SQLiteStore
 		RejoinGrace:   cfg.RejoinGrace,
 		NameHoldAfter: cfg.NameHoldAfter,
 		KeepDeleted:   cfg.KeepDeleted,
+		CallICE:       callICE(cfg),
 		Fanout:        cfg.SendMode != "goroutines",
 		FanoutMode:    fanoutModes[cfg.SendMode],
 		EpollReads:    cfg.EpollReads,
@@ -568,4 +569,22 @@ func serveProfiler(addr string) {
 	if err := srv.ListenAndServe(); err != nil {
 		slog.Error("profiler stopped", "err", err)
 	}
+}
+
+// callICE is the list hello sends the page, or nil when calls are off,
+// so the page shows no call button. TURN entries carry the relay's
+// sign-in; STUN needs none.
+func callICE(cfg config.Config) []chat.ICEServer {
+	if !cfg.Calls {
+		return nil
+	}
+	out := make([]chat.ICEServer, 0, len(cfg.CallICEServers))
+	for _, u := range cfg.CallICEServers {
+		s := chat.ICEServer{URLs: u}
+		if !strings.HasPrefix(u, "stun:") {
+			s.Username, s.Credential = cfg.CallTURNUser, cfg.CallTURNCredential
+		}
+		out = append(out, s)
+	}
+	return out
 }

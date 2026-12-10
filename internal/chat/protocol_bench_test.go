@@ -1,6 +1,9 @@
 package chat
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Every frame a client sends is parsed here first.
 func BenchmarkParseCommand(b *testing.B) {
@@ -16,6 +19,39 @@ func BenchmarkParseCommand(b *testing.B) {
 				if _, err := parseCommand(raw); err != nil {
 					b.Fatal(err)
 				}
+			}
+		})
+	}
+}
+
+// A call's setup is one ring with a 2-4 KB offer, one answer, and 5-20 ICE
+// candidates each way, all parsed and re-encoded by the hub. These measure
+// both halves for the largest (ring) and the most frequent (ice) step.
+func BenchmarkCallSteps(b *testing.B) {
+	offer := strings.Repeat("a=candidate:1 1 udp 2122260223 192.0.2.1 54321 typ host\\r\\n", 40) // ~3 KB, escaped as in JSON
+	frames := map[string][]byte{
+		"ring": []byte(`{"type":"call","to":7123456789012,"call":"ring","signal":"` + offer + `"}`),
+		"ice":  []byte(`{"type":"call","to":7123456789012,"call":"ice","signal":"{\"candidate\":\"candidate:1 1 udp 2122260223 192.0.2.1 54321 typ host\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0}"}`),
+	}
+	for name, raw := range frames {
+		b.Run("parse/"+name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(int64(len(raw)))
+			for b.Loop() {
+				if _, err := parseCommand(raw); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+		cmd, err := parseCommand(raw)
+		if err != nil {
+			b.Fatal(err)
+		}
+		c := cmd.(callCmd)
+		b.Run("encode/"+name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				_ = encode(callEvent{Type: "call", From: 42, Call: c.step, Signal: c.signal})
 			}
 		})
 	}

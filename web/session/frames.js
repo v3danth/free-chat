@@ -26,6 +26,7 @@ import {
 import { addFeed, redrawFeed } from '../room/feed.js';
 import { announceKnock } from '../room/knocks.js';
 import { isRoomVisible, isViewing, openChat, refreshCounts, renderTabs, restorePlace } from '../room/layout.js';
+import { endCallWith, onCallFrame } from '../room/call.js';
 import { keepLetter, openLetters } from '../room/letters.js';
 import { markPeopleStale, refreshPerson, refreshSheetKnock } from '../room/people.js';
 import { openReconsider } from '../room/reconsider.js';
@@ -86,6 +87,7 @@ const HANDLERS = {
     startMinute(f.rate_limit);
     state.staffReady = !!f.staff_ready;
     state.keepDeletedDays = f.keep_deleted_days || 0;
+    state.callIce = f.call_ice || null;
     state.spent = new Set(readJSON(spentKey(f.you.id)) || []);
     rememberProfile(f.you);
     // The people list came just before (the people frame); older servers
@@ -182,6 +184,7 @@ const HANDLERS = {
     const c = state.convos.get(f.user_id);
     let moved = false;
     if (f.event === 'leave') {
+      endCallWith(f.user_id);
       state.online.delete(f.user_id);
       forgetPersonInRooms(f.user_id);
       if (c && hasDoor(c)) {
@@ -258,6 +261,7 @@ const HANDLERS = {
   },
 
   door_closed(f) {
+    endCallWith(f.with);
     const c = state.convos.get(f.with);
     if (f.reason === 'left') {
       // They did not come back in time; the chat ends as a leave does.
@@ -305,6 +309,10 @@ const HANDLERS = {
     }
     saveArchiveSoon();
     redrawChatsSoon();
+  },
+
+  call(f) {
+    onCallFrame(f);
   },
 
   letter(f) {
