@@ -79,7 +79,7 @@ func privacy() Page {
 	return Page{
 		Path: "/privacy", Nav: "Privacy policy", Legal: true, Updated: "2026-12-08",
 		Title:       "Privacy policy | Drift",
-		Description: "What Drift collects, why, how long it keeps it, who can see it, and how to ask for your data to be deleted.",
+		Description: "Drift's privacy policy: what Drift collects and why, how long it keeps it, who can see it, and how to ask for your data to be deleted.",
 		H1:          "Privacy policy",
 		Lede:        "Drift is built to know as little about you as it can. This policy explains what {operator} collects when you use Drift, why, and for how long.",
 		Sections: []Section{

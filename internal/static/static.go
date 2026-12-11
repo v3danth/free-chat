@@ -68,24 +68,31 @@ type Server struct {
 	missing map[string]int64  // path -> Unix nanoseconds it was found missing
 	bundle  *bundler          // nil serves each module from disk
 	dicts   *dictcomp.Store   // nil sends every bundle file whole
+	// publicURL is the site's address with no slash at the end, or empty.
+	publicURL string
 }
 
 // New serves root as it is on disk, one module per request: what
 // development wants, since an edit shows on the next reload.
-func New(root string) *Server {
-	return &Server{root: root, cache: map[string]*asset{}, missing: map[string]int64{}}
+func New(root string, opts ...Option) *Server {
+	s := &Server{root: root, cache: map[string]*asset{}, missing: map[string]int64{}}
+	for _, opt := range opts {
+		opt(s)
+	}
+	s.publicURL = strings.TrimRight(s.publicURL, "/")
+	return s
 }
 
 // NewBundled serves root with app.js and every module it imports as one
 // minified file named by its hash, and index.html without its
 // modulepreload links and pointing at that name. It fails when the
 // modules do not build, so a broken client never goes live.
-func NewBundled(root string) (*Server, error) {
-	b, err := newBundler(root)
+func NewBundled(root string, opts ...Option) (*Server, error) {
+	s := New(root, opts...)
+	b, err := newBundler(root, s.publicURL)
 	if err != nil {
 		return nil, err
 	}
-	s := New(root)
 	s.bundle = b
 	s.recheck = recheckEvery
 	return s, nil
@@ -217,9 +224,10 @@ func (s *Server) bundled(name string) (httpx.Payload, string, bool) {
 		return httpx.Payload{}, "", false
 	}
 	b := s.bundle.latest()
-	switch name {
-	case "/", "/" + pageName:
+	if isHomePage(name) {
 		return b.page, revalidate, true
+	}
+	switch name {
 	case "/" + bundleEntry:
 		return b.current.app, revalidate, true
 	case "/" + bundleMap:
@@ -311,6 +319,11 @@ func (s *Server) load(name, file string, info fs.FileInfo, now int64) (*asset, e
 	body, err := os.ReadFile(file)
 	if err != nil {
 		return nil, err
+	}
+	if isHomePage(name) {
+		if body, err = withSiteHead(body, s.publicURL); err != nil {
+			return nil, err
+		}
 	}
 	ctype := mime.TypeByExtension(path.Ext(file))
 	if ctype == "" {

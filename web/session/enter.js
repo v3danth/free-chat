@@ -16,7 +16,7 @@ import { startRoom } from './screens.js';
 import { setSession } from './session.js';
 import { enterDraft, screen } from '../core/state.js';
 import { brand } from '../ui/topbar.js';
-import { GENDERS, HERO_POINTS, t } from '../core/words.js';
+import { GENDERS, HERO_POINTS, HOME_LINKS, t } from '../core/words.js';
 import { countTap } from '../core/events.js';
 import { fullDate } from '../core/time.js';
 
@@ -250,7 +250,9 @@ const currentPassword = () => $('form.make-card input[name=password]')?.value ??
 const currentCode = () => $('form.make-card input[name=code]')?.value.trim() ?? '';
 
 // enterPage is the landing page around the card: one headline, one line,
-// and the links search engines and new visitors read.
+// and the links search engines and new visitors read. web/index.html
+// holds the same page without the card, so it can be read before, or
+// without, this script; keep the two the same.
 function enterPage(form) {
   return h('div', { class: 'enter' },
     h('header', { class: 'topbar' }, brand()),
@@ -263,8 +265,6 @@ function enterPage(form) {
     h('footer', { class: 'seo-foot' },
       h('h2', {}, t('seoTitle')),
       h('p', {}, t('seoP')),
-      h('nav', { class: 'seo-links', 'aria-label': 'More about Drift' },
-        [['/chat-with-strangers', 'Chat with strangers'], ['/anonymous-chat', 'Anonymous chat'], ['/talk-to-strangers', 'Talk to strangers'],
-          ['/random-chat', 'Random chat'], ['/faces', 'Find your face'], ['/terms', 'Terms of Service'], ['/privacy', 'Privacy Policy']]
-          .map(([href, label]) => h('a', { href }, label)))));
+      h('nav', { class: 'seo-links', 'aria-label': t('seoLinks') },
+        HOME_LINKS.map(([href, label]) => h('a', { href }, label)))));
 }

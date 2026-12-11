@@ -340,9 +340,9 @@ Do not make country pages (they would be doorway pages [52]).
 
 | Page | Main keyword | What makes it real, not a doorway page | Priority |
 |---|---|---|---|
-| `/omegle-alternative` | omegle alternative(s), 111K US together | The honest story: Omegle closed on Nov 8, 2023 [1]. What people miss and what went wrong. How Drift is different (text, knock, consent, 18+). A plain feature table vs video roulette, with no made-up claims about other sites. Replaces the "Omegle alternative or Y99 alternative" line in the home page footer | 1 |
+| `/omegle-alternative` | omegle alternative(s), 111K US together | The honest story: Omegle closed on Nov 8, 2023 [1]. What people miss and what went wrong. How Drift is different (text, knock, consent, 18+). A plain feature table vs video roulette, with no made-up claims about other sites. Replaces the "Omegle alternative or Y99 alternative" line in the home page footer. **Done 2026-12-11** (`internal/site/pages.go`). It names no other site, and the feature table is a plain list, "Video roulette and Drift, side by side" | 1 |
 | `/safety` | (trust, not traffic) | The rules, how reports work, how fast they are handled, a form to report a leaked intimate image (needed for the US TAKE IT DOWN Act [69]), a public standard against child sexual abuse (needed for Google Play [77]), a safety contact, crisis helplines. Journalists and listicle writers check for this page | 1 |
-| `/text-chat` | text chat with strangers, omegle text chat | Why text: no camera, calmer, works on bad connections, good for English practice. How Drift's room and knocks work | 2 |
+| `/text-chat` | text chat with strangers, omegle text chat | Why text: no camera, calmer, works on bad connections, good for English practice. How Drift's room and knocks work. **Done 2026-12-11** (`internal/site/pages.go`). "English practice" was left out: nothing in Drift is built for it | 2 |
 | `/about` | Drift (brand) | Who runs Drift, how to reach them, why it exists, how it is built. Builds trust (Google's quality raters look for who is behind a site) and gives the EU contact points (section 6) | 2 |
 | `/chat-rooms` | chat rooms, free chat rooms | Be honest about the rooms: the main room, rooms an admin opens, a room for each city and country, and a room for each card tag. Explain how they work, the last 20 lines, the people list | 3 |
 | `/faces` (exists) | (links and shares) | The face maker is a fun toy that people share. Give it a share image (see the technical list) | 2 |
@@ -368,9 +368,10 @@ crisis service. Never target searches about self-harm.
 
 ### On-page fixes for the existing pages
 
-The four landing pages in `internal/site/pages.go` are good. Titles are 40
-to 53 characters and descriptions 146 to 152 characters, both within the
-usual limits. The copy is honest and specific. The fixes are mostly about
+The landing pages in `internal/site/pages.go` are good (four at first, six
+since 2026-12-11). Titles are 45 to 55 characters and descriptions 145 to
+152 characters, both within the usual limits. A Go test now holds every
+page the sitemap lists to them (title up to 60, description 120 to 160). The copy is honest and specific. The fixes are mostly about
 the home page and about sharing.
 
 | # | Where | Fix | Why |
@@ -380,9 +381,9 @@ the home page and about sharing.
 | 3 | `page.tmpl` and `index.html` | Add `og:image` (1200 by 630: a few masked faces and the line "You knock, they choose"), `og:url`, and change `twitter:card` to `summary_large_image` | Shares on X, Reddit, WhatsApp and Discord show no picture today. A picture gets more clicks |
 | 4 | `web/core/words.js` `seoP` | Remove "Looking for an Omegle alternative or a Y99 alternative?". Link to `/omegle-alternative` instead | A footer that lists competitor names looks like keyword stuffing. A real page does that job better |
 | 5 | Home H1 | The H1 is now "Flirt on your terms." (`heroTonight` in `web/core/words.js`, since 2026-12-06; it was "Walk in. Say hi. Leave no trace."). Keep it. Add a short visible line under it with the main phrase, for example "Chat with strangers. No sign-up, adults 18+." | The H1 has no search words. One plain line fixes that without losing the voice |
-| 6 | `/random-chat` title | "Random text chat without the roulette \| Drift" | "Text" sets the right expectation and catches "random text chat" |
+| 6 | `/random-chat` title | "Random text chat without the roulette \| Drift" | "Text" sets the right expectation and catches "random text chat". **Done 2026-12-11** |
 | 7 | Every landing page | Add one picture (a card with a masked face, or the get-closer ladder) with alt text that describes it | Pages with only text look thin, and pictures can show up in image search |
-| 8 | Footer (`page.tmpl`) | Add `/safety`, `/about` and `/faces` links | Trust, and it spreads link value to the new pages |
+| 8 | Footer (`page.tmpl`) | Add `/safety`, `/about` and `/faces` links | Trust, and it spreads link value to the new pages. **Partly done 2026-12-11:** the footer links to `/faces`, `/omegle-alternative` and `/text-chat`. The home page footer links to the same pages by the same names. `/safety` and `/about` wait until those pages exist |
 | 9 | FAQ blocks | Keep them for readers. Do not expect FAQ boxes in Google | Since Aug 8, 2023, Google shows FAQ rich results only for well-known government and health sites [54] |
 | 10 | Home JSON-LD | Add `Organization` (name, logo, links to social profiles) and `WebSite` next to the `WebApplication` block | Helps Google show the brand name and logo |
 | 11 | In-app words | Done: the home page no longer shows the line "Kink-friendly, consent first". The Tonight design (2026-12-06) stopped showing it, and the unused line was deleted from `web/core/words.js` on 2026-12-08 | Google may filter a whole site from SafeSearch results if it looks explicit [53]. That is now intended: the pages say the site is for adults ("Adult rating tag" below). The landing pages do not mention kink, which is still right |
@@ -392,13 +393,13 @@ the home page and about sharing.
 | Item | Status | Action |
 |---|---|---|
 | robots.txt | Exists, sensible | Keep. If a face share image is added (row 3 above), serve it from a path that is not under `/avatar/`, because `Disallow: /avatar/` also blocks link-preview bots |
-| sitemap.xml | Exists, with `lastmod` for `/` (the newest landing page's date; tested) | Submit to Google Search Console and Bing Webmaster Tools on launch day |
+| sitemap.xml | Exists, with `lastmod` for `/` (the newest landing page's date; tested). Since 2026-12-11 a Go test (`TestSitemapListsOnlyThePublicPages`) holds it to `/`, the landing and legal pages and `/faces`, and another (`TestEverySitemapPageHasItsOwnSearchSnippet`) checks each listed page for one h1, a canonical link, and its own title and description. Open: `/faces` has no canonical link and a short description (87 characters) | Submit to Google Search Console and Bing Webmaster Tools on launch day |
 | Canonical links | Landing pages yes, home no | Fix (row 2 above). Set `PUBLIC_URL` so canonicals never use a stray host |
 | Server-rendered content | Landing pages yes, home no | Fix (row 1 above) |
 | HTTPS | Ready: docs/deploy.md (HAProxy, Let's Encrypt, HSTS, post-quantum key exchange) | Turn it on with the domain. A `.app` domain forces HTTPS in browsers anyway |
 | Speed | The bundle, Brotli and caching are done. The fonts are self-hosted (`web/fonts`), so there is no connection to Google | Test the home page and one landing page in PageSpeed Insights (mobile) |
 | 404s | Done: unknown paths get a real 404, not the app with status 200 (`internal/static`, tested) | Keep it that way |
-| VPN and hosting-provider block | Applies to sign-up and signed-in requests only (SPEC.md section 1) | Keep it that way. Googlebot and link-preview bots come from data centres. Add a test that public pages are never blocked |
+| VPN and hosting-provider block | Applies to sign-up and signed-in requests only (SPEC.md section 1) | Keep it that way. Googlebot and link-preview bots come from data centres. Tested since 2026-12-11: `TestPublicPagesAreServedToBlockedNetworks` in `internal/site` turns the block on for every address, sees sign-up refused, and still gets every sitemap page, robots.txt and sitemap.xml |
 | Country blocks (if UK or Australia are blocked) | Not built | Block the room, not the public pages. Show a plain page explaining why |
 | Duplicate hosts | Unknown | Redirect `www` to the bare domain (or the reverse) with a 301 |
 | Adult rating tag | On every public page, that is every page the sitemap lists: `<meta name="rating" content="adult">` in `web/index.html` and `internal/site/page.tmpl` since 2026-12-06, and in `web/faces.html` since 2026-12-08 (it was missing there). A Go test, `TestEverySitemapPageSaysItIsForAdults` in `internal/site`, fetches every page the sitemap lists and checks for the tag | Keep it. This file first said "do not add it, the pages are not explicit". The marketing plan reversed that: Drift is for adults, so the tag lets SafeSearch file the site correctly while normal results still show it ([marketing/seo-leak.md](marketing/seo-leak.md), section 5) |

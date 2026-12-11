@@ -21,6 +21,9 @@
 <meta property="og:description" content="A free chat room for meeting strangers. Make a card, walk in and talk. Adults 18+.">
 <meta name="twitter:card" content="summary">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Drift","applicationCategory":"SocialNetworkingApplication","operatingSystem":"Any","browserRequirements":"Requires a modern web browser","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"A free chat room for meeting strangers. Make a card, walk in and talk. Adults 18+."}</script>
+<!-- The server adds the Organization and WebSite data and, when PUBLIC_URL
+     is set, the canonical link at the end of this head
+     (internal/static/home.go). The site's address is never written here. -->
 <link rel="stylesheet" href="/style.css">
 <!-- The black and white design, on from the first paint. It was switched on
      by script, so every load showed the old design for a moment. -->
@@ -94,7 +97,38 @@
 <link rel="modulepreload" href="/room/swipe.js">
 </head>
 <body>
-<div id="app"></div>
+<!-- The enter screen as plain HTML, for search engines and link previews
+     that do not run scripts. The app draws the same page over it with the
+     card added (enterPage in session/enter.js); keep the words the same. -->
+<div id="app"><div class="enter">
+<header class="topbar"><span class="brand">Drift<b>.</b></span></header>
+<main class="enter-main">
+<section class="hero">
+<h1>Flirt on your terms.</h1>
+<p>Meet people tonight. You choose who can knock.</p>
+<ul class="hero-points">
+<li>A private chat opens only when you answer the knock.</li>
+<li>Photos only when you both agree.</li>
+<li>No app, nothing to install.</li>
+</ul>
+</section>
+</main>
+<footer class="seo-foot">
+<h2>Free chat with strangers</h2>
+<p>Drift is a free chat room for meeting strangers: random chat without registration, on your phone or laptop. Walk in, make a card and say hi. Drift is for adults 18 and over.</p>
+<nav class="seo-links" aria-label="More about Drift">
+<a href="/chat-with-strangers">Chat with strangers</a>
+<a href="/anonymous-chat">Anonymous chat</a>
+<a href="/talk-to-strangers">Talk to strangers</a>
+<a href="/random-chat">Random chat</a>
+<a href="/omegle-alternative">Omegle alternative</a>
+<a href="/text-chat">Text chat</a>
+<a href="/faces">See your face</a>
+<a href="/terms">Terms of Service</a>
+<a href="/privacy">Privacy Policy</a>
+</nav>
+</footer>
+</div></div>
 <div id="toasts" aria-live="polite"></div>
 <script src="/app.js" type="module"></script>
 </body>

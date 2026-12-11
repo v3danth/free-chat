@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 25b7fa2 (plus uncommitted changes). If the code changed since, run the
+Generated at commit 6c6bd8a (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -91,7 +91,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/ratelimit](go/internal-ratelimit.md) | 9 | Package ratelimit is a fixed-window limiter. |
 | [internal/rooms](go/internal-rooms.md) | 14 | Package rooms is the list of public chat rooms: the main room, which always exists, the rooms admins open and close from the desk, and the place rooms (a country, a city) that open by themselves when ... |
 | [internal/site](go/internal-site.md) | 18 | Package site serves Drift's public pages for people and search engines: landing pages for what people actually search for, the terms of use, the privacy policy, robots.txt and sitemap.xml. |
-| [internal/static](go/internal-static.md) | 32 | Package static serves the web client. |
+| [internal/static](go/internal-static.md) | 36 | Package static serves the web client. |
 | [internal/switches](go/internal-switches.md) | 6 | Package switches lets staff turn a way in off during an attack, in seconds and without a deploy: new accounts, guest cards, photo uploads. |
 | [internal/text](go/internal-text.md) | 16 | Package text holds small pure string helpers shared across packages. |
 | [internal/twostep](go/internal-twostep.md) | 20 | Package twostep is the second sign-in step for staff: a 6-digit code from an authenticator app (RFC 6238, the TOTP standard every app supports). |

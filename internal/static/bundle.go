@@ -88,6 +88,7 @@ type build struct {
 // bundler keeps the last good build and rebuilds it when a source changes.
 type bundler struct {
 	root      string // absolute
+	publicURL string // for the home page's canonical link; may be empty
 	recheck   time.Duration
 	current   atomic.Pointer[build]
 	checkedAt atomic.Int64 // unix nanoseconds of the last staleness check
@@ -99,12 +100,12 @@ type bundler struct {
 	onRelease func(release)
 }
 
-func newBundler(root string) (*bundler, error) {
+func newBundler(root, publicURL string) (*bundler, error) {
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return nil, fmt.Errorf("resolve web root %s: %w", root, err)
 	}
-	b := &bundler{root: abs, recheck: recheckEvery}
+	b := &bundler{root: abs, publicURL: publicURL, recheck: recheckEvery}
 	start := time.Now()
 	first, err := b.build()
 	if err != nil {
@@ -236,6 +237,9 @@ func (b *bundler) build() (*build, error) {
 	page, err = withHashedScript(withChunkPreloads(withoutModulePreloads(page), startup), rel.path)
 	if err != nil {
 		return nil, fmt.Errorf("prepare %s: %w", pageName, err)
+	}
+	if page, err = withSiteHead(page, b.publicURL); err != nil {
+		return nil, err
 	}
 	return &build{
 		page:    httpx.NewBrotliPayload("text/html; charset=utf-8", page, httpx.BrotliBest),

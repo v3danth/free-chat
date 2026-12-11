@@ -256,7 +256,12 @@ func TestNewBundledFailsOnASyntaxError(t *testing.T) {
 func TestDevModeServesModulesAsWritten(t *testing.T) {
 	root := newModuleSite(t)
 	s := New(root)
-	if got := get(s, "/", nil).Body.String(); got != modulePage {
+	// The page gains only the site's structured data (home.go).
+	want, err := withSiteHead([]byte(modulePage), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := get(s, "/", nil).Body.String(); got != string(want) {
 		t.Fatalf("dev page changed: %q", got)
 	}
 	app, _ := os.ReadFile(filepath.Join(root, "app.js"))

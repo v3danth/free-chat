@@ -69,11 +69,11 @@ func main() {
 
 // webServer serves the client bundled for a live site, or module by
 // module for development.
-func webServer(root string, bundle bool, dictDir string) (*static.Server, error) {
+func webServer(root string, bundle bool, dictDir, publicURL string) (*static.Server, error) {
 	if !bundle {
-		return static.New(root), nil
+		return static.New(root, static.WithPublicURL(publicURL)), nil
 	}
-	s, err := static.NewBundled(root)
+	s, err := static.NewBundled(root, static.WithPublicURL(publicURL))
 	if err != nil {
 		return nil, fmt.Errorf("bundle web client: %w", err)
 	}
@@ -251,7 +251,7 @@ func run() error {
 	}); err != nil {
 		return err
 	}
-	web, err := webServer("./web", cfg.BundleWeb, filepath.Join(filepath.Dir(cfg.DatabasePath), "bundles"))
+	web, err := webServer("./web", cfg.BundleWeb, filepath.Join(filepath.Dir(cfg.DatabasePath), "bundles"), cfg.PublicURL)
 	if err != nil {
 		return err
 	}

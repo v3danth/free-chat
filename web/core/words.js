@@ -36,7 +36,7 @@ const WORDS = {
   twoStepTypeKey: 'Or type this key into the app:',
   twoStepTurnOn: 'Turn on',
   twoStepDone: 'Two-step sign-in is on. Sign in again with your password and a code.',
-  heroTonight: 'Flirt on your terms.', heroTonightP: 'People in your city tonight. You choose who can knock.',
+  heroTonight: 'Flirt on your terms.', heroTonightP: 'Meet people tonight. You choose who can knock.',
   tabGuest: 'Guest', tabSignIn: 'Sign in', tabJoin: 'Create account', enterWays: 'Ways in',
   guestHelp: 'No email needed. If you stop visiting, your card is deleted.',
   joinHelp: 'Use Gmail, Outlook, Yahoo, iCloud or AOL. Add tags later in My card.',
@@ -213,7 +213,8 @@ const WORDS = {
   hideGender: 'Hide my gender from strangers',
   hideGenderHelp: 'People see it once you are talking.',
   seoTitle: 'Free chat with strangers',
-  seoP: 'Drift is a free chat room for meeting strangers: random chat without registration, on your phone or laptop. Looking for an Omegle alternative or a Y99 alternative? Walk in, make a card and say hi. Drift is not affiliated with either.',
+  seoP: 'Drift is a free chat room for meeting strangers: random chat without registration, on your phone or laptop. Walk in, make a card and say hi. Drift is for adults 18 and over.',
+  seoLinks: 'More about Drift',
 };
 
 export const GENDERS = { female: 'Woman', male: 'Man', 'non-binary': 'Non-binary', femboy: 'Femboy', couple: 'Couple', other: 'Other' };
@@ -230,7 +231,14 @@ export const REACH = {
 export const REASONS = { spam: 'Spam', harassment: 'Harassment', nudity: 'Nudity', violence: 'Violence', hate: 'Hate', underage: 'Under 18', scam: 'Scam', other: 'Other' };
 
 // HERO_POINTS are the three promises beside the card on a wide screen.
-export const HERO_POINTS = ['Only people you let in can knock.', 'Photos open once, then they are gone.', 'No app, nothing to install.'];
+export const HERO_POINTS = ['A private chat opens only when you answer the knock.', 'Photos only when you both agree.', 'No app, nothing to install.'];
+// HOME_LINKS are the pages the home page's footer links to, in order.
+// web/index.html holds the same list as plain HTML for readers that do not
+// run scripts (tools/e2e/unit/homepage.test.mjs keeps the two the same).
+export const HOME_LINKS = [
+  ['/chat-with-strangers', 'Chat with strangers'], ['/anonymous-chat', 'Anonymous chat'], ['/talk-to-strangers', 'Talk to strangers'],
+  ['/random-chat', 'Random chat'], ['/omegle-alternative', 'Omegle alternative'], ['/text-chat', 'Text chat'],
+  ['/faces', 'See your face'], ['/terms', 'Terms of Service'], ['/privacy', 'Privacy Policy']];
 export const KINDS = { guest: 'Guest', member: 'Member' };
 export const STAFF_ROLES = { moderator: 'Moderator', admin: 'Admin' };
 export const AUDIT_ACTIONS = {

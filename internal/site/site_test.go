@@ -2,6 +2,7 @@ package site
 
 import (
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -46,8 +47,11 @@ func TestEveryPageRenders(t *testing.T) {
 			if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {
 				t.Fatalf("status %d, type %s", rec.Code, rec.Header().Get("Content-Type"))
 			}
-			for _, want := range []string{"<title>" + escape(p.Title) + "</title>", `<link rel="canonical" href="` + p.Path + `">`, "<h1>" + escape(p.H1) + "</h1>"} {
-				if !strings.Contains(body, want) {
+			// html/template writes ' and + as character references, so
+			// the page is compared as a reader sees it.
+			shown := html.UnescapeString(body)
+			for _, want := range []string{"<title>" + p.Title + "</title>", `<link rel="canonical" href="` + p.Path + `">`, "<h1>" + p.H1 + "</h1>"} {
+				if !strings.Contains(shown, want) {
 					t.Errorf("missing %s", want)
 				}
 			}
@@ -65,8 +69,6 @@ func TestEveryPageRenders(t *testing.T) {
 		})
 	}
 }
-
-func escape(s string) string { return strings.ReplaceAll(s, "'", "&#39;") }
 
 func TestLegalPagesShowMissingDetails(t *testing.T) {
 	body := serve(t, Config{Retention: 24 * time.Hour})("/terms").Body.String()
@@ -261,26 +263,43 @@ var webRoot = filepath.Join("..", "..", "web")
 
 var sitemapLoc = regexp.MustCompile(`<loc>([^<]+)</loc>`)
 
+const publicBase = "https://drift.example"
+
+// publicMux serves every public page the way cmd/server/main.go does:
+// Routes, the web client at / (internal/static) and FacesPage at /faces.
+func publicMux(t *testing.T) *http.ServeMux {
+	t.Helper()
+	mux := http.NewServeMux()
+	if err := Routes(mux, Config{PublicURL: publicBase}); err != nil {
+		t.Fatal(err)
+	}
+	mux.Handle("GET /", static.New(webRoot, static.WithPublicURL(publicBase)))
+	mux.HandleFunc("GET /faces", FacesPage(webRoot))
+	return mux
+}
+
+// sitemapPaths is the path of every page the served sitemap lists.
+func sitemapPaths(t *testing.T, get func(string) *httptest.ResponseRecorder) []string {
+	t.Helper()
+	locs := sitemapLoc.FindAllStringSubmatch(get("/sitemap.xml").Body.String(), -1)
+	if len(locs) == 0 {
+		t.Fatal("the sitemap lists no pages")
+	}
+	paths := make([]string, len(locs))
+	for i, loc := range locs {
+		paths[i] = strings.TrimPrefix(loc[1], publicBase)
+	}
+	return paths
+}
+
 // Every page the sitemap lists must say it is for adults
 // (docs/go-to-market.md). Only /terms was checked, and /faces never had
 // the tag (finding F82). The pages come from three places, so each is
 // fetched from the handler cmd/server/main.go serves it with: Routes, the
 // web client at / (internal/static), and FacesPage at /faces.
 func TestEverySitemapPageSaysItIsForAdults(t *testing.T) {
-	const base = "https://drift.example"
-	mux := http.NewServeMux()
-	if err := Routes(mux, Config{PublicURL: base}); err != nil {
-		t.Fatal(err)
-	}
-	mux.Handle("GET /", static.New(webRoot))
-	mux.HandleFunc("GET /faces", FacesPage(webRoot))
-	get := getter(mux)
-	locs := sitemapLoc.FindAllStringSubmatch(get("/sitemap.xml").Body.String(), -1)
-	if len(locs) == 0 {
-		t.Fatal("the sitemap lists no pages")
-	}
-	for _, loc := range locs {
-		path := strings.TrimPrefix(loc[1], base)
+	get := getter(publicMux(t))
+	for _, path := range sitemapPaths(t, get) {
 		rec := get(path)
 		switch {
 		case rec.Code != http.StatusOK:

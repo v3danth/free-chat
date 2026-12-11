@@ -78,6 +78,9 @@ document.addEventListener('visibilitychange', () => {
 async function boot() {
   state.token = savedToken();
   if (!state.token) { renderEnter(); return; }
+  // index.html holds the enter screen as plain HTML for readers that run no
+  // script. Someone signed in must not see it flash while /me loads.
+  document.getElementById('app').replaceChildren();
   try {
     state.me = await api('GET', '/me');
     startRoom();
