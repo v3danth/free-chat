@@ -34,6 +34,7 @@ women and half men only through campaigns aimed at women (see [pure.md](pure.md)
 | [adult-networks.md](adult-networks.md) | Adult ad networks, to bring men once women are there |
 | [search.md](search.md) | City pages, intent pages, the installable site |
 | [seo-leak.md](seo-leak.md) | What Google's 2024 search leak suggests, and what Drift does about it |
+| [seo-leak-2026-12.md](seo-leak-2026-12.md) | The leak again, deeper (2026-12-11): how strong each claim is, what Drift should do in order, and what not to do |
 | [growth/ban-bait.md](growth/ban-bait.md) | Bold posters and press, and their risk |
 | [pure.md](pure.md) | How Pure, the closest app to Drift, markets itself, and what we take |
 | [launch.md](launch.md) | The six-week plan for one city, budgets, and what to measure |

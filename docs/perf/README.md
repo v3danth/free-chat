@@ -603,6 +603,7 @@ The levers listed here on 2026-11-19 are done or tried:
 - [design-epoll-reads.md](design-epoll-reads.md): reading every socket from one epoll loop; built, tried and kept off (`EPOLL_READS`).
 - [design-room-log.md](design-room-log.md): one log per room on the shared sender.
 - [design-ktls.md](design-ktls.md): proposed, not built: HTTPS inside Drift with the kernel encrypting (kTLS), and HAProxy's measured CPU cost.
+- [google-search-designs.md](google-search-designs.md): what Google's published Search papers and SRE chapters teach a one-box server: four things worth doing, what is already done, what does not apply.
 - [bits-audit.md](bits-audit.md): bytes and work cut on 2026-12-05; the sign-in check 3,390 ns -> 464 ns, shorter tokens, smaller frames.
 - [mdn-js-review.md](mdn-js-review.md): the browser code checked against MDN's guide (2026-12-06); the staff desk loads only for staff, one click listener for the Tonight cards.
 - [static-files.md](static-files.md): web files served from memory, the disk looked at once a second at most.
