@@ -191,15 +191,18 @@ const HANDLERS = {
       if (c && hasDoor(c)) {
         // The server keeps the chat a short while in case they reload or
         // their connection drops; door_closed 'left' ends it if they do not
-        // come back.
+        // come back. Shown quietly in the chat and the list, never as a
+        // toast: a locked phone is the usual reason, and a toast on another
+        // screen read as them leaving (owner, 2026-12-11).
         c.away = true;
-        toast(`${c.peer.name} stepped away. Your chat stays open in case they come back.`, false, `away-${f.user_id}`, { label: t('see'), go: () => openChat(f.user_id) });
+        moved = true;
       } else if (c) {
         moved = endLeftChat(f.user_id, c);
       }
     } else {
       state.online.set(f.user_id, f.user);
       if (c) {
+        moved = true; // the online dot and the Away line follow them
         c.away = false;
         // A hidden gender stays known to someone you are talking to.
         const known = c.phase === 'open' ? c.peer.gender : undefined;

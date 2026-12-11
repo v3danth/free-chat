@@ -63,7 +63,7 @@ async function moderatorInAChat(t, admin) {
 // chatWaitsFor checks that a's chat with who waits for them, as after a
 // dropped connection, instead of ending at once as after Leave.
 async function chatWaitsFor(a, who) {
-  await toastSeen(a.page, `${who.name} stepped away`);
+  await seen(a.page, `.convo[data-peer="${who.user.id}"] .convo-head small`, { text: 'Away, chat stays open' });
   const phase = await phaseOf(a.page, who.user.id);
   assert(phase === 'open', `the chat with ${who.name} is ${phase}: it ended at once, as after Leave`);
 }

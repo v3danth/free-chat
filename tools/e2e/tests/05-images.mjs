@@ -92,7 +92,7 @@ export default [
     await dialogOpen(b.page, 'What is wrong?');
     await b.page.locator('dialog[open] .chip', { hasText: 'Nudity' }).click();
     await b.page.locator('dialog[open] button', { hasText: 'Send report' }).click();
-    await toastSeen(b.page, 'Thanks. A moderator will look at it.');
+    await toastSeen(b.page, 'Reported. Thanks.');
     t.step('a photo that cannot load');
     b.expectHttpError('/media/t/');
     await b.page.route('**/media/t/**/full', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"image not found"}' }));

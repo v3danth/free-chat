@@ -67,16 +67,16 @@ export default [
     await seeKnock(b.page, a.name);
     t.step('Pass can be undone: the knock leaves the list, the knocker hears nothing, Undo brings it back');
     await b.page.locator('.knock-panel button', { hasText: 'Pass' }).click();
-    await seen(b.page, '#toasts .toast', { text: `You passed on ${a.name}.` });
+    await seen(b.page, '#toasts .toast', { text: `Passed on ${a.name}.` });
     // The toast counts down the undo time.
-    const left = async () => Number((await b.page.locator('#toasts .toast', { hasText: 'You passed on' }).textContent()).match(/(\d+)s to undo/)?.[1]);
+    const left = async () => Number((await b.page.locator('#toasts .toast', { hasText: 'Passed on' }).textContent()).match(/(\d+)s to undo/)?.[1]);
     const first = await left();
     await b.page.waitForTimeout(2100);
     const later = await left();
     assert(first >= 28 && later <= first - 1, `countdown ${first} then ${later}`);
     await showSide(b.page, 'Chats');
     await never(() => b.page.locator(`.convo-item[data-peer="${a.user.id}"]`).count(), 'a passed knock stayed in the list', 500);
-    await b.page.locator('#toasts .toast', { hasText: 'You passed on' }).locator('.toast-act', { hasText: 'Undo' }).click();
+    await b.page.locator('#toasts .toast', { hasText: 'Passed on' }).locator('.toast-act', { hasText: 'Undo' }).click();
     await seen(b.page, `.convo-item[data-peer="${a.user.id}"]`);
     await never(async () => (await a.page.locator(`.convo[data-peer="${b.user.id}"][data-phase="declined"]`).count()) > 0, 'an undone pass reached the knocker', 9000);
     t.step('Pass again and let it go: after the undo time the knocker sees it');
@@ -237,7 +237,7 @@ export default [
     await seen(a.page, `${knockOn}[disabled]`, { text: 'Not here now' });
     t.step('Block from the sheet: Blocked people names them, though they left and we had no chat');
     await a.page.locator('dialog[open] .quiet-actions button', { hasText: `Block ${quiet.name}` }).click();
-    await toastSeen(a.page, 'Blocked. You will not see each other.');
+    await toastSeen(a.page, 'Blocked. Undo in Me, Blocked people.');
     await openMe(a.page, 'Blocked people');
     await seen(a.page, `dialog[open] .blocked-row[data-blocked="${quiet.user.id}"]`, { text: quiet.name });
   }, { timeout: 60000 }),

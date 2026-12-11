@@ -1,0 +1,9 @@
+goroutine  28000  pass  28000 people  ramp 4m43s   connects 28000 (+0 failed, 0 busy waits)  dropped 0  lines 14771 lost 100 slow 0  failed 0.23%  trip p50 142.4ms p99 406.0ms  frames/s 1752698
+   cpu/rss: 56% 1331MB 57% 1342MB 56% 1348MB 56% 1359MB 60% 1074MB 57% 1074MB 59% 1074MB 56% 1074MB 55% 1074MB 55% 1074MB 56% 1074MB 56% 1076MB 56% 1087MB 56% 1100MB 57% 1110MB 59% 1121MB 55% 1125MB 20% 1131MB 1% 1131MB 0% 1131MB 
+epoll      28000  pass  28000 people  ramp 4m52s   connects 28000 (+0 failed, 166 busy waits)  dropped 0  lines 14771 lost 100 slow 0  failed 0.23%  trip p50 167.8ms p99 1870.3ms  frames/s 1750864
+   cpu/rss: 99% 1407MB 98% 1168MB 89% 1168MB 78% 1168MB 59% 1172MB 61% 1183MB 82% 1195MB 89% 1205MB 67% 1217MB 59% 1224MB 59% 1235MB 59% 1246MB 58% 1257MB 61% 1280MB 63% 1280MB 61% 1280MB 60% 1280MB 27% 1331MB 0% 1331MB 0% 1331MB 
+goroutine  32000  pass  32000 people  ramp 5m28s   connects 32000 (+0 failed, 133 busy waits)  dropped 0  lines 16371 lost 100 slow 0  failed 0.21%  trip p50 181.5ms p99 2388.3ms  frames/s 2026606
+   cpu/rss: 99% 1388MB 100% 1403MB 99% 1411MB 99% 1416MB 97% 1422MB 96% 1426MB 97% 1433MB 92% 1444MB 90% 1453MB 100% 1451MB 99% 1452MB 98% 1452MB 79% 1451MB 68% 1452MB 69% 1452MB 82% 1452MB 48% 1451MB 29% 1368MB 0% 1367MB 0% 1367MB 
+epoll      32000  pass  32000 people  ramp 5m28s   connects 32000 (+0 failed, 133 busy waits)  dropped 0  lines 16371 lost 100 slow 0  failed 0.21%  trip p50 161.7ms p99 1563.9ms  frames/s 2025633
+   cpu/rss: 97% 1447MB 83% 1410MB 70% 1410MB 68% 1411MB 77% 1419MB 83% 1450MB 71% 1459MB 66% 1459MB 72% 1460MB 73% 1460MB 68% 1459MB 69% 1459MB 71% 1457MB 74% 1458MB 69% 1457MB 81% 1457MB 78% 1456MB 36% 1454MB 45% 1391MB 0% 1391MB 
+DONE

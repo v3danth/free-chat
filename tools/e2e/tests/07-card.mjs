@@ -191,7 +191,7 @@ export default [
     await a.page.fill(`${sheet} input[type=email]`, `${a.name}@e2e.example.test`);
     await a.page.fill(`${sheet} input[type=password]`, 'long enough pw');
     await a.page.locator(`${sheet} button[type=submit]`).click();
-    await toastSeen(a.page, 'Your card is saved').catch((ex) => { throw new Error(`${ex.message}; sent ${JSON.stringify(sent)}; name ${a.name}`); });
+    await toastSeen(a.page, 'Card saved').catch((ex) => { throw new Error(`${ex.message}; sent ${JSON.stringify(sent)}; name ${a.name}`); });
     await showSide(a.page, 'Chats');
     await waitPhase(a.page, b.user.id, 'open');
     await writeInChat(a.page, 'still here, now a member');

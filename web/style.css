@@ -1029,3 +1029,57 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, 
 
 /* Read receipts (docs/design/tonight/receipts.html). */
 .seen-line { align-self: flex-end; margin: 2px 6px 0; font-size: 12px; color: var(--muted); }
+
+/* Presence on chat avatars, in black and white: a white dot that breathes
+   (a ring fading out from it) while they are online, and a hollow ring
+   while they are away. The breath animates transform and opacity only. */
+.presence { position: relative; display: inline-flex; flex: none; }
+.presence-dot, .presence-ring { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--bg); }
+.presence-dot { background: var(--text); }
+/* Only the open chat's dot breathes: one animated layer, not one for
+   every row of the list. */
+.convo-head .presence-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1px solid var(--text);
+  animation: presence-breath 2.4s ease-out infinite; }
+.presence-ring { background: var(--bg); border: 2px solid var(--muted); }
+@keyframes presence-breath { from { transform: scale(1); opacity: 0.8; } 70%, to { transform: scale(1.6); opacity: 0; } }
+
+/* Notes sit in the top bar, in the free space between the brand (and the
+   tabs) and Me (owner, 2026-12-11): one place on every screen, covering no
+   content. The two edges are measured in core/dom.js. A second note at
+   the same time, which is rare, sits under the first: hiding it lost
+   notes people need, such as "you are muted". On a phone Me shrinks to the face
+   while a note shows, so the note never covers it. */
+#toasts { top: 12px; transform: none; align-items: center; width: auto;
+  left: var(--bar-free-left, 50%); right: var(--bar-free-right, 16px); }
+#toasts .toast { padding: 8px 12px; font-size: 13px; line-height: 1.3; max-width: min(420px, 100%); }
+#toasts .toast > span:first-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+@media (max-width: 960px) {
+  #toasts { top: 6px; }
+  /* Two lines must still end inside the 56px bar. */
+  #toasts .toast { padding: 5px 14px; line-height: 1.25; }
+  /* A phone's bar is narrow: while a note shows, Me is only the face, so
+     the note fits beside it and never covers it. */
+  body.has-note .topbar .me-pill .label { display: none; }
+}
+
+/* A note is an alert, so it is the page turned inside out: light on the
+   dark page (owner, 2026-12-11). It opens like a pill growing out of the
+   bar, on transform and opacity only, so the compositor does the work. */
+#toasts .toast { background: var(--text); color: var(--bg); border-color: var(--text); border-radius: 999px;
+  padding: 8px 16px; font-weight: 500; transform-origin: 50% 0;
+  animation: note-open 0.5s cubic-bezier(0.3, 1.35, 0.4, 1); }
+#toasts .toast > * { animation: note-words 0.3s ease 0.14s backwards; }
+/* An error is told by its mark, not a colour: notes are black and white. */
+#toasts .toast.bad::before { content: "!"; flex: none; width: 18px; height: 18px; margin-right: 8px; border-radius: 50%;
+  background: var(--bg); color: var(--text); font-weight: 700; font-size: 12px; line-height: 18px; text-align: center; }
+#toasts .toast .toast-close { color: inherit; opacity: 0.6; }
+@keyframes note-open {
+  from { transform: scale(0.45, 0.8); opacity: 0; }
+  25% { opacity: 1; }
+  to { transform: scale(1); opacity: 1; }
+}
+/* As on a phone's island: the pill stretches open first, then its words
+   fade in. */
+@keyframes note-words { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #toasts .toast, #toasts .toast > * { animation: none; } }

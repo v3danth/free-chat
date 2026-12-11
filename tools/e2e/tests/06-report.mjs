@@ -33,7 +33,7 @@ async function reportSent(page) {
     page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/reports'),
     sendButton(page).click(),
   ]);
-  await toastSeen(page, 'Thanks. A moderator will look at it.');
+  await toastSeen(page, 'Reported. Thanks.');
   return req.postDataJSON();
 }
 
@@ -85,7 +85,7 @@ export default [
     await sendButton(b.page).click();
     assert(await sendButton(b.page).isDisabled(), 'Send report stayed enabled while sending');
     await unseen(b.page, 'dialog[open]');
-    await toastSeen(b.page, 'Thanks. A moderator will look at it.');
+    await toastSeen(b.page, 'Reported. Thanks.');
   }),
 
   test('report: already reported, too many, and a message they cannot see', ['REPORT-8', 'REPORT-9', 'REPORT-10'], async (t) => {
@@ -103,7 +103,7 @@ export default [
       await sendButton(page).click();
     };
     await report(b.page);
-    await toastSeen(b.page, 'Thanks. A moderator will look at it.');
+    await toastSeen(b.page, 'Reported. Thanks.');
     t.step('the same line again');
     await report(b.page);
     await seen(b.page, sheetError, { text: 'You already reported this.' });
@@ -138,7 +138,7 @@ export default [
     await dialogOpen(b.page, 'What is wrong?');
     await pickReason(b.page, 'Scam');
     await sendButton(b.page).click();
-    await toastSeen(b.page, 'Thanks. A moderator will look at it.');
+    await toastSeen(b.page, 'Reported. Thanks.');
     await clearToasts(b.page);
     await openDoor(a, b, a.user, b.user);
     await writeInChat(a.page, 'report this private line');
@@ -147,7 +147,7 @@ export default [
     await msg.locator('.msg-act[aria-label="Report"]').click();
     await pickReason(b.page, 'Harassment');
     await sendButton(b.page).click();
-    await toastSeen(b.page, 'Thanks. A moderator will look at it.');
+    await toastSeen(b.page, 'Reported. Thanks.');
   }),
 
   test('report: a chat photo and a profile photo seen after getting closer are reported as photos', [
@@ -210,13 +210,13 @@ export default [
     await openLineReport(last.page, id);
     await pickReason(last.page, 'Spam');
     await sendButton(last.page).click();
-    await toastSeen(last.page, 'Thanks. A moderator will look at it.');
+    await toastSeen(last.page, 'Reported. Thanks.');
     for (const p of [author, ...reporters]) await until(async () => !(await p.page.locator(`#feed .line[data-id="${id}"]`).count()), `the line to go for ${p.label}`);
   }),
 
   test('report: staff acted on it', ['REPORT-14 (fake frame)'], async (t) => {
     const a = await t.person({ label: 'Fox' });
     await deliverFrame(a.page, { type: 'notice', code: 'report_actioned', text: 'A moderator acted on your report. Thank you for flagging it.' });
-    await toastSeen(a.page, 'A moderator acted on your report. Thank you.');
+    await toastSeen(a.page, 'A moderator acted on your report.');
   }),
 ];

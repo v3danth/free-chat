@@ -13,13 +13,14 @@ import { isEnded, isMessage, isStarted, lastTs, pastConvo, pastConvos } from './
 import { GROUP_SECONDS } from './feed.js';
 import { openChat, renderTabs, showChat, showView } from './layout.js';
 import { openLetters } from './letters.js';
-import { bubbleRow, convoView, markerText } from './thread.js';
+import { bubbleRow, convoView, isOnlineNow, markerText, withPresence } from './thread.js';
 import { isPassing } from './knocks.js';
 import { markSeen } from './receipts.js';
 
 function convoPreview(c) {
   if (c.phase === 'gone') return t('gone', { name: c.peer.name });
   if (c.phase === 'declined') return t('declined', { name: c.peer.name });
+  if (c.away) return t('awayStaysOpen');
   if (c.phase === 'incoming') return `${t('knocked')}: ${c.msgs[0]?.content || ''}`;
   const last = c.msgs[c.msgs.length - 1];
   return !last ? '' : isMessage(last) ? last.content || 'Photo' : markerText(last, c.peer.name);
@@ -30,7 +31,7 @@ function convoItem(id, c) {
     class: `convo-item${isEnded(c) ? ' gone' : ''}${c.phase === 'incoming' ? ' knock-in' : ''}`, type: 'button',
     'aria-current': String(state.active === id), 'data-peer': id,
     onclick: () => (c.phase === 'past' ? showChat(id) : openChat(id)),
-  }, avatar(c.peer, 40),
+  }, withPresence(avatar(c.peer, 40), isOnlineNow(id, c), c.away && !isEnded(c)),
   h('span', { class: 't' }, h('b', {}, whoName(c.peer)), h('small', {}, convoPreview(c))),
   c.unread ? h('span', { class: 'badge' }, c.unread) : null);
 }

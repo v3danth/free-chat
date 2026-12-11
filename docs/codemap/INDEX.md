@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 39dd942 (plus uncommitted changes). If the code changed since, run the
+Generated at commit 25b7fa2 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -105,7 +105,7 @@ The output is sorted, so the same code gives the same files.
 | [web/core/back](web/core-back.md) | 3 | Drift: the phone back button. |
 | [web/core/cards](web/core-cards.md) | 3 | Drift: cards in their short form (internal/chat/protocol.go, compactCard), as the people list and presence notices carry them: each card is an array in a fixed order, which made a newcomer's hello les... |
 | [web/core/device](web/core-device.md) | 17 | Drift: the device signals a socket carries (internal/device on the server). |
-| [web/core/dom](web/core-dom.md) | 13 | Drift: building blocks for the DOM. |
+| [web/core/dom](web/core-dom.md) | 15 | Drift: building blocks for the DOM. |
 | [web/core/errors](web/core-errors.md) | 2 | Drift: reports this page's JavaScript errors to the server, so a bug that breaks the page for some people shows on the control panel (internal/clienterrors). |
 | [web/core/events](web/core-events.md) | 2 | Drift: counts taps by name (internal/uievents), so the team can see which ways in and which buttons people use. |
 | [web/core/face](web/core-face.md) | 2 | Drift: the masked face everyone has, drawn by the server from a name. |
@@ -153,7 +153,7 @@ The output is sorted, so the same code gives the same files.
 | [web/room/sendpace](web/room-sendpace.md) | 3 | Drift: the per-minute message limit, counted in the page like the server's fixed window (internal/ratelimit), so it can warn before the server refuses and say when sending works again (F134). |
 | [web/room/shell](web/room-shell.md) | 2 | Drift: the signed-in screen's frame: the top bar, the three tabs (Tonight, Lounge, Chats), the Lounge feed and its composer, and the pane for Tonight or Chats. |
 | [web/room/swipe](web/room-swipe.md) | 3 | Drift: swipe right to leave a chat on a phone, as in WhatsApp. |
-| [web/room/thread](web/room-thread.md) | 13 | Drift: one private chat on screen: its header with Leave, the knock panel or the thread of bubbles and markers, the closer bar (one sentence, at most one button), and the composer or the bar that repl... |
+| [web/room/thread](web/room-thread.md) | 15 | Drift: one private chat on screen: its header with Leave, the knock panel or the thread of bubbles and markers, the closer bar (one sentence, at most one button), and the composer or the bar that repl... |
 | [web/room/tonight](web/room-tonight.md) | 8 | Drift: who Tonight lists, and in what order. |
 | [web/session/enter](web/session-enter.md) | 11 | Drift: the enter screen. |
 | [web/session/entrycheck](web/session-entrycheck.md) | 3 | Drift: the checks the enter card makes before it asks the server, and where a server refusal belongs. |

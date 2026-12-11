@@ -52,9 +52,23 @@ function closeChat() {
   renderSide();
 }
 
+// isOnlineNow says whether a chat shows the green dot: they are connected
+// right now, not away, and the chat has not ended.
+export function isOnlineNow(peerId, c) {
+  return state.online.has(peerId) && !c.away && !isEnded(c) && c.phase !== 'past';
+}
+
+// withPresence puts the online dot on an avatar, like the dot messaging
+// apps use, so a chat list shows at a glance who is here to answer.
+export function withPresence(face, online, away = false) {
+  return h('span', { class: 'presence' }, face,
+    online ? h('span', { class: 'presence-dot', role: 'img', 'aria-label': t('onlineNow') })
+      : away ? h('span', { class: 'presence-ring', role: 'img', 'aria-label': t('awayNow') }) : null);
+}
+
 export function convoView(peerId, c) {
   const peer = c.peer;
-  const meta = [genderAge(peer), t('here')].join(' · ');
+  const meta = [genderAge(peer), c.away ? t('awayStaysOpen') : t('here')].join(' · ');
 
   const gone = isEnded(c);
   // Leave is a word, always in the header: the way out is never hidden
@@ -62,7 +76,7 @@ export function convoView(peerId, c) {
   const head = h('div', { class: `convo-head${gone ? ' gone' : ''}` },
     h('button', { class: 'icon-btn bare', type: 'button', 'aria-label': t('back'), onclick: closeChat }, icon('back')),
     h('button', { class: 'who-btn', type: 'button', onclick: () => openPerson(peerId, peer.name), 'aria-label': `${t('viewCard')}: ${peer.name}` },
-      avatar(peer, 44),
+      withPresence(avatar(peer, 44), isOnlineNow(peerId, c), c.away && !gone),
       h('span', { class: 'who' }, h('b', {}, whoName(peer)), h('small', {}, c.phase === 'past' ? t('pastChat') : gone ? t('ended', { name: peer.name }) : meta))),
     canCall(c) ? h('button', { class: 'icon-btn call-btn', type: 'button', 'aria-label': t('callVoice'), title: t('callVoice'), onclick: () => startCall(peerId) }, icon('phone', 18)) : null,
     h('button', { class: 'btn sm', type: 'button', 'data-key': `leave-${peerId}`, onclick: () => openLeave(peerId) }, t('leave')));

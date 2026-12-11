@@ -119,7 +119,7 @@ export function toast(text, bad = false, key = null, action = null, ms = 0) {
     $('#toasts').append(el);
   }
   const note = el;
-  const close = () => note.remove();
+  const close = () => { note.remove(); markNoteShowing(); };
   note.className = `toast${bad ? ' bad' : ''}${action?.run ? ' with-act' : ''}${action?.go ? ' go' : ''}`;
   note.setAttribute('role', bad ? 'alert' : 'status');
   note.replaceChildren(...toastBody(text, action, close));
@@ -127,7 +127,15 @@ export function toast(text, bad = false, key = null, action = null, ms = 0) {
   // the same key is a new one, not this one on its way out.
   note.onclick = action?.run ? null : () => { close(); action?.go(); };
   note.timer = setTimeout(close, ms || (action?.run ? 2 * TOAST_MS : TOAST_MS));
+  markNoteShowing();
   placeToasts();
+}
+
+// markNoteShowing tells the page a note is up, so a phone's bar makes room
+// (style.css). A class, not a :has() on body: that selector is checked
+// again on every change anywhere in the page.
+function markNoteShowing() {
+  document.body.classList.toggle('has-note', !!$('#toasts')?.firstElementChild);
 }
 
 // placeToasts keeps the notes inside the open sheet, if any, else on the
@@ -141,6 +149,24 @@ export function placeToasts() {
   if (!box) return;
   const host = [...document.querySelectorAll('dialog[open]')].at(-1) || document.body;
   if (box.parentElement !== host) host.append(box);
+  fitToastsInBar(box);
+}
+
+// fitToastsInBar keeps the notes in the top bar's free space: right of
+// the brand and the tabs, left of Me, whose width changes with the name.
+// One layout read per note shown, never in a loop.
+function fitToastsInBar(box) {
+  const bar = $('.topbar');
+  const before = bar?.querySelector('.top-tabs')?.getBoundingClientRect().right || bar?.querySelector('.brand')?.getBoundingClientRect().right;
+  const after = bar?.querySelector('.right')?.getBoundingClientRect().left;
+  if (!before || !after) return;
+  let left = Math.round(before) + 12;
+  let right = Math.round(innerWidth - after) + 12;
+  // The note sits in the middle of the screen, as a phone's island does:
+  // the same gap on both sides, the wider of the two.
+  left = right = Math.max(left, right);
+  box.style.setProperty('--bar-free-left', `${left}px`);
+  box.style.setProperty('--bar-free-right', `${right}px`);
 }
 
 // clearToasts removes every note, for the end of a session: what it said
@@ -150,12 +176,13 @@ export function clearToasts() {
     clearTimeout(note.timer);
     note.remove();
   }
+  markNoteShowing();
 }
 
 // toastBody is a note's words and its button, if it has one. A go
 // button acts through the note's own tap (toast), so it needs no handler.
 function toastBody(text, action, close) {
-  if (!action) return [text];
+  if (!action) return [h('span', {}, text)];
   if (!action.run) return [h('span', {}, text), h('button', { class: 'toast-act', type: 'button' }, action.label)];
   return [
     h('span', {}, text),

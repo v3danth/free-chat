@@ -138,7 +138,7 @@ export default [
     await until(() => p.page.evaluate(() => window.__desk.sent.some((f) => f.type === 'chat' && f.room_id === 2)), 'the line went to that room');
     t.step('the room closes: back in the main room, told why');
     await deliverFakeFrame(p.page, { type: 'rooms', rooms: [{ id: 1, name: 'The Room' }] });
-    await toastSeen(p.page, 'Cricket closed. You are back in The Room.');
+    await toastSeen(p.page, 'Cricket closed. Back in The Room.');
     await feedSays(p.page, 'hello from room 1');
     await seen(p.page, '#room-head', { text: 'Lounge' });
     assert(!(await sent(p.page)).some((f) => f.type === 'leave'), 'a room was left; a closed one needs no leave');
@@ -494,7 +494,7 @@ export default [
     const note = await toastSeen(xan.page, `${wyn.name} mentioned you`);
     await xan.page.locator('#feed .line', { hasText: later }).evaluate((line) => line.remove());
     await clickMiddle(note);
-    await toastSeen(xan.page, 'That message is no longer here.');
+    await toastSeen(xan.page, 'That message is gone.');
     await seen(xan.page, '#room-head', { text: tagRoom });
   }),
 

@@ -388,7 +388,7 @@ export default [
     await seen(p.page, `${sheet} .error-text`, { text: 'password must be 8-72 bytes' });
     await p.page.fill(`${sheet} input[type=password]`, password);
     await p.page.locator(`${sheet} button[type=submit]`).click();
-    await toastSeen(p.page, 'Your card is saved');
+    await toastSeen(p.page, 'Card saved');
     await until(async () => (await p.api('GET', '/me')).data?.kind === 'member', 'kind member on /me');
     t.step('Me now offers Account, not Save my card');
     await openMe(p.page);
