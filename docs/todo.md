@@ -152,6 +152,55 @@ Before turning them on for real users:
    one; Jio-to-Jio over IPv6 usually works.
 2. **Count first:** the server logs `voice call result=connected|failed`
    for each call; read the share that connects directly.
-3. **A rate limit on call steps** (docs/perf/calls-2026-12-10.md).
+3. Done on 2026-12-10: call steps have their own rate limit, and rings
+   a small one (docs/perf/calls-2026-12-10.md).
 4. **The law in each launch country** for internet calling (India: the
    2023 Telecommunications Act rules are still being written).
+
+## 9. Open list after the calls, notes and SEO work (2026-12-11)
+
+### Ready to build, nothing needed from the owner
+
+1. **One bad command must not stop the server.** Nothing catches a crash
+   inside command handling, so one bug would drop everyone and lose the
+   memory-only chats. Do this first
+   ([perf/google-search-designs.md](perf/google-search-designs.md), item 1).
+2. **Looser rate limits.** Suggested: messages 30 a minute, bursts of 5
+   in 5 seconds, uploads 20 per 10 minutes, reports 10 per 10 minutes,
+   sign-ups 20 and sign-ins 30 per network per 10 minutes. The owner has
+   not said yes or no.
+3. **The load test should retry the way the app does.** Then run the
+   14,000 and 16,000 results again, because they depend on it
+   (perf/google-search-designs.md, item 2).
+4. **Measure join time** (p50 and p99), and export the sender's lag and
+   the count of refused joins (perf/google-search-designs.md, item 4).
+5. **A restart brings everyone back at once.** Test it; think about a
+   "restarting" message and a cap on new connections per second
+   (perf/google-search-designs.md, item 3).
+6. **`/faces`** has no canonical link and its description is short.
+7. **A closing animation for notes**, to match the opening one.
+8. **Trim the `css-perf` skill** (552 lines) to the size of the others.
+9. **SPEC.md section 7** still lists four landing pages; there are six.
+
+### Needs the owner first
+
+1. **Domain and brand name.** The biggest SEO choice still open: a search
+   for "Drift chat" shows another company's product
+   ([marketing/seo-leak-2026-12.md](marketing/seo-leak-2026-12.md)).
+   See also section 2.
+2. **Who runs Drift, a contact address and the jurisdiction**, for
+   `/about`, `/safety` and the legal pages (section 4).
+3. **A TURN relay for calls** on mobile data. It needs an account with a
+   provider or a small server (section 8).
+4. **Mockups to approve before building:** the share image for link
+   previews (1200 by 630), one plain line under the home headline with
+   the search phrase, and typing, reactions, reply and unsend
+   (`docs/design/tonight/messages.html`).
+5. **On Render:** check that `CALLS=on` and `PUBLIC_URL` are set.
+6. **Test on a real iPhone:** call Firefox from Safari and see if the
+   first call connects.
+7. **"Real moderators read reports"** is on three landing pages. It must
+   be true at launch, or the line changes to "Reports are read by a
+   person".
+8. **A wider pass on UI wording.** Show a before and after list first.
+9. **Delete the `drift-pixel` branch**, or keep it.
