@@ -41,7 +41,7 @@ func TestRingBacklogStaysInOrder(t *testing.T) {
 	h.hub.mu.RLock()
 	c := h.hub.clients[slow.id]
 	h.hub.mu.RUnlock()
-	if err := c.conn.UnderlyingConn().(*net.TCPConn).SetWriteBuffer(4096); err != nil {
+	if err := c.fan.SetWriteBuffer(4096); err != nil {
 		t.Fatal(err)
 	}
 	if err := slow.conn.UnderlyingConn().(*net.TCPConn).SetReadBuffer(1024); err != nil {

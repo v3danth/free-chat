@@ -35,9 +35,11 @@ type server struct {
 	// noReads leaves reading to the test (an epoll Reader), instead of a
 	// read loop per connection.
 	noReads atomic.Bool
+	// unpolled attaches with AttachUnpolled, for an epoll Reader.
+	unpolled atomic.Bool
 }
 
-func newServer(t *testing.T, opts Options) *server {
+func newServer(t testing.TB, opts Options) *server {
 	t.Helper()
 	s, err := New(opts)
 	if err != nil {
@@ -51,7 +53,11 @@ func newServer(t *testing.T, opts Options) *server {
 		if err != nil {
 			return
 		}
-		c, err := s.Attach(ws, OffersDeflate(r))
+		attach := s.Attach
+		if srv.unpolled.Load() {
+			attach = s.AttachUnpolled
+		}
+		c, err := attach(ws, OffersDeflate(r))
 		if err != nil {
 			t.Error(err)
 			return
@@ -76,7 +82,7 @@ func newServer(t *testing.T, opts Options) *server {
 	return srv
 }
 
-func (srv *server) dial(t *testing.T, compress bool) (*websocket.Conn, *Conn) {
+func (srv *server) dial(t testing.TB, compress bool) (*websocket.Conn, *Conn) {
 	t.Helper()
 	d := websocket.Dialer{EnableCompression: compress}
 	ws, _, err := d.Dial(srv.url, nil)

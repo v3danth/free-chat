@@ -26,14 +26,35 @@ const maxControl = 125
 var (
 	errProtocol = errors.New("fanout: websocket protocol error")
 	errTooLong  = errors.New("fanout: websocket message too long")
+	// errInboxFull is a sink saying it took the message and can take no
+	// more for now: feed stops there and keeps the rest.
+	errInboxFull = errors.New("fanout: inbox full")
 )
+
+// keepBuf is the most a per-connection buffer keeps between uses: enough
+// for any usual chat line, small enough that idle people stay cheap.
+const keepBuf = 4 << 10
 
 // frameReader reads one connection's frames.
 type frameReader struct {
-	partial []byte // the start of a frame a read cut off; nil otherwise
+	partial []byte // the start of a frame a read cut off; empty otherwise
 	msg     []byte // fragments of a message not finished yet
 	msgOp   byte   // its opcode (text or binary); 0 when none is open
 	deflate bool   // its first frame was compressed
+
+	// plain is where compressed messages inflate. The Reader points it at
+	// one buffer for the loop, as messages are handed on before the next
+	// one inflates; nil means a fresh buffer each time.
+	plain *[]byte
+}
+
+// reused is b emptied for its next use, or nil when a rare big message
+// grew it past keepBuf.
+func reused(b []byte) []byte {
+	if cap(b) > keepBuf {
+		return nil
+	}
+	return b[:0]
 }
 
 // frameSink gets each complete message and control frame. Payloads point
@@ -45,7 +66,9 @@ type frameSink interface {
 
 // feed parses data, which may end mid-frame, and calls sink for every
 // complete message (inflated when it was compressed) and control frame.
-// limit bounds a message, before and after inflating. An error means the
+// limit bounds a message, before and after inflating. When the sink
+// answers errInboxFull, feed keeps the frames after that one and returns
+// it; feeding no data later goes on from there. Any other error means the
 // connection must close.
 func (r *frameReader) feed(data []byte, limit int, sink frameSink) error {
 	buffered := len(r.partial) > 0
@@ -53,9 +76,13 @@ func (r *frameReader) feed(data []byte, limit int, sink frameSink) error {
 		r.partial = append(r.partial, data...)
 		data = r.partial
 	}
-	for len(data) > 0 {
+	var full error
+	for len(data) > 0 && full == nil {
 		n, err := r.frame(data, limit, sink)
-		if err != nil {
+		switch {
+		case errors.Is(err, errInboxFull):
+			full = err
+		case err != nil:
 			return err
 		}
 		if n == 0 {
@@ -65,13 +92,13 @@ func (r *frameReader) feed(data []byte, limit int, sink frameSink) error {
 	}
 	switch {
 	case len(data) == 0:
-		r.partial = nil // nothing held between frames
+		r.partial = reused(r.partial) // nothing held between frames
 	case buffered:
 		r.partial = r.partial[:copy(r.partial, data)] // data is the tail of partial
 	default:
-		r.partial = append([]byte(nil), data...) // data is the caller's buffer
+		r.partial = append(r.partial, data...) // data is the caller's buffer
 	}
-	return nil
+	return full
 }
 
 // frame handles the frame at the start of data and returns its length, or
@@ -129,7 +156,7 @@ func (r *frameReader) data(op byte, fin, rsv1 bool, payload []byte, limit int, s
 	}
 	if op != opContinuation {
 		if fin { // the usual case: one frame, read straight from the buffer
-			return deliver(sink, op, rsv1, payload, limit)
+			return r.deliver(sink, op, rsv1, payload, limit)
 		}
 		r.msgOp, r.deflate = op, rsv1
 	}
@@ -141,15 +168,24 @@ func (r *frameReader) data(op byte, fin, rsv1 bool, payload []byte, limit int, s
 		return nil
 	}
 	msgOp, compressed, msg := r.msgOp, r.deflate, r.msg
-	r.msg, r.msgOp, r.deflate = nil, 0, false
-	return deliver(sink, msgOp, compressed, msg, limit)
+	r.msgOp, r.deflate = 0, false
+	err := r.deliver(sink, msgOp, compressed, msg, limit)
+	r.msg = reused(msg) // the sink is done with it
+	return err
 }
 
-func deliver(sink frameSink, op byte, compressed bool, payload []byte, limit int) error {
+func (r *frameReader) deliver(sink frameSink, op byte, compressed bool, payload []byte, limit int) error {
 	if !compressed {
 		return sink.message(op, payload)
 	}
-	plain, err := inflateMessage(payload, limit)
+	var dst []byte
+	if r.plain != nil {
+		dst = (*r.plain)[:0]
+	}
+	plain, err := inflateMessage(dst, payload, limit)
+	if r.plain != nil && cap(plain) <= keepBuf {
+		*r.plain = plain[:0]
+	}
 	if err != nil {
 		return err
 	}
@@ -168,26 +204,70 @@ func unmask(p, key []byte) {
 	}
 }
 
-// inflaters are reused: a flate reader allocates ~40 KB of tables.
-var inflaters sync.Pool
+// inflater is a pooled flate reader with its input: building one
+// allocates ~40 KB of tables, and its source readers would otherwise be
+// allocated for every message.
+type inflater struct {
+	fr  io.ReadCloser
+	src inflateSource
+}
 
-// inflateMessage undoes permessage-deflate for one message (no context takeover,
-// so each stands alone), refusing more than limit bytes of output.
-func inflateMessage(p []byte, limit int) ([]byte, error) {
-	src := io.MultiReader(bytes.NewReader(p), bytes.NewReader(deflateTail), bytes.NewReader([]byte{1, 0, 0, 0xff, 0xff}))
-	fr, _ := inflaters.Get().(io.ReadCloser)
-	if fr == nil {
-		fr = flate.NewReader(src)
-	} else if err := fr.(flate.Resetter).Reset(src, nil); err != nil {
-		return nil, err
+var inflaters = sync.Pool{New: func() any {
+	in := &inflater{}
+	in.fr = flate.NewReader(&in.src)
+	return in
+}}
+
+// inflateTail ends each message's deflate stream: the sync-flush marker
+// permessage-deflate strips, then an empty final block.
+var inflateTail = append(append([]byte(nil), deflateTail...), 1, 0, 0, 0xff, 0xff)
+
+// inflateSource reads a message and then inflateTail. It is an
+// io.ByteReader so flate reads it directly, without a bufio.Reader.
+type inflateSource struct{ msg, tail bytes.Reader }
+
+func (s *inflateSource) Read(p []byte) (int, error) {
+	if s.msg.Len() > 0 {
+		return s.msg.Read(p)
 	}
-	defer inflaters.Put(fr)
-	out, err := io.ReadAll(io.LimitReader(fr, int64(limit)+1))
-	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
-		return nil, errProtocol
+	return s.tail.Read(p)
+}
+
+func (s *inflateSource) ReadByte() (byte, error) {
+	if s.msg.Len() > 0 {
+		return s.msg.ReadByte()
 	}
-	if len(out) > limit {
-		return nil, errTooLong
+	return s.tail.ReadByte()
+}
+
+// inflateMessage undoes permessage-deflate for one message (no context
+// takeover, so each stands alone), appending it to dst and refusing more
+// than limit bytes of output.
+func inflateMessage(dst, p []byte, limit int) ([]byte, error) {
+	in := inflaters.Get().(*inflater)
+	defer inflaters.Put(in)
+	in.src.msg.Reset(p)
+	in.src.tail.Reset(inflateTail)
+	if err := in.fr.(flate.Resetter).Reset(&in.src, nil); err != nil {
+		return dst, err
 	}
-	return out, nil
+	start := len(dst)
+	for {
+		if len(dst) == cap(dst) {
+			dst = append(dst, 0)[:len(dst)] // let append pick the growth
+		}
+		n, err := in.fr.Read(dst[len(dst):cap(dst)])
+		dst = dst[:len(dst)+n]
+		if len(dst)-start > limit {
+			return dst, errTooLong
+		}
+		switch {
+		case errors.Is(err, io.EOF):
+			return dst, nil
+		case err != nil && !errors.Is(err, io.ErrUnexpectedEOF):
+			return dst, errProtocol
+		case err != nil:
+			return dst, nil // as io.ReadAll took it before
+		}
+	}
 }

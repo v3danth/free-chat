@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"golang.org/x/sys/unix"
 )
 
 // Errors a connection can be dropped with (see Options.OnDrop).
@@ -179,6 +180,7 @@ type Conn struct {
 
 	// Owned by the sender goroutine.
 	fd      int
+	ownsFD  bool // fd is ours to close (AttachUnpolled), not ws's
 	deflate bool
 	pending []byte
 	spare   []item
@@ -249,19 +251,66 @@ func (s *Sender) Stats() Stats {
 // frame itself; that can only garble the closing connection of the client
 // that broke the protocol.
 func (s *Sender) Attach(ws *websocket.Conn, deflate bool) (*Conn, error) {
+	fd, err := socketFD(ws)
+	if err != nil {
+		return nil, err
+	}
+	return s.attachFD(ws, fd, false, deflate)
+}
+
+// AttachUnpolled is Attach for a connection only a Reader will read. It
+// takes the socket away from Go's netpoller, which would otherwise wake on
+// every readable edge of a socket nobody reads through Go: the descriptor
+// is duplicated, the duplicate kept non-blocking, and the net.Conn closed,
+// which takes the original out of Go's epoll set. ws can then no longer
+// read or write; the sender writes the duplicate and closes it in finish,
+// after the Reader has let it go. Pass the Conn to Reader.Add straight
+// away: nothing else reads it.
+func (s *Sender) AttachUnpolled(ws *websocket.Conn, deflate bool) (*Conn, error) {
+	fd, err := socketFD(ws)
+	if err != nil {
+		return nil, err
+	}
+	own, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return nil, fmt.Errorf("fanout: duplicate descriptor: %w", err)
+	}
+	if err := unix.SetNonblock(own, true); err != nil {
+		_ = unix.Close(own)
+		return nil, fmt.Errorf("fanout: non-blocking descriptor: %w", err)
+	}
+	c, err := s.attachFD(ws, own, true, deflate)
+	if err != nil {
+		_ = unix.Close(own)
+		return nil, err // ws is untouched and still usable
+	}
+	// The duplicate holds the socket open; this only drops Go's copy and
+	// its netpoller registration.
+	_ = ws.UnderlyingConn().Close()
+	return c, nil
+}
+
+// socketFD is ws's descriptor, while ws still owns it.
+func socketFD(ws *websocket.Conn) (int, error) {
 	sc, ok := ws.UnderlyingConn().(syscall.Conn)
 	if !ok {
-		return nil, errors.New("fanout: connection has no file descriptor")
+		return -1, errors.New("fanout: connection has no file descriptor")
 	}
 	raw, err := sc.SyscallConn()
 	if err != nil {
-		return nil, fmt.Errorf("fanout: %w", err)
+		return -1, fmt.Errorf("fanout: %w", err)
 	}
 	fd := -1
 	if err := raw.Control(func(f uintptr) { fd = int(f) }); err != nil || fd < 0 {
-		return nil, fmt.Errorf("fanout: read descriptor: %v", err)
+		return -1, fmt.Errorf("fanout: read descriptor: %v", err)
 	}
-	c := &Conn{s: s, ws: ws, fd: fd, deflate: deflate}
+	return fd, nil
+}
+
+// attachFD puts ws on the sender, which writes it through fd from then on
+// and, with ownsFD, closes fd when the connection is finished.
+func (s *Sender) attachFD(ws *websocket.Conn, fd int, ownsFD, deflate bool) (*Conn, error) {
+	c := &Conn{s: s, ws: ws, fd: fd, ownsFD: ownsFD, deflate: deflate}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.dead {
@@ -271,6 +320,13 @@ func (s *Sender) Attach(ws *websocket.Conn, deflate bool) (*Conn, error) {
 	ws.SetPingHandler(func(data string) error { c.queuePong([]byte(data)); return nil })
 	s.conns[c] = struct{}{}
 	return c, nil
+}
+
+// SetWriteBuffer sets the socket's send buffer, as
+// net.TCPConn.SetWriteBuffer would; after AttachUnpolled there is no
+// net.Conn left to call it on.
+func (c *Conn) SetWriteBuffer(bytes int) error {
+	return unix.SetsockoptInt(c.fd, unix.SOL_SOCKET, unix.SO_SNDBUF, bytes)
 }
 
 // item is one queued message: plain bytes, or a Prepared one whose frames
@@ -850,6 +906,9 @@ func (s *Sender) finish(c *Conn) {
 	}
 	c.gone, c.pending = true, nil
 	_ = c.ws.Close()
+	if c.ownsFD {
+		_ = unix.Close(c.fd) // after reader.remove: no read can reach it now
+	}
 	s.mu.Lock()
 	delete(s.conns, c)
 	s.mu.Unlock()

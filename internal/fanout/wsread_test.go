@@ -91,7 +91,7 @@ func TestFrameReaderAnySplit(t *testing.T) {
 		if fmt.Sprint(rec.got) != fmt.Sprint(want) {
 			t.Fatalf("%s:\n got %q\nwant %q", name, rec.got, want)
 		}
-		if r.partial != nil || r.msg != nil {
+		if len(r.partial) != 0 || len(r.msg) != 0 || cap(r.partial) > keepBuf || cap(r.msg) > keepBuf {
 			t.Fatalf("%s: held %d + %d bytes after the last frame", name, len(r.partial), len(r.msg))
 		}
 	}
@@ -157,4 +157,55 @@ func FuzzFrameReader(f *testing.F) {
 			t.Fatalf("held %d + %d bytes", len(r.partial), len(r.msg))
 		}
 	})
+}
+
+// fullEvery is a recorder whose inbox fills at every nth message.
+type fullEvery struct {
+	recorder
+	n int
+}
+
+func (f *fullEvery) message(op byte, p []byte) error {
+	_ = f.recorder.message(op, p)
+	if len(f.got)%f.n == 0 {
+		return errInboxFull
+	}
+	return nil
+}
+
+// A sink that fills up stops the parser without losing anything: feeding
+// no data later goes on with the frames already read, wherever the reads
+// split the stream.
+func TestFrameReaderGoesOnAfterAFullInbox(t *testing.T) {
+	var stream []byte
+	var want recorder
+	for i := range 7 {
+		m := []byte(fmt.Sprintf("line %d", i))
+		_ = want.message(opText, m)
+		stream = append(stream, clientFrame(opText, true, false, m, key)...)
+	}
+	for split := 0; split <= len(stream); split++ {
+		var fr frameReader
+		sink := &fullEvery{n: 2}
+		stops := 0
+		for _, part := range [][]byte{stream[:split], stream[split:]} {
+			err := fr.feed(bytes.Clone(part), 1024, sink) // feed unmasks in place
+			for errors.Is(err, errInboxFull) {
+				stops++
+				err = fr.feed(nil, 1024, sink)
+			}
+			if err != nil {
+				t.Fatalf("split %d: %v", split, err)
+			}
+		}
+		if fmt.Sprint(sink.got) != fmt.Sprint(want.got) {
+			t.Fatalf("split %d: got %q", split, sink.got)
+		}
+		if stops != 3 {
+			t.Fatalf("split %d: stopped %d times, want 3", split, stops)
+		}
+		if len(fr.partial) != 0 {
+			t.Fatalf("split %d: %d bytes left over", split, len(fr.partial))
+		}
+	}
 }

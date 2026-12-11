@@ -140,6 +140,59 @@ goroutine, while Go's own poller still watches the socket. At ~30,000 people
 the limit is the CPU, mostly `write` calls, not memory per connection. The
 reader stays in the code, tested, and off.
 
+### Rebuilt on 2026-12-11: a draw in the load trial, kept off
+
+The reader was rebuilt to remove those two costs (`design-epoll-reads.md`):
+a message is copied into a buffer the connection reuses and handed to a
+small set of workers, with no goroutine per read, and the socket is taken
+out of Go's poller. The benchmark also found a third cost, the biggest:
+the loop sat in `epoll_wait` and, on one core, held the scheduler, so each
+message waited about 100 microseconds. The loop now sleeps in Go's poller
+on the epoll descriptor itself.
+
+`BenchmarkReaderReads` (64 clients, one small message per read, Linux
+arm64 VM, median of 6 runs):
+
+| Cores | Epoll reader before | Epoll reader after | Reader per connection |
+|---|---|---|---|
+| 1 | 88,849 ns, 112 B, 3 allocations | 1,752 ns, 1 B, 0 allocations | 2,231 ns, 520 B, 2 allocations |
+| 4 | 3,484 ns, 112 B, 3 allocations | 1,094 ns, 4 B, 0 allocations | 862 ns, 520 B, 2 allocations |
+
+`BenchmarkReaderMessages` (clients flood, many messages per read): 334 ns
+before, 291 ns after, 439 ns with a reader per connection, on one core.
+
+A review the same day changed three things (`design-epoll-reads.md`,
+"Slow commands", "A person faster than their commands", "No garbage per
+read"). The numbers above were measured before these changes and have not
+been measured again:
+
+- A burst of more than 64 messages no longer closes the person. The
+  reader stops reading that socket until the commands catch up.
+- Slow commands that fill the workers no longer hold up people already on
+  the list. A helper goroutine starts when the last free worker is taken.
+- A message that arrives alone cost three allocations for each wake of
+  the loop. It now costs none. The 64-client benchmark hid this, so
+  `BenchmarkReaderLoneReads` (one client) was added.
+
+The race detector then passed on Linux: `go test -race ./internal/fanout/...`,
+the reader tests four more times, and the chat hub tests run through the
+epoll reader (`DRIFT_TEST_SEND=writes`).
+
+The load trial, same day: one core, the 1,400 MB cap, no proxy, one run
+each (`data/epoll-rematch-2026-12-11.txt`):
+
+| People | Reader per connection | Rebuilt epoll reader |
+|---|---|---|
+| 28,000 | pass; 0 dropped, p99 406 ms, CPU about 56%, 1,074 to 1,131 MB | pass; 0 dropped, p99 1,870 ms, CPU 59% with spikes to 99%, 1,168 to 1,331 MB |
+| 32,000 | pass; 0 dropped, p99 2,388 ms, CPU 90 to 100%, about 1,450 MB | pass; 0 dropped, p99 1,564 ms, CPU about 70%, about 1,458 MB |
+
+A draw: both hold both crowds, epoll is worse at 28,000 and better at
+32,000, which one run each cannot tell from noise, and memory is the same
+or a little higher. The limit is still the CPU cost of sending. The
+rebuilt reader replaces the old one in the code, tested and off
+(`EPOLL_READS=false`). Not done: the benchmark again after the review
+changes.
+
 ## One log per room (2026-12-03, Linux)
 
 Each room is now a topic on the shared sender (`internal/fanout/topic.go`,

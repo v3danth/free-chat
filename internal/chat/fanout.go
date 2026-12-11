@@ -81,12 +81,18 @@ func (h *Hub) busy() bool {
 
 // attachFanout moves c onto the shared sender before it is registered, so
 // its hello goes the same way. It reports false when c must keep the
-// goroutine path (no sender, or a socket without a descriptor).
-func (c *Client) attachFanout(s *fanout.Sender, conn *websocket.Conn, r *http.Request) bool {
+// goroutine path (no sender, or a socket without a descriptor). With the
+// epoll reader on, the socket leaves Go's netpoller (AttachUnpolled), and
+// only that reader may read it afterwards.
+func (c *Client) attachFanout(s *fanout.Sender, reader *fanout.Reader, conn *websocket.Conn, r *http.Request) bool {
 	if s == nil {
 		return false
 	}
-	fc, err := s.Attach(conn, fanout.OffersDeflate(r))
+	attach := s.Attach
+	if reader != nil {
+		attach = s.AttachUnpolled
+	}
+	fc, err := attach(conn, fanout.OffersDeflate(r))
 	if err != nil {
 		return false
 	}

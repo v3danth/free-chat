@@ -105,7 +105,7 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 	c.places, c.cityRoom, c.tagRooms, c.staffReady = places, cityRoom, tagRooms, staffReady
 	c.probationUntil = h.hub.probationEnd(r.Context(), u, time.Now())
 	c.refreshCardLocked() // the staff badge shows only now that staffReady is known
-	fanned := c.attachFanout(h.hub.sender, conn, r)
+	fanned := c.attachFanout(h.hub.sender, h.hub.reader, conn, r)
 	h.hub.register(c)
 	h.hub.joinOwnRooms(c)
 
@@ -114,7 +114,9 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 	}
 	// With EPOLL_READS on (Linux only, off by default), the shared sender's
 	// sockets are read from one epoll loop (docs/perf/design-epoll-reads.md);
-	// otherwise each socket has a reader goroutine.
+	// otherwise each socket has a reader goroutine. If Add fails, the
+	// socket already left Go's netpoller, so readPump fails at once and
+	// unregisters the client, which closes it.
 	if fanned && h.hub.reader != nil && h.hub.reader.Add(c.fan, epollClient{h: h.hub, c: c}) == nil {
 		return
 	}
