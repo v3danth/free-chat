@@ -1242,7 +1242,7 @@ and refuses them unless the chat is open and close.
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
 | CALL-1 | idle, close chat | tap the phone in the header | calling | the microphone is asked for; refused: toast "Calls need your microphone", idle |
-| CALL-2 | idle | their ring arrives | ringing | full screen: their face, Decline and Answer; a knock sound |
+| CALL-2 | idle | their ring arrives | ringing | a pill at the top: their face and name, "Voice call", Decline and Answer; my ringtone repeats until I answer, decline or 30 seconds pass. The page under it stays usable and the pill takes no keys from someone typing. Mockup: `docs/design/tonight/call-ring.html` |
 | CALL-3 | ringing | Answer | connecting, then live | both see the call bar "On a call m:ss" with Mute and Hang up; the chat stays usable |
 | CALL-4 | live | Hang up, either side | idle | both chats get "Voice call, N min" |
 | CALL-5 | ringing | Decline | idle | the caller's chat says "NAME could not take the call" |
@@ -1257,6 +1257,8 @@ and refuses them unless the chat is open and close.
 | CALL-15 | idle, a device picked before | a new call | live | starts on the microphone and speaker kept in this browser; one that is gone since falls back to the system's own |
 | CALL-16 | live | my microphone is unplugged | live | the call carries on with the system's own microphone: "Your microphone was disconnected. Using X." |
 | CALL-17 | live, Safari or an iPhone | the arrow beside Mute | live, sound menu open | microphones only, and "Your phone picks the speaker. Use its own sound controls to change it." |
+| CALL-18 | idle | Me, Sounds, tap a ringtone | idle | three ringtones (Drift, Bell, Pulse); a tap picks one, plays it once and keeps it in this browser. Sounds off: a ring is silent |
+| CALL-19 | calling | I wait for an answer | calling | the same pill with "Ringing..." and Cancel; a quiet ringing hum repeats every 4 seconds and stops the moment they answer or the call ends |
 | CALL-9 | connecting | the networks block a direct call | idle | toast "The call could not connect"; the server logs result=failed (counted to decide on a relay) |
 
 ```mermaid

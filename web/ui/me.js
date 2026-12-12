@@ -17,7 +17,8 @@ import { reachChoices } from './reach.js';
 import { rememberProfile } from '../session/profile.js';
 import { redrawChatsSoon, renderSignedIn } from '../core/redraw.js';
 import { endSession, setSession } from '../session/session.js';
-import { setSoundSettings, soundSettings } from './sounds.js';
+import { previewRingtone, ringtone, setSoundSettings, soundSettings } from './sounds.js';
+import { RINGTONES } from './tunes.js';
 import { isStaff, photos, state } from '../core/state.js';
 import { asSentence, deleteHelpText, deletedText, genderAge, t } from '../core/words.js';
 import { countTap } from '../core/events.js';
@@ -59,13 +60,32 @@ function openBlocked() {
   panel(t('blockedPeople'), blockedList());
 }
 
-// openSounds has two switches: sound and vibrate. The finer ones (room
-// chatter, knocks) keep their saved values.
+// ringtoneList is the three tunes a call can ring with. A tap picks one
+// and plays it once, so choosing and hearing are the same move.
+function ringtoneList() {
+  const list = h('div', { class: 'choice-list', role: 'radiogroup', 'aria-label': t('ringtone') });
+  for (const name of RINGTONES) {
+    list.append(h('button', {
+      class: 'choice', type: 'button', role: 'radio', 'aria-checked': String(name === ringtone()), 'data-tune': name,
+      onclick: (e) => {
+        setSoundSettings({ ringtone: name });
+        for (const b of list.children) b.setAttribute('aria-checked', String(b === e.currentTarget));
+        previewRingtone(name);
+      },
+    }, h('span', { class: 'choice-text' }, h('span', {}, t(`tune_${name}`)), h('span', { class: 'fine' }, t(`tune_${name}_about`)))));
+  }
+  return list;
+}
+
+// openSounds has two switches, sound and vibrate, and the ringtone. The
+// finer ones (room chatter, knocks) keep their saved values.
 function openSounds() {
   const s = soundSettings();
   panel(t('sounds'),
     switchRow(t('soundsOn'), null, s.on, (on) => setSoundSettings({ on })),
-    'vibrate' in navigator ? switchRow(t('vibrate'), null, s.vibrate, (vibrate) => setSoundSettings({ vibrate })) : null);
+    'vibrate' in navigator ? switchRow(t('vibrate'), null, s.vibrate, (vibrate) => setSoundSettings({ vibrate })) : null,
+    h('b', { class: 'panel-label' }, t('ringtone')),
+    ringtoneList());
 }
 
 // openLeaveDrift asks once, and says what leaving means. Leave only signs

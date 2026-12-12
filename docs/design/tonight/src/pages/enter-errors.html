@@ -1,0 +1,65 @@
+<!-- Front page errors as a pill at the top (proposal) -->
+<style>
+.under { position: relative; }
+.alert-pill { position: absolute; z-index: 2; top: 12px; left: 50%; transform: translateX(-50%); width: min(340px, calc(100% - 24px)); display: flex; align-items: center; gap: 12px; padding: 10px 16px; border: var(--line-1) solid var(--color-text-primary); border-radius: var(--radius-pill); background: var(--color-raise); box-shadow: 0 8px 24px rgba(0,0,0,.6); font-size: var(--type-14); }
+.alert-pill .icon { flex: none; width: 20px; height: 20px; }
+.alert-pill__text { display: flex; flex-direction: column; min-width: 0; }
+.ferr { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: var(--type-13, 13px); color: var(--color-text-primary); }
+.ferr .icon { width: 14px; height: 14px; }
+.input[aria-invalid="true"] { border-color: var(--color-text-primary); border-width: 2px; }
+.check-row.bad input { outline: 2px solid var(--color-text-primary); outline-offset: 2px; }
+.frame > .note { padding-top: var(--space-4); max-width: 375px; }
+</style>
+<body>
+<main class="board">
+  <header class="board__title"><h1 class="text-heading-l">Front page errors as a pill at the top (proposal, not built)</h1>
+  <p class="note">Today a wrong field shows a small line under it, which is easy to miss on a phone when the field is off screen. This adds the same pill a call uses: it drops in at the top and says what to fix. The line under the field stays, so it is still clear which field is meant, and the page scrolls to it. Black and white only: the pill has a white edge and an icon, no red.</p></header>
+  <div class="board__frames">
+
+    <section class="frame"><p class="frame__name">No age entered</p>
+      <div class="frame__body under"><div class="alert-pill" role="alert"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg><span class="alert-pill__text"><b>Enter your age.</b></span></div><form class="guest-card" style="padding:var(--space-16);padding-top:72px;display:flex;flex-direction:column;gap:var(--space-12)">
+      <label class="field"><span class="text-label">Name</span><input class="input" value="Nova_42"></label>
+      <label class="field"><span class="text-label">Age</span><input class="input" value="" placeholder="18+" aria-invalid="true"><small class="ferr"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>Enter your age.</small></label>
+      <div class="field"><span class="text-label">I am</span><div class="gender-grid"><button type="button" class="chip" role="radio" aria-checked="true">Woman</button><button type="button" class="chip" role="radio" aria-checked="false">Man</button><button type="button" class="chip" role="radio" aria-checked="false">Other</button></div></div>
+      <label class="check-row"><input type="checkbox" checked><span>I am 18+ and agree to the Terms of Service and Privacy Policy.</span></label>
+      <button class="button button--primary button--wide" type="button">Enter</button></form></div><p class="note">One problem: the pill says it, and the field has a thick white edge and the same words under it.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">Under 18</p>
+      <div class="frame__body under"><div class="alert-pill" role="alert"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg><span class="alert-pill__text"><b>You must be 18 or older.</b></span></div><form class="guest-card" style="padding:var(--space-16);padding-top:72px;display:flex;flex-direction:column;gap:var(--space-12)">
+      <label class="field"><span class="text-label">Name</span><input class="input" value="Nova_42"></label>
+      <label class="field"><span class="text-label">Age</span><input class="input" value="16" placeholder="18+" aria-invalid="true"><small class="ferr"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>You must be 18 or older.</small></label>
+      <div class="field"><span class="text-label">I am</span><div class="gender-grid"><button type="button" class="chip" role="radio" aria-checked="true">Woman</button><button type="button" class="chip" role="radio" aria-checked="false">Man</button><button type="button" class="chip" role="radio" aria-checked="false">Other</button></div></div>
+      <label class="check-row"><input type="checkbox" checked><span>I am 18+ and agree to the Terms of Service and Privacy Policy.</span></label>
+      <button class="button button--primary button--wide" type="button">Enter</button></form></div><p class="note">The age error, the same way.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">Box not ticked</p>
+      <div class="frame__body under"><div class="alert-pill" role="alert"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg><span class="alert-pill__text"><b>Tick the box to agree to the Terms of Service.</b></span></div><form class="guest-card" style="padding:var(--space-16);padding-top:72px;display:flex;flex-direction:column;gap:var(--space-12)">
+      <label class="field"><span class="text-label">Name</span><input class="input" value="Nova_42"></label>
+      <label class="field"><span class="text-label">Age</span><input class="input" value="24" placeholder="18+"></label>
+      <div class="field"><span class="text-label">I am</span><div class="gender-grid"><button type="button" class="chip" role="radio" aria-checked="true">Woman</button><button type="button" class="chip" role="radio" aria-checked="false">Man</button><button type="button" class="chip" role="radio" aria-checked="false">Other</button></div></div>
+      <label class="check-row bad"><input type="checkbox"><span>I am 18+ and agree to the Terms of Service and Privacy Policy.</span></label><small class="ferr"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>Tick the box to agree to the Terms of Service.</small>
+      <button class="button button--primary button--wide" type="button">Enter</button></form></div><p class="note">The tick box gets a white ring.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">Several things wrong</p>
+      <div class="frame__body under"><div class="alert-pill" role="alert"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg><span class="alert-pill__text"><b>Enter your age.</b><span class="meta">and 2 more below</span></span></div><form class="guest-card" style="padding:var(--space-16);padding-top:72px;display:flex;flex-direction:column;gap:var(--space-12)">
+      <label class="field"><span class="text-label">Name</span><input class="input" value="Nova_42"></label>
+      <label class="field"><span class="text-label">Age</span><input class="input" value="" placeholder="18+" aria-invalid="true"><small class="ferr"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>Enter your age.</small></label>
+      <div class="field"><span class="text-label">I am</span><div class="gender-grid"><button type="button" class="chip" role="radio" aria-checked="false">Woman</button><button type="button" class="chip" role="radio" aria-checked="false">Man</button><button type="button" class="chip" role="radio" aria-checked="false">Other</button></div><small class="ferr"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>Pick who you are.</small></div>
+      <label class="check-row bad"><input type="checkbox"><span>I am 18+ and agree to the Terms of Service and Privacy Policy.</span></label><small class="ferr"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>Tick the box to agree to the Terms of Service.</small>
+      <button class="button button--primary button--wide" type="button">Enter</button></form></div><p class="note">The pill names the first one and counts the rest; each field still has its own line.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">The server says no</p>
+      <div class="frame__body under"><div class="alert-pill" role="alert"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg><span class="alert-pill__text"><b>That name is taken. Try another.</b></span></div><form class="guest-card" style="padding:var(--space-16);padding-top:72px;display:flex;flex-direction:column;gap:var(--space-12)">
+      <label class="field"><span class="text-label">Name</span><input class="input" value="Nova_42" aria-invalid="true"><small class="ferr"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>That name is taken. Try another.</small></label>
+      <label class="field"><span class="text-label">Age</span><input class="input" value="24" placeholder="18+"></label>
+      <div class="field"><span class="text-label">I am</span><div class="gender-grid"><button type="button" class="chip" role="radio" aria-checked="true">Woman</button><button type="button" class="chip" role="radio" aria-checked="false">Man</button><button type="button" class="chip" role="radio" aria-checked="false">Other</button></div></div>
+      <label class="check-row"><input type="checkbox" checked><span>I am 18+ and agree to the Terms of Service and Privacy Policy.</span></label>
+      <button class="button button--primary button--wide" type="button">Enter</button></form></div><p class="note">Sign-up and sign-in refusals (name taken, wrong password, too many tries) use the same pill.</p>
+    </section>
+  </div>
+</main>
+</body>

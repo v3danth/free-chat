@@ -1,0 +1,40 @@
+<!-- Call ring: a pill at the top, and a choice of ringtone (proposal) -->
+<style>
+.under { position: relative; min-height: 300px; }
+.ring-pill { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: min(340px, calc(100% - 24px)); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 12px; border: var(--line-1) solid var(--color-line-edge); border-radius: var(--radius-pill); background: var(--color-raise); box-shadow: 0 8px 24px rgba(0,0,0,.6); }
+.ring-pill__text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--type-14); }
+.ring-pill__text b, .ring-pill__text .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ring-pill .icon-button { width: 40px; height: 40px; flex: none; }
+.ring-pill .go { background: var(--color-text-primary); border-color: var(--color-text-primary); color: var(--color-ink); }
+.face { width: 36px; height: 36px; flex: none; border-radius: 50%; border: var(--line-1) solid var(--color-line-edge); display: grid; place-items: center; font-weight: 600; }
+.dim { opacity: .55; padding-top: 64px; }
+.tune { display: flex; gap: 8px; align-items: center; }
+.tune .option-row { flex: 1; height: auto; padding-top: 8px; padding-bottom: 8px; text-align: left; }
+.tune__text { display: flex; flex-direction: column; }
+.frame > .note { padding-top: var(--space-4); max-width: 375px; }
+</style>
+<body>
+<main class="board">
+  <header class="board__title"><h1 class="text-heading-l">Call ring: a pill at the top, and a ringtone </h1>
+  <p class="note">Today a ring covers the whole screen, and it makes no ringing sound of its own. This shows a ring as a small pill at the top, so the chat under it stays readable and usable, and adds three ringtones to choose from. Black and white only: Answer is the filled button, Decline the outline. Built on 2026-12-12 (web/room/call.js, web/ui/tunes.js), with two changes from this drawing: a tap on a ringtone picks it and plays it, so there is no separate play button, and the caller hears a quiet ringing hum.</p></header>
+  <div class="board__frames">
+
+    <section class="frame"><p class="frame__name">Someone calls me</p>
+      <div class="frame__body under"><div class="ring-pill" role="alertdialog" aria-label="Voice call"><span class="face" aria-hidden="true">M</span><span class="ring-pill__text"><b>Maya, 27</b><span class="meta">Voice call</span></span><button class="icon-button no" type="button" aria-label="Decline"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14c5-5 13-5 18 0l-2 3-4-1v-3a10 10 0 0 0-6 0v3l-4 1z"/></svg></button><button class="icon-button go" type="button" aria-label="Answer"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg></button></div><div class="dim"><div class="thread" style="padding:var(--space-16)"><div class="message message--first"><p class="bubble">Call me? Typing is slow</p></div><div class="message message--first"><p class="bubble">ok one sec</p></div></div></div></div><p class="note">The pill sits over whatever I am doing. It rings for 30 seconds, then becomes a Missed call line in the chat. Enter answers, Escape declines.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">I call someone</p>
+      <div class="frame__body under"><div class="ring-pill" role="alertdialog" aria-label="Ringing..."><span class="face" aria-hidden="true">M</span><span class="ring-pill__text"><b>Maya, 27</b><span class="meta">Ringing...</span></span><button class="icon-button no" type="button" aria-label="Cancel"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14c5-5 13-5 18 0l-2 3-4-1v-3a10 10 0 0 0-6 0v3l-4 1z"/></svg></button></div><div class="dim"><div class="thread" style="padding:var(--space-16)"><div class="message message--first"><p class="bubble">Call me? Typing is slow</p></div></div></div></div><p class="note">The same pill with one button. I can keep typing while it rings.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">A long name</p>
+      <div class="frame__body under"><div class="ring-pill" role="alertdialog" aria-label="Voice call"><span class="face" aria-hidden="true">M</span><span class="ring-pill__text"><b>Maximiliana-Alexandra, 31</b><span class="meta">Voice call</span></span><button class="icon-button no" type="button" aria-label="Decline"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14c5-5 13-5 18 0l-2 3-4-1v-3a10 10 0 0 0-6 0v3l-4 1z"/></svg></button><button class="icon-button go" type="button" aria-label="Answer"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg></button></div><div class="dim"><div class="thread" style="padding:var(--space-16)"><div class="message message--first"><p class="bubble">hey</p></div></div></div></div><p class="note">The name is cut; the buttons never move.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">Me / Sounds / Ringtone</p>
+      <div class="frame__body under"><div style="padding:var(--space-16);display:flex;flex-direction:column;gap:var(--space-12)"><p class="text-heading-m">Sounds</p><div class="switch-row"><span class="switch-row__text"><span>Sounds</span></span><span class="switch" role="switch" aria-checked="true"><span class="switch__track"></span></span></div><div class="switch-row"><span class="switch-row__text"><span>Vibrate</span></span><span class="switch" role="switch" aria-checked="true"><span class="switch__track"></span></span></div>
+<p class="text-label">Ringtone</p><div class="option-list" role="radiogroup" aria-label="Ringtone"><div class="tune"><button class="option-row" role="radio" aria-checked="true" type="button"><span class="tune__text"><span>Drift</span><span class="meta">Two soft rising notes</span></span></button><button class="icon-button" type="button" aria-label="Play Drift"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg></button></div><div class="tune"><button class="option-row" role="radio" aria-checked="false" type="button"><span class="tune__text"><span>Bell</span><span class="meta">A classic double ring</span></span></button><button class="icon-button" type="button" aria-label="Play Bell"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg></button></div><div class="tune"><button class="option-row" role="radio" aria-checked="false" type="button"><span class="tune__text"><span>Pulse</span><span class="meta">A low, steady beat</span></span></button><button class="icon-button" type="button" aria-label="Play Pulse"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg></button></div></div></div></div><p class="note">Three ringtones, made by the page itself (no sound files). The round button plays one once. Kept in this browser. With Sounds off, a ring is silent.</p>
+    </section>
+  </div>
+</main>
+</body>

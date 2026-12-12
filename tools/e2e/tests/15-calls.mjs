@@ -30,7 +30,14 @@ export default [
     // Cancel is a white circle with a black icon (black and white only).
     const endColours = await a.page.locator('#call-screen .call-round.end').evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
     assert(endColours.join() === 'rgb(255, 255, 255),rgb(0, 0, 0)', `Cancel is black on white, not ${endColours}`);
-    await seen(b.page, '#call-screen', { text: 'Voice only' });
+    await seen(b.page, '#call-screen', { text: 'Voice call' });
+    // CALL-2: a pill at the top, not a screen over the page. Ben can go on
+    // typing under it, and the ring takes no keys from him.
+    const pill = await b.page.locator('#call-screen').boundingBox();
+    assert(pill.height < 80 && pill.y < 40, `the ring is a pill at the top, not ${Math.round(pill.height)} px tall at ${Math.round(pill.y)}`);
+    await b.page.locator('#dm-input').fill('one sec');
+    assert((await b.page.locator('#dm-input').inputValue()) === 'one sec', 'Ben types under the ring');
+    await b.page.locator('#dm-input').fill('');
     // Beside Answer, Decline is an outline: the two never look alike.
     const declineFill = await b.page.locator('#call-screen .call-round.end').evaluate((el) => getComputedStyle(el).backgroundColor);
     assert(declineFill === 'rgba(0, 0, 0, 0)', `Decline beside Answer has no fill, not ${declineFill}`);
@@ -223,6 +230,20 @@ export default [
     assert((await rows('Speaker').count()) === 0 && (await rows('Microphone').count()) >= 2, 'microphones only');
     await a.page.keyboard.press('Escape');
     await a.page.locator('.call-bar .end').click();
+  }),
+
+  test('call: a ringtone is picked in Sounds and kept', ['CALL-18'], async (t) => {
+    const a = await t.person({ label: 'Ray' });
+    await openMe(a.page, 'Sounds');
+    const tunes = a.page.locator('[role="radiogroup"][aria-label="Ringtone"] .choice');
+    await until(async () => (await tunes.count()) === 3, 'three ringtones');
+    assert((await a.page.locator('.choice[data-tune="drift"]').getAttribute('aria-checked')) === 'true', 'Drift is the ringtone to start with');
+    await a.page.locator('.choice[data-tune="bell"]').click();
+    await until(async () => (await a.page.locator('.choice[data-tune="bell"]').getAttribute('aria-checked')) === 'true', 'Bell marked');
+    assert((await a.page.locator('.choice[aria-checked="true"]').count()) === 1, 'one ringtone marked');
+    await a.page.reload();
+    await openMe(a.page, 'Sounds');
+    await until(async () => (await a.page.locator('.choice[data-tune="bell"]').getAttribute('aria-checked')) === 'true', 'Bell kept after a reload');
   }),
 
   test('call: the Voice calls switch hides the phone and refuses rings', ['CALL-11'], async (t) => {

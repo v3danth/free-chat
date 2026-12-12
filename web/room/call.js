@@ -8,7 +8,7 @@ import { redrawChatsSoon } from '../core/redraw.js';
 import { send } from '../core/socket.js';
 import { state } from '../core/state.js';
 import { t } from '../core/words.js';
-import { notify } from '../ui/sounds.js';
+import { ringtone, startRinging, stopRinging } from '../ui/sounds.js';
 import { avatar } from '../ui/person.js';
 import { CONNECT_MS, DROP_MS, RING_MS, callClock, callMinutes, endNote, keepsMyCall, nextCallPhase } from './callflow.js';
 import { closeSoundMenu, openMicrophone, openMicrophoneById, toggleSoundMenu, useKeptSpeaker } from './callsound.js';
@@ -323,7 +323,6 @@ function takeRing(f) {
   call = { peer: f.from, phase: 'ringing', caller: false, pending: [], offer: f.signal, pc, opener: document.activeElement };
   const mine = call;
   mine.timer = setTimeout(() => { if (call === mine && mine.phase === 'ringing') endCall('missed'); }, RING_MS);
-  notify('knock');
   drawScreen();
 }
 
@@ -428,9 +427,10 @@ function toggleMute(e) {
   btn.replaceChildren(icon(call.muted ? 'micOff' : 'mic', 18));
 }
 
-// closeScreen removes the ringing screen and puts focus back: on the
-// call bar's hang-up once connected, or where it was before.
+// closeScreen removes the ringing pill, stops the tune and puts focus
+// back: on the call bar's hang-up once connected, or where it was before.
 function closeScreen(c) {
+  stopRinging();
   const screen = document.getElementById('call-screen');
   if (!screen) return;
   const hadFocus = screen.contains(document.activeElement);
@@ -440,9 +440,13 @@ function closeScreen(c) {
   else if (c.opener?.isConnected) c.opener.focus();
 }
 
-// drawScreen shows the full screen while ringing either way, and removes
-// it once the call is answered (the bar takes over). It is a modal: Tab
-// stays on its buttons and Escape cancels or declines.
+const isTyping = () => !!document.activeElement?.closest?.('input, textarea, [contenteditable]');
+
+// drawScreen shows the ringing pill at the top of the page while a call
+// rings either way, and removes it once answered (the bar takes over).
+// The page under it stays usable, so it is not a modal and takes no keys
+// from someone typing: it takes focus only when nothing is being written,
+// and Escape refuses only from inside it.
 function drawScreen() {
   if (!call || (call.phase !== 'calling' && call.phase !== 'ringing')) {
     if (call) closeScreen(call);
@@ -453,26 +457,17 @@ function drawScreen() {
   if (!peer) return;
   const incoming = call.phase === 'ringing';
   const refuse = () => (incoming ? endCall(null, 'decline') : endCall(null));
-  const round = (name, label, cls, onclick) => h('div', { class: 'call-choice' },
-    h('button', { class: `call-round ${cls}`, type: 'button', 'aria-label': label, onclick }, icon(name, 26)), h('span', { 'aria-hidden': 'true' }, label));
-  const screen = h('div', { id: 'call-screen', class: 'call-screen', role: 'dialog', 'aria-modal': 'true', 'aria-label': t(incoming ? 'callIncoming' : 'callRinging') },
-    avatar(peer, 96),
-    h('h2', {}, peer.name),
-    h('p', {}, t(incoming ? 'callVoiceOnly' : 'callRinging')),
+  const round = (name, label, cls, onclick) => h('button', { class: `call-round ${cls}`, type: 'button', 'aria-label': label, title: label, onclick }, icon(name, 20));
+  const screen = h('div', { id: 'call-screen', class: 'call-pill', role: 'dialog', 'aria-label': t(incoming ? 'callIncoming' : 'callRinging') },
+    avatar(peer, 36),
+    h('span', { class: 'call-pill-text' }, h('b', {}, peer.name), h('span', {}, t(incoming ? 'callVoiceOnly' : 'callRinging'))),
     h('div', { class: 'call-row' },
       round('phoneEnd', t(incoming ? 'decline' : 'cancel'), 'end', refuse),
-      incoming ? round('phone', t('callAnswer'), 'go', answerCall) : null),
-    incoming ? h('p', { class: 'fine' }, t('callRingsFor')) : null);
-  screen.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') refuse();
-    if (e.key !== 'Tab') return;
-    const buttons = [...screen.querySelectorAll('button')];
-    const at = buttons.indexOf(document.activeElement);
-    e.preventDefault();
-    buttons[(at + (e.shiftKey ? buttons.length - 1 : 1)) % buttons.length].focus();
-  });
+      incoming ? round('phone', t('callAnswer'), 'go', answerCall) : null));
+  screen.addEventListener('keydown', (e) => { if (e.key === 'Escape') refuse(); });
   document.body.append(screen);
   // Answer first: Enter on an incoming call picks up.
-  (screen.querySelector('.call-round.go') || screen.querySelector('.call-round.end')).focus();
+  if (!isTyping()) (screen.querySelector('.call-round.go') || screen.querySelector('.call-round.end')).focus();
+  startRinging(incoming ? ringtone() : 'ringback');
   announce(t(incoming ? 'callIncoming' : 'callRinging'));
 }
