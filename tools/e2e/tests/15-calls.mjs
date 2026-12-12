@@ -239,6 +239,39 @@ export default [
     await a.page.locator('.call-bar .end').click();
   }),
 
+  test('call: an unplugged microphone hands the call to another one', ['CALL-16'], async (t) => {
+    const a = await t.person({ label: 'Ida' });
+    const b = await t.person({ label: 'Lev' });
+    await openDoor(a, b, a.user, b.user);
+    await getCloser(a, b, a.user, b.user);
+    await phone(a, b.user).click();
+    await b.page.locator('#call-screen .call-round.go').click();
+    for (const p of [a, b]) await seen(p.page, '.call-bar', { text: 'On a call' });
+    await until(() => hearsAudio(b), 'Lev hears Ida');
+
+    // A browser says a device is gone by ending its track, so the test
+    // ends the track the call is sending.
+    t.step('the microphone in use goes away');
+    const sent = () => a.page.evaluate(() => {
+      const { track } = window.__e2e.peers.at(-1).getSenders().find((s) => s.track?.kind === 'audio');
+      return { id: track.id, state: track.readyState };
+    });
+    const before = await sent();
+    await a.page.evaluate(() => {
+      const { track } = window.__e2e.peers.at(-1).getSenders().find((s) => s.track?.kind === 'audio');
+      track.stop();
+      track.dispatchEvent(new Event('ended'));
+    });
+    await toastSeen(a.page, 'Your microphone was disconnected. Using');
+    await until(async () => {
+      const now = await sent();
+      return now.id !== before.id && now.state === 'live';
+    }, 'a live microphone on the call again');
+    for (const p of [a, b]) await seen(p.page, '.call-bar', { text: 'On a call' });
+    await until(() => hearsAudio(b), 'Lev still hears Ida');
+    await a.page.locator('.call-bar .end').click();
+  }),
+
   test('call: a ringtone is picked in Sounds and kept', ['CALL-18'], async (t) => {
     const a = await t.person({ label: 'Ray' });
     await openMe(a.page, 'Sounds');
