@@ -78,6 +78,7 @@ const WORDS = {
   knockTitle: 'Knock on {name}',
   knockHelp: 'Your first message is a knock. Make it count: you get one until they reply.',
   knockPh: 'Write your knock...',
+  adminOpens: 'As the admin you need no knock. Your first message opens the chat.',
   knockSent: 'Knock sent', knockSentTo: 'You knocked on {name}',
   knockWait: 'You can write more once {name} replies.',
   knockIn: '{name} knocked',

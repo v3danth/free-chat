@@ -14,7 +14,7 @@ import { attachment } from '../media/attachment.js';
 import { callBar, callMarkerText, canCall, isInCallWith, startCall } from './callhooks.js';
 import { markSeen, placeSeenLine } from './receipts.js';
 import { send } from '../core/socket.js';
-import { state } from '../core/state.js';
+import { isAdmin, state } from '../core/state.js';
 import { clock } from '../core/time.js';
 import { genderAge, t } from '../core/words.js';
 import { isEnded, isMessage, pastConvo, takeFreshMarker } from './convos.js';
@@ -104,9 +104,9 @@ export function convoView(peerId, c) {
   } else if (c.phase === 'none') {
     bubbles.append(h('div', { class: 'knock-panel' },
       avatar(peer, 96),
-      h('h3', {}, t('knockTitle', { name: peer.name })),
+      h('h3', {}, isAdmin() ? peer.name : t('knockTitle', { name: peer.name })),
       peer.about ? h('div', { class: 'knock-quote' }, peer.about) : null,
-      h('p', {}, t('knockHelp'))));
+      h('p', {}, t(isAdmin() ? 'adminOpens' : 'knockHelp'))));
   } else {
     drawMessages(c.msgs);
   }
@@ -213,7 +213,7 @@ function dmComposer(peerId, c) {
   const canSend = phase !== 'outgoing';
   const input = h('input', {
     class: 'input', id: 'dm-input', maxlength: 1000, autocomplete: 'off', disabled: !canSend,
-    placeholder: { none: t('knockPh'), incoming: t('replyPh'), outgoing: t('knockSent') }[phase] ?? t('msgPh'), 'aria-label': t('msgPh'),
+    placeholder: { none: isAdmin() ? t('msgPh') : t('knockPh'), incoming: t('replyPh'), outgoing: t('knockSent') }[phase] ?? t('msgPh'), 'aria-label': t('msgPh'),
   });
   // A knock must be words; photos, voice notes and GIFs wait until both
   // get closer.

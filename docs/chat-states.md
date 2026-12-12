@@ -47,6 +47,8 @@ stateDiagram-v2
     [*] --> none
     none --> outgoing: I knock
     none --> incoming: they knock
+    none --> open: an admin writes (no knock)
+    declined --> open: an admin writes (no knock)
     outgoing --> open: they reply / door opens
     incoming --> open: I reply / door opens
     incoming --> none: I decline

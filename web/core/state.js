@@ -82,12 +82,14 @@ export const conn = createMachine('connection', CONN, 'idle');
 // open, declined (they passed on my knock), gone (they left), and past (a
 // chat kept on this device from an earlier visit). A past chat starts in
 // past and never moves: Knock again starts a new live chat in none.
+// An admin's first line opens the chat with no knock, so none and
+// declined also take a message and an opening.
 export const CHAT = {
-  none: { knockSent: 'outgoing', knockIn: 'incoming', left: 'gone' },
+  none: { knockSent: 'outgoing', knockIn: 'incoming', opened: 'open', message: 'open', left: 'gone' },
   outgoing: { opened: 'open', message: 'open', declined: 'declined', left: 'gone' },
   incoming: { opened: 'open', message: 'open', decline: 'none', left: 'gone' },
   open: { opened: 'open', message: 'open', left: 'gone' },
-  declined: { knockIn: 'incoming', left: 'gone' },
+  declined: { knockIn: 'incoming', opened: 'open', message: 'open', left: 'gone' },
   gone: { returned: 'none', left: 'gone' },
   past: {},
 };

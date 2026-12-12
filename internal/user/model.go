@@ -47,6 +47,13 @@ func (r Role) AtLeast(min Role) bool { return r.rank() >= min.rank() }
 // able to flood.
 func (r Role) Unlimited() bool { return r == RoleAdmin }
 
+// OpensChats says whether this role's first private message opens the
+// chat at once, with no knock to answer. The owner runs Drift as the
+// admin and writes to people about reports and their accounts; such a
+// line must not wait behind a knock, a knock setting or a decline (owner,
+// 2026-12-13). Everyone, staff too, still knocks on the admin.
+func (r Role) OpensChats() bool { return r == RoleAdmin }
+
 // Outranks reports whether r may moderate someone holding other.
 func (r Role) Outranks(other Role) bool { return r.rank() > other.rank() }
 

@@ -5,8 +5,8 @@
 
 import { assert, never, seen, toastSeen, until } from '../lib/check.mjs';
 import {
-  RUN, apiFor, cardOf, chimeCount, dialogOpen, dropSocket, enterWithToken, listenForChimes, meName, openDoor, openLeave, openMe, phaseOf, said,
-  sheetItem, showSide, signIn, signUpGuest, stayForNameHold, uniqueName, waitLive, waitPhase,
+  RUN, apiFor, cardOf, chimeCount, dialogOpen, dropSocket, enterWithToken, listenForChimes, meName, openChatFromList, openChatWith, openDoor, openLeave,
+  openMe, phaseOf, said, sheetItem, showSide, signIn, signUpGuest, stayForNameHold, uniqueName, waitLive, waitPhase,
 } from '../lib/drift.mjs';
 import { SUITE_ADMIN } from '../lib/server.mjs';
 import { test } from '../lib/suite.mjs';
@@ -311,6 +311,37 @@ export default [
       || await p.page.locator('.main-tabs .tab:visible .badge', { hasText: '@' }).count(), 'the history rang or counted');
     await showSide(p.page, 'Lounge');
     await seen(p.page, '#feed .line.at-me.call-all', { text: line });
+  }),
+
+  test("staff: an admin's first message opens the chat with no knock; a guest still knocks on the admin", ['CHAT-21', 'CHAT-22'], async (t) => {
+    const p = await t.person({ label: 'Nok', tab: 'Tonight' });
+    const adminCall = await adminApi(t, '198.18.9.15');
+    const admin = (await adminCall('GET', '/me')).data.id;
+    const a = await t.person({ label: 'Adk', kind: 'visitor' });
+    await enterWithToken(a.page, adminToken);
+    t.step('the admin is not asked to knock');
+    await openChatWith(a.page, p.user.id);
+    await seen(a.page, '.knock-panel', { text: 'As the admin you need no knock.' });
+    assert(await a.page.getAttribute('#dm-input', 'placeholder') === 'Message...', 'the admin is asked to write a knock');
+    const first = said('about your account');
+    await a.page.fill('#dm-input', first);
+    await a.page.press('#dm-input', 'Enter');
+    await waitPhase(a.page, p.user.id, 'open');
+    t.step('the person gets a plain message in an open chat, with nothing to accept, and answers');
+    await openChatFromList(p.page, admin);
+    await seen(p.page, '.bubbles .msg .bubble', { text: first });
+    assert(await phaseOf(p.page, admin) === 'open', 'the chat with the admin is not open');
+    assert(!(await p.page.locator('.knock-panel').count()), 'the person was shown a knock to answer');
+    const answer = said('thanks');
+    await p.page.fill('#dm-input', answer);
+    await p.page.press('#dm-input', 'Enter');
+    await seen(a.page, '.bubbles .msg .bubble', { text: answer });
+    t.step('someone else still knocks on the admin');
+    const q = await t.person({ label: 'Nkq', tab: 'Tonight' });
+    await openChatWith(q.page, admin);
+    await q.page.fill('#dm-input', said('hello admin'));
+    await q.page.press('#dm-input', 'Enter');
+    await waitPhase(q.page, admin, 'outgoing');
   }),
 
   test('staff: nobody is offered Report for an admin, in the room or on the card', ['REPORT-18'], async (t) => {

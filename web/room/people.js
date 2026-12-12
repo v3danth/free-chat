@@ -15,7 +15,7 @@ import { canReport, pictureStyle, staffBadge, staffRole, whoName } from '../ui/p
 import { reachBar } from '../ui/reach.js';
 import { redrawChatsSoon, renderSide } from '../core/redraw.js';
 import { openReport } from '../ui/report.js';
-import { isStaff, screen, state } from '../core/state.js';
+import { isAdmin, isStaff, screen, state } from '../core/state.js';
 import { STAFF_ROLES, genderAge, genderLabel, t } from '../core/words.js';
 import { hasDoor, isStarted, saveArchive } from './convos.js';
 import { browseOrder, neighbour, placeIn } from './browse.js';
@@ -285,6 +285,7 @@ const knockLabel = (c) => (c && isStarted(c) ? t('open') : t('knock'));
 function knockRefusal(card, c) {
   if (c && isStarted(c)) return '';
   if (!card) return t('notHere');
+  if (isAdmin()) return ''; // an admin's first line opens the chat: no knock, no setting
   const mine = state.me?.gender;
   switch (card.knocks_from) {
     case 'nobody': return t('noKnocks');

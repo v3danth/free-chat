@@ -1334,6 +1334,46 @@ func TestAnAdminHasNoLimits(t *testing.T) {
 	}
 }
 
+// The admin writes to people about reports and their accounts: the first
+// line opens the chat at once, past a knock setting and a decline, and
+// the person can answer straight away. Everyone still knocks on the admin.
+func TestAnAdminNeedsNoKnock(t *testing.T) {
+	h := newHarness(t)
+	admin := h.joinStaff("boss", user.RoleAdmin)
+	quiet := h.joinMember("quiet", user.Settings{KnocksFrom: user.KnocksNobody})
+	guest := h.join("guest")
+
+	admin.send(map[string]any{"type": "dm", "to": quiet.id, "content": "about your report"})
+	if got := quiet.expect("dm"); got["knock"] == true || got["content"] != "about your report" {
+		t.Fatalf("an admin's first line = %v, want a plain message", got)
+	}
+	quiet.expect("door")
+	admin.expect("door")
+	quiet.send(map[string]any{"type": "dm", "to": admin.id, "content": "thanks"})
+	if got := admin.expect("dm"); got["knock"] == true || got["content"] != "thanks" {
+		t.Fatalf("the answer to an admin = %v, want a plain message", got)
+	}
+
+	guest.send(map[string]any{"type": "dm", "to": admin.id, "content": "hello admin"})
+	if got := admin.expect("dm"); got["knock"] != true {
+		t.Fatalf("a guest's first line to an admin = %v, want a knock", got)
+	}
+}
+
+// A moderator knocks like anyone else: only the admin opens chats.
+func TestAModeratorStillKnocks(t *testing.T) {
+	h := newHarness(t)
+	mod := h.joinStaff("mod", user.RoleModerator)
+	quiet := h.joinMember("quiet", user.Settings{KnocksFrom: user.KnocksNobody})
+	open := h.join("open")
+	mod.send(map[string]any{"type": "dm", "to": quiet.id, "content": "hi"})
+	mod.expectError("FORBIDDEN")
+	mod.send(map[string]any{"type": "dm", "to": open.id, "content": "hi"})
+	if got := open.expect("dm"); got["knock"] != true {
+		t.Fatalf("a moderator's first line = %v, want a knock", got)
+	}
+}
+
 // A moderator keeps the limits: only the admin role is without them.
 func TestAModeratorKeepsTheLimits(t *testing.T) {
 	h := newHarness(t)

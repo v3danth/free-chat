@@ -111,6 +111,9 @@ func (h *Hub) sendDM(c *Client, cmd dmCmd) error {
 		h.mu.Unlock()
 		return err
 	}
+	// A door that was there before this line was opened by a reply to a
+	// knock; an admin's first line opens one that nobody knocked on.
+	_, answered := h.doors[pairOf(c.id(), cmd.to)]
 	knock, opened, err := h.knockLocked(c, peer, cmd.mediaID != 0, true)
 	if err != nil {
 		h.mu.Unlock()
@@ -132,7 +135,7 @@ func (h *Hub) sendDM(c *Client, cmd dmCmd) error {
 	h.mu.Unlock()
 
 	switch {
-	case opened:
+	case opened && answered:
 		h.karma(cmd.to, karma.KnockAnswered) // someone chose to talk to the knocker
 	case long:
 		h.karma(c.id(), karma.LongChat)
@@ -196,6 +199,14 @@ func (h *Hub) knockLocked(from, to *Client, hasImage, commit bool) (knock, opene
 	k := pairOf(from.id(), to.id())
 	d, ok := h.doors[k]
 	switch {
+	case !ok && from.user.Role.OpensChats():
+		if hasImage {
+			return false, false, errPhotoLater
+		}
+		if commit {
+			h.doors[k] = &door{knocker: from.id(), open: true}
+		}
+		return false, true, nil
 	case !ok:
 		if from.onProbation(time.Now()) {
 			return false, false, errProbation
