@@ -1,0 +1,43 @@
+<!-- Composer icons and tab order (proposal) -->
+<style>
+.composer2 { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-top: var(--line-1) solid var(--color-line-hairline); }
+.composer2 .input { flex: 1; min-width: 0; border-radius: var(--radius-pill); }
+.composer2 .icon-button { width: 40px; height: 40px; flex: none; }
+.composer2 .gif { font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+.tabs3 { display: flex; border-top: var(--line-1) solid var(--color-line-hairline); }
+.tabs3 span { flex: 1; text-align: center; padding: 16px 0; color: var(--color-text-muted); font-size: var(--type-14); border-top: 2px solid transparent; margin-top: -1px; }
+.tabs3 .on { color: var(--color-text-primary); font-weight: 600; border-top-color: var(--color-text-primary); }
+.frame > .note { padding-top: var(--space-4); max-width: 375px; }
+</style>
+<body>
+<main class="board">
+  <header class="board__title"><h1 class="text-heading-l">Photo, voice note and GIF beside the message box; Lounge before Tonight (proposal, not built)</h1>
+  <p class="note">Today a close chat has a Share button that opens a sheet with Photo, Voice note and GIF, so every photo is two taps. This puts the three as icons beside the message box, one tap each, and there is no Share button or sheet. Separately, the first two tabs swap places.</p></header>
+  <div class="board__frames">
+
+    <section class="frame"><p class="frame__name">Today</p>
+      <div class="frame__body"><div class="thread" style="padding:var(--space-16);min-height:150px"><div class="message message--first"><p class="bubble">send me the photo?</p></div></div><form class="composer2"><button class="button button--s" type="button">Share</button><input class="input" placeholder="Message..." aria-label="Message"><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form></div><p class="note">Share opens a sheet: Photo, Voice note, GIF, Cancel.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">Proposed / close chat, box empty</p>
+      <div class="frame__body"><div class="thread" style="padding:var(--space-16);min-height:150px"><div class="message message--first"><p class="bubble">send me the photo?</p></div></div><form class="composer2"><button class="icon-button" type="button" aria-label="Photo">{{i:photo}}</button><button class="icon-button" type="button" aria-label="Voice note"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="icon-button gif" type="button" aria-label="GIF">GIF</button><input class="input" placeholder="Message..." aria-label="Message"><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form></div><p class="note">Photo, voice note and GIF, one tap each. Each icon has a name for screen readers and on hover.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">Proposed / while typing</p>
+      <div class="frame__body"><div class="thread" style="padding:var(--space-16);min-height:150px"><div class="message message--first"><p class="bubble">send me the photo?</p></div></div><form class="composer2"><button class="icon-button" type="button" aria-label="Photo, voice note or GIF">+</button><input class="input" placeholder="Message..." aria-label="Message" value="ok give me a sec, looking for the one from"><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form></div><p class="note">Once there is text, the three fold into one + so the words have room on a phone. Tap + to bring them back. On a wide screen they never fold.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">The Lounge and chats that are not close / no change</p>
+      <div class="frame__body"><div class="thread" style="padding:var(--space-16);min-height:150px"><div class="message message--first"><p class="bubble">send me the photo?</p></div></div><form class="composer2"><input class="input" placeholder="Message..." aria-label="Message"><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form></div><p class="note">Photos, voice notes and GIFs open only once two people are close, as today, so these have just the box and Send.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">Tabs / today</p>
+      <div class="frame__body"><nav class="tabs3"><span class=on>Tonight</span><span>Lounge</span><span>Chats</span></nav></div><p class="note">Tonight, Lounge, Chats.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">Tabs / proposed</p>
+      <div class="frame__body"><nav class="tabs3"><span class=on>Lounge</span><span>Tonight</span><span>Chats</span></nav></div><p class="note">Lounge, Tonight, Chats. Drawn with Lounge as the tab the app opens on; that is a separate choice from the order.</p>
+    </section>
+  </div>
+</main>
+</body>

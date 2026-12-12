@@ -54,7 +54,10 @@ func NewService(repo Repository, storage *Storage, tickets *mediaticket.Signer) 
 		repo:    repo,
 		storage: storage,
 		tickets: tickets,
-		uploads: ratelimit.New(ratelimit.Config{Rate: 6, Window: 10 * time.Minute}),
+		// 30 since 2026-12-12 (owner): 6 ran out after a few minutes of
+		// photos in one chat. Each upload is still capped in size and decoded
+		// inside the memory budget below.
+		uploads: ratelimit.New(ratelimit.Config{Rate: 30, Window: 10 * time.Minute}),
 		// GIFs are quick replies, not photos: their own, looser limit, so a
 		// few in a row do not use up the photo limit (owner, 2026-12-10).
 		gifs: ratelimit.New(ratelimit.Config{Rate: 30, Window: 10 * time.Minute}),

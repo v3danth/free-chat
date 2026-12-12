@@ -391,7 +391,7 @@ shows the right way up.
   "width": 1280, "height": 960 }
 ```
 Errors: 413 too large, 415 not an image, 403 a banned image, 429 more than
-6 uploads in 10 minutes, 404 "user not found" when the account was
+30 uploads in 10 minutes, 404 "user not found" when the account was
 deleted while the upload ran (nothing is kept; the same for every upload
 below). A 415 for a HEIC photo says "HEIC photos are not
 supported yet. Choose a JPEG or PNG." A 415 for a moving (animated) WebP

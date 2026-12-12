@@ -43,13 +43,15 @@ func TestOnlyLibraryGIFsAreLibraryArt(t *testing.T) {
 // limit, and photos do not use up the GIF limit (F134).
 func TestGIFsHaveTheirOwnLimit(t *testing.T) {
 	s, _ := newTestService(t)
-	for i := range 6 {
+	// 30 photos in ten minutes (owner, 2026-12-12; it was 6, which a few
+	// minutes of sharing photos in one chat used up).
+	for i := range 30 {
 		if err := s.Admit(owner); err != nil {
 			t.Fatalf("photo %d: %v", i+1, err)
 		}
 	}
 	if err := s.Admit(owner); !errors.Is(err, ErrUploadRate) {
-		t.Fatalf("a 7th photo: %v, want ErrUploadRate", err)
+		t.Fatalf("a 31st photo: %v, want ErrUploadRate", err)
 	}
 	for i := range 30 {
 		if err := s.AdmitGIF(owner); err != nil {
