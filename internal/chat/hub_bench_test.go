@@ -46,7 +46,7 @@ func benchClient(b *testing.B, h *Hub, uid uint64, stop <-chan struct{}) *Client
 	u := user.User{ID: uid, Kind: user.KindGuest, Role: user.RoleUser,
 		Profile:  user.Profile{Name: fmt.Sprintf("person %d", uid), Gender: user.GenderOther, Age: 30, Tags: []string{"just talk"}},
 		Settings: user.Settings{KnocksFrom: user.KnocksAnyone}}
-	c := newClient(u, map[uint64]struct{}{}, nil, nil, "")
+	c := queuedClient(u, map[uint64]struct{}{})
 	go func() {
 		for {
 			select {
@@ -155,5 +155,16 @@ func TestPeopleFrameIsValidJSON(t *testing.T) {
 		if got.Type != "people" || len(got.People) != len(cards) {
 			t.Fatalf("%s: got %+v", frame, got)
 		}
+	}
+}
+
+// BenchmarkNewClient is the memory one join costs before the socket is
+// attached to a sender. It caught a 6 KB queue made for every join and
+// dropped at once on the shared sender's path (docs/test-plan.md, F156).
+func BenchmarkNewClient(b *testing.B) {
+	u := user.User{ID: 1, Profile: user.Profile{Name: "night_owl", Gender: user.GenderOther, Age: 30}}
+	b.ReportAllocs()
+	for b.Loop() {
+		newClient(u, nil, nil, nil, "")
 	}
 }

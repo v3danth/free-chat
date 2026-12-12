@@ -242,7 +242,7 @@ func TestFlushRoomPeopleSkipsBothSidesOfABlock(t *testing.T) {
 	h, cs := batchHub(t, 1, 2)
 	music := roomOf(h, 7, "#music")
 	music.members[cs[1]], music.members[cs[2]] = struct{}{}, struct{}{}
-	x := newClient(user.User{ID: 10}, map[uint64]struct{}{1: {}}, nil, nil, "") // 1 and x block each other
+	x := queuedClient(user.User{ID: 10}, map[uint64]struct{}{1: {}}) // 1 and x block each other
 	cs[1].blocked[10] = struct{}{}
 	y := bareClient(11)
 	h.mu.Lock()
@@ -274,7 +274,7 @@ func TestRoomPeopleListIsSharedUntilTheNextFlush(t *testing.T) {
 	music := roomOf(h, 7, "#music")
 	music.members[cs[1]] = struct{}{}
 	joiner := func(uid uint64, blocked map[uint64]struct{}) *Client {
-		c := newClient(user.User{ID: uid}, blocked, nil, nil, "")
+		c := queuedClient(user.User{ID: uid}, blocked)
 		c.tagRooms = []tagRoom{{id: 7, key: "#music"}}
 		h.clients[uid] = c // only a person's current socket may join
 		if err := h.join(c, 7); err != nil {

@@ -106,6 +106,9 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 	c.probationUntil = h.hub.probationEnd(r.Context(), u, time.Now())
 	c.refreshCardLocked() // the staff badge shows only now that staffReady is known
 	fanned := c.attachFanout(h.hub.sender, conn, r)
+	if !fanned {
+		c.queueOwnFrames()
+	}
 	h.hub.register(c)
 	h.hub.joinOwnRooms(c)
 

@@ -28,7 +28,7 @@ func TestPresenceMerge(t *testing.T) {
 
 // bareClient is a socketless client of uid who has blocked no one.
 func bareClient(uid uint64) *Client {
-	return newClient(user.User{ID: uid}, map[uint64]struct{}{}, nil, nil, "")
+	return queuedClient(user.User{ID: uid}, map[uint64]struct{}{})
 }
 
 // batchHub is a hub with listeners online and batching on, without sockets.
@@ -110,7 +110,7 @@ func TestFlushPresenceSendsOneFramePerListener(t *testing.T) {
 
 func TestFlushPresenceHidesBlockedPeople(t *testing.T) {
 	h, cs := batchHub(t, 1, 2, 3)
-	x := newClient(user.User{ID: 10}, map[uint64]struct{}{2: {}}, nil, nil, "") // x blocked 2
+	x := queuedClient(user.User{ID: 10}, map[uint64]struct{}{2: {}}) // x blocked 2
 	y := bareClient(11)
 	cs[3].blocked[11] = struct{}{} // 3 blocked y
 	h.announce(x, "join", json.RawMessage(`{}`))
@@ -262,5 +262,26 @@ func BenchmarkFlushRoomPeople(b *testing.B) {
 			}
 			b.ReportMetric(float64(sent)/float64(b.N), "sent-B/op")
 		})
+	}
+}
+
+// queuedClient is a client on the goroutine path, as a socket the shared
+// sender could not take: tests read what it was sent from c.send.
+func queuedClient(u user.User, blocked map[uint64]struct{}) *Client {
+	c := newClient(u, blocked, nil, nil, "")
+	c.queueOwnFrames()
+	return c
+}
+
+// A join on the shared sender's path must not make the goroutine path's
+// queue as well (finding F156).
+func TestNewClientMakesNoQueueOfItsOwn(t *testing.T) {
+	c := newClient(user.User{ID: 1}, nil, nil, nil, "")
+	if c.send != nil || c.hurry != nil {
+		t.Fatal("newClient made a send queue; only queueOwnFrames may")
+	}
+	c.queueOwnFrames()
+	if cap(c.send) != sendBuffer {
+		t.Fatalf("own queue holds %d frames, want %d", cap(c.send), sendBuffer)
 	}
 }

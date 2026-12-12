@@ -130,8 +130,6 @@ func newClient(u user.User, blocked map[uint64]struct{}, conn *websocket.Conn, s
 		city:      city,
 		stats:     stats,
 		conn:      conn,
-		send:      make(chan []byte, sendBuffer),
-		hurry:     make(chan struct{}, 1),
 		user:      u,
 		since:     now,
 		rooms:     make(map[uint64]struct{}),
@@ -140,6 +138,14 @@ func newClient(u user.User, blocked map[uint64]struct{}, conn *websocket.Conn, s
 	}
 	c.refreshCardLocked()
 	return c
+}
+
+// The shared sender keeps its own queue for each socket, so a client makes
+// this one only when it stays on the goroutine path. Made for every join,
+// it was 6 KB of the 8.5 KB a join allocated, dropped at once (finding
+// F156).
+func (c *Client) queueOwnFrames() {
+	c.send, c.hurry = make(chan []byte, sendBuffer), make(chan struct{}, 1)
 }
 
 // shownUser is c's row as other people see it. Until this socket may use

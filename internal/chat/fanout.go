@@ -90,6 +90,6 @@ func (c *Client) attachFanout(s *fanout.Sender, conn *websocket.Conn, r *http.Re
 	if err != nil {
 		return false
 	}
-	c.fan, c.send = fc, nil
+	c.fan = fc
 	return true
 }
