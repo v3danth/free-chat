@@ -3,6 +3,7 @@ package chat
 import (
 	"slices"
 
+	"github.com/v3danth/free-chat/internal/geo"
 	"github.com/v3danth/free-chat/internal/user"
 )
 
@@ -37,16 +38,37 @@ func selfWithCity(u user.User, city string) user.Self {
 	return self
 }
 
+// selfAt is what u will see about themselves on their next connect from
+// found: the answer to a save that changes their city, which the socket
+// they have now does not show until it reconnects.
+func selfAt(u user.User, found geo.Place) user.Self {
+	self := selfWithCity(u, cityRoomName(placedBy(found, u.Settings)))
+	self.CityCountry, self.CityPicked = found.Country, holdsPickedCity(found, u.Settings)
+	return self
+}
+
+// selfOfClient is what c's person sees about themselves on this socket:
+// their city, whether they picked it, and a picked city that does not
+// hold here because the socket is in another country. The caller holds
+// h.mu, or owns c before it is registered.
+func selfOfClient(u user.User, c *Client) user.Self {
+	self := selfWithCity(u, c.city)
+	self.CityCountry, self.CityPicked = c.cityCountry, c.cityPicked
+	if !c.cityPicked && c.cityCountry != "" {
+		self.CityWas = u.Settings.City
+	}
+	return self
+}
+
 // selfOf is u's Self with the city of their live socket. The city is
 // never stored, so only the hub knows it; offline, there is none.
 func (h *Hub) selfOf(u user.User) user.Self {
 	h.mu.RLock()
-	var city string
+	defer h.mu.RUnlock()
 	if c, ok := h.clients[u.ID]; ok {
-		city = c.city
+		return selfOfClient(u, c)
 	}
-	h.mu.RUnlock()
-	return selfWithCity(u, city)
+	return selfWithCity(u, "")
 }
 
 // IsNameInUse reports whether name belongs to someone here: connected, or

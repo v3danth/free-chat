@@ -53,6 +53,12 @@ type Settings struct {
 	// NoCalls turns voice calls off for this user: no call button, and
 	// nobody can ring them. Inverted for the same reason as NoReceipts.
 	NoCalls bool
+	// City is the city this person picked for themselves, "" for the one
+	// guessed from their network address. CityCountry is the country they
+	// were in when they picked it: the choice holds only while they are
+	// still there, so nobody can place themselves in a city abroad.
+	City        string
+	CityCountry string
 }
 
 var errKnockFrom = apperr.New(apperr.Invalid, "knocks_from must be anyone, members, women, men or nobody")

@@ -4,7 +4,9 @@
 package geo
 
 import (
+	"fmt"
 	"net/netip"
+	"strings"
 
 	"github.com/oschwald/maxminddb-golang/v2"
 )
@@ -80,4 +82,37 @@ func (d *DB) Country(ip string) string {
 		return ""
 	}
 	return rec.Country.ISOCode
+}
+
+// ParseLocalPlace reads the DEV_PLACE setting: "IN/India/Mumbai", or
+// "IN/India" for a place with no city. Empty is no place.
+func ParseLocalPlace(s string) (Place, error) {
+	if s == "" {
+		return Place{}, nil
+	}
+	parts := strings.Split(s, "/")
+	if len(parts) < 2 || len(parts) > 3 || len(parts[0]) != 2 || parts[1] == "" {
+		return Place{}, fmt.Errorf("place %q: want CODE/Country/City, like IN/India/Mumbai", s)
+	}
+	p := Place{Country: parts[0], CountryName: parts[1]}
+	if len(parts) == 3 {
+		p.City = parts[2]
+	}
+	return p, nil
+}
+
+// WithLocalPlace is find, except that this machine's own addresses and
+// private networks are at local. No database knows those, so without it
+// nothing that depends on a place (city rooms, picking a city) can be
+// tried on a laptop. A public address is never touched.
+func WithLocalPlace(local Place, find func(ip string) Place) func(ip string) Place {
+	if local.Country == "" {
+		return find
+	}
+	return func(ip string) Place {
+		if addr, err := netip.ParseAddr(ip); err == nil && (addr.IsLoopback() || addr.IsPrivate()) {
+			return local
+		}
+		return find(ip)
+	}
 }

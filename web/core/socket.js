@@ -144,6 +144,21 @@ export function reconnectNow() {
   if (handlers && conn.is('offline')) connect(handlers.onFrame, handlers.onRefused);
 }
 
+// reopenSocket drops the open socket and connects again at once, for a
+// change the server applies only when a socket connects (a picked city
+// decides its rooms). The old socket's close is not a drop to recover
+// from, so it gets no "Reconnecting" note and no wait.
+export function reopenSocket() {
+  const ws = state.ws;
+  if (!ws || !handlers || !conn.is('live')) return;
+  ws.onclose = null;
+  ws.close();
+  state.ws = null;
+  stopWaitingForReplies();
+  conn.send('drop');
+  connect(handlers.onFrame, handlers.onRefused);
+}
+
 // send returns whether the frame went out, so a composer keeps its words
 // when it did not.
 export function send(frame) {

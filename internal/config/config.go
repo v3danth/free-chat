@@ -101,6 +101,11 @@ type Config struct {
 	// GeoIPCityPath is a city database (DB-IP "IP to City Lite"), for city
 	// rooms; empty gives country rooms only, from GeoIPPath.
 	GeoIPCityPath string
+	// DevPlace is where to place addresses no database can: this machine
+	// and private networks. "IN/India/Mumbai". For local development and
+	// the end-to-end tests, which have no public address; empty leaves
+	// them placed nowhere.
+	DevPlace string
 
 	// Retention bounds how long messages, letters, images and offline
 	// guests are kept; an image counts from its upload or its last send.
@@ -260,6 +265,7 @@ func Load() (Config, error) {
 
 		GeoIPPath:     os.Getenv("GEOIP_DB_PATH"),
 		GeoIPCityPath: os.Getenv("GEOIP_CITY_PATH"),
+		DevPlace:      os.Getenv("DEV_PLACE"),
 
 		Retention:       get(e, "DATA_RETENTION", 7*24*time.Hour, seconds),
 		JanitorInterval: get(e, "JANITOR_INTERVAL", 10*time.Minute, seconds),

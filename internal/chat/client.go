@@ -70,6 +70,11 @@ type Client struct {
 	// hides it, so turning the setting off shows it again at once. Never
 	// changed.
 	city string
+	// cityCountry is the country this socket connects from, the one a
+	// picked city must be in; cityPicked says city is the person's own
+	// choice and not the guess. Both are set once, before registering.
+	cityCountry string
+	cityPicked  bool
 	// tagRooms are the rooms for the tags on this person's card when the
 	// socket connected, less those of tags taken off it since
 	// (leaveDroppedTagRoomsLocked). Set before the client is registered;

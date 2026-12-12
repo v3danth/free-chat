@@ -37,7 +37,7 @@ func (h *Hub) register(c *Client) {
 	// client (a DM, someone else's join) can arrive ahead of it.
 	c.deliver(encode(helloEvent{
 		Type:  "hello",
-		You:   selfWithCity(c.user, c.city),
+		You:   selfOfClient(c.user, c),
 		Rooms: h.roomList,
 		RateLimit: rateLimitView{
 			Limit:     h.Limiter.Config().Rate,

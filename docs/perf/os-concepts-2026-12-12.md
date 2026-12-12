@@ -568,3 +568,37 @@ pages stay set in `deploy/drift.service` on every box: the owner's rule
 (2026-12-12) is that a setting that wins any round is kept. The round
 that dropped 70 people is still unexplained, so the next two-core run
 should watch for it.
+
+### Everything together, one core (2026-12-12)
+
+24,000 people, one core, three rounds, the builds taking turns. "Before"
+is the old build with the old settings. "All" is today's build with every
+default changed today: the PGO build, Nagle on, auto-corking off, huge
+pages. "All and io_uring" adds `SEND_MODE=ring`. CPU seconds, lower is
+better.
+
+| Round | Before | All | All and io_uring |
+|---|---|---|---|
+| 1 | 152.2 | 158.7 | 141.8 |
+| 2 | 154.3 | 145.1 | 146.6 |
+| 3 | 143.6 | 147.3 | 139.8 |
+| Mean | 150.0 | 150.4 | 142.7 |
+
+- **All and io_uring: 4.9% less CPU than before**, and it won all three
+  rounds (6.8%, 5.0% and 2.6%). Nothing dropped in any run.
+- **All, without io_uring: no gain to see.** It won round 2 by 6.0% and
+  lost rounds 1 and 3 by 4.3% and 2.6%. The means are the same.
+- **This trial was noisier than the others, and that is our doing.** The
+  old build alone moved between 143.6 and 154.3, a spread of 7%, where
+  earlier runs today spread under 4%. The laptop was not kept quiet:
+  mockups were rendered and tests run on it while the trial ran. Round 1
+  of "All" (158.7, with a slow tail of 1.4 s against 0.3 s elsewhere)
+  looks disturbed. So the 0.3% difference between "Before" and "All"
+  means nothing either way.
+
+**Decision.** The four defaults stay, by the owner's rule (a setting that
+wins a round is kept): each won rounds on its own, and together they
+cost nothing that can be measured. The gain worth having is io_uring.
+"All" runs again, three more rounds on a quiet laptop, as the base of
+the next trial.
+

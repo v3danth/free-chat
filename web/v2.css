@@ -315,3 +315,9 @@ dialog { border-radius: 20px; }
 .desk nav button { border-radius: 0; }
 .desk nav button[aria-current="page"] { background: none; font-weight: 600; box-shadow: inset 2px 0 0 var(--text); }
 @media (max-width: 960px) { .desk nav button[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--text); } }
+
+/* My card, City: the city and where it came from, with Change beside it. */
+.city-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.city-row > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.city-row small { color: var(--muted); font-size: 13px; }
+.city-field > small { color: var(--muted); font-size: 13px; }

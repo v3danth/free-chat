@@ -159,7 +159,14 @@ async function main() {
     const where = r.failure ? `\n      ${r.failure}${r.lastStep ? `\n      last step: ${r.lastStep}` : ''}` : '';
     console.log(`${r.failure ? 'FAIL' : 'ok  '} ${(r.ms / 1000).toFixed(1).padStart(5)} s  ${r.name}${r.bug ? ` [${r.bug}]` : ''}${where}`);
   };
-  const env = { browser, base: server.base };
+  // A test that needs a setting the shared server must not have (a place
+  // for private addresses) starts a server of its own, with no admin: the
+  // shared one made this run's.
+  const startOwn = async (settings) => startServer({
+    repoDir: REPO, binPath: opts.bin, port: await freePort(), logPath: `${opts.log}.own`,
+    env: { ADMIN_EMAIL: '', ADMIN_PASSWORD: '', ...settings },
+  });
+  const env = { browser, base: server.base, startOwn };
   try {
     // Tests run one at a time, in file order. A test that mostly waits
     // starts in its turn and runs beside the ones after it.

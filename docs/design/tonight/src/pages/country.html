@@ -1,0 +1,139 @@
+<!-- Country on a card (proposal) -->
+<style>
+.flag { width: 18px; height: 13px; border-radius: 2px; vertical-align: -1px; margin-left: 6px; filter: grayscale(1); outline: 1px solid var(--color-line-hairline); }
+.person-inline { position: static; transform: none; width: auto; margin: var(--space-16); }
+.person-inline .mask--fill { max-width: 200px; margin: 0 auto; }
+.person__facts { margin-top: -4px; font-size: var(--type-14); color: var(--color-text-secondary); }
+.person__facts .flag { margin: 0 6px 0 0; }
+</style>
+<body>
+<main class="board">
+  <header class="board__title"><h1 class="text-heading-l">Country on a card</h1>
+  <p class="note">Today a card shows a person's city and never their country, so someone under "Everyone online" could be anywhere. Three ways to show it. The owner chose the card sheet in words (2026-12-12): cards on Tonight stay as they are (C), and the sheet says "Lagos, Nigeria". A and B are kept here as the options not taken. In all three, people in my own city and country stay as they are: the heading already says where they are. Flags are grey, like every flag in Tonight, and are never the only cue: the country's name is in words on the card sheet.</p></header>
+  <div class="board__frames">
+
+    <section class="frame"><p class="frame__name">Same in all three / My own city: no change</p>
+      <div class="frame__body"><div class="section-head"><h2>Tonight in London</h2><span class="here-now">38 here now</span></div><div class="person-grid"><article class="person-card" aria-label="leo">
+  <button class="person-card__face" type="button" aria-label="See leo's card">{{m:leo fill square}}</button>
+  <div><p class="person-card__name">leo</p><p class="person-card__sub">Man, 31</p></div>
+  <p class="person-card__about">{{about:leo}}</p>
+  <button class="button button--s" type="button">Knock</button>
+</article><article class="person-card" aria-label="maya">
+  <button class="person-card__face" type="button" aria-label="See maya's card">{{m:maya fill square}}</button>
+  <div><p class="person-card__name">maya</p><p class="person-card__sub">Woman, 29</p></div>
+  <p class="person-card__about">{{about:maya}}</p>
+  <button class="button button--s" type="button">Knock</button>
+</article></div></div>
+    </section>
+
+    <section class="frame"><p class="frame__name">A / Country in words on the card (not taken)</p>
+      <div class="frame__body"><div class="section-head"><h3>Everyone online</h3></div><div class="person-grid"><article class="person-card" aria-label="mateo">
+  <button class="person-card__face" type="button" aria-label="See mateo's card">{{m:mateo fill square}}</button>
+  <div><p class="person-card__name">mateo</p><p class="person-card__sub">Man, 33 <span class="dot-sep"></span>Spain</p></div>
+  <p class="person-card__about">{{about:mateo}}</p>
+  <button class="button button--s" type="button">Knock</button>
+</article><article class="person-card" aria-label="amara">
+  <button class="person-card__face" type="button" aria-label="See amara's card">{{m:amara fill square}}</button>
+  <div><p class="person-card__name">amara</p><p class="person-card__sub">Woman, 32 <span class="dot-sep"></span>Nigeria</p></div>
+  <p class="person-card__about">{{about:amara}}</p>
+  <button class="button button--s" type="button">Knock</button>
+</article><article class="person-card" aria-label="kenji">
+  <button class="person-card__face" type="button" aria-label="See kenji's card">{{m:kenji fill square}}</button>
+  <div><p class="person-card__name">kenji</p><p class="person-card__sub">Man, 34 <span class="dot-sep"></span>Japan</p></div>
+  <p class="person-card__about">{{about:kenji}}</p>
+  <button class="button button--s" type="button">Knock</button>
+</article><article class="person-card" aria-label="ines">
+  <button class="person-card__face" type="button" aria-label="See ines's card">{{m:ines fill square}}</button>
+  <div><p class="person-card__name">ines</p><p class="person-card__sub">Woman, 31 <span class="dot-sep"></span>Spain</p></div>
+  <p class="person-card__about">{{about:ines}}</p>
+  <button class="button button--s" type="button">Knock</button>
+</article></div>
+        <p class="note" style="padding:0 var(--space-16) var(--space-16)">Clearest: no flag to learn. Long names ("United Arab Emirates") are cut with an ellipsis on a narrow card.</p>
+      </div>
+    </section>
+
+    <section class="frame"><p class="frame__name">B / Grey flag after the name (not taken)</p>
+      <div class="frame__body"><div class="section-head"><h3>Everyone online</h3></div><div class="person-grid"><article class="person-card" aria-label="mateo">
+  <button class="person-card__face" type="button" aria-label="See mateo's card">{{m:mateo fill square}}</button>
+  <div><p class="person-card__name">mateo <img class="flag" src="../../../web/flags/es.svg" alt="Spain" title="Spain" width="18" height="13"></p><p class="person-card__sub">Man, 33</p></div>
+  <p class="person-card__about">{{about:mateo}}</p>
+  <button class="button button--s" type="button">Knock</button>
+</article><article class="person-card" aria-label="amara">
+  <button class="person-card__face" type="button" aria-label="See amara's card">{{m:amara fill square}}</button>
+  <div><p class="person-card__name">amara <img class="flag" src="../../../web/flags/ng.svg" alt="Nigeria" title="Nigeria" width="18" height="13"></p><p class="person-card__sub">Woman, 32</p></div>
+  <p class="person-card__about">{{about:amara}}</p>
+  <button class="button button--s" type="button">Knock</button>
+</article><article class="person-card" aria-label="kenji">
+  <button class="person-card__face" type="button" aria-label="See kenji's card">{{m:kenji fill square}}</button>
+  <div><p class="person-card__name">kenji <img class="flag" src="../../../web/flags/jp.svg" alt="Japan" title="Japan" width="18" height="13"></p><p class="person-card__sub">Man, 34</p></div>
+  <p class="person-card__about">{{about:kenji}}</p>
+  <button class="button button--s" type="button">Knock</button>
+</article><article class="person-card" aria-label="ines">
+  <button class="person-card__face" type="button" aria-label="See ines's card">{{m:ines fill square}}</button>
+  <div><p class="person-card__name">ines <img class="flag" src="../../../web/flags/es.svg" alt="Spain" title="Spain" width="18" height="13"></p><p class="person-card__sub">Woman, 31</p></div>
+  <p class="person-card__about">{{about:ines}}</p>
+  <button class="button button--s" type="button">Knock</button>
+</article></div>
+        <p class="note" style="padding:0 var(--space-16) var(--space-16)">Quietest, and never cut short. Grey flags are hard to tell apart (Spain and many others look alike), so the name must be on the sheet.</p>
+      </div>
+    </section>
+
+    <section class="frame"><p class="frame__name">C / Cards unchanged, country on the sheet only (built)</p>
+      <div class="frame__body"><div class="section-head"><h3>Everyone online</h3></div><div class="person-grid"><article class="person-card" aria-label="mateo">
+  <button class="person-card__face" type="button" aria-label="See mateo's card">{{m:mateo fill square}}</button>
+  <div><p class="person-card__name">mateo</p><p class="person-card__sub">Man, 33</p></div>
+  <p class="person-card__about">{{about:mateo}}</p>
+  <button class="button button--s" type="button">Knock</button>
+</article><article class="person-card" aria-label="amara">
+  <button class="person-card__face" type="button" aria-label="See amara's card">{{m:amara fill square}}</button>
+  <div><p class="person-card__name">amara</p><p class="person-card__sub">Woman, 32</p></div>
+  <p class="person-card__about">{{about:amara}}</p>
+  <button class="button button--s" type="button">Knock</button>
+</article><article class="person-card" aria-label="kenji">
+  <button class="person-card__face" type="button" aria-label="See kenji's card">{{m:kenji fill square}}</button>
+  <div><p class="person-card__name">kenji</p><p class="person-card__sub">Man, 34</p></div>
+  <p class="person-card__about">{{about:kenji}}</p>
+  <button class="button button--s" type="button">Knock</button>
+</article><article class="person-card" aria-label="ines">
+  <button class="person-card__face" type="button" aria-label="See ines's card">{{m:ines fill square}}</button>
+  <div><p class="person-card__name">ines</p><p class="person-card__sub">Woman, 31</p></div>
+  <p class="person-card__about">{{about:ines}}</p>
+  <button class="button button--s" type="button">Knock</button>
+</article></div>
+        <p class="note" style="padding:0 var(--space-16) var(--space-16)">Nothing new on Tonight. You learn the country after a tap.</p>
+      </div>
+    </section>
+
+    <section class="frame"><p class="frame__name">Card sheet / words (built)</p>
+      <div class="frame__body"><section class="dialog person-inline" role="group" aria-label="amara's card">
+  {{m:amara fill square}}
+  <h2 class="text-heading-m">amara</h2>
+  <p class="person__facts">Woman, 32 <span class="dot-sep"></span>Lagos, Nigeria <span class="dot-sep"></span>member</p>
+  <p>{{about:amara}}</p>
+  <button class="button button--primary button--wide" type="button">Knock</button>
+</section></div>
+    </section>
+
+    <section class="frame"><p class="frame__name">Card sheet / flag and words (not taken)</p>
+      <div class="frame__body"><section class="dialog person-inline" role="group" aria-label="amara's card">
+  {{m:amara fill square}}
+  <h2 class="text-heading-m">amara</h2>
+  <p class="person__facts">Woman, 32 <span class="dot-sep"></span><img class="flag" src="../../../web/flags/ng.svg" alt="" width="18" height="13">Lagos, Nigeria <span class="dot-sep"></span>member</p>
+  <p>{{about:amara}}</p>
+  <button class="button button--primary button--wide" type="button">Knock</button>
+</section></div>
+    </section>
+
+    <section class="frame"><p class="frame__name">Card sheet / city hidden: country alone (built)</p>
+      <div class="frame__body"><section class="dialog person-inline" role="group" aria-label="kenji's card">
+  {{m:kenji fill square}}
+  <h2 class="text-heading-m">kenji</h2>
+  <p class="person__facts">Man, 34 <span class="dot-sep"></span>Japan</p>
+  <p>{{about:kenji}}</p>
+  <button class="button button--primary button--wide" type="button">Knock</button>
+</section></div>
+    </section>
+
+  </div>
+</main>
+</body>

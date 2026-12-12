@@ -5,6 +5,7 @@
 
 import { api } from '../core/api.js';
 import { blockedList } from './blocks.js';
+import { cityRow } from './city.js';
 import {
   clearFormError, closeButton, createFormMachine, dialog, labelledSwitch, sheet, showFormError, showFormFailure, switchRow, tagEditor,
   toastError,
@@ -147,6 +148,7 @@ function openEditCard() {
     h('label', { class: 'field' }, h('span', {}, t('about')), about),
     h('div', { class: 'field' }, h('span', {}, t('tags')), tagBox.el),
     settingSwitch('hide_gender', t('hideGender'), t('hideGenderHelp'), err),
+    cityRow(err),
     settingSwitch('hide_city', t('hideCity'), t('hideCityHelp'), err),
     settingSwitch('read_receipts', t('readReceipts'), t('readReceiptsHelp'), err),
     state.callIce ? settingSwitch('calls', t('voiceCalls'), t('voiceCallsHelp'), err) : null,

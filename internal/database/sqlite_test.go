@@ -21,7 +21,7 @@ func TestSchemaAndSettings(t *testing.T) {
 	ctx := context.Background()
 	for pragma, want := range map[string]string{
 		"journal_mode": "wal", "synchronous": "1", "foreign_keys": "1", "temp_store": "2",
-		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "23", "cache_size": "-65536",
+		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "24", "cache_size": "-65536",
 	} {
 		var got string
 		if err := db.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
@@ -72,6 +72,8 @@ var undoNetworkWindow = slices.Concat(undoWatchedNetworks, []string{
 var undoWatchedNetworks = []string{
 	`ALTER TABLE users DROP COLUMN no_receipts`,
 	`ALTER TABLE users DROP COLUMN no_calls`,
+	`ALTER TABLE users DROP COLUMN picked_city`, // added by upgrade 23
+	`ALTER TABLE users DROP COLUMN picked_city_country`,
 	`ALTER TABLE banned_devices DROP COLUMN source_user_id`,
 	`ALTER TABLE users DROP COLUMN net_hash`,
 	`DROP TABLE watched_networks`,
@@ -122,7 +124,7 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	}
 	defer db.Close()
 	var version, users, durations int
-	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 23 {
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 24 {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil || users != 1 {
@@ -583,6 +585,8 @@ func TestUpgradeTakesTheRenderPrint(t *testing.T) {
 		`INSERT INTO banned_devices (kind, hash, banned_user_id, banned_name, expires_at, source_user_id) VALUES ('id', x'02', 8, 'alt', '9999-12-31 00:00:00', 7)`,
 		`ALTER TABLE users DROP COLUMN no_receipts`, // added by upgrades 21 and 22, after this one
 		`ALTER TABLE users DROP COLUMN no_calls`,
+		`ALTER TABLE users DROP COLUMN picked_city`, // added by upgrade 23
+		`ALTER TABLE users DROP COLUMN picked_city_country`,
 		`PRAGMA user_version = 20`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {

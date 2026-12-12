@@ -305,6 +305,7 @@ tag you add gets its room at the next connect.
 | knocks_from | anyone (default), members, women, men, nobody | Who can start a private chat with you. `women` lets in only people whose stored gender is female, `men` only male. The server checks the gender given at sign-up, also when the knocker hides it. Everyone else (non-binary, femboy, other, couple) is refused under both |
 | hide_gender | true, false | Cards that strangers see do not include `gender`. People you talk to still see it |
 | hide_city | true, false (default) | Your card leaves out `city`, and the server does not put you in your city's room: only your country's room. Turning it on works at once: the server takes you out of your city's room and sends you `places` without it, also when that room is closed at the time. Turning it off puts you back in at the next connect |
+| city | a city name from `GET /cities`, or `""` | The city you picked for yourself, in place of the one guessed from your address. It must be a city of the country your address is in, or the answer is 400: you can move yourself inside your country and never out of it. `""` goes back to the guess. It takes effect when your socket next connects (the page reconnects at once), and holds only while you are in that country |
 | read_receipts | true (default), false | Read receipts, both ways: off, you send no `seen` and get none. Stored as `no_receipts` so older accounts have them on |
 
 ### Card and Self
@@ -358,6 +359,21 @@ yourself.
   and `hide_city`. `Self.city` is your own city even when `hide_city` is
   on, so the settings screen can name what it hides. `GET /me` and
   `PATCH /me` include it while you are connected.
+- `Self` also says where the city came from: `city_country` (the country
+  you may pick a city in, absent when the server cannot place you),
+  `city_picked` (true when `city` is your own pick and not the guess) and
+  `city_was` (a city you picked that does not hold because you are in
+  another country now).
+
+### GET /cities?q=pu → 200
+
+The cities you may pick, for the City row on My card. Signed in only.
+Answer: `{country, country_name, cities}`: your country (from your
+address, `""` when unknown) and up to 6 of its cities whose name starts
+with `q`, case and accents aside, the biggest first. An empty `q` gives
+the biggest cities. Another country's cities are never listed. The list
+is every city of more than 15,000 people (GeoNames, see
+`internal/cities/NOTICE`).
 
 ---
 

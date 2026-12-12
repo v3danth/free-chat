@@ -53,6 +53,13 @@ type Self struct {
 	ReadReceipts bool `json:"read_receipts"`
 	// Calls is Settings.NoCalls the right way up, for the switch.
 	Calls bool `json:"calls"`
+	// CityPicked says the city on this Self is the one they picked, not
+	// the guess. CityWas is a picked city that is not in force because
+	// they are in another country now. CityCountry is the country they
+	// may pick a city in, "" when the server cannot place them.
+	CityPicked  bool   `json:"city_picked,omitempty"`
+	CityWas     string `json:"city_was,omitempty"`
+	CityCountry string `json:"city_country,omitempty"`
 }
 
 func ToCard(u User, onlineSince time.Time) Card {

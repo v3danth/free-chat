@@ -18,7 +18,7 @@ import { isStaff, screen, state } from '../core/state.js';
 import { STAFF_ROLES, genderAge, genderLabel, t } from '../core/words.js';
 import { hasDoor, isStarted, saveArchive } from './convos.js';
 import { isPeopleShowing, openChat, refreshCounts, showChat } from './layout.js';
-import { QUIET, busyHours, hereCount, tonightList, whereIAm } from './tonight.js';
+import { QUIET, busyHours, hereCount, placeLine, tonightList, whereIAm } from './tonight.js';
 import { countTap } from '../core/events.js';
 import { NICKNAME_MAX, nicknameOf, setNickname } from '../core/nicknames.js';
 import { endCallWith } from './callhooks.js';
@@ -314,6 +314,16 @@ function personCard(card) {
       knockButton(card, c, 'btn sm', null, `knock-${card.id}`)));
 }
 
+// countryName is a country code as a word ("NG" is "Nigeria"), from the
+// browser's own list, so no table of names ships with the app. A code the
+// browser does not know stays off the sheet.
+let regionNames = null;
+function countryName(code) {
+  if (!/^[A-Z]{2}$/.test(code)) return '';
+  regionNames ??= new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
+  return regionNames.of(code) || '';
+}
+
 // openPerson shows someone's card in a sheet: one white Knock, and Block
 // and Report quiet below it, never beside it. Staff also get the
 // moderation buttons, with Unmute in place of Mute for someone muted. The
@@ -323,7 +333,7 @@ export function openPerson(id, fallbackName) {
   const card = state.online.get(id);
   if (!card) { toast(`${fallbackName || 'They'} left.`); return; }
   const c = state.convos.get(id);
-  const facts = [genderLabel(c?.peer.gender || card.gender) && genderAge({ ...card, gender: c?.peer.gender || card.gender }), card.city, card.kind === 'member' ? 'member' : ''].filter(Boolean);
+  const facts = [genderLabel(c?.peer.gender || card.gender) && genderAge({ ...card, gender: c?.peer.gender || card.gender }), placeLine(card, state.me?.country, countryName), card.kind === 'member' ? 'member' : ''].filter(Boolean);
   // closing runs an action once the sheet is out of the way.
   const closing = (run) => () => { d.close(); run(); };
 

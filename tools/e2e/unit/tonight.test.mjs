@@ -2,7 +2,7 @@
 // so they run without a server: node --test tools/e2e/unit
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { QUIET, busyHours, hereCount, inOrder, localHour, tonightList, whereIAm } from '../../../web/room/tonight.js';
+import { QUIET, busyHours, cityStatus, hereCount, inOrder, localHour, placeLine, tonightList, whereIAm } from '../../../web/room/tonight.js';
 
 const person = (id, over = {}) => ({ id, online_since: id, country: 'GB', city: 'London', ...over });
 const never = () => false;
@@ -67,4 +67,23 @@ test('busy hours name the place and the window, or nothing', () => {
   assert.equal(busy.from, localHour(21, now, 'en-GB'));
   assert.equal(busyHours(null, places, now), null);
   assert.equal(busyHours({ place_id: 99, from_utc: 1, to_utc: 5 }, places, now), null);
+});
+
+test('the card sheet names the country only for someone abroad', () => {
+  const names = (code) => ({ NG: 'Nigeria', JP: 'Japan', GB: 'United Kingdom' })[code] || '';
+  assert.equal(placeLine({ city: 'Lagos', country: 'NG' }, 'GB', names), 'Lagos, Nigeria');
+  assert.equal(placeLine({ country: 'JP' }, 'GB', names), 'Japan', 'city hidden: the country alone');
+  assert.equal(placeLine({ city: 'London', country: 'GB' }, 'GB', names), 'London', 'my country: as before');
+  assert.equal(placeLine({ country: 'GB' }, 'GB', names), '');
+  assert.equal(placeLine({ city: 'Pristina', country: 'XK' }, 'GB', () => ''), 'Pristina', 'a code with no name');
+  assert.equal(placeLine({ city: 'Lagos' }, 'GB', names), 'Lagos', 'an older card with no country');
+});
+
+test('the City row says where the city came from, and is off with no country', () => {
+  assert.equal(cityStatus({ city: 'Mumbai' }), null, 'no country: nothing to pick');
+  assert.equal(cityStatus(null), null);
+  assert.deepEqual(cityStatus({ city_country: 'IN', city: 'Mumbai' }), { city: 'Mumbai', source: 'guessed', was: '' });
+  assert.deepEqual(cityStatus({ city_country: 'IN', city: 'Pune', city_picked: true }), { city: 'Pune', source: 'picked', was: '' });
+  assert.deepEqual(cityStatus({ city_country: 'IN' }), { city: '', source: 'none', was: '' });
+  assert.deepEqual(cityStatus({ city_country: 'AE', city: 'Dubai', city_was: 'Pune' }), { city: 'Dubai', source: 'guessed', was: 'Pune' });
 });

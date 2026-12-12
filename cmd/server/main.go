@@ -216,7 +216,11 @@ func run() error {
 	hub.Karma = karmaRec // set before the server starts, like CheckDevice
 	hub.Choices = rooms.NewChoiceStore(db)
 	hub.KarmaTimeUnit = cfg.KarmaTimeUnit
-	hub.Place, hub.PlaceRooms = places.Place, roomStore
+	localPlace, err := geo.ParseLocalPlace(cfg.DevPlace)
+	if err != nil {
+		return fmt.Errorf("DEV_PLACE: %w", err)
+	}
+	hub.Place, hub.PlaceRooms = geo.WithLocalPlace(localPlace, places.Place), roomStore
 	go hub.RunPlaceSweep(ctx, time.Minute)
 	go hub.RunEndedSweep(ctx, 10*time.Minute)
 	// Checked every 5 minutes, sampled once an hour (internal/busy).

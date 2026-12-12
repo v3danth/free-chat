@@ -36,7 +36,9 @@ const nextIP = () => {
 
 // createTestContext is the t a test receives. Everyone it makes is closed
 // when the test ends, and their console errors fail the test.
-export function createTestContext({ browser, base }) {
+export function createTestContext({ browser, base: sharedBase, startOwn }) {
+  let base = sharedBase;
+  const servers = [];
   const people = [];
   const bots = [];
   const engines = {};
@@ -45,6 +47,14 @@ export function createTestContext({ browser, base }) {
     base,
     people,
     step(text) { steps.push(text); },
+    // server starts a server of this test's own with extra settings, and
+    // everyone the test makes after that is on it. It stops with the test.
+    async server(settings) {
+      const own = await startOwn(settings);
+      servers.push(own);
+      base = own.base;
+      t.base = base;
+    },
     steps,
     // person makes a test user. kind: 'visitor' (no card yet), 'guest' or
     // 'member'. enter: false makes the card but leaves the page blank.
@@ -88,6 +98,7 @@ export function createTestContext({ browser, base }) {
       for (const b of bots) b.close();
       for (const p of people) await p.close();
       for (const e of Object.values(engines)) await e.close();
+      for (const s of servers) await s.stop();
     },
     errors: () => people.flatMap((p) => p.errors),
   };

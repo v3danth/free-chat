@@ -75,3 +75,22 @@ export function busyHours(busy, places, now, locale) {
   if (!place) return null;
   return { place: place.name, from: localHour(busy.from_utc, now, locale), to: localHour(busy.to_utc, now, locale) };
 }
+
+// placeLine is where the card sheet says someone is: "Lagos, Nigeria" for
+// a person abroad, the country alone when their city is hidden, and the
+// city alone for someone in my country, whose country the Tonight heading
+// already names. countryName turns a code ("NG") into the word.
+export function placeLine(card, myCountry, countryName) {
+  const abroad = card.country && card.country !== myCountry ? countryName(card.country) : '';
+  return [card.city, abroad].filter(Boolean).join(', ');
+}
+
+// cityStatus is what the City row on My card says: the city, and whether
+// it is my own pick, the guess from my network, or missing. was is a city
+// I picked that does not hold in the country I am in now. null means the
+// server cannot place me, so there is nothing to pick and no row.
+export function cityStatus(me) {
+  if (!me?.city_country) return null;
+  const source = me.city_picked ? 'picked' : me.city ? 'guessed' : 'none';
+  return { city: me.city || '', source, was: me.city_was || '' };
+}

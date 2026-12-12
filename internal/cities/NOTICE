@@ -1,0 +1,10 @@
+cities.tsv is made from "cities15000" by GeoNames (https://www.geonames.org),
+licensed under Creative Commons Attribution 4.0
+(https://creativecommons.org/licenses/by/4.0/).
+
+Changes: only the country code, the name and the name without accents are
+kept; rows are sorted by country and then by population; a second city of
+the same name in one country is left out.
+
+To refresh it, download cities15000.zip from
+https://download.geonames.org/export/dump/ and rebuild the file the same way.

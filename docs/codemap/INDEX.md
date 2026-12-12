@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 0571932 (plus uncommitted changes). If the code changed since, run the
+Generated at commit b3a7cf2 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -65,7 +65,8 @@ The output is sorted, so the same code gives the same files.
 | [internal/botclient](go/internal-botclient.md) | 16 | Package botclient is the client side of Drift's API for programs that act as people: the simulator and the load tester. |
 | [internal/busy](go/internal-busy.md) | 14 | Package busy learns when each place is busy. |
 | [internal/capacity](go/internal-capacity.md) | 7 | Package capacity watches how close Drift is to the most people it was measured to hold. |
-| [internal/chat](go/internal-chat.md) | 276 | (no doc comment) |
+| [internal/chat](go/internal-chat.md) | 281 | (no doc comment) |
+| [internal/cities](go/internal-cities.md) | 2 | Package cities is the list of cities a person may say they are in: every city of more than 15,000 people, by country. |
 | [internal/clienterrors](go/internal-clienterrors.md) | 7 | Package clienterrors counts the JavaScript errors browsers report, so a bug that breaks the page for some people shows on the control panel before anyone writes in. |
 | [internal/config](go/internal-config.md) | 11 | (no doc comment) |
 | [internal/database](go/internal-database.md) | 23 | Package database opens the app's SQLite database and holds the small helpers every repository shares. |
@@ -74,7 +75,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/dictcomp](go/internal-dictcomp.md) | 8 | Package dictcomp sends an updated app bundle as the difference from the version the browser already has (Compression Dictionary Transport, RFC 9842: Chrome 130, Firefox 161). |
 | [internal/fanout](go/internal-fanout.md) | 73 | Package fanout writes WebSocket messages to thousands of connections from one goroutine. |
 | [internal/filter](go/internal-filter.md) | 43 | Package filter is a pure content filter. |
-| [internal/geo](go/internal-geo.md) | 6 | Package geo maps a client IP to an ISO 3166-1 alpha-2 country code using a local MaxMind-format database (e.g. |
+| [internal/geo](go/internal-geo.md) | 8 | Package geo maps a client IP to an ISO 3166-1 alpha-2 country code using a local MaxMind-format database (e.g. |
 | [internal/gifs](go/internal-gifs.md) | 10 | Package gifs searches the GIF library (GIPHY) on the server's key and brings a chosen GIF into Drift as an ordinary upload, so it is stored, reported and removed like any other image and never hotlink... |
 | [internal/httpx](go/internal-httpx.md) | 39 | Package httpx holds the HTTP boundary helpers: decoding untrusted request bodies and encoding responses/errors. |
 | [internal/id](go/internal-id.md) | 3 | Package id issues unique, time-ordered 64-bit ids without a database round trip, so a message can be broadcast before it is written. |
@@ -118,7 +119,7 @@ The output is sorted, so the same code gives the same files.
 | [web/core/nicknames](web/core-nicknames.md) | 3 | Drift: nicknames you give people, kept only in this browser. |
 | [web/core/redraw](web/core-redraw.md) | 9 | Drift: redraws that travel up the import graph. |
 | [web/core/roompeople](web/core-roompeople.md) | 6 | Drift: who is in each room this device is in, from the server's room_people frames. |
-| [web/core/socket](web/core-socket.md) | 9 | Drift: the WebSocket boundary. |
+| [web/core/socket](web/core-socket.md) | 10 | Drift: the WebSocket boundary. |
 | [web/core/state](web/core-state.md) | 4 | Drift: the client's shared mutable state, and the machines that say how the screen and the connection may move (docs/chat-states.md draws them). |
 | [web/core/store](web/core-store.md) | 5 | Browser storage that never throws. |
 | [web/core/time](web/core-time.md) | 7 | Drift: times as people read them. |
@@ -149,7 +150,7 @@ The output is sorted, so the same code gives the same files.
 | [web/room/link](web/room-link.md) | 18 | Drift: a private chat sent browser to browser while the server is full (docs/design-direct-chats.md). |
 | [web/room/linkflow](web/room-linkflow.md) | 7 | Drift: the direct link of one private chat as a state machine, pure data so the unit tests can walk it. |
 | [web/room/linkhooks](web/room-linkhooks.md) | 9 | Drift: the small part of direct chats every page loads. |
-| [web/room/people](web/room-people.md) | 34 | Drift: Tonight, the home tab: who can knock on you, then the people in your city as big mask cards with one button each, and the country below when the city is quiet (room/tonight.js has the rules). |
+| [web/room/people](web/room-people.md) | 35 | Drift: Tonight, the home tab: who can knock on you, then the people in your city as big mask cards with one button each, and the country below when the city is quiet (room/tonight.js has the rules). |
 | [web/room/receipts](web/room-receipts.md) | 7 | Drift: read receipts, one "Seen" line under the newest message of mine the other person has read. |
 | [web/room/reconsider](web/room-reconsider.md) | 2 | Drift: the second look before a message with flagged words goes out. |
 | [web/room/rooms](web/room-rooms.md) | 25 | Drift: the public rooms. |
@@ -158,7 +159,7 @@ The output is sorted, so the same code gives the same files.
 | [web/room/shell](web/room-shell.md) | 2 | Drift: the signed-in screen's frame: the top bar, the three tabs (Tonight, Lounge, Chats), the Lounge feed and its composer, and the pane for Tonight or Chats. |
 | [web/room/swipe](web/room-swipe.md) | 3 | Drift: swipe right to leave a chat on a phone, as in WhatsApp. |
 | [web/room/thread](web/room-thread.md) | 15 | Drift: one private chat on screen: its header with Leave, the knock panel or the thread of bubbles and markers, the closer bar (one sentence, at most one button), and the composer or the bar that repl... |
-| [web/room/tonight](web/room-tonight.md) | 8 | Drift: who Tonight lists, and in what order. |
+| [web/room/tonight](web/room-tonight.md) | 10 | Drift: who Tonight lists, and in what order. |
 | [web/session/enter](web/session-enter.md) | 11 | Drift: the enter screen. |
 | [web/session/entrycheck](web/session-entrycheck.md) | 3 | Drift: the checks the enter card makes before it asks the server, and where a server refusal belongs. |
 | [web/session/frames](web/session-frames.md) | 5 | Drift: what each server frame does to the client (SPEC.md lists them). |
@@ -168,6 +169,7 @@ The output is sorted, so the same code gives the same files.
 | [web/session/screens](web/session-screens.md) | 5 | Drift: moving between the screens of a signed-in session: into the room (or the desk, for staff at #desk), and aside when another tab takes the connection. |
 | [web/session/session](web/session-session.md) | 7 | Drift: the session in this tab: starting it after sign-in, ending it on Leave, a kick or an expired login, and telling the other tabs. |
 | [web/ui/blocks](web/ui-blocks.md) | 5 | Drift: the people I blocked. |
+| [web/ui/city](web/ui-city.md) | 1 | Drift: the City row on My card. |
 | [web/ui/controls](web/ui-controls.md) | 24 | Drift: the controls every screen shares: dialogs, sheets and confirms, busy buttons, error states, tabs, switches, chip groups, the tag editor and the composer submit. |
 | [web/ui/me](web/ui-me.md) | 19 | Drift: Me, everything about you in one list (docs/design/tonight/README.md): My card, Who can knock, Sounds, Blocked people, Save my card or Account, and Leave Drift. |
 | [web/ui/mentions](web/ui-mentions.md) | 12 | Drift: "@name" in a room. |

@@ -11,6 +11,7 @@ import (
 	"github.com/v3danth/free-chat/internal/geo"
 	"github.com/v3danth/free-chat/internal/rooms"
 	"github.com/v3danth/free-chat/internal/text"
+	"github.com/v3danth/free-chat/internal/user"
 )
 
 // Place rooms: everyone is in the main room, their country's room, their
@@ -47,6 +48,23 @@ func (h *Hub) placeOf(ip string) geo.Place {
 		return geo.Place{}
 	}
 	return h.Place(ip)
+}
+
+// placedBy is where a person at p is placed: in the city they picked
+// while it is in the country their address is in, else where the address
+// says. The country always comes from the address, so a picked city can
+// move someone inside their country and never out of it.
+func placedBy(p geo.Place, s user.Settings) geo.Place {
+	if holdsPickedCity(p, s) {
+		p.City = s.City
+	}
+	return p
+}
+
+// holdsPickedCity reports whether the city in s is in force for someone
+// whose address is at p.
+func holdsPickedCity(p geo.Place, s user.Settings) bool {
+	return s.City != "" && p.Country != "" && s.CityCountry == p.Country
 }
 
 // cityRoomName is the name of the city room for p, "" when p has no city

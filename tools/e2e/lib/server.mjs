@@ -77,11 +77,13 @@ const SUITE_ENV = {
 };
 
 // startServer runs binPath from repoDir and resolves once it answers.
-export async function startServer({ repoDir, binPath, port, logPath }) {
+// env is extra settings for a server one test starts for itself (see
+// t.server in suite.mjs); they win over SUITE_ENV.
+export async function startServer({ repoDir, binPath, port, logPath, env = {} }) {
   const log = createWriteStream(logPath);
   const child = spawn(binPath, [], {
     cwd: repoDir,
-    env: { ...process.env, ...SUITE_ENV, SERVER_PORT: String(port) },
+    env: { ...process.env, ...SUITE_ENV, ...env, SERVER_PORT: String(port) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout.pipe(log);

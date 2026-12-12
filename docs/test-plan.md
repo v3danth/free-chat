@@ -653,7 +653,7 @@ Someone's card in a sheet: one white Knock, Block and Report quiet below.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| PERSON-1 | closed | open, they are here | open | |
+| PERSON-1 | closed | open, they are here | open | The facts line says where they are: "Lagos, Nigeria" for someone abroad, the country alone when their city is hidden, the city alone for someone in my country (`placeLine`, unit test) |
 | PERSON-2 | closed | open, they left | closed | toast "X left." |
 | PERSON-3 | open | Report X | report sheet | target: the person |
 | PERSON-4 | open | Block X | closed | BLOCK. Also after they left, when Knock reads "Not here now" and we had no chat: Me, Blocked people lists them by name, not "?" (finding F38) |
@@ -861,6 +861,25 @@ save with Save.
 | CARD-14 | open | Close | closed | unsaved tags and about are dropped |
 | CARD-15 | other people | my settings | changed | gender hidden on my card |
 | CARD-16 | open | hide my city | saving | my city leaves my card |
+
+### My city
+
+A person may pick their own city on My card, only from the country their
+address is in. The server lists and checks the cities (`GET /cities`,
+`internal/cities`); the country is never a choice. A picked city holds
+only in its own country. Mockup: `docs/design/tonight/my-city.html`.
+
+| id | state | event | next | notes |
+| --- | --- | --- | --- | --- |
+| CITY-1 | My card open, country known | look at City | closed row | the city and "Guessed from your network", or "You picked this"; with no guess, "No city" |
+| CITY-2 | closed row | Change | searching | the biggest cities of my country, then matches as I type |
+| CITY-3 | searching | type a city abroad | searching | "No city in India is called that."; nothing to tap |
+| CITY-4 | any | PATCH /me with a city abroad (raw request) | refused | 400, nothing stored |
+| CITY-5 | searching | tap a city | closed row | saved at once, toast "Saved"; the socket reconnects and Tonight, my lounge and my card move to that city |
+| CITY-6 | other people | my pick | changed | my card shows the picked city |
+| CITY-7 | searching, city picked | Use the guess | closed row | back to the guessed city |
+| CITY-8 | My card open, no country | look for City | none | no row; a raw PATCH is refused |
+| CITY-9 | city picked | I connect from another country | closed row | the guess there, and "Your city was Pune. You are in another country now, so it went back to the guess."; back home the pick holds again |
 
 ```mermaid
 stateDiagram-v2

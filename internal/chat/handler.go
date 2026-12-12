@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/v3danth/free-chat/internal/apperr"
 	"github.com/v3danth/free-chat/internal/auth"
+	"github.com/v3danth/free-chat/internal/cities"
 	"github.com/v3danth/free-chat/internal/httpx"
 	"github.com/v3danth/free-chat/internal/karma"
 	"github.com/v3danth/free-chat/internal/user"
@@ -40,13 +42,15 @@ type Profiles interface {
 }
 
 func Routes(mux *http.ServeMux, hub *Hub, authSvc *auth.Service, profiles Profiles, ipOf httpx.IPResolver) {
-	h := handler{hub: hub, auth: authSvc, profiles: profiles}
+	h := handler{hub: hub, auth: authSvc, profiles: profiles, ipOf: ipOf}
 	mux.HandleFunc("GET /ws", func(w http.ResponseWriter, r *http.Request) { h.serveWS(w, r, ipOf) })
 	mux.Handle("GET /me", authSvc.RequireBearer(ipOf, h.me))
 	mux.Handle("PATCH /me", authSvc.RequireBearer(ipOf, h.updateMe))
+	mux.Handle("GET /cities", authSvc.RequireBearer(ipOf, h.searchCities))
 }
 
 type handler struct {
+	ipOf     httpx.IPResolver
 	hub      *Hub
 	auth     *auth.Service
 	profiles Profiles
@@ -86,7 +90,8 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 		return
 	}
 
-	place := h.hub.placeOf(ipOf(r))
+	found := h.hub.placeOf(ipOf(r))
+	place := placedBy(found, u.Settings)
 	places, cityRoom := h.hub.placeRoomsFor(r.Context(), place, u.Settings.HideCity)
 	tagRooms := h.hub.tagRoomsFor(r.Context(), u.Profile.Tags)
 	h.hub.loadChoices(r.Context(), u.ID)
@@ -106,6 +111,7 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 		slog.Warn("socket tuning not applied", "err", err)
 	}
 	c := newClient(u, blocked, conn, &h.hub.stats, cityRoomName(place))
+	c.cityCountry, c.cityPicked = found.Country, holdsPickedCity(found, u.Settings)
 	c.places, c.cityRoom, c.tagRooms, c.staffReady = places, cityRoom, tagRooms, staffReady
 	c.probationUntil = h.hub.probationEnd(r.Context(), u, time.Now())
 	c.refreshCardLocked() // the staff badge shows only now that staffReady is known
@@ -162,6 +168,9 @@ type cardUpdate struct {
 	// ReadReceipts is the switch's side of Settings.NoReceipts.
 	ReadReceipts *bool `json:"read_receipts"`
 	Calls        *bool `json:"calls"`
+	// City is a city picked from GET /cities, or "" to go back to the
+	// one guessed from the address.
+	City *string `json:"city"`
 }
 
 // changesCard reports whether the update touches the card itself, so
@@ -173,12 +182,49 @@ func (req cardUpdate) changesCard() bool {
 // changesSettings reports whether the update touches any setting, so a
 // plain card edit costs no extra write.
 func (req cardUpdate) changesSettings() bool {
-	return req.KnocksFrom != nil || req.HideGender != nil || req.HideCity != nil || req.ReadReceipts != nil || req.Calls != nil
+	return req.KnocksFrom != nil || req.HideGender != nil || req.HideCity != nil || req.ReadReceipts != nil || req.Calls != nil || req.City != nil
 }
 
+// citySearch is the answer to GET /cities: the caller's country and its
+// cities that match. Country is "" when the server cannot place the
+// caller, and then there is nothing to pick.
+type citySearch struct {
+	Country     string   `json:"country"`
+	CountryName string   `json:"country_name"`
+	Cities      []string `json:"cities"`
+}
+
+const (
+	// maxCityQuery is longer than any city's name.
+	maxCityQuery = 64
+	// citiesShown fits the card's sheet on a phone without a scroll.
+	citiesShown = 6
+)
+
+// searchCities lists cities whose name starts with ?q=, only from the
+// country the caller's address is in. The picker on My card asks it as
+// the person types, so nobody is ever shown a city they may not pick.
+func (h handler) searchCities(w http.ResponseWriter, r *http.Request, _ auth.Identity) {
+	place := h.hub.placeOf(h.ipOf(r))
+	found := []string{}
+	if query := r.URL.Query().Get("q"); len(query) <= maxCityQuery {
+		found = cities.Search(place.Country, query, citiesShown)
+	}
+	httpx.JSON(w, http.StatusOK, citySearch{
+		Country:     place.Country,
+		CountryName: cmp.Or(place.CountryName, place.Country),
+		Cities:      found,
+	})
+}
+
+// errCityAbroad refuses a city that is not in the caller's country, or any
+// city when the server cannot tell which country that is.
+var errCityAbroad = apperr.New(apperr.Invalid, "pick a city in the country you are in")
+
 // applySettings merges the update into the current settings, parsing each
-// field it sets.
-func (req cardUpdate) applySettings(s user.Settings) (user.Settings, error) {
+// field it sets. country is where the caller's address is: a picked city
+// must be one of its cities (internal/cities).
+func (req cardUpdate) applySettings(s user.Settings, country string) (user.Settings, error) {
 	var err error
 	if req.KnocksFrom != nil {
 		if s.KnocksFrom, err = user.ParseKnockPolicy(*req.KnocksFrom); err != nil {
@@ -196,6 +242,16 @@ func (req cardUpdate) applySettings(s user.Settings) (user.Settings, error) {
 	}
 	if req.Calls != nil {
 		s.NoCalls = !*req.Calls
+	}
+	if req.City != nil {
+		switch city := *req.City; {
+		case city == "":
+			s.City, s.CityCountry = "", ""
+		case cities.Has(country, city):
+			s.City, s.CityCountry = city, country
+		default:
+			return s, errCityAbroad
+		}
 	}
 	return s, nil
 }
@@ -282,7 +338,8 @@ func (h handler) updateMe(w http.ResponseWriter, r *http.Request, id auth.Identi
 		httpx.Error(w, err)
 		return
 	}
-	settings, err := req.applySettings(current.Settings)
+	found := h.hub.placeOf(h.ipOf(r))
+	settings, err := req.applySettings(current.Settings, found.Country)
 	if err != nil {
 		httpx.Error(w, err)
 		return
@@ -309,5 +366,11 @@ func (h handler) updateMe(w http.ResponseWriter, r *http.Request, id auth.Identi
 		return
 	}
 	h.hub.UpdateUser(fresh)
+	if req.City != nil {
+		// The page reconnects to be placed in the new city; until then
+		// its socket still has the old one.
+		httpx.JSON(w, http.StatusOK, selfAt(fresh, found))
+		return
+	}
 	httpx.JSON(w, http.StatusOK, h.hub.selfOf(fresh))
 }

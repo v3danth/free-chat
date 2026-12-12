@@ -24,7 +24,7 @@ import (
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 23
+const schemaVersion = 24
 
 // upgrades bring a database from the version it is keyed by to the next,
 // so a dev database keeps its accounts across a small schema change.
@@ -240,6 +240,9 @@ var upgrades = map[int]string{
 	21: `ALTER TABLE users ADD COLUMN no_receipts INTEGER NOT NULL DEFAULT 0`,
 	// Voice calls can be turned off per person (F147).
 	22: `ALTER TABLE users ADD COLUMN no_calls INTEGER NOT NULL DEFAULT 0`,
+	// A person may pick their own city, inside the country they are in.
+	23: `ALTER TABLE users ADD COLUMN picked_city TEXT NOT NULL DEFAULT '';
+	ALTER TABLE users ADD COLUMN picked_city_country TEXT NOT NULL DEFAULT ''`,
 }
 
 // DefaultMaxConns sizes the pool. WAL lets readers run beside the one

@@ -1,0 +1,64 @@
+<!-- My city (proposal) -->
+<style>
+.city-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); }
+.city-row > span { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.frame > .note { padding-top: var(--space-4); max-width: 375px; }
+</style>
+<body>
+<main class="board">
+  <header class="board__title"><h1 class="text-heading-l">My city</h1>
+  <p class="note">Today Drift guesses a city from the network, and a person can only hide it. The guess is often the wrong town, or no town at all. This adds one row to My card: pick your city yourself. The list holds only cities in the country you are in now, so someone in India sees Indian cities and someone in the United States sees American ones. The country itself is never a choice: it comes from the network. Built on 2026-12-12 with one change from this board: a tap on a city saves at once, like the switches on the card, and the search has Cancel in place of the card's Save.</p></header>
+  <div class="board__frames">
+
+    <section class="frame"><p class="frame__name">My card / City, as guessed</p>
+      <div class="frame__body" style="justify-content:center;background:var(--color-scrim)">
+        <form class="dialog" role="dialog" aria-label="My card">
+          <h2 class="text-heading-m">My card</h2>
+          <div class="field"><span class="text-label">City</span><div class="city-row"><span><b>Mumbai</b><span class="meta">In India. Guessed from your network.</span></span><button class="button button--s" type="button">Change</button></div></div><div class="switch-row"><span class="switch-row__text"><span>Hide my city</span><span class="meta">You show under your country only, and leave your city lounge.</span></span><span class="switch" role="switch" aria-checked="false"><span class="switch__track"></span></span></div>
+          <div class="dialog__actions"><button class="button button--s button--quiet" type="button">Close</button><button class="button button--s button--primary" type="submit">Save</button></div>
+        </form>
+      </div><p class="note">The row is new. It says where the city came from.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">My card / Change, typing "pu"</p>
+      <div class="frame__body" style="justify-content:center;background:var(--color-scrim)">
+        <form class="dialog" role="dialog" aria-label="My card">
+          <h2 class="text-heading-m">My card</h2>
+          <div class="field"><span class="text-label">City</span><input class="input" value="pu" aria-label="Search cities in India"><span class="meta">Cities in India only.</span><div class="option-list" role="radiogroup" aria-label="Cities in India"><button class="option-row" role="radio" aria-checked="false" type="button">Pune</button><button class="option-row" role="radio" aria-checked="false" type="button">Puducherry</button><button class="option-row" role="radio" aria-checked="false" type="button">Purnia</button><button class="option-row" role="radio" aria-checked="false" type="button">Puri</button></div><button class="button button--s button--quiet" type="button">Use the guess (Mumbai)</button></div>
+          <div class="dialog__actions"><button class="button button--s button--quiet" type="button">Close</button><button class="button button--s button--primary" type="submit">Save</button></div>
+        </form>
+      </div><p class="note">Type to search. Only matches in my country show; a tap picks one.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">My card / No match</p>
+      <div class="frame__body" style="justify-content:center;background:var(--color-scrim)">
+        <form class="dialog" role="dialog" aria-label="My card">
+          <h2 class="text-heading-m">My card</h2>
+          <div class="field"><span class="text-label">City</span><input class="input" value="London" aria-label="Search cities in India"><span class="meta">Cities in India only.</span><p class="meta" role="status">No city in India is called that. You can only pick a city in the country you are in.</p><button class="button button--s button--quiet" type="button">Use the guess (Mumbai)</button></div>
+          <div class="dialog__actions"><button class="button button--s button--quiet" type="button">Close</button><button class="button button--s button--primary" type="submit">Save</button></div>
+        </form>
+      </div><p class="note">A city abroad cannot be picked, and the words say why.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">My card / City picked</p>
+      <div class="frame__body" style="justify-content:center;background:var(--color-scrim)">
+        <form class="dialog" role="dialog" aria-label="My card">
+          <h2 class="text-heading-m">My card</h2>
+          <div class="field"><span class="text-label">City</span><div class="city-row"><span><b>Pune</b><span class="meta">In India. You picked this.</span></span><button class="button button--s" type="button">Change</button></div></div><div class="switch-row"><span class="switch-row__text"><span>Hide my city</span><span class="meta">You show under your country only, and leave your city lounge.</span></span><span class="switch" role="switch" aria-checked="false"><span class="switch__track"></span></span></div>
+          <div class="dialog__actions"><button class="button button--s button--quiet" type="button">Close</button><button class="button button--s button--primary" type="submit">Save</button></div>
+        </form>
+      </div><p class="note">Saved with the card. Tonight becomes "Tonight in Pune" and I move to the Pune lounge.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">My card / Now in another country</p>
+      <div class="frame__body" style="justify-content:center;background:var(--color-scrim)">
+        <form class="dialog" role="dialog" aria-label="My card">
+          <h2 class="text-heading-m">My card</h2>
+          <div class="field"><span class="text-label">City</span><div class="city-row"><span><b>Dubai</b><span class="meta">In United Arab Emirates. Guessed from your network.</span></span><button class="button button--s" type="button">Change</button></div></div><p class="meta" role="status">Your city was Pune. You are in another country now, so it went back to the guess.</p><div class="switch-row"><span class="switch-row__text"><span>Hide my city</span><span class="meta">You show under your country only, and leave your city lounge.</span></span><span class="switch" role="switch" aria-checked="false"><span class="switch__track"></span></span></div>
+          <div class="dialog__actions"><button class="button button--s button--quiet" type="button">Close</button><button class="button button--s button--primary" type="submit">Save</button></div>
+        </form>
+      </div><p class="note">The picked city holds only while I am in its country.</p>
+    </section>
+  </div>
+</main>
+</body>

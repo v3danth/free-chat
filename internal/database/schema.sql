@@ -33,6 +33,10 @@ CREATE TABLE users (
     hide_city      INTEGER NOT NULL DEFAULT 0,
     no_receipts    INTEGER NOT NULL DEFAULT 0,
     no_calls       INTEGER NOT NULL DEFAULT 0,
+    -- The city this person picked, and the country they were in then;
+    -- empty for the city guessed from their address.
+    picked_city         TEXT NOT NULL DEFAULT '',
+    picked_city_country TEXT NOT NULL DEFAULT '',
     -- Typed by the user ("Mumbai"). Optional.
     location       TEXT NOT NULL DEFAULT '' CHECK (length(location) <= 40),
     -- Two-letter country code from GeoIP at sign-up. NULL when unknown.
