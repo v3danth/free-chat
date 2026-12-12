@@ -1077,6 +1077,22 @@ Every response has these headers:
 | `X-Frame-Options` | `DENY` |
 | `Referrer-Policy` | `same-origin` |
 | `X-Content-Type-Options` | `nosniff` |
+| `Cross-Origin-Resource-Policy` | `same-origin`: another site cannot embed Drift's files |
+| `Cross-Origin-Opener-Policy` | `same-origin`: a page that opened Drift keeps no handle on its window. On pages only (see below) |
+| `Permissions-Policy` | camera, place, payment, USB, screen capture and ad topics are off; the microphone and clipboard stay on for Drift's own page. On pages only |
+| `Strict-Transport-Security` | `max-age=31536000`, only when `PUBLIC_URL` is `https://` |
+
+"On pages only": a browser says what a request is for (`Sec-Fetch-Dest`).
+The two headers are left off a script, an image, the socket and an API
+answer, where they mean nothing. A client that does not say gets them.
+
+**Other sites (CORS).** The page and the API are on one origin, so Drift
+sends no `Access-Control-Allow-Origin`: a browser lets no other site read
+an answer. A `POST`, `PUT`, `PATCH` or `DELETE` that a browser sent from
+another site's page gets 403 (`RefuseCrossSiteWrites`), told by the
+`Sec-Fetch-Site` header, or by `Origin` against `Host` in old browsers.
+`GET` is let through, and so is a client that is not a browser. The
+socket checks its own origin.
 
 No inline script or style attribute is allowed. The schema.org blocks
 (`<script type="application/ld+json">`) are data, not code, so the policy

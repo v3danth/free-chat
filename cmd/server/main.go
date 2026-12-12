@@ -296,9 +296,11 @@ func run() error {
 		go serveProfiler(cfg.PprofAddr)
 	}
 
+	sameSiteWrites := httpx.RefuseCrossSiteWrites(cfg.PublicURL)
+	secured := httpx.SecurityHeaders(httpx.ContentSecurityPolicy(cfg.PublicURL), strings.HasPrefix(cfg.PublicURL, "https://"))
 	server := &http.Server{
 		Addr:              net.JoinHostPort(cfg.ServerHost, cfg.ServerPort),
-		Handler:           httpx.SecurityHeaders(httpx.ContentSecurityPolicy(cfg.PublicURL), strings.HasPrefix(cfg.PublicURL, "https://"))(siteHandler(cfg, mux)),
+		Handler:           secured(sameSiteWrites(siteHandler(cfg, mux))),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       60 * time.Second, // large uploads on slow links
 		WriteTimeout:      60 * time.Second,

@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 374cf83 (plus uncommitted changes). If the code changed since, run the
+Generated at commit 999be44 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -76,7 +76,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/filter](go/internal-filter.md) | 43 | Package filter is a pure content filter. |
 | [internal/geo](go/internal-geo.md) | 6 | Package geo maps a client IP to an ISO 3166-1 alpha-2 country code using a local MaxMind-format database (e.g. |
 | [internal/gifs](go/internal-gifs.md) | 10 | Package gifs searches the GIF library (GIPHY) on the server's key and brings a chosen GIF into Drift as an ordinary upload, so it is stored, reported and removed like any other image and never hotlink... |
-| [internal/httpx](go/internal-httpx.md) | 36 | Package httpx holds the HTTP boundary helpers: decoding untrusted request bodies and encoding responses/errors. |
+| [internal/httpx](go/internal-httpx.md) | 39 | Package httpx holds the HTTP boundary helpers: decoding untrusted request bodies and encoding responses/errors. |
 | [internal/id](go/internal-id.md) | 3 | Package id issues unique, time-ordered 64-bit ids without a database round trip, so a message can be broadcast before it is written. |
 | [internal/janitor](go/internal-janitor.md) | 25 | Package janitor enforces retention: old messages, letters and images, guests who left long ago (with their image files), and expired IP bans. |
 | [internal/karma](go/internal-karma.md) | 14 | Package karma keeps a trust score for each person from what they do: good behaviour raises it, spam and abuse lower it (docs/requirements.md item 1). |
@@ -146,6 +146,7 @@ The output is sorted, so the same code gives the same files.
 | [web/room/knocks](web/room-knocks.md) | 6 | Drift: knocks for you. |
 | [web/room/layout](web/room-layout.md) | 17 | Drift: which tab is on screen: Tonight (the people pane, the home tab), the Lounge (the public room) or Chats. |
 | [web/room/letters](web/room-letters.md) | 7 | Drift: letters between members. |
+| [web/room/linkflow](web/room-linkflow.md) | 7 | Drift: the direct link of one private chat as a state machine, pure data so the unit tests can walk it. |
 | [web/room/people](web/room-people.md) | 34 | Drift: Tonight, the home tab: who can knock on you, then the people in your city as big mask cards with one button each, and the country below when the city is quiet (room/tonight.js has the rules). |
 | [web/room/receipts](web/room-receipts.md) | 6 | Drift: read receipts, one "Seen" line under the newest message of mine the other person has read. |
 | [web/room/reconsider](web/room-reconsider.md) | 2 | Drift: the second look before a message with flagged words goes out. |

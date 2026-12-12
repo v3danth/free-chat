@@ -92,7 +92,7 @@ A join made a 6 KB queue and dropped it at once. Fixed: a join now takes
 | Idea | In Drift |
 |---|---|
 | epoll | Go uses it for every socket. Our own reader is on the `epoll-reader` branch: a draw, so off |
-| io_uring for sending | Built (`SEND_MODE=ring`, the owner's `gouring` library). It ties plain writes in steady state and loses under overload, so plain writes are the default |
+| io_uring for sending | Built (`SEND_MODE=ring`, the owner's `gouring` library). On 2026-12-03 it tied plain writes in steady state and lost under overload, so plain writes are the default. On 2026-12-12 it used 4.5% less CPU in steady state (see Results) |
 | Batched writes | One shared sender; each person's messages joined into one write |
 | File limits, accept queue | Raised (`deploy/sysctl.conf`, `deploy/drift.service`) |
 | Heap cap | `MEMORY_LIMIT_MB`; 16,000 people held at 1.43 GB |
@@ -336,8 +336,8 @@ What it says:
   files too.
 - **io_uring: 11 to 17% less CPU for each send.** It is already in Drift
   (`SEND_MODE=ring`), and whole-server trials on 2026-12-03 put it within
-  7% of plain writes and worse under overload. Worth one more whole-server
-  trial now that the rest of the pass is cheaper.
+  7% of plain writes and worse under overload. The new whole-server trial
+  is below: 4.5% less CPU.
 - **Registered sockets with io_uring: no gain** (2 to 5% worse). Not used.
 
 ### `sendfile` for static files: no gain (2026-12-12)
@@ -393,16 +393,135 @@ Every run: nobody dropped, 0.27% failed, p99 316 to 363 ms.
   here on: small ideas are judged by a benchmark, and only a winner gets
   whole-server rounds.
 
-### Huge pages: not decided yet
+### Huge pages: 2.4% less CPU (2026-12-12)
 
-Four trials at 24,000 people on one core. CPU seconds for the whole run:
+The setting is the kernel's `transparent_hugepage/enabled`: `madvise`
+(the Ubuntu default, which gives Drift normal 4 KB pages) or `always`
+(2 MB pages wherever the kernel can).
 
-| Round | Normal pages | Huge pages |
+The first two tries were not fair: one pair had no profiler on one side,
+and benchmarks ran on the laptop during the other. They are dropped. The
+fair rerun: 24,000 people, one core, three rounds, the two settings taking
+turns, nothing else running.
+
+| Round | Normal pages, CPU s | Huge pages, CPU s | Normal, peak memory | Huge, peak memory |
+|---|---|---|---|---|
+| 1 | 145.6 | 142.6 | 819 MB | 865 MB |
+| 2 | 145.8 | 142.8 | 811 MB | 839 MB |
+| 3 | 147.4 | 142.9 | 965 MB | 1,084 MB |
+| Mean | 146.3 | 142.8 | | |
+
+- **CPU: 2.4% less**, and huge pages won all three rounds. The three
+  huge-page runs are within 0.3 seconds of each other, so this is the one
+  whole-server result today that stands clear of the noise.
+- **Memory: 28 to 119 MB more at the peak.** The kernel hands out 2 MB at
+  a time, so partly used pages cost more.
+- Message round trip: the same (p50 131 to 134 ms, p99 312 to 323 ms).
+  Nothing dropped in any run.
+
+**Decision: a gain, kept as a server setting, not code.** On a box with
+memory to spare, set `always`. On the smallest box, where memory runs out
+before CPU, leave `madvise`. Still to do: the same pair on two cores, and
+the line in the deploy files.
+
+### Profile-guided build (PGO): no gain seen (2026-12-12)
+
+The compiler was given a CPU profile taken from the server under this
+same load (a 55 KB `default.pgo`), and the server was built with it.
+24,000 people, one core, three rounds, taking turns.
+
+| Round | Normal build, CPU s | PGO build, CPU s |
 |---|---|---|
-| 1 | 143.3 (no profiler attached, so not a fair pair) | 139.8 |
-| 2 | 151.4 | 150.3 |
+| 1 | 146.8 | 145.7 |
+| 2 | 145.1 | 144.0 |
+| 3 | 144.6 | 144.6 |
+| Mean | 145.5 | 144.8 |
 
-Two runs of the same setting differed by 7% (139.8 and 150.3). Benchmarks
-were running on the laptop during round 2, and that is enough to hide a
-1 to 2% effect. Rule from here on: nothing else runs on the laptop during
-a trial, and each setting gets three rounds. Huge pages are queued again.
+- 0.5% less on average, which is inside the noise (same builds differ by
+  up to 3.7%). Round trip and drops are the same.
+- Why so small: PGO only speeds up Drift's own Go code. About 75% of the
+  CPU is the kernel's write calls, which no compiler setting touches.
+- **Decision: not adopted for now.** It costs a profile file in the repo
+  that must be refreshed when the hot code changes. It is worth another
+  look after the sender's kernel share goes down, because then Go code is
+  a bigger part of the whole.
+
+### io_uring for the sender, whole server: 4.5% less CPU (2026-12-12)
+
+`SEND_MODE=ring` makes the sender hand all its sends to the kernel in one
+call per pass (io_uring), in place of one `write` call per socket.
+24,000 people, one core, three rounds, taking turns.
+
+| Round | `write` calls, CPU s | io_uring, CPU s |
+|---|---|---|
+| 1 | 144.2 | 137.9 |
+| 2 | 145.4 | 138.8 |
+| 3 | 145.2 | 138.4 |
+| Mean | 144.9 | 138.4 |
+
+- **CPU: 4.5% less**, and io_uring won all three rounds by 6 to 7
+  seconds. That is past the 3.7% noise line.
+- It fits the send-path benchmark above, where one io_uring send cost
+  11 to 18% less than one `write`. Sends are not the whole of the CPU, so
+  the whole server gains less.
+- Round trip: the same (p50 130 to 133 ms, p99 314 to 324 ms). Nothing
+  dropped.
+- Peak memory moved between 826 and 1,443 MB with no pattern, on both
+  sides. Not a cost that can be pinned on io_uring from these runs.
+
+**Decision: a gain, but the default stays `writes` for now.** io_uring
+needs Linux 5.11 or newer, and many container hosts block it. And this
+trial is steady load only: on 2026-12-03 ring mode dropped people under
+overload at 10,000, and that has not been tried again on today's code.
+Still to do before it can be the default on a real server: an overload
+run, the same pair on two cores, and the extra io_uring settings (items
+21 to 24 in 3b), which now have a 4.5% base to build on.
+
+### Nagle, auto-corking off, deferred accept: no gain (2026-12-12)
+
+Three settings from list 3b. 24,000 people, one core, three rounds,
+taking turns. CPU seconds for the whole run:
+
+| Round | Normal | Nagle on (`SOCKET_NAGLE=true`) | Auto-corking off (`tcp_autocorking=0`) | Deferred accept (`LISTEN_DEFER_ACCEPT=3s`) |
+|---|---|---|---|---|
+| 1 | 143.9 | 144.3 | 144.8 | 146.9 |
+| 2 | 147.7 | 145.5 | 144.8 | 147.9 |
+| 3 | 144.4 | 144.8 | 145.4 | 146.7 |
+| Mean | 145.3 | 144.9 | 145.0 | 147.2 |
+
+- **Nagle on: no gain** (0.3% less, inside the noise). The sender already
+  joins each person's messages into one write, so the kernel has nothing
+  left to join.
+- **Auto-corking off: no gain** (0.2% less, inside the noise), for the
+  same reason.
+- **Deferred accept: 1.3% more CPU**, higher in all three rounds, though
+  still inside the noise. It cannot help here anyway: a browser sends its
+  request right after connecting, so there is no early wake-up to save.
+- Round trip and drops: the same in every run.
+
+**Decision: all three stay off.** The settings stay in the code, off by
+default, so the trial can be run again on a real server.
+
+### Sender pinned to one core, two cores: no gain (2026-12-12)
+
+`SENDER_CORE=0` keeps the sender's thread on one core, so its data stays
+in that core's cache. 44,000 people, two cores, 2.8 GB, three rounds,
+taking turns.
+
+| Round | Normal, CPU s | Pinned, CPU s | Note |
+|---|---|---|---|
+| 1 | 403.9 | 399.1 | both clean |
+| 2 | 440.4 | 518.7 | both in trouble: normal had 87 slow messages and 31 failed connects; pinned went to 4.7 GB of memory and did not finish cleanly |
+| 3 | 422.2 | 427.0 | both clean |
+
+- In the two clean rounds pinning was 1.2% better, then 1.1% worse. That
+  is noise.
+- Round trip was no better pinned (p99 1,431 and 1,829 ms against 1,269
+  and 1,596 ms).
+- **44,000 on two cores is too close to the edge to compare anything.**
+  The same normal build took 404, 440 and 422 CPU seconds. Two-core
+  comparisons from here on use 36,000 people.
+
+**Decision: stays off.** Go already keeps a busy thread where it is. The
+setting stays in the code for the day there is one sender for each core,
+where pinning each to its own core is the usual design.
