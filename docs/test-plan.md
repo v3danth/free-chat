@@ -219,6 +219,7 @@ One private chat per person. The table is `CHAT` in `web/core/state.js`.
 | CHAT-20 | any | block | removed | blocking deletes the chat; after Leave and block, Undo puts it back in the phase it was in (BLOCK-9) |
 | CHAT-21 | none, declined | opened, message | open | an admin's first line opens the chat with no knock; the server sends the line and the door, in that order |
 | CHAT-22 | none | knockSent, to an admin | outgoing | everyone, staff too, still knocks on the admin |
+| CHAT-23 | open, outgoing, incoming | left, then returned, while they are online | none | Leave chat: the door closes and both are still here, so the chat is ready for a new knock at once |
 
 `sync` and `block` are not table moves. `syncChat` sets the phase
 directly, and `blockPerson` deletes the chat. A kept chat from an earlier
@@ -751,11 +752,13 @@ menu and the one-tap panic button were cut with the Tonight design.)
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| LEAVE-1 | closed | Leave | open | "Leave and block X", Report X, Cancel; Write a letter for two members in an open chat |
+| LEAVE-1 | closed | Leave | open | "Leave chat" (only while the server holds a chat or a knock), "Leave and block X", Report X, Cancel; Write a letter for two members in an open chat |
 | LEAVE-2 | open | Leave and block X | closed | blocked at once, the chat is gone; toast with Undo, which brings the chat back for 10 seconds (BLOCK-9) |
 | LEAVE-3 | open | Report X | report sheet | target: the person |
 | LEAVE-4 | open | Write a letter | letter sheet | open chat, both members |
 | LEAVE-5 | open | Cancel or outside | closed | nothing changes |
+| LEAVE-6 | open | Leave chat | closed | the chat ends for both and closes here; nobody is blocked; a note says "You left the chat with X." |
+| LEAVE-7 | closed, the other side | they pressed Leave chat | closed | a note says "X left the chat."; their card stays on Tonight; a new knock starts a new chat below the old messages |
 
 ```mermaid
 stateDiagram-v2
@@ -1561,6 +1564,7 @@ fix was small, and a test failed before it and passes after it.
 | F168 | A fuzz run (`tools/e2e/fuzz.mjs`, seed 2) pulled the window from 1280 to 320 wide while a note showed: the note kept the gaps measured at the old width and was squeezed to a 24px sliver past the right edge. A ringing call's pill is held in the same place, so it would go too. | The island is fitted again when the window changes size, once per frame. | `room: a note stays on screen when the window is pulled narrow` (failed before: the note was never inside the 320 window) |
 | F169 | Every photo, voice note and GIF in a close chat took two taps: Share, then a choice in a sheet (owner, 2026-12-12). | Photo, Voice note and GIF are three buttons beside the message box, one tap each; the Share button and its sheet are gone. A laptop always shows them. A phone folds them behind one plus, and a tap in the message box folds them again, so a line being typed keeps its room. With no GIF library on the server the GIF button goes. | `tools/e2e/tests/14-share.mjs` "share: three buttons on a laptop; a phone folds them behind a plus, and a tap in the box folds them again" (fails when the fold on focus is switched off: "photo still shows while typing"); `05-images.mjs`, `12-voice.mjs` use the buttons. `SHARE-1` to `SHARE-7`. |
 | F170 | The admin had to knock like anyone else, so a line about a report or an account waited behind a knock, was turned away by a knock setting, or could be declined (owner, 2026-12-13: "people have to knock on admin, admin has no knocks"). | An admin's first private line opens the chat at once: the person gets a plain message in an open chat and can answer. It passes a knock setting, a decline and the new-guest wait; a block still holds, and photos still wait for Get closer. No knock points are given for it. Everyone, moderators too, still knocks on the admin, and a moderator still knocks on everyone. The admin's page says so in place of the knock hint. | `TestAnAdminNeedsNoKnock` (fails with the rule off: the line never arrives), `TestAModeratorStillKnocks`; `13-staff.mjs` "staff: an admin's first message opens the chat with no knock; a guest still knocks on the admin". `CHAT-21`, `CHAT-22`. |
+| F171 | The only way out of a chat was "Leave and block": closing a talk hid two people from each other for good (owner, 2026-12-13). | The Leave sheet has "Leave chat" first. It ends the chat or the knock for both and blocks nobody: both stay on Tonight for each other and either can knock again, below the old messages. Each side gets a note. "Leave and block", Report and Cancel stay under it. An ended chat offers only the block. Between members the day for one letter still follows. | `TestLeaveChatEndsItWithoutABlock`, `TestLeaveChatTakesBackAKnock`; `04-closeness.mjs` "closeness: Leave chat ends it for both and blocks nobody; either can knock again". `LEAVE-6`, `LEAVE-7`, `CHAT-23`. |
 
 Severity: 1 cosmetic or doc, 2 minor, 3 major, 4 blocker.
 

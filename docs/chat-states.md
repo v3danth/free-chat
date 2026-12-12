@@ -61,6 +61,7 @@ stateDiagram-v2
     open --> gone: they leave
     declined --> gone: they leave
     gone --> none: they come back
+    open --> none: Leave chat, by either (both stay online)
     note right of gone: kept as a past chat on this device
     [*] --> past: kept from an earlier visit
 ```

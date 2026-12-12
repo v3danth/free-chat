@@ -17,7 +17,7 @@ import { send } from '../core/socket.js';
 import { isAdmin, state } from '../core/state.js';
 import { clock } from '../core/time.js';
 import { genderAge, t } from '../core/words.js';
-import { isEnded, isMessage, pastConvo, takeFreshMarker } from './convos.js';
+import { hasDoor, isEnded, isMessage, pastConvo, takeFreshMarker } from './convos.js';
 import { GROUP_SECONDS } from './feed.js';
 import { passKnock } from './knocks.js';
 import { openChat, returnFromChat, savePlace } from './layout.js';
@@ -229,18 +229,34 @@ function dmComposer(peerId, c) {
   return form;
 }
 
-// openLeave is the sheet behind Leave: the way out spelled out. The white
-// button blocks and closes the chat at once, and its toast's Undo brings
-// the chat back for a slip (leaveAndBlock); report sits apart below it.
+// leaveChat ends the chat or the knock with them and blocks nobody. The
+// server tells both sides (door_closed), and that is what ends it here
+// too, so the two pages cannot disagree.
+function leaveChat(peerId) {
+  if (send({ type: 'leave_chat', user_id: peerId })) closeChat();
+}
+
+// openLeave is the sheet behind Leave: the way out spelled out. Leave
+// chat ends it and blocks nobody. Leave and block also hides the two from
+// each other, and its toast's Undo brings the chat back for a slip
+// (leaveAndBlock). Report sits apart below them.
 function openLeave(peerId) {
   const peer = (state.convos.get(peerId) ?? pastConvo(peerId)).peer;
   const item = (label, onPick, cls = '') => h('button', { class: `sheet-item ${cls}`, type: 'button', onclick: () => { d.close(); onPick(); } }, label);
-  const open = state.convos.get(peerId)?.phase === 'open';
+  const chat = state.convos.get(peerId);
+  const open = chat?.phase === 'open';
+  const held = Boolean(chat) && hasDoor(chat);
   const letters = (open && state.me.kind === 'member' && state.online.get(peerId)?.kind === 'member') || canLetterAfter(peerId);
   const d = sheet(h('div', { class: 'dlg leave-sheet' },
     h('h3', {}, t('leaveChat')),
+    // Only a chat or a knock the server still holds can be left; an
+    // ended one is already over, and only the block is left to offer.
+    ...(held ? [
+      h('button', { class: 'btn primary wide', type: 'button', 'data-key': `leave-only-${peerId}`, onclick: () => { d.close(); leaveChat(peerId); } }, t('leaveOnly')),
+      h('p', { class: 'fine' }, t('leaveOnlyHelp')),
+    ] : []),
+    h('button', { class: `btn wide${held ? '' : ' primary'}`, type: 'button', onclick: () => { d.close(); leaveAndBlock(peerId); } }, t('leaveAndBlock', { name: peer.name })),
     h('p', { class: 'fine' }, t('leaveHelp')),
-    h('button', { class: 'btn primary wide', type: 'button', onclick: () => { d.close(); leaveAndBlock(peerId); } }, t('leaveAndBlock', { name: peer.name })),
     h('div', { class: 'sheet-list' },
       letters ? item(t('letter'), () => composeLetter(peerId)) : null,
       canReport(peer) ? item(t('reportName', { name: peer.name }), () => openReport('user', peerId), 'danger') : null,

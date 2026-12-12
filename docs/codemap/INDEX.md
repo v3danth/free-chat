@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit e67b5ab (plus uncommitted changes). If the code changed since, run the
+Generated at commit b2fa26e (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -65,7 +65,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/botclient](go/internal-botclient.md) | 16 | Package botclient is the client side of Drift's API for programs that act as people: the simulator and the load tester. |
 | [internal/busy](go/internal-busy.md) | 14 | Package busy learns when each place is busy. |
 | [internal/capacity](go/internal-capacity.md) | 7 | Package capacity watches how close Drift is to the most people it was measured to hold. |
-| [internal/chat](go/internal-chat.md) | 282 | (no doc comment) |
+| [internal/chat](go/internal-chat.md) | 284 | (no doc comment) |
 | [internal/cities](go/internal-cities.md) | 2 | Package cities is the list of cities a person may say they are in: every city of more than 15,000 people, by country. |
 | [internal/clienterrors](go/internal-clienterrors.md) | 7 | Package clienterrors counts the JavaScript errors browsers report, so a bug that breaks the page for some people shows on the control panel before anyone writes in. |
 | [internal/config](go/internal-config.md) | 11 | (no doc comment) |
@@ -160,11 +160,11 @@ The output is sorted, so the same code gives the same files.
 | [web/room/sendpace](web/room-sendpace.md) | 3 | Drift: the per-minute message limit, counted in the page like the server's fixed window (internal/ratelimit), so it can warn before the server refuses and say when sending works again (F134). |
 | [web/room/shell](web/room-shell.md) | 2 | Drift: the signed-in screen's frame: the top bar, the three tabs (Tonight, Lounge, Chats), the Lounge feed and its composer, and the pane for Tonight or Chats. |
 | [web/room/swipe](web/room-swipe.md) | 5 | Drift: swipe right to leave a chat on a phone, as in WhatsApp. |
-| [web/room/thread](web/room-thread.md) | 15 | Drift: one private chat on screen: its header with Leave, the knock panel or the thread of bubbles and markers, the closer bar (one sentence, at most one button), and the composer or the bar that repl... |
+| [web/room/thread](web/room-thread.md) | 16 | Drift: one private chat on screen: its header with Leave, the knock panel or the thread of bubbles and markers, the closer bar (one sentence, at most one button), and the composer or the bar that repl... |
 | [web/room/tonight](web/room-tonight.md) | 10 | Drift: who Tonight lists, and in what order. |
 | [web/session/enter](web/session-enter.md) | 11 | Drift: the enter screen. |
 | [web/session/entrycheck](web/session-entrycheck.md) | 4 | Drift: the checks the enter card makes before it asks the server, and where a server refusal belongs. |
-| [web/session/frames](web/session-frames.md) | 5 | Drift: what each server frame does to the client (SPEC.md lists them). |
+| [web/session/frames](web/session-frames.md) | 6 | Drift: what each server frame does to the client (SPEC.md lists them). |
 | [web/session/offline](web/session-offline.md) | 3 | Drift: the offline bar. |
 | [web/session/pow](web/session-pow.md) | 1 | Drift: the sign-up proof of work (internal/pow), solved in a worker while the person fills in the entry form, so it is ready by the time they press the button. |
 | [web/session/profile](web/session-profile.md) | 7 | Drift: the card kept on this device between visits, so a returning guest finds the form filled in and a member finds their email. |

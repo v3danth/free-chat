@@ -72,6 +72,18 @@ function endLeftChat(peerId, c) {
   return moved;
 }
 
+// startOver readies an ended chat for a new knock while they are here:
+// they came back, or one of us left the chat and both stayed. The new
+// chat goes below the old one's messages, and closeness starts over. It
+// reports whether the chat moved.
+function startOver(peerId, c) {
+  if (c.phase !== 'gone' || moveChat(peerId, c, 'returned') !== 'moved') return false;
+  markRestart(c);
+  c.ladder = 'face';
+  Object.assign(c.peer, revealedPhoto(c.peer, false));
+  return true;
+}
+
 // cardsById keys a list of Cards by id.
 const cardsById = (cards) => new Map(cards.map((c) => [c.id, c]));
 
@@ -213,14 +225,8 @@ const HANDLERS = {
         // A hidden gender stays known to someone you are talking to.
         const known = c.phase === 'open' ? c.peer.gender : undefined;
         c.peer = { ...f.user, gender: f.user.gender || known, ...revealedPhoto(c.peer, f.user.has_photo) };
-        // The door closed when they left: a new knock starts a new chat,
-        // below the old one's messages, and closeness starts over.
-        if (c.phase === 'gone' && moveChat(f.user_id, c, 'returned') === 'moved') {
-          markRestart(c);
-          c.ladder = 'face';
-          Object.assign(c.peer, revealedPhoto(c.peer, false));
-          moved = true;
-        }
+        // The door closed when they left: a new knock starts a new chat.
+        if (startOver(f.user_id, c)) moved = true;
       }
     }
     refreshCounts();
@@ -278,7 +284,12 @@ const HANDLERS = {
       // They did not come back in time; the chat ends as a leave does.
       // Between members, one letter may still follow for a day.
       if (f.letter_until && c) state.letterTo.set(f.with, { name: c.peer.name, until: f.letter_until });
-      if (c && endLeftChat(f.with, c)) redrawChatsSoon();
+      const here = state.online.has(f.with);
+      if (c && here) toast(t(f.by_me ? 'youLeftChat' : 'theyLeftChat', { name: c.peer.name }), false, `left-${f.with}`);
+      let moved = Boolean(c) && endLeftChat(f.with, c);
+      // Leave chat blocks nobody, so they are still here to knock on.
+      if (c && here && state.convos.get(f.with) === c && startOver(f.with, c)) moved = true;
+      if (moved) redrawChatsSoon();
       refreshPerson(f.with);
       return;
     }

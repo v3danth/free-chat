@@ -327,3 +327,50 @@ func TestCloseStopsHeldChats(t *testing.T) {
 		t.Fatalf("Close left %d chats held", h.heldChats())
 	}
 }
+
+// Leave chat ends the talk for both and blocks nobody: both stay online
+// for each other, and either may knock again.
+func TestLeaveChatEndsItWithoutABlock(t *testing.T) {
+	h := newHarness(t)
+	asha, ravi := h.join("asha"), h.join("ravi")
+	openDoor(asha, ravi)
+
+	asha.send(map[string]any{"type": "leave_chat", "user_id": ravi.id})
+	if ev := asha.expect("door_closed"); ev["reason"] != "left" || ev["by_me"] != true || uint64(ev["with"].(float64)) != ravi.id {
+		t.Fatalf("the leaver was told %v", ev)
+	}
+	if ev := ravi.expect("door_closed"); ev["reason"] != "left" || ev["by_me"] == true || uint64(ev["with"].(float64)) != asha.id {
+		t.Fatalf("the other side was told %v", ev)
+	}
+
+	// A blocked pair cannot write to each other at all: this knock
+	// arriving shows nobody was blocked.
+	ravi.send(map[string]any{"type": "dm", "to": asha.id, "content": "one more thing"})
+	if got := asha.expect("dm"); got["knock"] != true {
+		t.Fatalf("the first line after Leave chat = %v, want a knock", got)
+	}
+}
+
+// Leave chat takes back a knock still waiting, and a knock turned down
+// before does not stand in the way afterwards.
+func TestLeaveChatTakesBackAKnock(t *testing.T) {
+	h := newHarness(t)
+	asha, ravi := h.join("asha"), h.join("ravi")
+	asha.send(map[string]any{"type": "dm", "to": ravi.id, "content": "hi"})
+	asha.expect("dm")
+	ravi.expect("dm")
+	asha.send(map[string]any{"type": "leave_chat", "user_id": ravi.id})
+	asha.expect("door_closed")
+	ravi.expect("door_closed")
+	asha.send(map[string]any{"type": "dm", "to": ravi.id, "content": "hi again"})
+	if got := ravi.expect("dm"); got["knock"] != true {
+		t.Fatalf("a knock after a knock taken back = %v", got)
+	}
+
+	// With no chat between them only the sender hears back.
+	cara := h.join("cara")
+	cara.send(map[string]any{"type": "leave_chat", "user_id": ravi.id})
+	cara.expect("door_closed")
+	cara.send(map[string]any{"type": "leave_chat", "user_id": cara.id})
+	cara.expectError("INVALID")
+}

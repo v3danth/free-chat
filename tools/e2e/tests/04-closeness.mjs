@@ -4,7 +4,7 @@
 
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, clickBesidePhoto, dialogOpen, dropSocket, enterWithToken, getCloser, givePhoto, helloCount, leaveDrift, openChatFromList, openDoor, openLeave, openMe, openProfile, pickSharePhoto,
+  cardOf, clickBesidePhoto, dialogOpen, dropSocket, enterWithToken, getCloser, givePhoto, helloCount, leaveDrift, openChatFromList, openChatWith, openDoor, openLeave, openMe, openProfile, pickSharePhoto,
   pressOnPhoto, sendPlainPhoto, pressScreenshotKeys, said, sayInRoom, sendRaw, sheetItem, showSide, signIn, uploadAs, viewerPoint, waitLive, waitPhase, writeInChat,
 } from '../lib/drift.mjs';
 import { photoFile } from '../lib/images.mjs';
@@ -189,7 +189,8 @@ export default [
     await openDoor(a, b, a.user, b.user);
     t.step('a guest chat has no letters');
     await openLeave(a.page);
-    await seen(a.page, 'dialog[open] .btn.primary', { text: `Leave and block ${b.name}` });
+    await seen(a.page, 'dialog[open] .btn.primary', { text: 'Leave chat' });
+    await seen(a.page, 'dialog[open] .leave-sheet .btn', { text: `Leave and block ${b.name}` });
     assert(!(await sheetItem(a.page, 'Write a letter').count()), 'guests were offered a letter');
     t.step('Cancel changes nothing');
     await sheetItem(a.page, 'Cancel').click();
@@ -226,6 +227,33 @@ export default [
     await unseen(b.page, `${head} small`, { text: 'Away' });
   }),
 
+  test('closeness: Leave chat ends it for both and blocks nobody; either can knock again', ['LEAVE-6', 'LEAVE-7', 'CHAT-23'], async (t) => {
+    const a = await t.person({ label: 'Lea' });
+    const b = await t.person({ label: 'Leb' });
+    await openDoor(a, b, a.user, b.user);
+    const old = said('before leaving');
+    await writeInChat(a.page, old);
+    await seen(b.page, '.bubbles .msg .bubble', { text: old });
+    t.step('Leave, then Leave chat: the chat closes, and both are told');
+    await openLeave(a.page);
+    await a.page.click(`[data-key="leave-only-${b.user.id}"]`);
+    await unseen(a.page, `.convo[data-peer="${b.user.id}"]`);
+    await toastSeen(a.page, `You left the chat with ${b.name}.`);
+    await toastSeen(b.page, `${a.name} left the chat.`);
+    await waitPhase(b.page, a.user.id, 'none');
+    t.step('nobody is blocked: each still sees the other on Tonight');
+    await showSide(a.page, 'Tonight');
+    await cardOf(a.page, b.user.id);
+    await showSide(b.page, 'Tonight');
+    await cardOf(b.page, a.user.id);
+    assert(!(await a.page.evaluate((id) => JSON.parse(localStorage.getItem(`drift.blocked.${id}`) || '[]').length, a.user.id)), 'Leave chat blocked someone');
+    t.step('they knock again: a new chat, below the old messages');
+    await openChatWith(b.page, a.user.id);
+    await writeInChat(b.page, said('one more thing'));
+    await waitPhase(b.page, a.user.id, 'outgoing');
+    await seen(b.page, '.bubbles .msg .bubble', { text: old });
+  }),
+
   test('closeness: Leave and block; Undo brings the chat back as it was', ['LEAVE-2', 'BLOCK-8', 'BLOCK-9'], async (t) => {
     const a = await t.person({ label: 'Pia' });
     const b = await t.person({ label: 'Rex' });
@@ -235,7 +263,7 @@ export default [
     await seen(a.page, `.convo[data-peer="${b.user.id}"] .bubble`, { text: 'something nobody wants to read' });
     t.step('Leave, then Leave and block: blocked, and the chat is gone');
     await openLeave(a.page);
-    await a.page.locator('dialog[open] .btn.primary', { hasText: `Leave and block ${b.name}` }).click();
+    await a.page.locator('dialog[open] .leave-sheet .btn', { hasText: `Leave and block ${b.name}` }).click();
     await toastSeen(a.page, `${b.name} blocked. Chat gone.`);
     await unseen(a.page, `.convo[data-peer="${b.user.id}"]`);
     t.step('the other side only sees them away, quietly in the chat');
@@ -258,7 +286,7 @@ export default [
     await openDoor(a, b, a.user, b.user);
     t.step('Leave and block, and no Undo');
     await openLeave(a.page);
-    await a.page.locator('dialog[open] .btn.primary', { hasText: `Leave and block ${b.name}` }).click();
+    await a.page.locator('dialog[open] .leave-sheet .btn', { hasText: `Leave and block ${b.name}` }).click();
     await toastSeen(a.page, `${b.name} blocked. Chat gone.`);
     await expectGoneFromLists(a.page, b.user.id);
     t.step('they see them away and cannot write; 15 seconds after the block the chat ends');
@@ -284,7 +312,7 @@ export default [
     await seen(a.page, `.convo[data-peer="${b.user.id}"] .bubble`, { text: 'before the slip' });
     t.step('Leave and block, then they reload within the Undo time');
     await openLeave(a.page);
-    await a.page.locator('dialog[open] .btn.primary', { hasText: `Leave and block ${b.name}` }).click();
+    await a.page.locator('dialog[open] .leave-sheet .btn', { hasText: `Leave and block ${b.name}` }).click();
     await toastSeen(a.page, `${b.name} blocked. Chat gone.`);
     await b.page.reload();
     await waitLive(b.page);
@@ -309,7 +337,7 @@ export default [
     for (const p of [b, c]) {
       await openChatFromList(a.page, p.user.id);
       await openLeave(a.page);
-      await a.page.locator('dialog[open] .btn.primary', { hasText: `Leave and block ${p.name}` }).click();
+      await a.page.locator('dialog[open] .leave-sheet .btn', { hasText: `Leave and block ${p.name}` }).click();
       await toastSeen(a.page, `${p.name} blocked. Chat gone.`);
     }
     t.step('the first toast\'s Undo brings back the first chat; the second keeps its own');
@@ -328,7 +356,7 @@ export default [
     await seen(a.page, `.convo[data-peer="${b.user.id}"] .bubble`, { text: 'only for the first person' });
     t.step('Leave and block, Leave Drift, and someone else signs in on this page within the Undo time');
     await openLeave(a.page);
-    await a.page.locator('dialog[open] .btn.primary', { hasText: `Leave and block ${b.name}` }).click();
+    await a.page.locator('dialog[open] .leave-sheet .btn', { hasText: `Leave and block ${b.name}` }).click();
     await toastSeen(a.page, `${b.name} blocked. Chat gone.`);
     await leaveDrift(a.page);
     const hellos = await helloCount(a.page);

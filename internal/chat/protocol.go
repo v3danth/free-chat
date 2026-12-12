@@ -78,23 +78,27 @@ type (
 	hiddenCmd  struct{ hidden bool }
 	closerCmd  struct{ user uint64 }
 	declineCmd struct{ user uint64 }
-	letterCmd  struct {
+	// leaveChatCmd ends the chat or the knock with one person, without
+	// blocking them.
+	leaveChatCmd struct{ user uint64 }
+	letterCmd    struct {
 		to      uint64
 		content string
 		confirm bool
 	}
 )
 
-func (joinCmd) isCommand()     {}
-func (declineCmd) isCommand()  {}
-func (leaveCmd) isCommand()    {}
-func (roomSendCmd) isCommand() {}
-func (dmCmd) isCommand()       {}
-func (blockCmd) isCommand()    {}
-func (unblockCmd) isCommand()  {}
-func (hiddenCmd) isCommand()   {}
-func (closerCmd) isCommand()   {}
-func (letterCmd) isCommand()   {}
+func (joinCmd) isCommand()      {}
+func (declineCmd) isCommand()   {}
+func (leaveCmd) isCommand()     {}
+func (roomSendCmd) isCommand()  {}
+func (dmCmd) isCommand()        {}
+func (blockCmd) isCommand()     {}
+func (unblockCmd) isCommand()   {}
+func (hiddenCmd) isCommand()    {}
+func (closerCmd) isCommand()    {}
+func (leaveChatCmd) isCommand() {}
+func (letterCmd) isCommand()    {}
 
 var (
 	errFrame   = apperr.New(apperr.Invalid, "invalid message format")
@@ -186,8 +190,9 @@ func parseCommand(raw []byte) (command, error) {
 
 // personCommands builds the commands whose only argument is another person.
 var personCommands = map[string]func(uint64) command{
-	"closer":  func(id uint64) command { return closerCmd{user: id} },
-	"decline": func(id uint64) command { return declineCmd{user: id} },
+	"closer":     func(id uint64) command { return closerCmd{user: id} },
+	"decline":    func(id uint64) command { return declineCmd{user: id} },
+	"leave_chat": func(id uint64) command { return leaveChatCmd{user: id} },
 }
 
 // ---------------------------------------------------------------------------
@@ -387,7 +392,9 @@ type closerEvent struct {
 }
 
 // doorClosedEvent ends a door. Reason is "declined" for a knock turned
-// down, or "left" when the other person did not come back in time.
+// down, or "left" when the other person did not come back in time or
+// left the chat. ByMe tells the one who declined or left that it was
+// their own doing.
 // LetterUntil (Unix seconds) is set when a letter may still follow the
 // ended chat, until then.
 type doorClosedEvent struct {

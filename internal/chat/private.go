@@ -307,3 +307,33 @@ func (h *Hub) decline(c *Client, knocker uint64) error {
 	}
 	return nil
 }
+
+// leaveChat ends c's chat with target, or the knock between them, and
+// blocks nobody: closing a talk must not need a block, which hides two
+// people from each other for good (owner, 2026-12-13). Both stay online
+// and may knock again, so a decline between them is forgotten too. An
+// open chat between members leaves the same day for one letter as any
+// ended chat. With no chat to end, c alone is told it ended, so a page
+// out of step draws it right.
+func (h *Hub) leaveChat(c *Client, target uint64) error {
+	if target == c.id() {
+		return errSelf
+	}
+	k := pairOf(c.id(), target)
+	h.mu.Lock()
+	d, ok := h.doors[k]
+	delete(h.doors, k)
+	delete(h.declined, k)
+	peer := h.clients[target]
+	var until int64
+	if present := h.presentLocked(target); ok && d.open && present != nil {
+		until = h.recordEndedLocked(c, present, time.Now())
+	}
+	h.mu.Unlock()
+
+	c.deliver(encode(doorClosedEvent{Type: "door_closed", With: target, Reason: "left", ByMe: true, LetterUntil: until}))
+	if ok && peer != nil {
+		peer.deliver(encode(doorClosedEvent{Type: "door_closed", With: c.id(), Reason: "left", LetterUntil: until}))
+	}
+	return nil
+}

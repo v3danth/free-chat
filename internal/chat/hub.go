@@ -465,6 +465,8 @@ func (h *Hub) run(c *Client, cmd command) error {
 		return h.askCloser(c, cmd.user)
 	case declineCmd:
 		return h.decline(c, cmd.user)
+	case leaveChatCmd:
+		return h.leaveChat(c, cmd.user)
 	case letterCmd:
 		return h.sendLetter(c, cmd)
 	case callCmd:
