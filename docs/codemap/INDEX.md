@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit d7cc93e (plus uncommitted changes). If the code changed since, run the
+Generated at commit 33318b5 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -65,7 +65,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/botclient](go/internal-botclient.md) | 16 | Package botclient is the client side of Drift's API for programs that act as people: the simulator and the load tester. |
 | [internal/busy](go/internal-busy.md) | 14 | Package busy learns when each place is busy. |
 | [internal/capacity](go/internal-capacity.md) | 7 | Package capacity watches how close Drift is to the most people it was measured to hold. |
-| [internal/chat](go/internal-chat.md) | 267 | (no doc comment) |
+| [internal/chat](go/internal-chat.md) | 271 | (no doc comment) |
 | [internal/clienterrors](go/internal-clienterrors.md) | 7 | Package clienterrors counts the JavaScript errors browsers report, so a bug that breaks the page for some people shows on the control panel before anyone writes in. |
 | [internal/config](go/internal-config.md) | 11 | (no doc comment) |
 | [internal/database](go/internal-database.md) | 23 | Package database opens the app's SQLite database and holds the small helpers every repository shares. |
@@ -91,6 +91,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/ratelimit](go/internal-ratelimit.md) | 9 | Package ratelimit is a fixed-window limiter. |
 | [internal/rooms](go/internal-rooms.md) | 14 | Package rooms is the list of public chat rooms: the main room, which always exists, the rooms admins open and close from the desk, and the place rooms (a country, a city) that open by themselves when ... |
 | [internal/site](go/internal-site.md) | 18 | Package site serves Drift's public pages for people and search engines: landing pages for what people actually search for, the terms of use, the privacy policy, robots.txt and sitemap.xml. |
+| [internal/sizebench](go/internal-sizebench.md) | 0 | Package sizebench holds the benchmarks behind docs/perf/size-constants-2026-12-12.md: where a power of 2 changes what a size costs, and where it changes nothing. |
 | [internal/static](go/internal-static.md) | 36 | Package static serves the web client. |
 | [internal/switches](go/internal-switches.md) | 6 | Package switches lets staff turn a way in off during an attack, in seconds and without a deploy: new accounts, guest cards, photo uploads. |
 | [internal/text](go/internal-text.md) | 16 | Package text holds small pure string helpers shared across packages. |

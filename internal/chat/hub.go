@@ -160,6 +160,8 @@ type Deps struct {
 	// the CPU, not memory, is the limit (docs/perf/README.md, "Epoll
 	// reads: tried, kept off").
 	EpollReads bool
+	// Sockets is what each chat socket asks of the kernel.
+	Sockets SocketTuning
 	// CheckDevice looks at the device signals a browser sent with its
 	// socket (internal/device) before it is accepted: it bans the account
 	// at once when the browser is a banned one, and reports so; otherwise

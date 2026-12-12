@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"math/rand/v2"
 	"net/http"
 	"net/url"
@@ -100,6 +101,9 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 			h.hub.stats.upgradeFailures.Add(1)
 		}
 		return
+	}
+	if err := h.hub.Sockets.apply(conn.UnderlyingConn()); err != nil {
+		slog.Warn("socket tuning not applied", "err", err)
 	}
 	c := newClient(u, blocked, conn, &h.hub.stats, cityRoomName(place))
 	c.places, c.cityRoom, c.tagRooms, c.staffReady = places, cityRoom, tagRooms, staffReady

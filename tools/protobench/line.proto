@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package drift;
+
+option go_package = "github.com/v3danth/free-chat/tools/protobench/linepb";
+
+// RoomLine is a room message as everyone in the room gets it: the fields of
+// the JSON array ["c", id, room_id, sender_id, name, content, image,
+// filtered, call] in internal/chat/protocol.go, without the image.
+message RoomLine {
+  uint64 id = 1;
+  uint64 room_id = 2;
+  uint64 sender_id = 3;
+  string name = 4;
+  string content = 5;
+  bool filtered = 6;
+  string call = 7;
+}
+
+// Chat is the command a browser sends to say a line in a room.
+message Chat {
+  uint64 room_id = 1;
+  string content = 2;
+}

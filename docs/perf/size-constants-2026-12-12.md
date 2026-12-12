@@ -83,3 +83,9 @@ An earlier answer in chat said io_uring would be the next thing to try for
 sends. It was already tried: `SEND_MODE=ring` measured within about 7% of
 plain writes and did worse under overload ([README.md](README.md), "What
 we learned"). So it is not a next step.
+
+## Proof
+
+The benchmarks behind this page are in `internal/sizebench`, and their
+numbers are in [os-concepts-2026-12-12.md](os-concepts-2026-12-12.md),
+section 1.

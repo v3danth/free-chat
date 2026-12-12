@@ -5,7 +5,7 @@
   "description": "ESLint for web/ (browser) and tools/ (Node scripts). Run from the repo root: npm --prefix tools/lint run web",
   "scripts": {
     "web": "cd ../.. && eslint -c tools/lint/eslint.web.config.mjs 'web/**/*.js'",
-    "tools": "cd ../.. && eslint -c tools/lint/eslint.node.config.mjs 'tools/e2e/**/*.mjs' 'tools/uibench/*.mjs'"
+    "tools": "cd ../.. && eslint -c tools/lint/eslint.node.config.mjs 'tools/e2e/**/*.mjs' 'tools/uibench/*.mjs' 'tools/protobench/browser/*.mjs'"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -1,6 +1,8 @@
 package chat
 
 import (
+	"bytes"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -144,5 +146,82 @@ func TestImageViewFlagsLibraryGIFs(t *testing.T) {
 	}
 	if got := string(encode(lib)); !strings.Contains(got, `"library":true`) {
 		t.Fatalf("library GIF frame %s has no library flag", got)
+	}
+}
+
+// marshalledRoomLine is roomLineFrame as it was written through
+// json.Marshal: the reference the hand-written one must match byte for byte.
+func marshalledRoomLine(ev chatEvent) []byte {
+	fields := []any{"c", ev.ID, ev.RoomID, ev.SenderID, ev.Name, ev.Content, ev.Image, ev.Filtered}
+	if ev.Call != "" {
+		fields = append(fields, string(ev.Call))
+	}
+	last := len(fields)
+	for last > 5 && isEmptyField(fields[last-1]) {
+		last--
+	}
+	return encode(fields[:last])
+}
+
+var awkwardStrings = []string{
+	"", "hi", `say "hi" \ back`, "tab\tnew\nline\rreturn", "bell\x07 null\x00 esc\x1b del\x7f", "\b\f",
+	"<script>alert(1)</script> & more", "हाय सब लोग", "emoji \U0001F600 here", "line\u2028sep\u2029para",
+	"bad \xff utf8 \xc3", "\xed\xa0\x80 surrogate", "mixed <\u2028\"\\>\xfe&", strings.Repeat("long ", 300),
+}
+
+func TestRoomLineFrameMatchesMarshal(t *testing.T) {
+	image := &imageView{}
+	for _, name := range awkwardStrings {
+		for _, content := range awkwardStrings {
+			for _, ev := range []chatEvent{
+				{ID: 412345678901999, RoomID: 1, SenderID: 41234, Name: name, Content: content},
+				{ID: math.MaxUint64, RoomID: 0, SenderID: 7, Name: name, Content: content, Filtered: true},
+				{ID: 1, RoomID: 2, SenderID: 3, Name: name, Content: content, Image: image},
+				{ID: 1, RoomID: 2, SenderID: 3, Name: name, Content: content, Call: callAll},
+				{ID: 1, RoomID: 2, SenderID: 3, Name: name, Content: content, Image: image, Filtered: true, Call: callAny},
+			} {
+				if got, want := roomLineFrame(ev), marshalledRoomLine(ev); !bytes.Equal(got, want) {
+					t.Fatalf("room line differs from json.Marshal\n got %s\nwant %s", got, want)
+				}
+			}
+		}
+	}
+}
+
+func FuzzAppendJSONString(f *testing.F) {
+	for _, s := range awkwardStrings {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if got, want := appendJSONString(nil, s), encode(s); !bytes.Equal(got, want) {
+			t.Fatalf("appendJSONString(%q) = %s, json.Marshal gives %s", s, got, want)
+		}
+	})
+}
+
+// A plain room line is built in one buffer (finding F157).
+func TestRoomLineFrameAllocatesOnce(t *testing.T) {
+	ev := chatEvent{ID: 412345678901999, RoomID: 1, SenderID: 41234, Name: "ravi", Content: "hey everyone, anyone else up this late?"}
+	if allocs := testing.AllocsPerRun(100, func() { roomLineFrame(ev) }); allocs != 1 {
+		t.Fatalf("a plain room line takes %v allocations, want 1", allocs)
+	}
+}
+
+// BenchmarkRoomLineFrame is the JSON side of the protobuf comparison in
+// tools/protobench: the same three lines, written by hand as the server
+// does, and through json.Marshal as it did.
+func BenchmarkRoomLineFrame(b *testing.B) {
+	lines := []chatEvent{
+		{ID: 412345678901999, RoomID: 1, SenderID: 41234, Name: "night_owl", Content: "hey everyone, anyone else up this late? can't sleep again lol"},
+		{ID: 412345678902017, RoomID: 7, SenderID: 9120, Name: "ravi", Content: `she said "no way" & left <3`, Filtered: true},
+		{ID: 412345678902101, RoomID: 1, SenderID: 77001, Name: "meera", Content: "हाय सब लोग, कैसे हो? कोई बात करना चाहता है?"},
+	}
+	for name, frame := range map[string]func(chatEvent) []byte{"json-by-hand": roomLineFrame, "json-library": marshalledRoomLine} {
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				frame(lines[i%len(lines)])
+			}
+		})
 	}
 }

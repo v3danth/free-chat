@@ -612,3 +612,5 @@ The levers listed here on 2026-11-19 are done or tried:
 - [ui-tonight.md](ui-tonight.md): the Tonight screens measured; a chat burst 137 ms -> 32 ms.
 - [audit-2026-12-07.md](audit-2026-12-07.md): the 2026-12-06 work checked; private message spam checks 2,856 ns -> 1,243 ns, photo decodes sized to the box, INP unchanged in all three engines.
 - [size-constants-2026-12-12.md](size-constants-2026-12-12.md): sizes checked against Go's memory sizes; all fit; a join's memory 8,532 -> 1,776 bytes.
+- [os-concepts-2026-12-12.md](os-concepts-2026-12-12.md): every OS and kernel idea looked at, what was measured, and the list still to test.
+- [protobuf-2026-12-12.md](protobuf-2026-12-12.md): protobuf against JSON on the server and in three browsers; JSON stays; a room message 1,035 ns -> 162 ns by hand.

@@ -58,6 +58,11 @@ type Config struct {
 	// EpollReads reads every socket from one epoll loop on Linux instead of
 	// a goroutine each (docs/perf/design-epoll-reads.md).
 	EpollReads bool
+	// SocketSendBuffer, SocketRecvBuffer and SocketNotsentLowat are bytes
+	// the kernel keeps for one chat socket (0: its own choice), and
+	// SocketKeepAlive is its dead-peer probing (see chat.SocketTuning).
+	SocketSendBuffer, SocketRecvBuffer, SocketNotsentLowat int
+	SocketKeepAlive                                        bool
 	// Litestream says Litestream copies the database log to storage
 	// (deploy/litestream.yml), so it runs the checkpoints, not Drift.
 	Litestream bool
@@ -212,16 +217,20 @@ func Load() (Config, error) {
 		BehindProxy:    get(e, "BEHIND_PROXY", false, strconv.ParseBool),
 		TrustedProxies: get(e, "TRUSTED_PROXIES", []netip.Prefix(nil), httpx.ParsePrefixes),
 
-		DatabasePath:  get(e, "DATABASE_PATH", "./data/drift.db", text),
-		MediaPipeDir:  get(e, "MEDIAPIPE_DIR", "./data/mediapipe", text),
-		VoiceFFmpeg:   get(e, "VOICE_FFMPEG", "ffmpeg", text),
-		EpollReads:    get(e, "EPOLL_READS", false, strconv.ParseBool),
-		Litestream:    get(e, "LITESTREAM", false, strconv.ParseBool),
-		Staging:       get(e, "STAGING", false, strconv.ParseBool),
-		KarmaTimeUnit: get(e, "KARMA_TIME_UNIT", 10*time.Minute, seconds),
-		GCPercent:     get(e, "GC_PERCENT", 200, strconv.Atoi),
-		MemoryLimitMB: get(e, "MEMORY_LIMIT_MB", 0, strconv.Atoi),
-		DatabaseConns: get(e, "DATABASE_CONNS", database.DefaultMaxConns, strconv.Atoi),
+		DatabasePath:       get(e, "DATABASE_PATH", "./data/drift.db", text),
+		MediaPipeDir:       get(e, "MEDIAPIPE_DIR", "./data/mediapipe", text),
+		VoiceFFmpeg:        get(e, "VOICE_FFMPEG", "ffmpeg", text),
+		EpollReads:         get(e, "EPOLL_READS", false, strconv.ParseBool),
+		SocketSendBuffer:   get(e, "SOCKET_SEND_BUFFER", 0, strconv.Atoi),
+		SocketRecvBuffer:   get(e, "SOCKET_RECV_BUFFER", 0, strconv.Atoi),
+		SocketNotsentLowat: get(e, "SOCKET_NOTSENT_LOWAT", 0, strconv.Atoi),
+		SocketKeepAlive:    get(e, "SOCKET_KEEPALIVE", true, strconv.ParseBool),
+		Litestream:         get(e, "LITESTREAM", false, strconv.ParseBool),
+		Staging:            get(e, "STAGING", false, strconv.ParseBool),
+		KarmaTimeUnit:      get(e, "KARMA_TIME_UNIT", 10*time.Minute, seconds),
+		GCPercent:          get(e, "GC_PERCENT", 200, strconv.Atoi),
+		MemoryLimitMB:      get(e, "MEMORY_LIMIT_MB", 0, strconv.Atoi),
+		DatabaseConns:      get(e, "DATABASE_CONNS", database.DefaultMaxConns, strconv.Atoi),
 
 		JWTSecret: e.required("JWT_SECRET"),
 

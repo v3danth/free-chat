@@ -5,8 +5,10 @@ import (
 	"errors"
 	"log/slog"
 	"math"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/v3danth/free-chat/internal/apperr"
 	"github.com/v3danth/free-chat/internal/id"
@@ -581,17 +583,111 @@ func isEmptyField(v any) bool {
 // (web/core/lines.js). History still sends whole objects; it goes once,
 // to one person.
 func roomLineFrame(ev chatEvent) []byte {
-	fields := []any{"c", ev.ID, ev.RoomID, ev.SenderID, ev.Name, ev.Content, ev.Image, ev.Filtered}
-	if ev.Call != "" {
-		// Only a marked line grows the list, so a plain one costs what it
-		// did before calls.
-		fields = append(fields, string(ev.Call))
+	// Written by hand: through json.Marshal this was 16 of the 21
+	// allocations a room message made (finding F157). The bytes are the
+	// same as Marshal's; TestRoomLineFrameMatchesMarshal holds it to that.
+	buf := make([]byte, 0, len(`["c",,,,"","",null,false,"all"]`)+3*20+len(ev.Name)+len(ev.Content)+len(ev.Content)/8)
+	buf = append(buf, `["c",`...)
+	buf = strconv.AppendUint(buf, ev.ID, 10)
+	buf = append(buf, ',')
+	buf = strconv.AppendUint(buf, ev.RoomID, 10)
+	buf = append(buf, ',')
+	buf = strconv.AppendUint(buf, ev.SenderID, 10)
+	buf = append(buf, ',')
+	buf = appendJSONString(buf, ev.Name)
+	// Empty fields at the end are left off; only a marked line carries the
+	// call, so a plain one costs what it did before calls.
+	fields := roomLineFields(ev)
+	if fields > 5 {
+		buf = append(buf, ',')
+		buf = appendJSONString(buf, ev.Content)
 	}
-	last := len(fields)
-	for last > 5 && isEmptyField(fields[last-1]) {
-		last--
+	if fields > 6 {
+		buf = append(buf, ',')
+		if ev.Image == nil {
+			buf = append(buf, "null"...)
+		} else {
+			buf = append(buf, encode(ev.Image)...)
+		}
 	}
-	return encode(fields[:last])
+	if fields > 7 {
+		buf = append(buf, ',')
+		buf = strconv.AppendBool(buf, ev.Filtered)
+	}
+	if fields > 8 {
+		buf = append(buf, ',')
+		buf = appendJSONString(buf, string(ev.Call))
+	}
+	return append(buf, ']')
+}
+
+// roomLineFields is how many of a room line's nine fields are sent: up to
+// the last one that is not empty, and never fewer than the first five.
+func roomLineFields(ev chatEvent) int {
+	switch {
+	case ev.Call != "":
+		return 9
+	case ev.Filtered:
+		return 8
+	case ev.Image != nil:
+		return 7
+	case ev.Content != "":
+		return 6
+	}
+	return 5
+}
+
+const hexDigits = "0123456789abcdef"
+
+// appendJSONString appends s as a JSON string the way json.Marshal writes
+// one: quotes, backslashes and control bytes escaped, and also <, > and &,
+// the two Unicode line separators escaped, and bytes that are not UTF-8
+// replaced by U+FFFD.
+func appendJSONString(buf []byte, s string) []byte {
+	buf = append(buf, '"')
+	start := 0
+	for i := 0; i < len(s); {
+		if c := s[i]; c < utf8.RuneSelf {
+			if c >= ' ' && c != '"' && c != '\\' && c != '<' && c != '>' && c != '&' {
+				i++
+				continue
+			}
+			buf = append(buf, s[start:i]...)
+			switch c {
+			case '"', '\\':
+				buf = append(buf, '\\', c)
+			case '\b':
+				buf = append(buf, '\\', 'b')
+			case '\f':
+				buf = append(buf, '\\', 'f')
+			case '\n':
+				buf = append(buf, '\\', 'n')
+			case '\r':
+				buf = append(buf, '\\', 'r')
+			case '\t':
+				buf = append(buf, '\\', 't')
+			default:
+				buf = append(buf, '\\', 'u', '0', '0', hexDigits[c>>4], hexDigits[c&0xf])
+			}
+			i++
+			start = i
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case r == utf8.RuneError && size == 1:
+			buf = append(buf, s[start:i]...)
+			buf = append(buf, "\uFFFD"...) // as bytes, not as an escape
+			start = i + size
+		case r == '\u2028' || r == '\u2029':
+			buf = append(buf, s[start:i]...)
+			buf = append(buf, '\\', 'u', '2', '0', '2', hexDigits[r&0xf])
+			start = i + size
+		}
+		i += size
+	}
+	buf = append(buf, s[start:]...)
+	return append(buf, '"')
 }
 
 func presenceFrame(event string, userID uint64, card json.RawMessage) []byte {

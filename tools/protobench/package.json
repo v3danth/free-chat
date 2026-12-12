@@ -1,0 +1,10 @@
+{
+  "name": "drift-protobench",
+  "private": true,
+  "type": "module",
+  "description": "Protobuf against JSON in real browsers, for docs/perf/protobuf-2026-12-12.md",
+  "devDependencies": {
+    "protobufjs": "^8.8.1",
+    "protobufjs-cli": "^2.7.1"
+  }
+}

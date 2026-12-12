@@ -363,7 +363,11 @@ func newHub(ctx context.Context, cfg config.Config, roomStore *rooms.SQLiteStore
 		Fanout:        cfg.SendMode != "goroutines",
 		FanoutMode:    fanoutModes[cfg.SendMode],
 		EpollReads:    cfg.EpollReads,
-		Tickets:       tickets,
+		Sockets: chat.SocketTuning{
+			SendBuffer: cfg.SocketSendBuffer, RecvBuffer: cfg.SocketRecvBuffer,
+			NotsentLowat: cfg.SocketNotsentLowat, NoKeepAlive: !cfg.SocketKeepAlive,
+		},
+		Tickets: tickets,
 		// A second is quick enough to see someone arrive, and long enough
 		// that a crowd joining at once costs each listener one write.
 		PresenceEvery: time.Second,

@@ -1,0 +1,42 @@
+{
+  "messages": 2000,
+  "wireBytesPerMessage": {
+    "json": 91.5,
+    "protobuf": 73.8,
+    "jsonFramesDeflated": 27.3,
+    "protobufFramesDeflated": 27.1
+  },
+  "libraryBytes": {
+    "minified": 51837,
+    "gzip": 11362
+  },
+  "nsPerMessage": {
+    "chromium": {
+      "JSON.parse, one message": 176,
+      "JSON.parse, frames of 20 (today)": 271.3,
+      "JSON.parse, one array of 20": 200,
+      "JSON.parse, one array of 20, sent as an array": 157.5,
+      "protobuf by hand, one message": 214.8,
+      "protobuf by hand, frames of 20": 215.7,
+      "protobuf.js library, one message": 228.8
+    },
+    "firefox": {
+      "JSON.parse, one message": 212.5,
+      "JSON.parse, frames of 20 (today)": 277.5,
+      "JSON.parse, one array of 20": 230,
+      "JSON.parse, one array of 20, sent as an array": 185,
+      "protobuf by hand, one message": 277.5,
+      "protobuf by hand, frames of 20": 275,
+      "protobuf.js library, one message": 437.5
+    },
+    "webkit": {
+      "JSON.parse, one message": 132.5,
+      "JSON.parse, frames of 20 (today)": 162.5,
+      "JSON.parse, one array of 20": 217.5,
+      "JSON.parse, one array of 20, sent as an array": 140,
+      "protobuf by hand, one message": 232.5,
+      "protobuf by hand, frames of 20": 237.5,
+      "protobuf.js library, one message": 357.5
+    }
+  }
+}
