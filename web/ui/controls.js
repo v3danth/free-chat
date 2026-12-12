@@ -3,7 +3,7 @@
 // and the composer submit. Built on dom.js, words.js and the FORM machine
 // only, so any screen can use them.
 
-import { h, icon, placeToasts, toast } from '../core/dom.js';
+import { closeToast, h, icon, placeToasts, toast } from '../core/dom.js';
 import { pushLayer } from '../core/back.js';
 import { FORM, isFormLocked } from '../core/forms.js';
 import { createMachine } from '../core/machine.js';
@@ -103,52 +103,56 @@ export function withBusyButton(action) {
   };
 }
 
-// showFormError puts why a form did not go through in its error box, with
-// the alert icon, so every form shows a refusal the same way and never by
-// colour alone (docs/design/form-states.md; style.css draws the box).
-export function showFormError(box, text) {
-  box.replaceChildren(icon('alert', 16), h('span', {}, text));
+// FORM_NOTE is the key of a form's refusal in the island, so a new reason
+// takes the place of the last one and a fresh try takes it away.
+const FORM_NOTE = 'form';
+
+// showFormError says why a form did not go through, in the island at the
+// top where every note shows, with its ! mark: nothing is said by colour
+// alone, and no form keeps a box of its own for it (owner, 2026-12-12:
+// "move all errors to the island"). The island sits over an open sheet.
+export function showFormError(text) {
+  toast(text, true, FORM_NOTE);
 }
 
-// clearFormError empties the box when the form is sent again: an old
-// reason must not stand beside a new try. An empty box takes no room.
-export function clearFormError(box) {
-  box.replaceChildren();
+// clearFormError takes the reason away when the form is sent again: an
+// old reason must not stand beside a new try.
+export function clearFormError() {
+  closeToast(FORM_NOTE);
 }
 
 // showFormFailure is showFormError for an error caught from a request or
 // a decode. The server writes its reasons lower-case with no full stop
 // ("too many uploads, try again in a few minutes"), so the message is
 // made a sentence first.
-export function showFormFailure(box, ex) {
-  showFormError(box, asSentence(ex.message));
+export function showFormFailure(ex) {
+  showFormError(asSentence(ex.message));
 }
 
-// toastError says the same in a red toast, for a failure with no form or
-// sheet open to hold it: a toast is drawn under an open sheet, out of
-// sight.
+// toastError says a failure that belongs to no form, so it does not take
+// the place of a form's reason and no later try clears it.
 export function toastError(ex) {
   toast(asSentence(ex.message), true);
 }
 
 // withBusyForm is a form's onsubmit, the form version of withBusyButton.
 // It keeps submit disabled while run works, so the form cannot send twice,
-// and shows in err why it did not go through: the message run returns, or
-// the error it throws.
-export function withBusyForm(err, submit, run) {
+// and says why it did not go through: the message run returns, or the
+// error it throws.
+export function withBusyForm(submit, run) {
   let machine = null;
   return async (e) => {
     e.preventDefault();
     machine ??= createFormMachine('form', e.currentTarget).machine;
     if (!machine.send('send')) return;
-    clearFormError(err);
+    clearFormError();
     let reason;
     try {
       reason = (await run()) || '';
     } catch (ex) {
       reason = asSentence(ex.message);
     }
-    if (reason) showFormError(err, reason);
+    if (reason) showFormError(reason);
     machine.send(reason ? 'refused' : 'done');
   };
 }
@@ -166,12 +170,11 @@ export function errorState(message, onRetry) {
 // and show why. Submit stays disabled until it settles, so a sheet that
 // waits for the server cannot send twice.
 export function formSheet({ title, help, field, submitLabel, onSubmit }) {
-  const err = h('div', { class: 'error-text', role: 'alert' });
   const submit = h('button', { class: 'btn primary', type: 'submit' }, submitLabel);
   field.setAttribute('autofocus', ''); // focused inside showModal, never late
   const d = sheet(h('form', {
     class: 'dlg',
-    onsubmit: withBusyForm(err, submit, async () => {
+    onsubmit: withBusyForm(submit, async () => {
       const result = await onSubmit();
       if (result !== true) return result;
       d.close();
@@ -181,7 +184,6 @@ export function formSheet({ title, help, field, submitLabel, onSubmit }) {
     h('h3', {}, title),
     h('p', { class: 'fine' }, help),
     field,
-    err,
     h('div', { class: 'actions' },
       closeButton(),
       submit)));

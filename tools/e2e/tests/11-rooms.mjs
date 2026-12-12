@@ -87,17 +87,17 @@ export default [
     t.step('a taken or bad name: the server says why in the form');
     await p.page.locator(`${deskMain} .room-form input[name="room-name"]`).fill('night OWLS');
     await p.page.locator(`${deskMain} .room-form button`, { hasText: 'Open room' }).click();
-    await seen(p.page, `${deskMain} .room-form .error-text`, { text: 'A room with that name is already open.' });
+    await seen(p.page, '#toasts .toast.bad', { text: 'A room with that name is already open.' });
     await p.page.locator(`${deskMain} .room-form input[name="room-name"]`).fill('<script>');
     await p.page.locator(`${deskMain} .room-form button`, { hasText: 'Open room' }).click();
-    await seen(p.page, `${deskMain} .room-form .error-text`, { text: 'A room name is 2 to 32' });
+    await seen(p.page, '#toasts .toast.bad', { text: 'A room name is 2 to 32' });
 
     t.step('rename: a refused name keeps the sheet open');
     await roomRow(p.page, 'Night owls').locator('button', { hasText: 'Rename' }).click();
     const field = p.page.locator('dialog[open] input[name="room-name"]');
     await field.fill('The Room');
     await p.page.locator('dialog[open] button', { hasText: 'Rename' }).click();
-    await seen(p.page, 'dialog[open] .error-text', { text: 'A room with that name is already open.' });
+    await seen(p.page, '#toasts .toast.bad', { text: 'A room with that name is already open.' });
     await field.fill('Early birds');
     await p.page.locator('dialog[open] button', { hasText: 'Rename' }).click();
     await toastSeen(p.page, 'Renamed to Early birds.');

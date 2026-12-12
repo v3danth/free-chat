@@ -70,7 +70,7 @@ export default [
       ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"internal server error"}' })
       : route.continue()));
     await a.page.locator(`${card} button[type=submit]`).click();
-    await formErrorSeen(a.page, `${card} .error-text`, 'Something went wrong on our side');
+    await formErrorSeen(a.page, 'Something went wrong on our side');
     assert(await a.page.inputValue(`${card} input[placeholder^="One line"]`) === 'up late, happy to talk', 'a failed save lost the words');
     await a.page.unroute('**/me');
     await a.page.locator(`${card} button[type=submit]`).click();
@@ -88,8 +88,8 @@ export default [
     await a.page.route('**/me', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"internal server error"}' }));
     await settingSwitch(a.page, 'Hide my gender').click();
     await until(async () => !(await settingSwitch(a.page, 'Hide my gender').isChecked()), 'hide my gender to go back to off');
-    await formErrorSeen(a.page, `${card} .error-text`, 'Not saved. Something went wrong on our side');
-    await seen(a.page, `${card} .error-text`, { text: 'Your old choice is back.' });
+    await formErrorSeen(a.page, 'Not saved. Something went wrong on our side');
+    await seen(a.page, '#toasts .toast.bad', { text: 'Your old choice is back.' });
   }),
 
   test('card: a member changes and removes the photo; a guest cannot add one', [
@@ -102,15 +102,14 @@ export default [
     await openCard(m.page);
     t.step('a file that is not a photo');
     await m.page.setInputFiles('#edit-photo', notAnImage());
-    await formErrorSeen(m.page, `${card} .error-text`, 'only JPEG, PNG, GIF and WebP images are allowed');
+    await formErrorSeen(m.page, 'only JPEG, PNG, GIF and WebP images are allowed');
     t.step('a photo: the preview shows it, and the refusal of the first file goes (finding F84)');
     await m.page.setInputFiles('#edit-photo', photoFile(61));
     await until(async () => (await m.page.locator(`${card} .sheet-photo`).evaluate((el) => el.style.backgroundImage)).includes('blob:'), 'the photo preview');
-    const stale = await m.page.locator(`${card} .error-text`).textContent();
-    assert(stale === '', `the refusal of the first file stayed after a photo went through: "${stale}"`);
+    assert((await m.page.locator('#toasts .toast.bad').count()) === 0, 'the refusal of the first file stayed after a photo went through');
     t.step('another wrong file says why as a sentence, and the photo stays (finding F85)');
     await m.page.setInputFiles('#edit-photo', notAnImage());
-    await formErrorSeen(m.page, `${card} .error-text`, 'Only JPEG, PNG, GIF and WebP images are allowed.', { exact: true });
+    await formErrorSeen(m.page, 'Only JPEG, PNG, GIF and WebP images are allowed.', { exact: true });
     await m.page.locator(`${card} button[type=submit]`).click();
     await unseen(m.page, 'dialog[open]');
     await until(hasPhoto, 'has_photo after Save');
@@ -246,7 +245,7 @@ export default [
       await m.page.locator(`${sheet} button[type=submit]`).click();
     };
     await changePassword('not my password', 'a brand new pw');
-    await formErrorSeen(m.page, `${sheet} .error-text`, 'your current password is not right');
+    await formErrorSeen(m.page, 'your current password is not right');
     await m.page.keyboard.press('Escape');
     const hellos = await helloCount(m.page);
     await changePassword(m.password, 'a brand new pw');
@@ -278,7 +277,7 @@ export default [
     await dialogOpen(m.page, `sign in with your email and password ${within}. After that it is erased for good. If you forget your password, it cannot come back.`);
     await dialogOpen(m.page, 'A photo or voice note that a report still needs is kept, hidden, for the moderators.');
     await deleteAs('someone else');
-    await formErrorSeen(m.page, `${sheet} .error-text`, 'type your name exactly');
+    await formErrorSeen(m.page, 'type your name exactly');
     await deleteAs(m.name.toUpperCase());
     await seen(m.page, `${enterCard} .error-text`,
       { text: `Your account is switched off. Sign in with your email and password ${within} to bring it back. After that it is erased for good.` });

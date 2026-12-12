@@ -18,7 +18,7 @@ const SEARCH_WAIT_MS = 200;
 // the city and where it came from; Change opens a search in its place. A
 // tap on a city saves at once, like every switch on the card. err is the
 // card's error line.
-export function cityRow(err) {
+export function cityRow() {
   if (!cityStatus(state.me)) return null;
   const row = h('div', { class: 'field city-field' });
   let country = whereIAm(state.places, state.me.country).countryName;
@@ -26,13 +26,13 @@ export function cityRow(err) {
   // save stores the choice ('' is the guess) and reconnects: the server
   // places a person in their city's room when the socket connects.
   const save = async (city) => {
-    clearFormError(err);
+    clearFormError();
     try {
       state.me = await api('PATCH', '/me', { city });
       toast(t('saved'), false, 'setting');
       reopenSocket();
     } catch (ex) {
-      showFormError(err, t('settingFailed', { why: asSentence(ex.message) }));
+      showFormError(t('settingFailed', { why: asSentence(ex.message) }));
     }
     showClosed();
   };
@@ -68,7 +68,7 @@ export function cityRow(err) {
         none.hidden = answer.cities.length > 0;
         none.textContent = none.hidden ? '' : t('cityNoMatch', { country });
       } catch (ex) {
-        if (mine === asked) showFormError(err, t('cityFailed', { why: asSentence(ex.message) }));
+        if (mine === asked) showFormError(t('cityFailed', { why: asSentence(ex.message) }));
       }
     };
     box.addEventListener('input', debounce(search, SEARCH_WAIT_MS));

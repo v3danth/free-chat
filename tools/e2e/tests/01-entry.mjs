@@ -18,7 +18,10 @@ async function fillCard(page, { name, age = '25', gender = 'Woman', agree = true
   await page.setChecked(`${form} input[name=agree]`, agree);
 }
 
-const expectError = (page, text) => seen(page, errorText, { text, timeout: 15000 });
+const expectError = (page, text) => seen(page, '#toasts .toast.bad', { text, timeout: 15000 });
+// expectNote is the calm note the enter card opens with, which says why
+// the person is back on this page and stays in the card's own box.
+const expectNote = (page, text) => seen(page, errorText, { text, timeout: 15000 });
 // expectFieldError waits for the message under one field.
 const expectFieldError = (page, field, text) => seen(page, `${form} [data-error="${field}"]`, { text, timeout: 15000 });
 
@@ -259,7 +262,7 @@ export default [
     await p.page.route('**/auth/guest', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"internal server error"}' }));
     await p.page.click(submit);
     await expectError(p.page, 'Something went wrong on our side. Please try again in a moment.');
-    assert(!(await p.page.locator(errorText).innerText()).includes('internal server error'), 'the raw server words reached the page');
+    assert(!(await p.page.locator('#toasts .toast.bad').innerText()).includes('internal server error'), 'the raw server words reached the page');
     await p.page.unroute('**/auth/guest');
     await p.page.route('**/auth/guest', (route) => route.abort('internetdisconnected'));
     await p.page.click(submit);
@@ -275,7 +278,7 @@ export default [
     await fillCard(p.page, { name: p.name });
     await p.page.click(submit);
     await expectError(p.page, 'Could not reach Drift');
-    assert(!(await p.page.locator(errorText).innerText()).includes('Failed to fetch'), 'the browser\'s own words reached the page');
+    assert(!(await p.page.locator('#toasts .toast.bad').innerText()).includes('Failed to fetch'), 'the browser\'s own words reached the page');
   }),
 
   test('entry: a browser that blocks site data still lets a guest in', ['ENTRY-40'], async (t) => {
@@ -354,7 +357,7 @@ export default [
     assert(left.length === 0, `tab 1 wrote the first guest's keys back: ${left.join(', ')}`);
     t.step('tab 1 is kicked: its session ends, and the login tab 2 saved stays (finding F113)');
     await deliverFrame(p.page, { type: 'notice', code: 'kicked', text: 'a moderator removed you from the chat' });
-    await expectError(p.page, 'a moderator removed you from the chat');
+    await expectNote(p.page, 'a moderator removed you from the chat');
     await tab2.reload();
     await waitLive(tab2);
     assert(await savedCardId(tab2) === second, 'tab 2 came back as another account');
@@ -391,14 +394,14 @@ export default [
     const password = 'long enough pw';
     t.step('Save my card: bad email, a private email, short password, then saved');
     await saveCard(p.page, 'not-an-email', password);
-    await seen(p.page, `${sheet} .error-text`, { text: 'a valid email is required' });
+    await seen(p.page, '#toasts .toast.bad', { text: 'a valid email is required' });
     await p.page.fill(`${sheet} input[type=email]`, `${p.name}@mycompany.com`);
     await p.page.locator(`${sheet} button[type=submit]`).click();
-    await seen(p.page, `${sheet} .error-text`, { text: 'Use an email from Gmail, Outlook, Yahoo, iCloud or AOL' });
+    await seen(p.page, '#toasts .toast.bad', { text: 'Use an email from Gmail, Outlook, Yahoo, iCloud or AOL' });
     await p.page.fill(`${sheet} input[type=email]`, email);
     await p.page.fill(`${sheet} input[type=password]`, 'short');
     await p.page.locator(`${sheet} button[type=submit]`).click();
-    await seen(p.page, `${sheet} .error-text`, { text: 'password must be 8-72 bytes' });
+    await seen(p.page, '#toasts .toast.bad', { text: 'password must be 8-72 bytes' });
     await p.page.fill(`${sheet} input[type=password]`, password);
     await p.page.locator(`${sheet} button[type=submit]`).click();
     await toastSeen(p.page, 'Card saved');
@@ -450,7 +453,7 @@ export default [
     const q = await t.person({ label: 'Mira' });
     q.expectHttpError('/auth/upgrade');
     await saveCard(q.page, email, password);
-    await seen(q.page, `${sheet} .error-text`, { text: 'email already registered' });
+    await seen(q.page, '#toasts .toast.bad', { text: 'email already registered' });
   }),
 
   test('entry: too many sign-in tries', ['ENTRY-13'], async (t) => {
@@ -461,7 +464,7 @@ export default [
     // The per-email limit is 3 wrong tries in 10 minutes (F130).
     for (let i = 0; i < 3; i++) {
       await expectError(p.page, 'Wrong email or password.');
-      await p.page.evaluate((sel) => { document.querySelector(sel).textContent = ''; }, errorText);
+      await p.page.evaluate(() => { document.querySelector('#toasts .toast.bad')?.remove(); });
       await p.page.click(submit);
     }
     await expectError(p.page, 'too many sign-in attempts, try again in a few minutes');
@@ -490,12 +493,12 @@ export default [
     assert(await meName(p.page) === p.name, 'resumed as someone else');
     t.step('kicked: the card stays, so the way back reads Continue as');
     await deliverFrame(p.page, { type: 'notice', code: 'kicked', text: 'a moderator removed you from the chat' });
-    await expectError(p.page, 'a moderator removed you from the chat');
+    await expectNote(p.page, 'a moderator removed you from the chat');
     await seen(p.page, submit, { text: `Continue as ${p.name}` });
     t.step('a refused login is dropped and says why');
     await p.page.evaluate(() => localStorage.setItem('drift.token', 'not-a-real-token'));
     await p.page.reload();
-    await expectError(p.page, 'invalid or expired token');
+    await expectNote(p.page, 'invalid or expired token');
     assert(await p.page.evaluate(() => localStorage.getItem('drift.token')) === null, 'a refused login was kept');
   }),
 

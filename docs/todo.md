@@ -218,3 +218,35 @@ Before turning them on for real users:
    file over 100 KB (docs/perf/os-concepts-2026-12-12.md). Check first
    that nothing changes the bytes on the way out.
 
+## 11. Font note (owner, 2026-12-12; noted only, not being worked on)
+
+The owner asked whether Drift can use more than one font size and font
+style on purpose, and whether the marketing pages should follow colour
+theory. This is a note for a later design pass. Nothing is being built.
+
+What is there today:
+
+1. Two fonts: Bricolage Grotesque for the name "Drift" and headings,
+   Instrument Sans for everything else. Both are served by Drift itself.
+2. Sizes are picked one screen at a time. There is no single list of
+   sizes that every screen draws from.
+3. The app is black and white by the owner's rule. The only colours are
+   the red dot in the name and the red on front page field errors.
+
+Questions for that pass:
+
+1. A fixed list of sizes (for example 12, 14, 16, 20, 24, 32) with a
+   set weight and line height for each, and which one each kind of text
+   uses: a name, a message, a time, a label, a button, a heading.
+2. Whether styles other than size carry meaning: weight for names,
+   italics for system lines, numbers that line up in times and counts.
+3. The marketing pages and share images: whether they keep black and
+   white only, or take one accent colour, chosen by colour theory (the
+   60-30-10 rule, enough contrast to read, a meaning for each colour)
+   and by what the positioning in `docs/marketing` says the brand should
+   feel like.
+4. Whether the red on the front page goes, to match the black and white
+   rule everywhere else.
+
+Show mockups before any of it is built.
+

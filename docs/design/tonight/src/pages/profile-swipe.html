@@ -1,0 +1,78 @@
+<!-- Profiles you can swipe through, and a bio line (proposal) -->
+<style>
+.phone { min-height: 520px; display: flex; flex-direction: column; }
+.pf { flex: 1; display: flex; flex-direction: column; align-items: center; gap: var(--space-8); padding: var(--space-16); text-align: center; }
+.pf__top { align-self: stretch; display: flex; align-items: center; justify-content: space-between; }
+.pf__face { width: 200px; height: 200px; margin: var(--space-16) 0; border-radius: var(--radius-16); border: var(--line-1) solid var(--color-line-edge); display: grid; place-items: center; font-size: 64px; font-weight: 700; }
+.pf__bio { font-size: var(--type-16); margin: var(--space-8) 0; }
+.pf .button { margin-top: auto; }
+.hint { font-size: 12px; color: var(--color-text-muted); margin-top: var(--space-8); }
+.pf--chat { align-items: stretch; text-align: left; }
+.composer3 { display: flex; gap: 8px; }
+.composer3 .input { flex: 1; min-width: 0; border-radius: var(--radius-pill); }
+.tgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: var(--space-16); }
+.tcard { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: var(--line-1) solid var(--color-line-edge); border-radius: var(--radius-16); font-size: var(--type-14); }
+.tcard__face { aspect-ratio: 1; border-radius: var(--radius-12); border: var(--line-1) solid var(--color-line-hairline); display: grid; place-items: center; font-size: 36px; font-weight: 700; margin-bottom: 4px; }
+.tcard__bio { color: var(--color-text-muted); font-size: 13px; }
+.tcard .button { margin-top: 6px; }
+.tcard__state { margin-top: 6px; font-size: 12px; font-weight: 600; }
+.tlist { padding: var(--space-16); display: flex; flex-direction: column; gap: 8px; }
+.trow { display: flex; align-items: center; gap: 10px; font-size: var(--type-14); }
+.trow__face { width: 28px; height: 28px; border-radius: 50%; border: var(--line-1) solid var(--color-line-edge); }
+.thead0 { font-size: 13px; font-weight: 600; color: var(--color-text-muted); }
+.thead1 { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-muted); }
+.thead1.sep { margin-top: var(--space-16); padding-top: var(--space-16); border-top: var(--line-1) solid var(--color-line-edge); }
+.frame > .note { padding-top: var(--space-4); max-width: 375px; }
+</style>
+<body>
+<main class="board">
+  <header class="board__title"><h1 class="text-heading-l">Profiles you can swipe through, cards without a button, Tonight sections and a bio line (proposal, not built)</h1>
+  <p class="note">Today a tap on a face opens a small sheet, and to see the next person you close it and tap again. This makes the profile a full page on a phone: swipe up for the next person, swipe down for the one before, swipe left to say hi. The one line about you is called Bio and can be written on the front page too; today it can only be added later in My card, where it is called About.</p></header>
+  <div class="board__frames">
+
+    <section class="frame"><p class="frame__name">A profile, opened from Tonight</p>
+      <div class="frame__body phone"><div class="pf"><div class="pf__top"><button class="icon-button" type="button" aria-label="Back">{{i:back}}</button><span class="meta">3 of 24</span></div>
+      <div class="pf__face" aria-hidden="true">M</div>
+      <h2 class="text-heading-m">Maya, 27</h2><p class="meta">Woman · Mumbai, India</p>
+      <p class="pf__bio">Night owl. Here to talk, slowly.</p><p class="meta">just talk, switch</p>
+      <button class="button button--primary button--wide" type="button">Knock</button><p class="hint">Swipe up for the next person. Swipe left to say hi.</p></div></div><p class="note">The face, the facts, the bio line and the tags, with one Knock. The people come in the same order as on Tonight, and the count says where I am.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">Swipe up: the next person</p>
+      <div class="frame__body phone"><div class="pf"><div class="pf__top"><button class="icon-button" type="button" aria-label="Back">{{i:back}}</button><span class="meta">4 of 24</span></div>
+      <div class="pf__face" aria-hidden="true">A</div>
+      <h2 class="text-heading-m">Arjun, 31</h2><p class="meta">Man · Pune, India</p>
+      <p class="pf__bio">Ask me about the worst film I love.</p><p class="meta">roleplay</p>
+      <button class="button button--primary button--wide" type="button">Knock</button></div></div><p class="note">The next profile slides up. Swipe down goes back. Someone I blocked, or who left, is skipped. The hint shows on the first profile only.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">Swipe left: say hi</p>
+      <div class="frame__body phone"><div class="pf pf--chat"><div class="pf__top"><button class="icon-button" type="button" aria-label="Back to Maya's profile">{{i:back}}</button><b>Maya, 27</b><span></span></div>
+      <p class="meta" style="flex:1">Your first message is a knock. Maya sees it and chooses to reply.</p>
+      <form class="composer3"><input class="input" placeholder="Say hi to Maya..." aria-label="Say hi to Maya"><button class="icon-button icon-button--ring" type="button" aria-label="Send">{{i:send}}</button></form></div></div><p class="note">Swiping never sends anything by itself: it opens the box, and the knock goes only when I press Send. Swipe right, or Back, returns to the profile.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">Tonight cards / today</p>
+      <div class="frame__body"><div class="tgrid"><div class="tcard"><div class="tcard__face" aria-hidden="true">M</div><b>Maya</b><span class="meta">Woman, 27</span><span class="tcard__bio">Night owl. Here to talk, slowly.</span><button class="button button--s" type="button">Knock</button></div><div class="tcard"><div class="tcard__face" aria-hidden="true">A</div><b>Arjun</b><span class="meta">Man, 31</span><span class="tcard__bio">Ask me about the worst film I love.</span><button class="button button--s" type="button">Open chat</button></div></div></div><p class="note">Every card has a button: Knock, or Open chat once we are talking.</p>
+    </section>
+    <section class="frame"><p class="frame__name">Tonight cards / proposed</p>
+      <div class="frame__body"><div class="tgrid"><div class="tcard"><div class="tcard__face" aria-hidden="true">M</div><b>Maya</b><span class="meta">Woman, 27</span><span class="tcard__bio">Night owl. Here to talk, slowly.</span></div><div class="tcard"><div class="tcard__face" aria-hidden="true">A</div><b>Arjun</b><span class="meta">Man, 31</span><span class="tcard__bio">Ask me about the worst film I love.</span><span class="tcard__state">Chatting</span></div></div></div><p class="note">No button. A tap on a card opens the profile, where Knock is. A tap on someone I am already talking to opens the chat, and the card says Chatting.</p>
+    </section>
+    <section class="frame"><p class="frame__name">Tonight sections / today</p>
+      <div class="frame__body"><div class="tlist"><p class="thead0">Up in Mumbai</p><div class="trow"><span class="trow__face"></span>Maya, 27</div><div class="trow"><span class="trow__face"></span>Arjun, 31</div><p class="thead0">Also up in India</p><div class="trow"><span class="trow__face"></span>Dev, 25</div><p class="thead0">Everyone online</p><div class="trow"><span class="trow__face"></span>Lena, 29</div><div class="trow"><span class="trow__face"></span>Sam, 33</div></div></div><p class="note">The headings run into the cards above them, and "Everyone online" reads as if it repeats the people already shown.</p>
+    </section>
+    <section class="frame"><p class="frame__name">Tonight sections / proposed</p>
+      <div class="frame__body"><div class="tlist"><p class="thead1">Up in Mumbai <span>2</span></p><div class="trow"><span class="trow__face"></span>Maya, 27</div><div class="trow"><span class="trow__face"></span>Arjun, 31</div><p class="thead1 sep">Also up in India <span>1</span></p><div class="trow"><span class="trow__face"></span>Dev, 25</div><p class="thead1 sep">Rest of the world <span>2</span></p><div class="trow"><span class="trow__face"></span>Lena, 29</div><div class="trow"><span class="trow__face"></span>Sam, 33</div></div></div><p class="note">A line and more space above each section, a count beside each heading, and "Rest of the world" for the people outside my country.</p>
+    </section>
+    <section class="frame"><p class="frame__name">Front page / a Bio line</p>
+      <div class="frame__body phone"><div style="padding:var(--space-16);display:flex;flex-direction:column;gap:var(--space-12)">
+      <label class="field"><span class="text-label">Name</span><input class="input" value="Nova_42"></label>
+      <label class="field"><span class="text-label">Age</span><input class="input" value="24"></label>
+      <label class="field"><span class="text-label">Bio <span class="text-muted">(one line, optional)</span></span><input class="input" value="Night owl. Here to talk, slowly." maxlength="140"></label>
+      <p class="meta">People see it on your card and your profile. 140 characters at most.</p>
+      <button class="button button--primary button--wide" type="button">Enter</button></div></div><p class="note">Optional, one line, and the same field as About in My card, which is renamed Bio. Nothing new is stored.</p>
+    </section>
+  </div>
+  <p class="note" style="max-width:820px;padding:0 var(--space-32) var(--space-32)">On a laptop there is nothing to swipe: the same page has Next and Previous buttons and the arrow keys. Left to chat, not right, on purpose: an open chat already closes with a swipe to the right, and iPhones use a swipe from the left edge to go back a page.</p>
+</main>
+</body>

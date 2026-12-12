@@ -106,9 +106,9 @@ const savedSettings = (me) => ({ hide_gender: !!me.hide_gender, hide_city: !!me.
 
 // saveSwitch saves one switch the moment it changes, like any toggle; a
 // failed save puts it back to what the server has and says why.
-function saveSwitch(key, box, err) {
+function saveSwitch(key, box) {
   return async () => {
-    clearFormError(err);
+    clearFormError();
     try {
       state.me = await api('PATCH', '/me', { [key]: box.checked });
       if (key === 'read_receipts') forgetReceipts();
@@ -116,14 +116,14 @@ function saveSwitch(key, box, err) {
       toast(t('saved'), false, 'setting');
     } catch (ex) {
       box.checked = savedSettings(state.me)[key];
-      showFormError(err, t('settingFailed', { why: asSentence(ex.message) }));
+      showFormError(t('settingFailed', { why: asSentence(ex.message) }));
     }
   };
 }
 
-function settingSwitch(key, label, help, err) {
+function settingSwitch(key, label, help) {
   const box = h('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: savedSettings(state.me)[key] });
-  box.addEventListener('change', saveSwitch(key, box, err));
+  box.addEventListener('change', saveSwitch(key, box));
   return labelledSwitch(label, help, box);
 }
 
@@ -133,16 +133,15 @@ function openEditCard() {
   const me = state.me;
   const tagBox = tagEditor([...(me.tags || [])]);
   let photoId; // undefined = unchanged, null = clear
-  const err = h('div', { class: 'error-text', role: 'alert' });
   const preview = h('div', { class: 'sheet-photo', style: { height: '180px', ...pictureStyle(me) } });
   const about = h('input', { class: 'input', maxlength: 140, value: me.about || '', placeholder: t('aboutPh') });
   const photoIn = filePicker('edit-photo', (up) => {
-    clearFormError(err); // the refusal of an earlier file no longer holds
+    clearFormError(); // the refusal of an earlier file no longer holds
     photoId = up.id;
     // Photos need the session token, which a CSS url() cannot send.
     photos.get(up.url).then((src) => { preview.style.backgroundImage = `url("${src}")`; },
-      () => { showFormError(err, t('photoFailed')); });
-  }, (ex) => { showFormFailure(err, ex); });
+      () => { showFormError(t('photoFailed')); });
+  }, (ex) => { showFormFailure(ex); });
   const d = dialog(h('form', {
     class: 'dlg',
     onsubmit: async (e) => {
@@ -155,7 +154,7 @@ function openEditCard() {
         d.close();
         toast(t('saved'));
         renderSignedIn();
-      } catch (ex) { showFormFailure(err, ex); }
+      } catch (ex) { showFormFailure(ex); }
     },
   },
     h('h3', {}, t('myCard')),
@@ -167,12 +166,11 @@ function openEditCard() {
       : h('p', { class: 'fine' }, t('guestFace')),
     h('label', { class: 'field' }, h('span', {}, t('about')), about),
     h('div', { class: 'field' }, h('span', {}, t('tags')), tagBox.el),
-    settingSwitch('hide_gender', t('hideGender'), t('hideGenderHelp'), err),
-    cityRow(err),
-    settingSwitch('hide_city', t('hideCity'), t('hideCityHelp'), err),
-    settingSwitch('read_receipts', t('readReceipts'), t('readReceiptsHelp'), err),
-    state.callIce ? settingSwitch('calls', t('voiceCalls'), t('voiceCallsHelp'), err) : null,
-    err,
+    settingSwitch('hide_gender', t('hideGender'), t('hideGenderHelp')),
+    cityRow(),
+    settingSwitch('hide_city', t('hideCity'), t('hideCityHelp')),
+    settingSwitch('read_receipts', t('readReceipts'), t('readReceiptsHelp')),
+    state.callIce ? settingSwitch('calls', t('voiceCalls'), t('voiceCallsHelp')) : null,
     h('div', { class: 'actions' },
       closeButton(),
       h('button', { class: 'btn primary', type: 'submit' }, t('save')))));
@@ -181,7 +179,6 @@ function openEditCard() {
 // credentialForm is a small form in a sheet: its fields, an error line,
 // Cancel and one white button. onSubmit throws to show its message.
 function credentialForm(title, help, fields, submitLabel, onSubmit, danger = false) {
-  const err = h('div', { class: 'error-text', role: 'alert' });
   const submit = h('button', { class: `btn ${danger ? 'danger' : 'primary'}`, type: 'submit' }, submitLabel);
   // novalidate: the server's words ("a valid email is required") say more
   // than the browser's bubble, and read the same in every browser.
@@ -190,18 +187,18 @@ function credentialForm(title, help, fields, submitLabel, onSubmit, danger = fal
     onsubmit: async (e) => {
       e.preventDefault();
       if (!machine.send('send')) return;
-      clearFormError(err);
+      clearFormError();
       try {
         await onSubmit();
         machine.send('done');
         d.close();
       } catch (ex) {
-        showFormFailure(err, ex);
+        showFormFailure(ex);
         machine.send('refused');
       }
     },
     oninput: () => { if (machine.is('refused')) machine.send('edit'); },
-  }, h('h3', {}, title), help ? h('p', { class: 'fine' }, help) : null, ...fields, err,
+  }, h('h3', {}, title), help ? h('p', { class: 'fine' }, help) : null, ...fields,
   h('div', { class: 'actions' }, closeButton('btn ghost', t('cancel')), submit));
   // The first field takes focus inside showModal, at once. A focus() in a
   // timer ran late on a busy device, after the next field was tapped, and

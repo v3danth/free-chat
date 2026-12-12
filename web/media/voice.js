@@ -75,7 +75,6 @@ export async function recordVoice(onSend, title) {
 
   const timer = h('b', { class: 'rec-timer', role: 'timer' }, '0:00');
   const status = h('p', { class: 'send-status', role: 'status' }, t('recording'));
-  const err = h('div', { class: 'error-text', role: 'alert' });
   const stopBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => recorder.stop() }, icon('stop', 16), t('stopRecording'));
   const onceBox = h('input', { type: 'checkbox', role: 'switch', class: 'switch' });
   const listen = h('div', { class: 'rec-listen', hidden: true });
@@ -85,7 +84,7 @@ export async function recordVoice(onSend, title) {
   const d = sheet(h('div', { class: 'send-sheet rec-sheet' },
     h('div', { class: 'sheet-head' }, h('b', {}, title)),
     h('div', { class: 'rec-row' }, h('span', { class: 'rec-dot', 'aria-hidden': 'true' }), timer),
-    status, listen, onceRow, err,
+    status, listen, onceRow,
     h('div', { class: 'actions' }, closeButton('btn ghost', t('cancel')), stopBtn, sendBtn)));
 
   const release = () => {
@@ -105,7 +104,7 @@ export async function recordVoice(onSend, title) {
     if (!d.open) return;
     if (durationMS < MIN_MS) {
       status.textContent = '';
-      showFormError(err, t('voiceTooShort'));
+      showFormError(t('voiceTooShort'));
       stopBtn.hidden = true;
       return;
     }
@@ -120,14 +119,14 @@ export async function recordVoice(onSend, title) {
   const send = async () => {
     sendBtn.disabled = true;
     status.textContent = t('sendingVoice');
-    clearFormError(err);
+    clearFormError();
     try {
       const note = await uploadVoice(blob, durationMS);
       d.close();
       onSend(note, { once: onceBox.checked });
     } catch (ex) {
       status.textContent = t('listenBack');
-      showFormFailure(err, ex);
+      showFormFailure(ex);
       sendBtn.disabled = false;
     }
   };

@@ -86,10 +86,9 @@ function openSendSheet(file, title, deliver) {
   const canvas = h('canvas', { class: 'send-preview', role: 'img', 'aria-label': t('sendPhotoBtn') });
   blockSaving(canvas);
   const status = h('p', { class: 'send-status', role: 'status' });
-  const err = h('div', { class: 'error-text', role: 'alert' });
   const wholeBtn = h('button', { class: 'btn sm', type: 'button', hidden: true, onclick: () => blur(true) }, t('blurWhole'));
   const pen = penTool(canvas, () => current, (v, words) => show(v, words, false), (on) => { sendBtn.disabled = on || !upload; }, () => upload,
-    (ex) => showFormFailure(err, ex));
+    (ex) => showFormFailure(ex));
   const sendBtn = h('button', { class: 'btn primary', type: 'button', disabled: true, onclick: () => { d.close(); deliver(current, { once: onceBox.checked }); } }, t('sendPhotoBtn'));
   const savePrefs = () => writeJSON(SEND_PREFS_KEY, { blur: blurBox.checked, once: onceBox.checked });
   const blurBox = h('input', {
@@ -124,16 +123,16 @@ function openSendSheet(file, title, deliver) {
     current = v;
     status.textContent = words;
     status.classList.remove('working');
-    clearFormError(err);
+    clearFormError();
     wholeBtn.hidden = !offerWhole;
     sendBtn.disabled = false;
-    blobOf(v).then((b) => paintBlob(canvas, b, PREVIEW_MAX_SIDE)).catch((ex) => showFormFailure(err, ex));
+    blobOf(v).then((b) => paintBlob(canvas, b, PREVIEW_MAX_SIDE)).catch((ex) => showFormFailure(ex));
   };
   const blur = async (whole) => {
     const mine = ++seq;
     sendBtn.disabled = true;
     wholeBtn.hidden = true;
-    clearFormError(err);
+    clearFormError();
     working(t('findingFaces'));
     try {
       const v = await blurredCopy(upload, whole);
@@ -146,7 +145,7 @@ function openSendSheet(file, title, deliver) {
       if (mine !== seq) return;
       blurBox.checked = false;
       show(upload, '');
-      showFormFailure(err, ex);
+      showFormFailure(ex);
     }
   };
 
@@ -158,7 +157,6 @@ function openSendSheet(file, title, deliver) {
     labelledSwitch(t('blurFaces'), blurHelp, blurBox),
     labelledSwitch(t('openOnce'), '', onceBox),
     onceHelp,
-    err,
     h('div', { class: 'actions' }, closeButton('btn ghost', t('cancel')), sendBtn)));
   d.addEventListener('close', () => { wipe(canvas); blobs.clear(); });
 

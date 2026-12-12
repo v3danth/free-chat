@@ -7,7 +7,7 @@
 import { api } from '../core/api.js';
 import { chipGroup, clearFormError, createFormMachine, errorState, showFormError, tagEditor, withBusyButton } from '../ui/controls.js';
 import { isFormLocked } from '../core/forms.js';
-import { $, closeToast, h, icon, toast } from '../core/dom.js';
+import { $, h, icon } from '../core/dom.js';
 import { pictureStyle } from '../ui/person.js';
 import { createProofs } from './pow.js';
 import { cardProblems, fieldForServerError, problemNote, serverMessage } from './entrycheck.js';
@@ -71,9 +71,10 @@ function focusFirst(form, d, resume) {
 
 // cardFields is the content of the card for the chosen tab.
 function cardFields(d, form, machine, message, resume, draw) {
-  // A note the card opens with ("You left the room.") is calm; a refusal
-  // after pressing the button is red.
-  const err = h('div', { class: `error-text${message && !resume ? ' note' : ''}`, role: 'alert' }, resume ? '' : message || '');
+  // The card's own box holds only calm notes: the one it opens with ("You
+  // left the room.") and a switched-off account's way back. A refusal
+  // goes to the island at the top, like every other one.
+  const err = h('div', { class: 'error-text note', role: 'status' }, resume ? '' : message || '');
   const bind = (key, attrs) => h('input', { class: 'input', value: d[key], ...attrs, oninput: (e) => { d[key] = e.target.value; attrs.oninput?.(e); } });
   const signin = d.mode === 'signin';
   const returning = returningAs(d);
@@ -101,9 +102,7 @@ function cardFields(d, form, machine, message, resume, draw) {
 
   form.onsubmit = async (e) => {
     e.preventDefault();
-    clearFormError(err);
-    closeToast(FORM_NOTE);
-    err.classList.remove('note');
+    clearFormError();
     tags?.value();
     if (showProblems(form, cardProblems(d, currentPassword()))) { machine.send('invalid'); return; }
     if (!machine.send('send')) return;
@@ -129,7 +128,6 @@ function cardFields(d, form, machine, message, resume, draw) {
         // The password was right, but its owner switched the account off.
         // It comes back only when they say so, and only until the server
         // erases it, when DELETED_ACCOUNT_DAYS is set.
-        err.classList.add('note');
         err.replaceChildren(h('span', {}, t('deletedOn', { date: fullDate(ex.at) }), ex.eraseAt ? ` ${t('erasedOn', { date: fullDate(ex.eraseAt) })}` : null),
           h('button', { class: 'btn sm', type: 'button', onclick: keepAccount }, t('keepAccount')));
         return;
@@ -137,11 +135,7 @@ function cardFields(d, form, machine, message, resume, draw) {
       const field = fieldForServerError(ex.message);
       const text = serverMessage(ex.message);
       if (field && showProblems(form, { [field]: text })) return;
-      // The note at the top says it aloud; the box keeps the words on the
-      // card after the note has gone, so it must not say them a second time.
-      err.removeAttribute('role');
-      showFormError(err, text);
-      toast(text, true, FORM_NOTE);
+      showFormError(text);
     }
   };
   // Typing in a field, or picking, clears that field's message and puts
@@ -200,10 +194,6 @@ function cardFields(d, form, machine, message, resume, draw) {
     honeypot, agree, err, submit];
 }
 
-// FORM_NOTE is the key of the card's note at the top of the page, so a
-// new problem replaces the last one and a fixed card takes it away.
-const FORM_NOTE = 'form';
-
 // showProblems puts each message under its field and moves the cursor to
 // the first one. It reports whether there was anything to show. It clears
 // only the messages it made: the tag hint looks like one, but the tag box
@@ -226,7 +216,7 @@ function showProblems(form, problems) {
   }
   // On a phone the wrong field can be off screen: the top of the page
   // says what to fix, in the same place as every other note.
-  if (first) toast(problemNote(shown), true, FORM_NOTE);
+  if (first) showFormError(problemNote(shown));
   first?.focus();
   return first !== null;
 }
@@ -236,7 +226,7 @@ function clearProblem(form, field) {
   if (!field) return;
   form.querySelector(`[data-error="${field}"]`)?.remove();
   form.querySelector(`[data-field="${field}"] [aria-invalid]`)?.removeAttribute('aria-invalid');
-  if (!form.querySelector('[data-error]')) closeToast(FORM_NOTE);
+  if (!form.querySelector('[data-error]')) clearFormError();
 }
 
 // profileBody is the card the server is asked to make.

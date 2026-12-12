@@ -18,14 +18,13 @@ export function openPhotoReport(image, messageId) {
 export function openReport(targetType, targetId) {
   countTap('report_open');
   let reason = '';
-  const err = h('div', { class: 'error-text', role: 'alert' });
   const note = h('textarea', { class: 'input', rows: 2, maxlength: 500 });
   const submit = h('button', { class: 'btn primary', type: 'submit' }, t('submit'));
   const d = dialog(h('form', {
     class: 'dlg',
     // On failure the sheet stays open with the reason and note as they
     // were, so sending again is one tap.
-    onsubmit: withBusyForm(err, submit, async () => {
+    onsubmit: withBusyForm(submit, async () => {
       if (!reason) return 'Pick a reason.';
       try {
         await api('POST', '/reports', { target_type: targetType, target_id: targetId, reason, note: note.value.trim() });
@@ -42,7 +41,6 @@ export function openReport(targetType, targetId) {
     h('p', { class: 'fine' }, t('reportHelp')),
     chipGroup(t('reportTitle'), REASONS, '', (v) => { reason = v; }),
     h('label', { class: 'field' }, h('span', {}, t('note')), note),
-    err,
     h('div', { class: 'actions' },
       closeButton(),
       submit)));

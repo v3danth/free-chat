@@ -247,7 +247,7 @@ export default [
     await seen(a.page, sheet);
     const blur = a.page.locator(`${sheet} .switch-row`, { hasText: 'Blur faces' }).locator('input');
     await blur.check();
-    await formErrorSeen(a.page, `${sheet} .error-text`, 'This browser can\'t blur photos. Send without blur, or try another browser.', { exact: true });
+    await formErrorSeen(a.page, 'This browser can\'t blur photos. Send without blur, or try another browser.', { exact: true });
     assert(await a.page.locator(`${sheet} .send-status`).textContent() === '', 'the refusal is also in the status line');
     assert(!(await blur.isChecked()), 'the blur switch stayed on after blur failed');
     assert(await a.page.locator(`${sheet} button`, { hasText: 'Send photo' }).isEnabled(), 'Send stayed disabled after blur failed');

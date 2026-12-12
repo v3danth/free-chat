@@ -71,7 +71,7 @@ export default [
     await startRecording(a.page);
     await seen(a.page, recorder, { text: 'Recording' });
     await a.page.locator(`${recorder} button`, { hasText: 'Stop' }).click();
-    await formErrorSeen(a.page, `${recorder} .error-text`, 'That was too short to send. Close and try again.', { exact: true });
+    await formErrorSeen(a.page, 'That was too short to send. Close and try again.', { exact: true });
     assert(await a.page.locator(`${recorder} .send-status`).textContent() === '', 'the status line still says it is recording');
     await a.page.evaluate(() => { performance.now = window.realNow; });
     await a.page.locator(`${recorder} button`, { hasText: 'Cancel' }).click();
@@ -85,7 +85,7 @@ export default [
     await a.page.locator(`${recorder} button`, { hasText: 'Stop' }).click();
     await seen(a.page, `${recorder} audio`);
     await a.page.locator(`${recorder} button`, { hasText: 'Send voice note' }).click();
-    await formErrorSeen(a.page, `${recorder} .error-text`, 'Too many uploads, try again in a few minutes.', { exact: true });
+    await formErrorSeen(a.page, 'Too many uploads, try again in a few minutes.', { exact: true });
     assert(await a.page.locator(`${recorder} .send-status`).textContent() === 'Listen back before you send.', 'the status line does not say what to do next');
     await a.page.unroute('**/media/voice');
     await a.page.locator(`${recorder} button:not([disabled])`, { hasText: 'Send voice note' }).click();

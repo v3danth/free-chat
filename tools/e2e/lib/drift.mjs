@@ -269,22 +269,23 @@ export async function openLeave(page) {
 // dialogOpen is the open dialog (sheets are dialogs too).
 export const dialogOpen = (page, text) => seen(page, 'dialog[open]', text == null ? {} : { text });
 
-// ERROR_RED is --error in web/style.css, the red of every form refusal
-// (docs/design/form-states.md).
-const ERROR_RED = 'rgb(255, 107, 97)';
-
-// formErrorSeen waits until the form error box at selector says text, and
-// checks it is drawn as a refusal: red, with the alert icon, so it never
-// rests on colour alone. Every form but the enter card once drew it as
-// plain white text (finding F81). With exact, the box must say text and
-// nothing else, capital letter and full stop included: the server's
-// reasons come lower-case with no full stop (finding F85).
-export async function formErrorSeen(page, selector, text, { exact = false } = {}) {
-  const box = await seen(page, selector, { text: exact ? withoutFullStop(text) : text });
-  const look = await box.evaluate((el) => ({ color: getComputedStyle(el).color, icon: !!el.querySelector('svg'), said: el.textContent }));
-  assert(look.color === ERROR_RED && look.icon, `the error "${text}" is drawn ${look.color}${look.icon ? '' : ' with no alert icon'}; want ${ERROR_RED} with the icon`);
-  assert(!exact || look.said === text, `the error box says "${look.said}"; want "${text}"`);
-  return box;
+// formErrorSeen waits until the island says text as a refusal, and checks
+// it is drawn as one: black on white with the ! mark, so it never rests
+// on colour alone. Every form's refusal shows there and in no box of its
+// own (owner, 2026-12-12). With exact, the note must say text and nothing
+// else, capital letter and full stop included: the server's reasons come
+// lower-case with no full stop (finding F85).
+export async function formErrorSeen(page, text, { exact = false } = {}) {
+  const note = await seen(page, '#toasts .toast.bad', { text: exact ? withoutFullStop(text) : text });
+  const look = await note.evaluate((el) => ({
+    colours: `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).color}`,
+    mark: getComputedStyle(el, '::before').content,
+    said: el.textContent,
+    inBar: el.getBoundingClientRect().bottom <= (document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? Infinity),
+  }));
+  assert(look.colours === 'rgb(255, 255, 255) rgb(0, 0, 0)' && look.mark === '"!"', `the error "${text}" is drawn ${look.colours} with the mark ${look.mark}; want black on white with "!"`);
+  assert(!exact || look.said === text, `the note says "${look.said}"; want "${text}"`);
+  return note;
 }
 
 // exactToastSeen waits for the toast with text's words, then checks it

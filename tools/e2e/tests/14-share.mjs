@@ -104,7 +104,7 @@ export default [
     await a.page.route('**/media/*/blurred', (route) => route.fulfill({ status: 429, contentType: 'application/json', body: '{"error":"too many uploads, try again in a few minutes"}' }));
     await paintStroke();
     await a.page.locator(`${sheet} .pen-bar button`, { hasText: 'Done' }).click();
-    await formErrorSeen(a.page, `${sheet} .error-text`, 'Too many uploads, try again in a few minutes.', { exact: true });
+    await formErrorSeen(a.page, 'Too many uploads, try again in a few minutes.', { exact: true });
     await a.page.unroute('**/media/*/blurred');
     t.step('blur by hand again: it works, and the refusal goes');
     await paintStroke();
@@ -112,7 +112,7 @@ export default [
     await a.page.locator(`${sheet} .pen-bar button`, { hasText: 'Done' }).click();
     await stored;
     await seen(a.page, `${sheet} .send-status`, { text: 'Blurred where you painted.' });
-    await unseen(a.page, `${sheet} .error-text`);
+    await unseen(a.page, '#toasts .toast.bad');
     const offAfter = await pixel(0.9, 0.9);
     assert(offAfter.every((v, i) => Math.abs(v - offBefore[i]) < 24), `a pixel far from the stroke changed: ${offBefore} -> ${offAfter}`);
     await a.page.locator(`${sheet} button`, { hasText: 'Send photo' }).click();

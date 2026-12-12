@@ -228,13 +228,13 @@ export default [
     await deskTab(p.page, 'Banned words');
     await seen(p.page, `${deskMain} .table`, { text: 'badword' });
     await p.page.locator(`${deskMain} .word-form button`, { hasText: 'Add word' }).click();
-    await seen(p.page, `${deskMain} .error-text`, { text: 'Type a word or phrase first.' });
+    await seen(p.page, '#toasts .toast.bad', { text: 'Type a word or phrase first.' });
     await p.page.fill(`${deskMain} .word-form input`, 'two words');
     await p.page.locator(`${deskMain} .word-form button`, { hasText: 'Add word' }).click();
-    await seen(p.page, `${deskMain} .error-text`, { text: 'A phrase can only be blocked.' });
+    await seen(p.page, '#toasts .toast.bad', { text: 'A phrase can only be blocked.' });
     await p.page.fill(`${deskMain} .word-form input`, 'badword');
     await p.page.locator(`${deskMain} .word-form button`, { hasText: 'Add word' }).click();
-    await seen(p.page, `${deskMain} .error-text`, { text: 'That word is already on the list.' });
+    await seen(p.page, '#toasts .toast.bad', { text: 'That word is already on the list.' });
     await p.page.fill(`${deskMain} .word-form input`, 'newword');
     await p.page.locator(`${deskMain} .word-form button`, { hasText: 'Add word' }).click();
     await toastSeen(p.page, '"newword" added.');

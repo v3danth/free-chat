@@ -26,14 +26,16 @@ stateDiagram-v2
 | editing | The form, nothing marked | Submit |
 | invalid | A red message with an icon under each wrong field; the cursor on the first one; nothing was sent | Fix a field, or submit |
 | sending | Submit and tabs locked, so it goes once | Wait for the answer |
-| refused | The server's reason, under the field it is about, or in a red box above the button | Fix and submit again |
+| refused | The server's reason in the island at the top of the page, and also under the field when it is about one field | Fix and submit again |
 | done | The form closes, or the room opens | - |
 
-Outside the enter card, a form puts every refusal in the red box above
-its button, with the alert icon (`showFormError` in
-`web/ui/controls.js`). The desk's forms do the same. The design boards
-draw the box as `Card message/Variant=Error`
-([tonight/02-components.html](tonight/02-components.html)).
+Every form says a refusal in the island in the top bar, where every
+note shows, black on white with a ! mark (`showFormError` in
+`web/ui/controls.js`). No form has an error box of its own since
+2026-12-12, by the owner's choice: one place for every error. The island
+sits over an open sheet, and a new try takes the old reason away. The
+desk's forms do the same. The enter card still has a box, for calm notes
+only ("You left the room.", a switched-off account's way back).
 
 A move nobody designed (for example "done" with no request out) is
 refused and reported, like every other machine (`web/core/machine.js`).
@@ -61,7 +63,7 @@ The card checks every field before it asks the server
 
 Server refusals go under the field they name (name, age, email,
 password). "invalid credentials" reads "Wrong email or password." and
-shows in the red box, like the others (too many tries, server down, no
+shows in the island, like the others (too many tries, server down, no
 network).
 
 ## Tests

@@ -409,12 +409,11 @@ async function setRole(m, role) {
 function staffForm() {
   let role = 'moderator';
   let gender = 'other';
-  const err = h('div', { class: 'error-text', role: 'alert' });
   const input = (name, attrs) => h('input', { class: 'input', name, ...attrs });
   const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Create staff account');
   const form = h('form', {
     class: 'panel-card staff-form',
-    onsubmit: withBusyForm(err, submit, async () => {
+    onsubmit: withBusyForm(submit, async () => {
       const v = (k) => form.querySelector(`[name=${k}]`).value.trim();
       await api('POST', '/admin/staff', { name: v('name'), age: Number(v('age')), gender, email: v('email'), password: form.querySelector('[name=password]').value, role });
       toast(`Staff account for ${v('name')} created. Give them the email and password in private.`);
@@ -430,7 +429,6 @@ function staffForm() {
     h('label', { class: 'field' }, h('span', {}, t('email')), input('email', { type: 'email', required: true, autocomplete: 'off' })),
     h('label', { class: 'field' }, h('span', {}, 'Temporary password, 8 characters or more'), input('password', { type: 'password', minlength: 8, required: true, autocomplete: 'new-password' })),
     h('div', { class: 'field' }, h('span', {}, 'Role'), chipGroup('Role', STAFF_ROLES, role, (v) => { role = v; })),
-    err,
     h('div', { class: 'actions' }, submit));
   return form;
 }
@@ -501,12 +499,11 @@ async function closeRoom(room) {
 // roomForm opens a room. Opening a name that was closed before brings
 // that room back.
 function roomForm() {
-  const err = h('div', { class: 'error-text', role: 'alert' });
   const name = h('input', { class: 'input', name: 'room-name', placeholder: 'For example: Night owls', ...ROOM_NAME_ATTRS });
   const submit = h('button', { class: 'btn primary', type: 'submit' }, 'Open room');
   return h('form', {
     class: 'panel-card room-form',
-    onsubmit: withBusyForm(err, submit, async () => {
+    onsubmit: withBusyForm(submit, async () => {
       const room = await api('POST', '/admin/rooms', { name: name.value });
       toast(`${room.name} is open.`);
       await reloadDeskPage();
@@ -515,7 +512,6 @@ function roomForm() {
     h('h2', {}, 'Open a room'),
     h('p', { class: 'fine' }, 'A room for a topic or a language. 2 to 32 letters, numbers, spaces or & \' -. Up to 30 rooms.'),
     h('label', { class: 'field' }, h('span', {}, 'Room name'), name),
-    err,
     h('div', { class: 'actions' }, submit));
 }
 
@@ -578,19 +574,18 @@ function reportEvidence(ev, notes) {
 // is shown from the fetched file's address.
 function reportedMedia(url, { label, iconName, note, show }) {
   const box = h('div', { class: 'reported-image' });
-  const err = h('div', { class: 'error-text', role: 'alert' });
   const open = h('button', {
     class: 'btn sm', type: 'button',
     onclick: withBusyButton(async () => {
-      clearFormError(err);
+      clearFormError();
       try {
         box.replaceChildren(show(URL.createObjectURL(await fetchImage(url, state.token))));
       } catch (ex) {
-        showFormFailure(err, ex);
+        showFormFailure(ex);
       }
     }),
   }, icon(iconName, 16), label);
-  box.append(open, h('small', { class: 'muted' }, note), err);
+  box.append(open, h('small', { class: 'muted' }, note));
   return box;
 }
 
@@ -668,14 +663,13 @@ async function deskWords(page) {
   const word = h('input', { class: 'input', placeholder: t('wordPh'), maxlength: 64, 'aria-label': t('wordPh') });
   const action = h('select', { class: 'input', 'aria-label': 'What happens to it' }, h('option', { value: 'mask' }, t('mask')), h('option', { value: 'block' }, t('blockWord')));
   // It sits on the page under the form, so it takes the form's width.
-  const err = h('div', { class: 'error-text measure', role: 'alert' });
   const submit = h('button', { class: 'btn primary', type: 'submit' }, t('addWord'));
   page.append(
     h('h1', {}, t('words')),
     h('p', { class: 'fine measure' }, t('wordHelp')),
     h('form', {
       class: 'word-form',
-      onsubmit: withBusyForm(err, submit, async () => {
+      onsubmit: withBusyForm(submit, async () => {
         const text = word.value.trim();
         const problem = wordProblem(text, action.value);
         if (problem) return problem;
@@ -684,8 +678,7 @@ async function deskWords(page) {
         await reloadDeskPage();
         return '';
       }),
-    }, word, action, submit),
-    err);
+    }, word, action, submit));
   const words = await deskData(page, 'banned words', '/admin/words');
   if (!words) return;
   if (!words.length) { page.append(h('div', { class: 'empty' }, t('noWords'))); return; }

@@ -143,7 +143,7 @@ export default [
     await sheetItem(a.page, 'Write a letter').click();
     await a.page.fill('dialog[open] textarea', 'a second letter');
     await a.page.locator('dialog[open] button', { hasText: 'Send letter' }).click();
-    await seen(a.page, 'dialog[open] .error-text', { text: 'Not sent. Your last letter to them has not arrived yet.' });
+    await seen(a.page, '#toasts .toast.bad', { text: 'Not sent. Your last letter to them has not arrived yet.' });
     assert(await a.page.inputValue('dialog[open] textarea') === 'a second letter', 'a refused letter lost its words');
     t.step('Close leaves the sheet');
     await a.page.locator('dialog[open] button', { hasText: 'Close' }).click();

@@ -130,7 +130,7 @@ export default [
     adminApp = app;
     await p.page.fill('dialog[open] input[name=code]', '000000');
     await p.page.locator('dialog[open] button[type=submit]').click();
-    await seen(p.page, 'dialog[open] .error-text', { text: 'That code is wrong or already used' });
+    await seen(p.page, '#toasts .toast.bad', { text: 'That code is wrong or already used' });
     await p.page.fill('dialog[open] input[name=code]', await app.nextCode());
     await p.page.locator('dialog[open] button[type=submit]').click();
     await seen(p.page, `${form} .error-text`, { text: 'Two-step sign-in is on. Sign in again' });

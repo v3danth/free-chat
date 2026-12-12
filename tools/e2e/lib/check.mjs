@@ -64,7 +64,6 @@ export async function toastSeen(page, text, timeout) {
   } catch (ex) {
     const shown = await page.evaluate(() => ({
       toasts: [...document.querySelectorAll('#toasts .toast')].map((t) => t.textContent),
-      sheetError: document.querySelector('dialog[open] .error-text')?.textContent || '',
     })).catch(() => null);
     throw new CheckError(`${ex.message}; on screen: ${JSON.stringify(shown)}`);
   }
