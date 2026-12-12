@@ -117,8 +117,6 @@ a.btn.primary { color: var(--amber-ink); }
   /* A narrow card wraps the reason rather than cutting it off. */
   white-space: normal; text-align: center; line-height: 1.25;
 }
-.btn.sm.knock-off:disabled { height: auto; min-height: 36px; padding: 6px 10px; font-size: 13px; }
-.sheet-report { align-self: center; margin-top: -8px; }
 .icon-btn {
   width: 44px; height: 44px; flex: none; border-radius: 12px; border: 1px solid var(--line-2);
   background: var(--card); color: var(--text-2); display: inline-flex; align-items: center; justify-content: center;
@@ -127,7 +125,6 @@ a.btn.primary { color: var(--amber-ink); }
 .icon-btn.bare { border: none; background: transparent; width: 36px; height: 36px; }
 .icon-btn.send { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); }
 .icon-btn:disabled { opacity: 0.45; cursor: default; }
-.gif-btn { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
 
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field > span { font-size: 13px; color: var(--muted); }
@@ -152,7 +149,6 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 .tag-chip button { width: 22px; height: 22px; border: none; border-radius: 50%; background: transparent; color: inherit; display: inline-flex; align-items: center; justify-content: center; }
 .tag-chip button:hover { background: rgba(255,181,71,0.15); }
 .tag-chip.small { height: 22px; padding: 0 8px; font-size: 12px; }
-.tag-row { display: flex; flex-wrap: wrap; gap: 4px; min-height: 22px; }
 .chip[aria-pressed="true"] { background: var(--amber); border-color: var(--amber); color: var(--amber-ink); font-weight: 600; }
 /* Why a form did not go through: one box, red, with the alert icon and
    words, so it never rests on colour alone (showFormError in
@@ -200,7 +196,6 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 .hero ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; color: var(--text-2); }
 .hero li { display: flex; gap: 12px; align-items: center; }
 .hero li svg { color: var(--amber); flex: none; }
-.hero .online-now { margin-top: 28px; display: flex; align-items: center; gap: 12px; }
 .make-card {
   background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 28px;
   display: flex; flex-direction: column; gap: 18px;
@@ -208,7 +203,6 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 .make-card h2 { font-family: var(--display); font-size: 24px; margin: 0; }
 .make-card .row { display: grid; grid-template-columns: 1fr 96px; gap: 12px; }
 .fine { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0; }
-.staff-link { background: none; border: none; color: var(--muted); font-size: 13px; padding: 0; text-decoration: underline; }
 /* The three ways in: one segmented control, the open tab filled. */
 .enter-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; }
 .enter-tabs button { height: 36px; border: none; border-radius: 999px; background: transparent; color: var(--text-2); font-size: 14px; font-weight: 500; white-space: nowrap; }
@@ -490,7 +484,6 @@ dialog::backdrop { background: rgba(5,6,8,0.7); }
 /* Square and contained: a face or photo is shown whole, never cropped. */
 .sheet-photo { width: min(100%, 320px); aspect-ratio: 1; margin: 0 auto; border-radius: 16px; background-color: var(--card); background-size: contain; background-repeat: no-repeat; background-position: center; display: flex; align-items: center; justify-content: center; font-family: var(--display); font-size: 80px; font-weight: 700; color: rgba(14,15,19,0.55); }
 .facts { display: flex; flex-wrap: wrap; gap: 8px; }
-.fact { padding: 4px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line-2); font-size: 13px; color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; }
 .mod-box { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
 .mod-box b { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 /* Unmute keeps its "Muted until" beside it when the row wraps. */
@@ -630,13 +623,11 @@ dialog::backdrop { background: rgba(5,6,8,0.7); }
   .seo-foot { padding: 0 16px 32px; }
   .topbar { padding: 0 16px; }
   .topbar .brand { font-size: 18px; }
-  .live-dot.hide-sm { display: none; }
   /* The name stays on a phone, cut with an ellipsis if it is long. */
   .me-pill { padding: 0 12px 0 5px; gap: 8px; min-width: 0; }
   .me-pill .label { max-width: 120px; }
   .topbar .right { gap: 8px; }
   .topbar .right .btn.sm { padding: 0 10px; }
-  .topbar .right .btn.outline .desk-label { display: none; }
   .top-tabs { display: none; }
   .phone-tabs { display: flex; border-top: 1px solid var(--line); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); gap: 4px; }
   .phone-tabs .tab { flex: 1; justify-content: center; }
@@ -731,14 +722,13 @@ dialog::backdrop { background: rgba(5,6,8,0.7); }
 /* Images are canvases with no URL. These rules take away the browser's
    remaining ways to keep one: selecting, the iOS long-press menu, and
    printing. Screenshots cannot be stopped; the server marks every copy. */
-canvas.shot, .viewer, .viewer-stage, .viewer-photo, .send-preview, .recent-thumb {
+canvas.shot, .viewer, .viewer-stage, .viewer-photo, .send-preview {
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 /* The minimum box gives a very thin or tiny photo (a 6000x200 strip, a
    1x1 pixel) a frame to sit in; drawn as is, it is too small to see or tap. */
 canvas.shot { width: auto; height: auto; min-width: 72px; min-height: 72px; object-fit: contain; background: var(--card); }
 canvas.shot.broken { width: 160px; height: 120px; background: var(--card); }
-.recent-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
 @media print {
   canvas, .viewer, .lightbox, .bubbles-wrap { display: none !important; }
 }
@@ -858,15 +848,6 @@ body[data-away] .bubbles-wrap::after { content: attr(data-curtain); position: ab
 .karma-tag.low { border-color: var(--danger); color: var(--danger); }
 .karma-tag.trusted { border-color: var(--amber); color: var(--amber); }
 
-/* On a narrow phone the composer's buttons crowded the text box ("Say
-   something tc"): the microphone takes Send's place until there is
-   something to send (web/ui/controls.js trackTyping), as phone messengers
-   do. Only where a microphone is shown, so no composer loses its Send. */
-@media (max-width: 640px) {
-  .composer:has(.voice-btn):not(.has-text) .send { display: none; }
-  .composer.has-text .voice-btn { display: none; }
-}
-
 /* ---------- Tonight (docs/design/tonight/README.md) ---------- */
 .people.tonight { max-width: 1120px; width: 100%; margin: 0 auto; padding-top: 16px; gap: 16px; }
 .reach {
@@ -915,7 +896,6 @@ body[data-away] .bubbles-wrap::after { content: attr(data-curtain); position: ab
 .make-card .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .make-card .chips .chip { justify-content: center; min-height: 44px; }
 .agree { text-align: center; }
-.link-btn { border: none; background: none; padding: 0; color: var(--text); font: inherit; text-decoration: underline; cursor: pointer; }
 .pcard .info { flex: 1; }
 .sheet-head > span { display: flex; flex-direction: column; min-width: 0; }
 @media (max-width: 640px) {

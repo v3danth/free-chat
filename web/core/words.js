@@ -27,7 +27,7 @@ const WORDS = {
   deletedOn: 'You deleted this account on {date}.', erasedOn: 'It is erased for good on {date}.', keepAccount: 'Keep my account',
   keepNextCode: 'Each code works once. Type the next code from your authenticator app, then sign in to keep your account.',
   deletedByOwner: 'Deleted by its owner on {date}. They can sign in to bring it back, so what you do here still counts. Mute and Kick are not offered: they do nothing while it is switched off.',
-  signInTitle: 'Sign in', forStaff: 'Staff accounts are created by the admin.',
+  forStaff: 'Staff accounts are created by the admin.',
   twoStepCode: 'Code from your authenticator app',
   twoStep: 'Two-step sign-in',
   twoStepOn: 'Two-step sign-in is on. Signing in asks for a code from your authenticator app. Lost your phone? Ask the admin to reset it.',

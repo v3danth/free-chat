@@ -146,14 +146,10 @@ a.btn, a.btn:hover { text-decoration: none; }
 .letter { background: transparent; }
 .letter.unread { border-color: var(--text); }
 
-/* ---------- Knocks ---------- */
-.face-stack .avatar { border-color: var(--bg); }
-
 /* ---------- Dialogs and sheets ---------- */
 dialog { background: var(--bg); border-color: var(--line-2); }
 dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 .sheet-photo { background-color: var(--raise); }
-.fact { background: transparent; border-color: var(--line); }
 .sheet-item:hover { background: var(--hover); }
 .blocked-row { background: transparent; border-color: var(--line); }
 .sample { background: transparent; }
