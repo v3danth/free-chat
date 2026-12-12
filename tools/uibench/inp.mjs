@@ -71,7 +71,7 @@ const showTab = (page, name) => page.locator('.main-tabs .tab:visible', { hasTex
 
 const ACTIONS = [
   ['switch to Tonight', (page) => showTab(page, 'Tonight')],
-  ['open a card', async (page) => { await page.click('.pcard [data-act=open]'); await page.waitForSelector('dialog[open]'); await page.keyboard.press('Escape'); }],
+  ['open a card', async (page) => { await page.click('.pcard .photo'); await page.waitForSelector('dialog[open]'); await page.keyboard.press('Escape'); }],
   ['switch to Lounge', (page) => showTab(page, 'Lounge')],
   ['open Me', async (page) => { await page.click('.me-pill'); await page.waitForSelector('dialog[open]'); await page.keyboard.press('Escape'); }],
   ['open Rooms', async (page) => { await page.click('#room-head .room-switch'); await page.waitForSelector('dialog[open]'); await page.keyboard.press('Escape'); }],
@@ -101,7 +101,7 @@ async function runEngine(name, opts, webFile) {
     await page.waitForFunction(() => window.__bench?.isReady());
     if (!await page.evaluate(() => window.__inp.supported)) return { name, supported: false, errors };
     await page.evaluate((n) => window.__bench.hello(n), opts.online);
-    await page.waitForSelector('.pcard [data-act=open]');
+    await page.waitForSelector('.pcard .photo');
     await page.waitForTimeout(500);
 
     for (let round = 0; round < opts.rounds; round++) {

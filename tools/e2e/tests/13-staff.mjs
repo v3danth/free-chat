@@ -336,10 +336,10 @@ export default [
     const adminLine = await seen(p.page, '#feed .line', { text: notice });
     assert(await adminLine.locator('button[aria-label="Report"]').count() === 0, "Report is offered on an admin's line");
     t.step("Alex's card offers Report; the admin's card does not");
-    await (await cardOf(p.page, alex.user.id)).locator('[data-act="open"]').click();
+    await (await cardOf(p.page, alex.user.id)).locator('.photo').click();
     await seen(p.page, '#person-sheet .quiet-actions button', { text: `Report ${alex.name}` });
     await p.page.keyboard.press('Escape');
-    await p.page.locator('.pcard', { hasText: SUITE_ADMIN.name }).locator('[data-act="open"]').click();
+    await p.page.locator('.pcard', { hasText: SUITE_ADMIN.name }).locator('.photo').click();
     await seen(p.page, '#person-sheet .quiet-actions button', { text: `Block ${SUITE_ADMIN.name}` });
     assert(await p.page.locator('#person-sheet button', { hasText: 'Report' }).count() === 0, "Report is offered on an admin's card");
   }),

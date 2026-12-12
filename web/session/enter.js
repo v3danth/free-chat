@@ -189,7 +189,10 @@ function cardFields(d, form, machine, message, resume, draw) {
       h('label', { class: 'field', 'data-field': 'name' }, h('span', {}, t('name')), bind('name', { name: 'name', maxlength: 32, required: true, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', oninput: showPreview })),
       h('label', { class: 'field age', 'data-field': 'age' }, h('span', {}, t('age')), bind('age', { name: 'age', type: 'number', min: 18, max: 99, required: true, inputmode: 'numeric', placeholder: '18+' }))),
     h('div', { class: 'field', 'data-field': 'gender' }, h('span', {}, t('gender')), chipGroup(t('gender'), GENDERS, d.gender, (v) => { d.gender = v; showPreview(); fixing('gender'); })),
-    // A new account fits one screen without the tags; they are in My card.
+    // A new account fits one screen without the Bio and the tags; they
+    // are in My card. A guest writes them here: one optional line, the
+    // same one My card edits, read on the card and the profile.
+    d.mode === 'join' ? null : h('label', { class: 'field', 'data-field': 'about' }, h('span', {}, t('bioOptional')), bind('about', { name: 'about', maxlength: 140, autocomplete: 'off', placeholder: t('aboutPh') })),
     d.mode === 'join' ? h('div', { class: 'pair' }, email(), password()) : h('div', { class: 'field' }, h('span', {}, t('tagsOptional')), tags.el),
     honeypot, agree, err, submit];
 }
@@ -230,7 +233,7 @@ function clearProblem(form, field) {
 }
 
 // profileBody is the card the server is asked to make.
-const profileBody = (d, honeypot) => ({ name: d.name.trim(), gender: d.gender, age: Number(d.age), tags: d.tags, accept_terms: true, website: honeypot });
+const profileBody = (d, honeypot) => ({ name: d.name.trim(), gender: d.gender, age: Number(d.age), tags: d.tags, about: d.mode === 'guest' ? d.about.trim() : '', accept_terms: true, website: honeypot });
 
 // login asks for a session with an email and password. restore brings
 // back an account its owner deleted (Keep my account).

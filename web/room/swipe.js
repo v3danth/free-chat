@@ -10,7 +10,7 @@ const DECIDE_PX = 10; // how far a finger moves before the drag is read
 const CLOSE_SHARE = 1 / 3; // of the width, to close
 const FLICK_PX_PER_MS = 0.5;
 
-const phoneLike = () => matchMedia('(pointer: coarse) and (max-width: 768px)').matches;
+export const phoneLike = () => matchMedia('(pointer: coarse) and (max-width: 768px)').matches;
 const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // swipeToClose makes a rightward swipe on el call onClose.
@@ -72,4 +72,37 @@ export function swipeToClose(el, onClose) {
   };
   el.addEventListener('pointerup', finish);
   el.addEventListener('pointercancel', finish);
+}
+
+const BROWSE_PX = 56; // how far a finger travels before a swipe counts
+const STRAIGHT = 1.5; // times further along the swipe than across it
+
+// swipeDirection reads a finished drag of (dx, dy) as 'up', 'down' or
+// 'left', or '' for a tap, a short drag, a slanted one and a drag right
+// (right belongs to closing a chat and to the browser's own Back).
+export function swipeDirection(dx, dy) {
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  if (ay >= BROWSE_PX && ay > ax * STRAIGHT) return dy < 0 ? 'up' : 'down';
+  if (dx <= -BROWSE_PX && ax > ay * STRAIGHT) return 'left';
+  return '';
+}
+
+// swipeToBrowse calls on.up, on.down or on.left for a finger swipe on el,
+// on a phone. Profiles are looked through this way (people.js). el must
+// not scroll under the finger (touch-action: none), or the browser takes
+// the drag and no swipe is seen.
+export function swipeToBrowse(el, on) {
+  if (!phoneLike()) return;
+  let start = null;
+  el.addEventListener('pointerdown', (e) => {
+    start = e.pointerType === 'touch' && e.clientX >= EDGE_PX ? { x: e.clientX, y: e.clientY } : null;
+  });
+  el.addEventListener('pointerup', (e) => {
+    if (!start) return;
+    const direction = swipeDirection(e.clientX - start.x, e.clientY - start.y);
+    start = null;
+    if (direction) on[direction]?.();
+  });
+  el.addEventListener('pointercancel', () => { start = null; });
 }

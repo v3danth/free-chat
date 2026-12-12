@@ -4,7 +4,7 @@
 
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, clickBesidePhoto, dialogOpen, dropSocket, enterWithToken, getCloser, givePhoto, helloCount, leaveDrift, openChatFromList, openDoor, openLeave, openMe, pickSharePhoto,
+  cardOf, clickBesidePhoto, dialogOpen, dropSocket, enterWithToken, getCloser, givePhoto, helloCount, leaveDrift, openChatFromList, openDoor, openLeave, openMe, openProfile, pickSharePhoto,
   pressOnPhoto, sendPlainPhoto, pressScreenshotKeys, said, sayInRoom, sendRaw, sheetItem, showSide, signIn, uploadAs, viewerPoint, waitLive, waitPhase, writeInChat,
 } from '../lib/drift.mjs';
 import { photoFile } from '../lib/images.mjs';
@@ -18,7 +18,7 @@ async function expectGoneFromLists(page, peerId) {
   await showSide(page, 'Chats');
   await unseen(page, `.convo-item[data-peer="${peerId}"]`);
   await showSide(page, 'Tonight');
-  await unseen(page, `[data-key="knock-${peerId}"]`);
+  await unseen(page, `[data-key="card-${peerId}"]`);
 }
 
 // openBlocked opens Me, Blocked people.
@@ -347,9 +347,8 @@ export default [
     const a = await t.person({ label: 'Iris' });
     const b = await t.person({ label: 'Jude' });
     await openDoor(a, b, a.user, b.user);
-    t.step('block from their card sheet');
-    await cardOf(a.page, b.user.id);
-    await a.page.click(`[data-key="card-${b.user.id}"]`);
+    t.step('block from their profile');
+    await openProfile(a.page, b.user.id);
     await a.page.locator('dialog[open] button', { hasText: `Block ${b.name}` }).click();
     await toastSeen(a.page, 'Blocked. Undo in Me, Blocked people.');
     await expectGoneFromLists(a.page, b.user.id);
@@ -366,10 +365,10 @@ export default [
     const row = await seen(a.page, `dialog[open] .blocked-row[data-blocked="${b.user.id}"]`, { text: b.name });
     await row.locator('button', { hasText: 'Unblock' }).click();
     await seen(a.page, `dialog[open] .blocked-row[data-blocked="${b.user.id}"]`, { text: `${b.name} is unblocked.` });
-    await until(async () => (await a.page.locator(`[data-key="knock-${b.user.id}"]`).count()) > 0, 'their card back on Tonight');
+    await until(async () => (await a.page.locator(`[data-key="card-${b.user.id}"]`).count()) > 0, 'their card back on Tonight');
     t.step('Undo in the same row blocks them again');
     await row.locator('button', { hasText: 'Undo' }).click();
-    await until(async () => !(await a.page.locator(`[data-key="knock-${b.user.id}"]`).count()), 'their card gone again');
+    await until(async () => !(await a.page.locator(`[data-key="card-${b.user.id}"]`).count()), 'their card gone again');
     await seen(row, 'button', { text: 'Unblock' });
     t.step('the list is kept after a reload');
     await a.page.reload();
@@ -377,7 +376,7 @@ export default [
     await openBlocked(a.page);
     await (await seen(a.page, `dialog[open] .blocked-row[data-blocked="${b.user.id}"]`)).locator('button', { hasText: 'Unblock' }).click();
     await a.page.keyboard.press('Escape');
-    await seen(a.page, `[data-key="knock-${b.user.id}"]`);
+    await seen(a.page, `[data-key="card-${b.user.id}"]`);
     await openBlocked(a.page);
     await seen(a.page, 'dialog[open] .blocked-list', { text: 'You have not blocked anyone.' });
     await a.page.keyboard.press('Escape');

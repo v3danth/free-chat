@@ -125,9 +125,28 @@ export function refreshCounts() {
   renderTabs();
 }
 
+// afterChat is where Back from a chat leads when the chat was opened from
+// a profile: back to that profile, so the person can go on to the next
+// one. Opening any other chat forgets it.
+let afterChat = null;
+
+// openChatFrom opens the chat with peerId and remembers the way back.
+export function openChatFrom(peerId, back) {
+  openChat(peerId);
+  afterChat = { peerId, back };
+}
+
+// returnFromChat takes the way back a closed chat was opened with, once.
+export function returnFromChat() {
+  const origin = afterChat;
+  afterChat = null;
+  origin?.back();
+}
+
 export function showChat(peerId) {
+  if (afterChat?.peerId !== peerId) afterChat = null;
   // Back closes an open chat, back to the list, like any chat app.
-  if (state.active == null) pushLayer(() => { state.active = null; savePlace(); renderSide(); }, () => state.active != null);
+  if (state.active == null) pushLayer(() => { state.active = null; savePlace(); renderSide(); returnFromChat(); }, () => state.active != null);
   state.active = peerId;
   const c = state.convos.get(peerId);
   if (c) c.knockSeen = true;

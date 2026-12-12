@@ -383,6 +383,7 @@ docs/design/form-states.md) and shows it as `data-state`.
 | ENTRY-41 | a guest whose chats, nicknames and blocked list are kept in the browser | the 24-hour login runs out; make a new card | room | the new card is a new account, and nobody can be the old guest again, so what the old guest kept in this browser is removed. A member's keys stay, as the member can sign in again, and so does the device number. Before, each day's guest left its chats until Leave, until the browser's storage was full (finding F97) |
 | ENTRY-42 | a person who signed in here | Leave Drift, then reload | enter | the guest card is filled in with the name, age, gender and tags last used here, so coming back is one tap; the email is never kept after Leave (the owner's choice, finding F119) |
 | ENTRY-43 | enter, a card with something wrong | submit | invalid | besides the line under each field, the island in the top bar says the first problem ("Enter your age.") and counts the rest ("And 2 more below."); it goes when the last field is fixed. A refusal from the server (wrong password, too many tries) shows there too. Mockup: `docs/design/tonight/enter-errors.html` |
+| ENTRY-44 | enter, the Guest tab | type a Bio line (optional, 140 characters) | room | the line is on my card for others, on my profile, and in My card under Bio. A new account and a 320 wide phone have no Bio line on the front page, so Enter stays on screen; it is in My card |
 
 ```mermaid
 stateDiagram-v2
@@ -636,6 +637,8 @@ turn me away last (web/room/tonight.js; unit tests in tools/e2e/unit).
 | PEOPLE-13 | list | they take women's knocks, I am a man | list | Knock is off and reads "Takes knocks from women"; a woman sees Knock |
 | PEOPLE-18 | list | read the heading | list | "Tonight" (or "Tonight in place") and "n here now", me included |
 | PEOPLE-19 | list | hello has busy | list | "London is busiest from 9 PM to 1 AM." in my own time; no line without a week of real counts |
+| PEOPLE-22 | list | looking at a card | list | a card has no button. A press anywhere on it opens the profile. The card of someone I am talking to says "Chatting" and opens the chat. A card I may not knock on says why in a quiet line |
+| PEOPLE-23 | list | a section below the first | list | a line above it, its name ("Also up in India", "Rest of the world") and how many are in it; the count follows people coming and going without building the list again |
 | PEOPLE-20 | lounge (Tonight built, hidden) | someone joins, then Tonight tab | list | the same pane, not rebuilt; the newcomer is already on it (a rebuild cost 290 ms in WebKit at 5,000 online) |
 
 ```mermaid
@@ -667,6 +670,10 @@ Someone's card in a sheet: one white Knock, Block and Report quiet below.
 | PERSON-12 | open (staff), they are muted | Unmute | closed | the sheet asks the server who is muted each time it opens (a mute given elsewhere shows too) and shows "Muted until" with Unmute in place of Mute; Mute stays off until the answer; toast "can write again"; the next open offers Mute; if the list fails, a toast says so and Mute shows (finding F25) |
 | PERSON-13 | open | they change who can knock, leave, come back, or knock on me | open | Knock changes in place, as on their Tonight card: off with the reason ("Not here now" once they leave), on again when they open up or come back, "Open chat" once they knock; the sheet stays open, with Block and Report (finding F26) |
 | PERSON-14 | open | my connection drops and comes back | open | after the hello, Knock follows who is here now: someone who left while I was away reads "Not here now" (finding F26) |
+| PERSON-15 | list | a press on a card | profile | the profile opens: a dialog on a laptop, the whole page on a phone. It says where I am in Tonight's order ("3 of 24"), with Back, the face, the facts, the bio, the tags and one Knock |
+| PERSON-16 | profile | Next, Previous, or an arrow key | profile | the next or the earlier person in the order Tonight shows, without closing. The ends stop. Someone who left or whom I blocked is skipped |
+| PERSON-17 | profile (phone) | swipe up, swipe down | profile | the next person, the one before. A short drag does nothing. The first profile of a visit says how: "Swipe up for the next person. Swipe left to say hi." |
+| PERSON-18 | profile | swipe left, or Knock | chat | the box to say hi opens; nothing is sent until Send. Back from the box, with nothing sent, returns to the profile on Tonight if they are still here. After a knock, Back leads to the chat list |
 
 ```mermaid
 stateDiagram-v2
@@ -1195,6 +1202,7 @@ close rooms on the desk. The Lounge is text only.
 | ROOM-24 | rooms sheet | the rooms change while the sheet is open: an admin opens or closes one, my places or tags change, or the socket reconnects | rooms sheet | the open sheet is drawn again at once, so a closed room cannot be picked and the counts are the ones the page now has. Focus stays on the same button; if that button's room is gone, it moves to the room on screen. A held Enter on Leave or Join turns the room over once (F83) |
 | ROOM-25 | rooms sheet, a room counting "1 new" | that line is removed | same | the count goes; it named a line that was gone (note 70) |
 | ROOM-26 | rooms sheet | the server refuses a Leave or a Join | same | the room goes back to where the server has it (note 71) |
+| ROOM-27 | a note shows | the window is pulled narrow or wide (a phone turned, a laptop window resized) | a note shows | the note keeps to the free space of the top bar at the new size: on screen and wide enough to read (F168) |
 
 ```mermaid
 stateDiagram-v2
@@ -1334,6 +1342,38 @@ At the end the runner prints every id with one of:
   after a staff action (kick, ban), given to it by the test.
 - **failed**: a test walked it and the page was wrong.
 - **not covered**: no test yet, with the reason.
+
+## Fuzz runs
+
+The tests above walk the paths someone thought of. The fuzzer walks the
+rest: one browser does random things to the real page (press, type ugly
+text, keys, swipe, resize, back, reload, go offline, hide the tab) while
+bots knock, write and leave from the other side.
+
+Run it with `node tools/e2e/fuzz.mjs --seed N [--steps N] [--phone]`. The
+seed decides the whole run, so the same seed shows the same finding
+again. It exits 1 when it found something, and writes a report and
+screenshots to `--out`.
+
+After every step it checks rules that must always hold:
+
+- the page is not blank and does not scroll sideways;
+- the app's own words never show `undefined`, `NaN`, `[object Object]`
+  or an unfilled `{placeholder}`;
+- an open dialog and every note are inside the screen;
+- the focus is not behind an open dialog;
+- no page error, no refused state-machine move, no server 5xx.
+
+A run stops early when its own random steps end the session (Leave).
+
+| date | build | runs | result |
+| --- | --- | --- | --- |
+| 2026-12-12 | profile browsing, before the fix for F168 | laptop seeds 1, 2, 3; phone seeds 1, 2; 400 steps each | one real finding, F168 (seeds 2 and 3 on a laptop). Phone seed 2 saw a 3px sideways scroll in the middle of a spring-back; the fuzzer now looks again after 350 ms before it notes anything |
+| 2026-12-13 | with F168 fixed and the three message-box buttons (F169) | laptop seeds 2 (59 steps, then it left Drift), 3, 4, 5; phone seeds 2, 3, 4 (380 steps) | 0 findings |
+
+Seen and not fixed: one letter with 40 stacked accent marks draws over
+the lines above it in the Lounge. It is cosmetic and stays inside the
+feed.
 
 ## Findings from walking the models
 
@@ -1511,6 +1551,8 @@ fix was small, and a test failed before it and passes after it.
 | F164 | The admin, who is the owner, was held to the same limits as a stranger: three knocks in ten minutes, the message and burst limits, the spam mute for repeated lines, six ring tries a minute, the upload, GIF and report limits. | An admin has none of them (`user.Role.Unlimited`). A moderator keeps them all. The sign-in attempt limit stays for everyone, and so do the word filter and the no-links rule. The page does not tell an admin to slow down. | `TestAnAdminHasNoLimits` (the fourth knock timed out before), `TestAModeratorKeepsTheLimits`, `TestAnAdminCannotBeReportedAndReportsWithoutLimit` |
 | F165 | Anyone could report an admin, though an admin is who reports go to. | The server refuses a report whose target is an admin ("An admin cannot be reported."), and keeps nothing. The card sheet and the Leave sheet do not offer Report for an admin. A moderator can still be reported. | `TestAnAdminCannotBeReportedAndReportsWithoutLimit` (the report went through before), `staff: nobody is offered Report for an admin` (failed with Report on the admin's line before) |
 | F166 | The message limits from F130 (12 a minute, 3 in 5 seconds) were too tight for normal talk: a quick talker in two chats was told to slow down. The owner asked for more room (2026-12-12). | 60 a minute and 8 in 5 seconds, in the defaults, `.env.example` and `deploy/render-free.env`. The page reads the numbers from the server, so it needs no change. Spam is still held by the mutes for the same line sent again and again or to many people. Knocks, reports and sign-in tries are unchanged. | `TestMessageLimitsLeaveRoomToTalk` (failed with "12 in 1m0s" and "3 in 5s" before) |
+| F167 | To see the next person on Tonight, a profile had to be closed and another card pressed. Every card carried its own button, the sections ran into each other under plain headings, and the one line about me was called About and could only be added after entering (owner, 2026-12-12; mockup `docs/design/tonight/profile-swipe.html`). | A card has no button and opens the profile; the profile goes on to the next person with a swipe, Next or the arrow keys, and a swipe left opens the box to say hi. Sections have a line, a name and a count. The line is called Bio and is on the front page. | `tools/e2e/tests/20-profile.mjs` (new behaviour, so the tests cannot run on the old page), `tools/e2e/unit/browse.test.mjs` |
+| F168 | A fuzz run (`tools/e2e/fuzz.mjs`, seed 2) pulled the window from 1280 to 320 wide while a note showed: the note kept the gaps measured at the old width and was squeezed to a 24px sliver past the right edge. A ringing call's pill is held in the same place, so it would go too. | The island is fitted again when the window changes size, once per frame. | `room: a note stays on screen when the window is pulled narrow` (failed before: the note was never inside the 320 window) |
 
 Severity: 1 cosmetic or doc, 2 minor, 3 major, 4 blocker.
 

@@ -1,0 +1,25 @@
+// Drift: the order profiles are looked through. A profile opened from
+// Tonight leads on to the next person with a swipe, so the order must be
+// the one Tonight shows: its sections top to bottom, each as listed.
+// Pure, so it is tested without a page (tools/e2e/unit/browse.test.mjs).
+
+// browseOrder is everyone Tonight lists, by id, in the order it shows them.
+export function browseOrder(sections) {
+  return sections.flatMap((section) => section.people.map((card) => card.id));
+}
+
+// neighbour is who comes step places after id (-1 is the one before), or
+// null at either end and for someone Tonight does not list. The ends do
+// not wrap: after the last person there is nobody new to see.
+export function neighbour(ids, id, step) {
+  const at = ids.indexOf(id);
+  if (at < 0) return null;
+  return ids[at + step] ?? null;
+}
+
+// placeIn says where id is in the order, counting from 1 ("3 of 24"), or
+// null for someone Tonight does not list.
+export function placeIn(ids, id) {
+  const at = ids.indexOf(id);
+  return at < 0 ? null : { at: at + 1, of: ids.length };
+}

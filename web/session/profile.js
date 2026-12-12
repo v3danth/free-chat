@@ -49,7 +49,7 @@ export function draftFromProfile(saved, linkName) {
   return {
     mode: profile?.kind === 'member' && !linkName ? 'signin' : 'guest',
     name: linkName || profile?.name || '', tags: [...(profile?.tags || [])], agreed: false,
-    age: profile?.age ? String(profile.age) : '', gender: profile?.gender || '', email: profile?.email || '',
+    age: profile?.age ? String(profile.age) : '', gender: profile?.gender || '', email: profile?.email || '', about: profile?.about || '',
   };
 }
 

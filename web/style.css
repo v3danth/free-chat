@@ -221,6 +221,9 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 @media (max-width: 359px) {
   .enter-tabs button { font-size: 13px; padding: 0 4px; }
   .make-card .mode-help, .hero { display: none; }
+  /* The Bio line would push Enter below the screen here; it is in My
+     card, like the tags of a new account. */
+  .make-card [data-field="about"] { display: none; }
   .make-card .chips .chip { font-size: 13px; padding: 0 6px; }
 }
 .make-card .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
@@ -381,7 +384,6 @@ textarea.input { height: auto; padding: 12px 14px; resize: none; line-height: 1.
 .pcard .name { font-size: 14px; font-weight: 600; display: flex; gap: 6px; align-items: center; min-width: 0; }
 .pcard .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pcard .sub { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 18px; }
-.pcard .btn { margin-top: 6px; height: 36px; }
 .empty { color: var(--muted); font-size: 14px; padding: 24px 0; text-align: center; line-height: 1.6; }
 
 /* ---------- Tabs: Tonight, Lounge, Chats (top bar, or the bottom on a phone) ---------- */
@@ -882,7 +884,6 @@ body[data-away] .bubbles-wrap::after { content: attr(data-curtain); position: ab
 .choice[aria-checked="true"]::before { border: 5px solid var(--text); }
 .tonight-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .tonight-head h2 { margin: 0; font-family: var(--display); font-size: 24px; }
-.section-title { margin: 8px 0 0; font-size: 16px; font-weight: 600; color: var(--text-2); }
 .people.tonight .strip { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
 .pcard .about { font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pcard .photo { border: none; width: 100%; cursor: pointer; }
@@ -915,7 +916,6 @@ body[data-away] .bubbles-wrap::after { content: attr(data-curtain); position: ab
 .make-card .chips .chip { justify-content: center; min-height: 44px; }
 .agree { text-align: center; }
 .link-btn { border: none; background: none; padding: 0; color: var(--text); font: inherit; text-decoration: underline; cursor: pointer; }
-.pcard .info .btn { margin-top: auto; }
 .pcard .info { flex: 1; }
 .sheet-head > span { display: flex; flex-direction: column; min-width: 0; }
 @media (max-width: 640px) {
@@ -1094,3 +1094,46 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, 
    fade in. */
 @keyframes note-words { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #toasts .toast, #toasts .toast > * { animation: none; } }
+
+/* Tonight sections: a line and room above each one below the first, and
+   how many are in it, so one section does not run into the next. */
+.section-title {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  margin: 16px 0 0; padding-top: 20px; border-top: 1px solid var(--line-2);
+  font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2);
+}
+.section-count { font-variant-numeric: tabular-nums; }
+
+/* A card has no button: the whole card opens the profile. */
+.pcard { cursor: pointer; }
+.card-note { margin-top: auto; padding-top: 6px; font-size: 12px; color: var(--muted); }
+.card-note.on { font-weight: 600; color: var(--text); }
+
+/* The profile: a dialog on a laptop, a full page on a phone. Swipes go
+   through people there (swipe.js), so a profile that fits takes the
+   finger itself; a taller one scrolls and keeps Next and Previous. */
+.profile-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -8px -8px 0; }
+.profile-place { font-variant-numeric: tabular-nums; }
+.profile-steps { display: flex; }
+.profile-steps .turn-up { display: inline-flex; transform: rotate(90deg); }
+.profile-steps .turn-down { display: inline-flex; transform: rotate(-90deg); }
+.profile-steps button:disabled { opacity: 0.35; cursor: default; }
+.profile-hint { margin: 0; text-align: center; }
+dialog.profile { overflow-x: hidden; }
+.person-sheet.from-below { animation: profile-up 0.18s ease-out; }
+.person-sheet.from-above { animation: profile-down 0.18s ease-out; }
+@keyframes profile-up { from { transform: translateY(32px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes profile-down { from { transform: translateY(-32px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (max-width: 640px) {
+  dialog.profile {
+    width: 100vw; max-width: 100vw; height: 100vh; height: 100dvh; max-height: 100vh; max-height: 100dvh;
+    margin: 0; border: none; border-radius: 0; padding-bottom: env(safe-area-inset-bottom);
+  }
+  dialog.profile .person-sheet { min-height: 100%; }
+  dialog.profile .sheet-photo { width: min(100%, 220px); }
+  dialog.profile .person-sheet .quiet-actions { margin-top: auto; }
+}
+@media (pointer: coarse) and (max-width: 768px) {
+  dialog.profile.fits { touch-action: none; }
+  dialog.profile.fits .profile-steps { display: none; }
+}

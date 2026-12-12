@@ -169,10 +169,22 @@ card is filled in.
 **Tonight.** The reach box says, in one sentence, who can knock on you
 and whether you are on Tonight; "Change" opens the five choices in place.
 Then "Tonight in London" with "38 here now" (you included) and the cards:
-mask, name, "Woman, 29", one line about them, and one button that changes
-with the state: Knock, "Open chat" once a chat has started, or a dashed
-button that says why not ("Takes knocks from women", "Takes knocks from
-men", "Takes knocks from members", "Not taking knocks"). There is no
+mask, name, "Woman, 29" and their one line (the Bio). A card has no
+button since 2026-12-12: a press anywhere on it opens the profile, where
+Knock is. The card of someone you are talking to says "Chatting" and
+opens the chat. A card you may not knock on says why in a quiet line
+("Takes knocks from women", "Takes knocks from men", "Takes knocks from
+members", "Not taking knocks"). A section below the first has a line
+above it, its name ("Also up in India", "Rest of the world") and a count.
+
+**Profile.** A full page on a phone, a dialog on a laptop: Back, "3 of
+24", the face, the facts, the Bio, the tags and one Knock. Swipe up or
+down (Next, Previous or the arrow keys on a laptop) goes through the
+people in the order Tonight shows them. Swipe left, or Knock, opens the
+box to say hi; nothing is sent until Send. Back with nothing sent
+returns to the profile; after a knock it leads to the chat list. Left, not right, because a chat closes with a
+swipe to the right and iPhones go back a page from the left edge. The
+mockup is `profile-swipe.html`. There is no
 loading frame yet: Tonight is drawn once the server says hello. Offline:
 a pill at the top, "Offline. Trying to reconnect..." with "Try now". A
 new knock: a toast "leo knocked" with "See" (and the Chats count).

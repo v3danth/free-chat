@@ -203,13 +203,31 @@ export async function showSide(page, label) {
 // cardOf is someone's card on Tonight.
 export async function cardOf(page, userId) {
   await showSide(page, 'Tonight');
-  return seen(page, `.pcard:has([data-key="knock-${userId}"])`);
+  return seen(page, `.pcard[data-person="${userId}"]`);
 }
 
-// openChatWith opens the chat with someone from their card.
+// openProfile opens someone's profile from Tonight. Their card opens it,
+// unless I am already talking to them: then the card opens the chat, and
+// the chat's header opens the profile.
+export async function openProfile(page, userId) {
+  await cardOf(page, userId);
+  await page.click(`[data-key="card-${userId}"]`);
+  const profile = `dialog[open] #person-sheet[data-person="${userId}"]`;
+  const header = `.convo[data-peer="${userId}"] .who-btn`;
+  const reached = await seen(page, `${profile}, ${header}`);
+  if (await reached.evaluate((el) => el.matches('.who-btn'))) await page.click(header);
+  return seen(page, profile);
+}
+
+// openChatWith opens the chat with someone from their card: the card
+// opens their profile, and Knock there opens the chat. The card of someone
+// I am already talking to opens the chat itself.
 export async function openChatWith(page, userId) {
   await cardOf(page, userId);
-  await page.click(`[data-key="knock-${userId}"]`);
+  await page.click(`[data-key="card-${userId}"]`);
+  const knock = `dialog[open] [data-key="sheet-knock-${userId}"]`;
+  const reached = await seen(page, `${knock}, .convo[data-peer="${userId}"]`);
+  if (await reached.evaluate((el) => el.matches('button'))) await page.click(knock);
   return seen(page, `.convo[data-peer="${userId}"]`);
 }
 

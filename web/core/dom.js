@@ -196,6 +196,19 @@ function fitToastsInBar(box) {
   box.style.setProperty('--bar-free-right', `${right}px`);
 }
 
+// The free space in the bar changes with the window: a phone turned on
+// its side, or a laptop window pulled narrow, while a note or a ringing
+// call shows. Without this the note kept the old gaps and was squeezed
+// off a narrow screen (found by tools/e2e/fuzz.mjs). Once per frame.
+let refitFrame = 0;
+addEventListener('resize', () => {
+  refitFrame ||= requestAnimationFrame(() => {
+    refitFrame = 0;
+    const box = $('#toasts');
+    if (box?.children.length) fitToastsInBar(box);
+  });
+});
+
 // clearToasts removes every note, for the end of a session: what it said
 // belongs to the session that ended.
 export function clearToasts() {

@@ -53,6 +53,7 @@ export function cardProblems(d, password) {
 // show above the button.
 const SERVER_FIELDS = [
   [/\bcode\b/i, 'code'],
+  [/^bio\b/i, 'about'],
   [/name/i, 'name'],
   [/18|age/i, 'age'],
   [/email|gmail/i, 'email'],

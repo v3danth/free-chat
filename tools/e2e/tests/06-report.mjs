@@ -5,7 +5,7 @@
 
 import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, deliverFrame, dialogOpen, formErrorSeen, getCloser, givePhoto, lineId, openDoor, said, sayInRoom, sendRaw, showSide, uploadAs,
+  cardOf, deliverFrame, dialogOpen, formErrorSeen, getCloser, givePhoto, lineId, openDoor, openProfile, said, sayInRoom, sendRaw, uploadAs,
   writeInChat,
 } from '../lib/drift.mjs';
 import { photoFile } from '../lib/images.mjs';
@@ -174,8 +174,7 @@ export default [
     const chat = await reportSent(b.page);
     assert(chat.target_type === 'media' && chat.target_id === up.id, `the chat photo was reported as ${JSON.stringify(chat)}`);
     t.step('their profile photo, from their sheet');
-    await showSide(a.page, 'Tonight');
-    await a.page.click(`[data-key="card-${b.user.id}"]`);
+    await openProfile(a.page, b.user.id);
     await a.page.click(`[data-key="report-photo-${b.user.id}"]`);
     await dialogOpen(a.page, 'What is wrong?');
     const profile = await reportSent(a.page);

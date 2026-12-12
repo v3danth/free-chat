@@ -505,7 +505,7 @@ export default [
     const b = await t.person({ label: 'Nat' });
     await sayInRoom(b.page, said('nat was here'));
     await showSide(a.page, 'Tonight');
-    await seen(a.page, `[data-key="knock-${b.user.id}"]`);
+    await seen(a.page, `[data-key="card-${b.user.id}"]`);
     await seen(a.page, '#here-count', { text: '2 here now' });
     t.step('Knock from their card sheet');
     await a.page.click(`[data-key="card-${b.user.id}"]`);
@@ -514,7 +514,7 @@ export default [
     await showSide(a.page, 'Tonight');
     t.step('they leave: the card goes, Tonight is empty, their name says they left');
     await b.page.close();
-    await unseen(a.page, `[data-key="knock-${b.user.id}"]`);
+    await unseen(a.page, `[data-key="card-${b.user.id}"]`);
     await seen(a.page, '.people.tonight .empty');
     await showSide(a.page, 'Lounge');
     const line = a.page.locator('#feed .line', { hasText: said('nat was here') });
@@ -558,8 +558,9 @@ export default [
     await until(async () => (await order()).join() === [w2.user.id, w1.user.id].join(), 'the newest card first');
     t.step('only women: off for a man with the reason, on for a woman');
     await w2.api('PATCH', '/me', { knocks_from: 'women' });
-    await seen(a.page, `[data-key="knock-${w2.user.id}"][disabled]`, { text: 'Takes knocks from women' });
-    await seen(w1.page, `[data-key="knock-${w2.user.id}"]:not([disabled])`, { text: 'Knock' });
+    await seen(a.page, `${pcard(w2)} .card-note`, { text: 'Takes knocks from women' });
+    await seen(w1.page, pcard(w2));
+    assert(!(await w1.page.locator(`${pcard(w2)} .card-note`).count()), 'a woman is told she may not knock');
     await a.page.click(`[data-key="card-${w2.user.id}"]`);
     await seen(a.page, 'dialog[open] button[disabled]', { text: 'Takes knocks from women' });
     await a.page.keyboard.press('Escape');
@@ -571,5 +572,18 @@ export default [
     await unseen(a.page, pcard(w1));
     await w1.api('PATCH', '/me', { knocks_from: 'anyone' });
     await seen(a.page, pcard(w1));
+  }),
+  test('room: a note stays on screen when the window is pulled narrow', ['ROOM-27'], async (t) => {
+    const a = await t.person({ label: 'Nia' });
+    await showSide(a.page, 'Lounge');
+    await deliverFrame(a.page, { type: 'error', error: 'slow down, you are sending too fast', code: 'RATE_LIMITED', retry_in: 30 });
+    const note = await toastSeen(a.page, 'Slow down: you can send again in 30 seconds.');
+    for (const size of [{ width: 320, height: 568 }, { width: 1280, height: 900 }]) {
+      await a.page.setViewportSize(size);
+      await until(async () => {
+        const box = await note.boundingBox();
+        return box && box.x >= 0 && box.x + box.width <= size.width && box.width >= 120;
+      }, `the note inside a ${size.width} wide window, wide enough to read`);
+    }
   }),
 ];

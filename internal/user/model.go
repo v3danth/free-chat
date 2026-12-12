@@ -166,7 +166,7 @@ var (
 	errGender   = apperr.New(apperr.Invalid, "gender must be one of male, female, non-binary, femboy, other, couple")
 	errAge      = apperr.New(apperr.Invalid, "you must be 18 or older")
 	errTags     = apperr.New(apperr.Invalid, "add up to 3 tags of 1-20 letters or numbers each")
-	errAbout    = apperr.New(apperr.Invalid, "about must be at most 140 characters")
+	errAbout    = apperr.New(apperr.Invalid, "bio must be at most 140 characters")
 	errLocation = apperr.New(apperr.Invalid, "location must be at most 40 letters")
 )
 

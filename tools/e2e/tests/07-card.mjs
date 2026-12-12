@@ -5,7 +5,7 @@
 
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, dialogOpen, dropSocket, formErrorSeen, helloCount, meName, openChatWith, openDoor, openEnterTab, openMe, showSide, signIn, waitLive,
+  cardOf, dialogOpen, dropSocket, formErrorSeen, helloCount, meName, openChatWith, openDoor, openEnterTab, openMe, openProfile, showSide, signIn, waitLive,
   waitPhase, writeInChat,
 } from '../lib/drift.mjs';
 import { notAnImage, photoFile } from '../lib/images.mjs';
@@ -24,7 +24,7 @@ async function openCard(page) {
 
 const settingSwitch = (page, label) => page.locator(`${card} .switch-row`, { hasText: label }).locator('input');
 const checkedChoice = (page, root) => page.locator(`${root} .choice[aria-checked="true"]`).innerText();
-const subOf = (page, id) => page.locator(`.pcard:has([data-key="knock-${id}"]) .sub`).innerText();
+const subOf = (page, id) => page.locator(`.pcard[data-person="${id}"] .sub`).innerText();
 
 export default [
   test('card: the two switches save at once, and others see them', [
@@ -78,7 +78,7 @@ export default [
     await toastSeen(a.page, 'Saved');
     assert((await a.api('GET', '/me')).data.tags.includes('stargazing'), 'the tag was not saved');
     await cardOf(b.page, a.user.id);
-    await seen(b.page, `.pcard:has([data-key="knock-${a.user.id}"]) .about`, { text: 'up late, happy to talk' });
+    await seen(b.page, `.pcard[data-person="${a.user.id}"] .about`, { text: 'up late, happy to talk' });
   }),
 
   test('card: a failed switch save goes back to what was saved', ['CARD-6'], async (t) => {
@@ -342,11 +342,12 @@ export default [
     a.page.on('request', (r) => { if (r.postData()?.includes('Gym friend')) sent.push(r.url()); });
     await a.page.evaluate(() => { const ws = window.__e2e.sockets.at(-1); const s = ws.send.bind(ws); ws.send = (d) => { if (String(d).includes('Gym friend')) window.__leak = true; return s(d); }; });
     await openDoor(a, b, a.user, b.user);
-    await showSide(a.page, 'Tonight');
-    await a.page.click(`[data-key="card-${b.user.id}"]`);
+    await openProfile(a.page, b.user.id);
     await a.page.click(`[data-key="nickname-${b.user.id}"]`);
     await a.page.fill('dialog[open] input[name=nickname]', 'Gym friend');
     await a.page.locator('dialog[open] button[type=submit]').click();
+    // The profile was opened from the chat, so their card is a tab away.
+    await showSide(a.page, 'Tonight');
     await seen(a.page, `[data-person="${b.user.id}"] .who-name`, { text: 'Gym friend' });
     await seen(a.page, `[data-person="${b.user.id}"] .who-name .real-name`, { text: b.name });
     await showSide(a.page, 'Chats');
@@ -360,7 +361,7 @@ export default [
     await waitLive(a.page);
     await showSide(a.page, 'Tonight');
     await seen(a.page, `[data-person="${b.user.id}"] .who-name`, { text: 'Gym friend' });
-    await a.page.click(`[data-key="card-${b.user.id}"]`);
+    await openProfile(a.page, b.user.id);
     await a.page.click(`[data-key="nickname-${b.user.id}"]`);
     await a.page.locator('dialog[open] button', { hasText: 'Remove' }).click();
     await until(async () => !(await a.page.locator(`[data-person="${b.user.id}"] .real-name`).count()), 'the nickname gone');

@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 2f4e65f. If the code changed since, run the
+Generated at commit 9b2574d (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -138,6 +138,7 @@ The output is sorted, so the same code gives the same files.
 | [web/media/shots](web/media-shots.md) | 13 | Drift: images inside chats. |
 | [web/media/voice](web/media-voice.md) | 6 | Drift: voice notes. |
 | [web/pow-worker](web/pow-worker.md) | 5 | Drift: proof-of-work solver (internal/pow). |
+| [web/room/browse](web/room-browse.md) | 3 | Drift: the order profiles are looked through. |
 | [web/room/call](web/room-call.md) | 31 | Drift: voice calls between two people who both chose to get closer. |
 | [web/room/callflow](web/room-callflow.md) | 6 | Drift: the voice call as a state machine, pure data so the unit tests can walk it. |
 | [web/room/callhooks](web/room-callhooks.md) | 9 | Drift: the small part of voice calls every page loads. |
@@ -146,19 +147,19 @@ The output is sorted, so the same code gives the same files.
 | [web/room/convos](web/room-convos.md) | 21 | Drift: private chats as data, with no DOM. |
 | [web/room/feed](web/room-feed.md) | 9 | Drift: the room feed. |
 | [web/room/knocks](web/room-knocks.md) | 6 | Drift: knocks for you. |
-| [web/room/layout](web/room-layout.md) | 17 | Drift: which tab is on screen: Tonight (the people pane, the home tab), the Lounge (the public room) or Chats. |
+| [web/room/layout](web/room-layout.md) | 19 | Drift: which tab is on screen: Tonight (the people pane, the home tab), the Lounge (the public room) or Chats. |
 | [web/room/letters](web/room-letters.md) | 7 | Drift: letters between members. |
 | [web/room/link](web/room-link.md) | 18 | Drift: a private chat sent browser to browser while the server is full (docs/design-direct-chats.md). |
 | [web/room/linkflow](web/room-linkflow.md) | 7 | Drift: the direct link of one private chat as a state machine, pure data so the unit tests can walk it. |
 | [web/room/linkhooks](web/room-linkhooks.md) | 9 | Drift: the small part of direct chats every page loads. |
-| [web/room/people](web/room-people.md) | 35 | Drift: Tonight, the home tab: who can knock on you, then the people in your city as big mask cards with one button each, and the country below when the city is quiet (room/tonight.js has the rules). |
+| [web/room/people](web/room-people.md) | 44 | Drift: Tonight, the home tab: who can knock on you, then the people in your city as big mask cards, and the country below when the city is quiet (room/tonight.js has the rules). |
 | [web/room/receipts](web/room-receipts.md) | 7 | Drift: read receipts, one "Seen" line under the newest message of mine the other person has read. |
 | [web/room/reconsider](web/room-reconsider.md) | 2 | Drift: the second look before a message with flagged words goes out. |
 | [web/room/rooms](web/room-rooms.md) | 25 | Drift: the public rooms. |
 | [web/room/sendguard](web/room-sendguard.md) | 7 | Drift: checks a line before it is sent, so a person hears "no" at once and keeps their words, instead of waiting for the server to refuse. |
 | [web/room/sendpace](web/room-sendpace.md) | 3 | Drift: the per-minute message limit, counted in the page like the server's fixed window (internal/ratelimit), so it can warn before the server refuses and say when sending works again (F134). |
 | [web/room/shell](web/room-shell.md) | 2 | Drift: the signed-in screen's frame: the top bar, the three tabs (Tonight, Lounge, Chats), the Lounge feed and its composer, and the pane for Tonight or Chats. |
-| [web/room/swipe](web/room-swipe.md) | 3 | Drift: swipe right to leave a chat on a phone, as in WhatsApp. |
+| [web/room/swipe](web/room-swipe.md) | 5 | Drift: swipe right to leave a chat on a phone, as in WhatsApp. |
 | [web/room/thread](web/room-thread.md) | 15 | Drift: one private chat on screen: its header with Leave, the knock panel or the thread of bubbles and markers, the closer bar (one sentence, at most one button), and the composer or the bar that repl... |
 | [web/room/tonight](web/room-tonight.md) | 10 | Drift: who Tonight lists, and in what order. |
 | [web/session/enter](web/session-enter.md) | 11 | Drift: the enter screen. |

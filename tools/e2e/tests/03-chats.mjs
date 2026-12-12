@@ -4,7 +4,7 @@
 
 import { assert, clearToasts, never, readable, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  dropSocket, enterWithToken, helloCount, knock, openChatFromList, openChatWith, openDoor, openMe, phaseOf, sendRaw, showSide, waitLive,
+  cardOf, dropSocket, enterWithToken, helloCount, knock, openChatFromList, openChatWith, openDoor, openMe, phaseOf, sendRaw, showSide, waitLive,
   waitPhase, writeInChat,
 } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
@@ -171,10 +171,11 @@ export default [
     const m = await t.person({ label: 'Pia', kind: 'member', tab: 'Tonight' });
     const picky = await t.bot('picky');
     await setKnocks(t, picky, 'members');
-    const pickyKnock = `[data-key="knock-${picky.user.id}"]`;
-    await seen(a.page, `${pickyKnock}[disabled][aria-disabled="true"]`, { text: 'Takes knocks from members' });
-    t.step('a member may knock on members-only people');
-    await seen(m.page, `${pickyKnock}:not([disabled])`, { text: 'Knock' });
+    const pickyNote = `.pcard[data-person="${picky.user.id}"] .card-note`;
+    await seen(a.page, pickyNote, { text: 'Takes knocks from members' });
+    t.step('a member may knock on members-only people: their card says nothing against it');
+    await cardOf(m.page, picky.user.id);
+    await unseen(m.page, pickyNote);
     t.step('the sheet says the same');
     await a.page.click(`[data-key="card-${picky.user.id}"]`);
     await seen(a.page, 'dialog[open] button[disabled]', { text: 'Takes knocks from members' });
@@ -182,7 +183,7 @@ export default [
     await unseen(a.page, 'dialog[open]');
     t.step('they change their mind: the card changes with them');
     await setKnocks(t, picky, 'anyone');
-    await seen(a.page, `${pickyKnock}:not([disabled])`, { text: 'Knock' });
+    await unseen(a.page, pickyNote);
   }),
 
   test('card sheet: Knock follows their setting, their leaving and coming back, and their knock', ['PERSON-13'], async (t) => {

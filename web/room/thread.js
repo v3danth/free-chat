@@ -20,7 +20,7 @@ import { genderAge, t } from '../core/words.js';
 import { isEnded, isMessage, pastConvo, takeFreshMarker } from './convos.js';
 import { GROUP_SECONDS } from './feed.js';
 import { passKnock } from './knocks.js';
-import { openChat, savePlace } from './layout.js';
+import { openChat, returnFromChat, savePlace } from './layout.js';
 import { canLetterAfter, composeLetter } from './letters.js';
 import { blockPerson, leaveAndBlock, openPerson } from './people.js';
 import { guarded } from './sendguard.js';
@@ -52,6 +52,7 @@ function closeChat() {
   state.active = null;
   savePlace();
   renderSide();
+  returnFromChat();
 }
 
 // isOnlineNow says whether a chat shows the green dot: they are connected
