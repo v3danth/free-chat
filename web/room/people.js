@@ -10,7 +10,7 @@ import { closeOwnDialog, dialog } from '../ui/controls.js';
 import { $, focusedKey, h, refocus, toast, whenIdle } from '../core/dom.js';
 import { forgetMentionNames } from '../ui/mentions.js';
 import { banUser, fetchMutes, kickUser, muteEnd, muteUser, unmuteUser } from '../desk/moderation.js';
-import { pictureStyle, staffBadge, staffRole, whoName } from '../ui/person.js';
+import { canReport, pictureStyle, staffBadge, staffRole, whoName } from '../ui/person.js';
 import { reachBar } from '../ui/reach.js';
 import { redrawChatsSoon, renderSide } from '../core/redraw.js';
 import { openReport } from '../ui/report.js';
@@ -358,9 +358,7 @@ export function openPerson(id, fallbackName) {
     h('div', { class: 'quiet-actions' },
       h('button', { class: 'btn ghost sm', type: 'button', 'data-key': `nickname-${id}`, onclick: closing(() => openNickname(card)) }, nicknameOf(id) ? t('nicknameChange') : t('nicknameAdd')),
       h('button', { class: 'btn ghost sm', type: 'button', onclick: closing(() => blockPerson(id, card.name)) }, t('blockName', { name: card.name })),
-      // An admin cannot be reported: the server refuses it, so the page
-      // does not offer it.
-      staffRole(card) === 'admin' ? null : h('button', { class: 'btn ghost sm', type: 'button', onclick: closing(() => openReport('user', id)) }, t('reportName', { name: card.name })),
+      canReport(card) ? h('button', { class: 'btn ghost sm', type: 'button', onclick: closing(() => openReport('user', id)) }, t('reportName', { name: card.name })) : null,
       c?.peer.photo_url && c.peer.photo_id
         ? h('button', { class: 'btn ghost sm', type: 'button', 'data-key': `report-photo-${id}`, onclick: closing(() => openReport('media', c.peer.photo_id)) }, t('reportPhoto'))
         : null),

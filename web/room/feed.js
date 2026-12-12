@@ -6,7 +6,7 @@ import { $, h, icon, isNearBottom } from '../core/dom.js';
 import { FEATURES } from '../core/features.js';
 import { isAtMe, richText } from '../ui/mentions.js';
 import { removeMessage } from '../desk/moderation.js';
-import { avatar, messageHalo, whoName } from '../ui/person.js';
+import { avatar, canReport, messageHalo, whoName } from '../ui/person.js';
 import { openPhotoReport, openReport } from '../ui/report.js';
 import { attachment } from '../media/attachment.js';
 import { FEED_KEEP, isStaff, state } from '../core/state.js';
@@ -25,7 +25,7 @@ function feedLine(ev, prev, atMe = isAtMe(ev)) {
   const person = mine ? state.me : state.online.get(ev.sender_id) || { id: ev.sender_id, name: ev.name };
   const cont = isContinuation(ev, prev);
   const acts = h('div', { class: 'acts' });
-  if (!mine) acts.append(h('button', { class: 'icon-btn bare', type: 'button', title: t('report'), 'aria-label': t('report'), onclick: () => openReport('message', ev.id) }, icon('flag', 16)));
+  if (!mine && canReport(person)) acts.append(h('button', { class: 'icon-btn bare', type: 'button', title: t('report'), 'aria-label': t('report'), onclick: () => openReport('message', ev.id) }, icon('flag', 16)));
   if (isStaff()) acts.append(h('button', { class: 'icon-btn bare', type: 'button', title: t('remove'), 'aria-label': t('remove'), onclick: () => removeMessage(ev.id) }, icon('trash', 16)));
 
   // call is the server's mark on a line that called the room (@any, or

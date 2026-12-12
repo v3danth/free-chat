@@ -7,7 +7,7 @@ import { sheet, submitText, trackTyping } from '../ui/controls.js';
 import { append, h, icon } from '../core/dom.js';
 import { shareButton } from '../media/media.js';
 import { richText } from '../ui/mentions.js';
-import { avatar, messageHalo, staffRole, whoName } from '../ui/person.js';
+import { avatar, canReport, messageHalo, whoName } from '../ui/person.js';
 import { renderSide } from '../core/redraw.js';
 import { openPhotoReport, openReport } from '../ui/report.js';
 import { attachment } from '../media/attachment.js';
@@ -156,7 +156,7 @@ export function bubbleRow(m, prev, next, mine) {
   const sender = mine ? state.me : state.convos.get(m.from)?.peer ?? state.online.get(m.from);
   return h('div', { class: `msg${mine ? ' mine' : ''}${first ? ' first' : ''}${last ? ' last' : ''}`, 'data-id': m.id, 'data-halo': messageHalo(sender) },
     h('div', { class: `bubble${m.content ? '' : ' media-only'}` }, m.content ? richText(m.content) : null, m.image ? attachment(m.image, { id: m.id, mine, held: !mine, onReport: mine ? null : () => openPhotoReport(m.image, m.id) }) : null),
-    mine ? null : h('button', { class: 'icon-btn bare msg-act', type: 'button', 'aria-label': t('report'), title: t('report'), onclick: () => (isDirectId(m.id) ? openReport('user', m.from) : openReport('message', m.id)) }, icon('flag', 14)),
+    mine || !canReport(sender) ? null : h('button', { class: 'icon-btn bare msg-act', type: 'button', 'aria-label': t('report'), title: t('report'), onclick: () => (isDirectId(m.id) ? openReport('user', m.from) : openReport('message', m.id)) }, icon('flag', 14)),
     last ? h('span', { class: 'stamp' }, clock(m.ts)) : null);
 }
 
@@ -237,6 +237,6 @@ function openLeave(peerId) {
     h('button', { class: 'btn primary wide', type: 'button', onclick: () => { d.close(); leaveAndBlock(peerId); } }, t('leaveAndBlock', { name: peer.name })),
     h('div', { class: 'sheet-list' },
       letters ? item(t('letter'), () => composeLetter(peerId)) : null,
-      staffRole(peer) === 'admin' ? null : item(t('reportName', { name: peer.name }), () => openReport('user', peerId), 'danger'),
+      canReport(peer) ? item(t('reportName', { name: peer.name }), () => openReport('user', peerId), 'danger') : null,
       item(t('cancel'), () => {}, 'muted'))));
 }

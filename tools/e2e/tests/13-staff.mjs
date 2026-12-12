@@ -313,6 +313,37 @@ export default [
     await seen(p.page, '#feed .line.at-me.call-all', { text: line });
   }),
 
+  test('staff: nobody is offered Report for an admin, in the room or on the card', ['REPORT-18'], async (t) => {
+    const p = await t.person({ label: 'Hal', tab: 'Tonight' });
+    await adminApi(t, '198.18.9.14');
+    const alex = await t.bot('Alex');
+    const a = await t.person({ label: 'Ada', kind: 'visitor' });
+    await enterWithToken(a.page, adminToken);
+    // A line is drawn with what the page knows of its writer then, so the
+    // admin's card must have reached Hal before the admin speaks.
+    await seen(p.page, '.pcard', { text: SUITE_ADMIN.name });
+    await showSide(a.page, 'Lounge');
+    const notice = said('a notice from the admin');
+    await a.page.type('#room-input', notice);
+    await a.page.press('#room-input', 'Enter');
+    const plain = said('a line from alex');
+    alex.send({ type: 'join', room_id: 1 });
+    alex.send({ type: 'chat', room_id: 1, content: plain });
+    await showSide(p.page, 'Lounge');
+    t.step("Alex's line has the flag; the admin's line has none");
+    const alexLine = await seen(p.page, '#feed .line', { text: plain });
+    assert(await alexLine.locator('button[aria-label="Report"]').count() === 1, "no Report on a guest's line");
+    const adminLine = await seen(p.page, '#feed .line', { text: notice });
+    assert(await adminLine.locator('button[aria-label="Report"]').count() === 0, "Report is offered on an admin's line");
+    t.step("Alex's card offers Report; the admin's card does not");
+    await (await cardOf(p.page, alex.user.id)).locator('[data-act="open"]').click();
+    await seen(p.page, '#person-sheet .quiet-actions button', { text: `Report ${alex.name}` });
+    await p.page.keyboard.press('Escape');
+    await p.page.locator('.pcard', { hasText: SUITE_ADMIN.name }).locator('[data-act="open"]').click();
+    await seen(p.page, '#person-sheet .quiet-actions button', { text: `Block ${SUITE_ADMIN.name}` });
+    assert(await p.page.locator('#person-sheet button', { hasText: 'Report' }).count() === 0, "Report is offered on an admin's card");
+  }),
+
   test('staff: a masked word in a letter asks for a second look; Edit opens the letter again', ['LETTER-8'], async (t) => {
     const a = await t.person({ label: 'Lena', kind: 'member' });
     const b = await t.person({ label: 'Milo', kind: 'member' });

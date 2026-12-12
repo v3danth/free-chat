@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit dc71cbe (plus uncommitted changes). If the code changed since, run the
+Generated at commit e51621c (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -174,7 +174,7 @@ The output is sorted, so the same code gives the same files.
 | [web/ui/controls](web/ui-controls.md) | 24 | Drift: the controls every screen shares: dialogs, sheets and confirms, busy buttons, error states, tabs, switches, chip groups, the tag editor and the composer submit. |
 | [web/ui/me](web/ui-me.md) | 20 | Drift: Me, everything about you in one list (docs/design/tonight/README.md): My card, Who can knock, Sounds, Blocked people, Save my card or Account, and Leave Drift. |
 | [web/ui/mentions](web/ui-mentions.md) | 12 | Drift: "@name" in a room. |
-| [web/ui/person](web/ui-person.md) | 12 | Drift: how a person is drawn anywhere in the app: their face or photo, their name, their flag. |
+| [web/ui/person](web/ui-person.md) | 13 | Drift: how a person is drawn anywhere in the app: their face or photo, their name, their flag. |
 | [web/ui/reach](web/ui-reach.md) | 4 | Drift: who can knock on you. |
 | [web/ui/report](web/ui-report.md) | 2 | Drift: the report form. |
 | [web/ui/sounds](web/ui-sounds.md) | 14 | Notification sounds, drawn with Web Audio: nothing to download, nothing to cache, and each event has its own voice so people can tell what happened without looking. |

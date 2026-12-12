@@ -88,6 +88,11 @@ function shownGender(person) {
 // staffRole is a moderator's or admin's role, and null for everyone else.
 export const staffRole = (person) => (Object.hasOwn(STAFF_ROLES, person.role ?? '') ? person.role : null);
 
+// canReport says whether the page offers Report for someone. An admin
+// cannot be reported: the server refuses it (moderation.ErrReportAdmin),
+// so no screen offers it.
+export const canReport = (person) => person?.role !== 'admin';
+
 // staffBadge marks staff with a shield and the role's name, so being staff
 // never rests on the name colour alone (colour-blind people, screen
 // readers). The desk uses the same badge; a card's photo shows it as a

@@ -937,6 +937,7 @@ The report sheet. This is where the user's bug was.
 | REPORT-14 | closed | staff acted | closed | toast "A moderator acted on your report" |
 | REPORT-16 | closed | Report photo in the viewer | choosing | target: the photo (`media`, its id). A frame with no `media_id` reports the message |
 | REPORT-17 | closed | Report photo on their sheet, once close | choosing | target: their profile photo (`media`, `photo_id`) |
+| REPORT-18 | closed | looking at an admin: their line in a room, their card, their private messages, the Leave sheet | closed | no Report is offered. The server refuses one sent anyway: "An admin cannot be reported." (F165) |
 
 ```mermaid
 stateDiagram-v2
@@ -1508,7 +1509,7 @@ fix was small, and a test failed before it and passes after it.
 | F162 | Photos were limited to 6 uploads in 10 minutes for each person, and a few minutes of sharing photos in one chat used that up ("too many uploads, try again in a few minutes"). | The limit is 30 in 10 minutes, the same as GIFs, which keep their own count. | `TestGIFsHaveTheirOwnLimit` (photo 7 was refused before; now photo 31 is) |
 | F163 | Errors showed in three different places: the island for notes, a red box inside each sheet and form (photo, voice note, report, my card, password, delete account, settings, the staff desk), and a red box on the enter card. | Every refusal shows in the island at the top, black on white with a ! mark, and no form has an error box. The enter card keeps its box for calm notes only. Lines under the front page fields stay, with the island naming the first. | `formErrorSeen` in `tools/e2e/lib/drift.mjs` now looks in the island and checks the colours and the mark; every test that read a form's red box uses it |
 | F164 | The admin, who is the owner, was held to the same limits as a stranger: three knocks in ten minutes, the message and burst limits, the spam mute for repeated lines, six ring tries a minute, the upload, GIF and report limits. | An admin has none of them (`user.Role.Unlimited`). A moderator keeps them all. The sign-in attempt limit stays for everyone, and so do the word filter and the no-links rule. The page does not tell an admin to slow down. | `TestAnAdminHasNoLimits` (the fourth knock timed out before), `TestAModeratorKeepsTheLimits`, `TestAnAdminCannotBeReportedAndReportsWithoutLimit` |
-| F165 | Anyone could report an admin, though an admin is who reports go to. | The server refuses a report whose target is an admin ("An admin cannot be reported."), and keeps nothing. The card sheet and the Leave sheet do not offer Report for an admin. A moderator can still be reported. | `TestAnAdminCannotBeReportedAndReportsWithoutLimit` (the report went through before) |
+| F165 | Anyone could report an admin, though an admin is who reports go to. | The server refuses a report whose target is an admin ("An admin cannot be reported."), and keeps nothing. The card sheet and the Leave sheet do not offer Report for an admin. A moderator can still be reported. | `TestAnAdminCannotBeReportedAndReportsWithoutLimit` (the report went through before), `staff: nobody is offered Report for an admin` (failed with Report on the admin's line before) |
 
 Severity: 1 cosmetic or doc, 2 minor, 3 major, 4 blocker.
 
