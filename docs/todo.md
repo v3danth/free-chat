@@ -204,3 +204,14 @@ Before turning them on for real users:
    person".
 8. **A wider pass on UI wording.** Show a before and after list first.
 9. **Delete the `drift-pixel` branch**, or keep it.
+
+## 10. Performance, found on 2026-12-12
+
+1. One sender for each core. Today a second core adds only 57% (28,000
+   people to 44,000) because one sender thread does 82% of the work.
+   See docs/perf/os-concepts-2026-12-12.md, "One, two and four cores".
+2. A bigger test machine (or a second one for the load generator): the
+   7-core one cannot test a 4-core server.
+3. Send a busy frame as one JSON array: 14 to 42% less time to read it
+   in the browser (docs/perf/protobuf-2026-12-12.md).
+

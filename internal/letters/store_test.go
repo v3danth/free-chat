@@ -232,3 +232,27 @@ func TestLettersAndDeletedAccounts(t *testing.T) {
 		t.Fatalf("a letter to an account brought back: %v", err)
 	}
 }
+
+// TestDueWithACrowdOnline checks letters still arrive when more people are
+// online than SQLite allows variables in one statement. With 32,767 online
+// the query failed and nobody got a letter (finding F158).
+func TestDueWithACrowdOnline(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.Open(t)
+	s := NewStore(db)
+	ann, bo := dbtest.Guest(t, db, "ann", 0), dbtest.Guest(t, db, "bo", 0)
+	at := time.Now()
+	if err := s.Send(ctx, Letter{ID: 1, SenderID: ann, RecipientID: bo, SenderName: "ann", Body: "hello", DeliverAt: at}); err != nil {
+		t.Fatal(err)
+	}
+	online := make([]uint64, 0, 40000)
+	for stranger := uint64(1 << 40); len(online) < 39999; stranger++ {
+		online = append(online, stranger)
+	}
+	online = append(online, bo)
+
+	due, err := s.Due(ctx, at.Add(time.Second), online, 10)
+	if err != nil || len(due) != 1 || due[0].RecipientID != bo {
+		t.Fatalf("due with %d online = %+v, %v", len(online), due, err)
+	}
+}

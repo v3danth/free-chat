@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	_ "embed" // schema.sql
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -471,8 +472,21 @@ func IsConstraint(err error) bool {
 	return errors.As(err, &se) && se.Code == sqlite3.ErrConstraint
 }
 
-// In builds "(?, ?, ...)" and its args for a non-empty slice.
+// maxInPlaceholders is the longest list In writes as one "?" for each
+// value. SQLite refuses a statement with more than 32,766 variables, and a
+// list of everyone online passes that at 32,767 people: letters then
+// stopped arriving for everyone ("too many SQL variables", finding F158).
+const maxInPlaceholders = 1000
+
+// In builds the right-hand side of "IN" and its args for a non-empty slice
+// of ids or names: "(?, ?, ...)", or for a long list one JSON array that
+// SQLite reads as rows, so the list can be any length.
 func In[T any](vals []T) (string, []any) {
+	if len(vals) > maxInPlaceholders {
+		// Numbers and strings: Marshal cannot fail on them.
+		list, _ := json.Marshal(vals)
+		return "(SELECT value FROM json_each(?))", []any{string(list)}
+	}
 	args := make([]any, len(vals))
 	for i, v := range vals {
 		args[i] = v

@@ -205,6 +205,47 @@ the same.
 | Join: the client record | for each arrival | 23, 1,776 bytes (was 26, 8,532) |
 | Join: the hello, 1,000 online | for each arrival | 17, 84 KB |
 
+### One, two and four cores: the baseline (2026-12-12)
+
+The same trial as always (people join at 100 a second, then stay 90
+seconds), with the server held to 1, 2 or 4 cores of the 7-core test
+machine and the load generator on the rest. Code: commit `33318b5`.
+
+| Server | Memory limit | People | Result | p99 delay |
+|---|---|---|---|---|
+| 1 core | 1,400 MB | 28,000 | pass | 400 ms |
+| 2 cores | 2,800 MB | 32,000 | pass | 485 ms |
+| 2 cores | 2,800 MB | 44,000 | pass, twice | 1,204 and 1,288 ms |
+| 2 cores | 2,800 MB | 48,000 | fail, twice | - |
+| 4 cores | 4,200 MB | 44,000, 48,000, 60,000 | not a fair test | - |
+
+What this says:
+
+- **A second core adds 57%, not 100%.** One sender thread does 82% of the
+  server's work, and one thread can use one core. The second core takes
+  only the joins, the reads and the garbage collector off it. At 44,000
+  people the whole server used 91% of one core while people stayed, and
+  up to 124% while they joined.
+- **Where 2 cores give way.** At 48,000 the failure came at about 47,000
+  people, near the end of the join ramp: the sender fell behind, memory
+  rose from 2.0 GB past the 2.8 GB limit, and 41,516 people were dropped
+  together. Joins cost more the more people are online.
+- **Four cores cannot be measured on this machine.** With 4 cores for the
+  server, 3 are left for the load generator, and it needs more: it used
+  470% of a core to bring 44,000 people in. In the 4-core run it sat at
+  290 to 296% of its 3 cores from 39,000 people on, while the server used
+  only 105% of its 4. The generator gave way, not the server.
+- **What to expect from 4 cores:** about what 2 cores give, since the
+  sender cannot use them.
+
+**The change that would make cores count:** one sender for each core,
+with people split between them. Not built. It is a design change to
+`internal/fanout` (931 lines), not a setting, and it needs a bigger test
+machine to prove.
+
+Every item below is screened on 1 core. A winner is then run again on 2
+cores. No item is run on 4 cores, for the reason above.
+
 ### Huge pages: not decided yet
 
 Four trials at 24,000 people on one core. CPU seconds for the whole run:

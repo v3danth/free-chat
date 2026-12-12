@@ -613,3 +613,39 @@ func TestUpgradeTakesTheRenderPrint(t *testing.T) {
 		}
 	}
 }
+
+// TestInTakesAListOfAnyLength checks a list matches the same rows whether
+// it is short or longer than SQLite's 32,766 variables: lists of everyone
+// online are as long as the crowd (finding F158).
+func TestInTakesAListOfAnyLength(t *testing.T) {
+	db := dbtest.Open(t)
+	ctx := context.Background()
+	const numbers = `WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 50000) `
+	for _, size := range []int{1, 1000, 1001, 32766, 32767, 40000} {
+		ids := make([]uint64, size)
+		names := make([]string, size)
+		for i := range ids {
+			ids[i] = uint64(i + 1)
+			names[i] = `it's "` + strconv.Itoa(i+1) + `"`
+		}
+		in, args := database.In(ids)
+		var matched, missed int
+		if err := db.QueryRowContext(ctx, numbers+`SELECT count(*) FROM n WHERE x IN `+in, args...).Scan(&matched); err != nil {
+			t.Fatalf("%d ids: %v", size, err)
+		}
+		if err := db.QueryRowContext(ctx, numbers+`SELECT count(*) FROM n WHERE x NOT IN `+in, args...).Scan(&missed); err != nil {
+			t.Fatalf("%d ids, not in: %v", size, err)
+		}
+		if matched != size || missed != 50000-size {
+			t.Errorf("%d ids: matched %d, missed %d", size, matched, missed)
+		}
+
+		in, args = database.In(names)
+		if err := db.QueryRowContext(ctx, numbers+`SELECT count(*) FROM n WHERE 'it''s "' || x || '"' IN `+in, args...).Scan(&matched); err != nil {
+			t.Fatalf("%d names: %v", size, err)
+		}
+		if matched != size {
+			t.Errorf("%d names: matched %d", size, matched)
+		}
+	}
+}
