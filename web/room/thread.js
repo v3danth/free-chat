@@ -24,6 +24,8 @@ import { openChat, savePlace } from './layout.js';
 import { canLetterAfter, composeLetter } from './letters.js';
 import { blockPerson, leaveAndBlock, openPerson } from './people.js';
 import { guarded } from './sendguard.js';
+import { isDirectId } from './linkflow.js';
+import { sendDirect } from './linkhooks.js';
 import { swipeToClose } from './swipe.js';
 
 // markerText is what a marker says, in the thread and in the chat list.
@@ -154,7 +156,7 @@ export function bubbleRow(m, prev, next, mine) {
   const sender = mine ? state.me : state.convos.get(m.from)?.peer ?? state.online.get(m.from);
   return h('div', { class: `msg${mine ? ' mine' : ''}${first ? ' first' : ''}${last ? ' last' : ''}`, 'data-id': m.id, 'data-halo': messageHalo(sender) },
     h('div', { class: `bubble${m.content ? '' : ' media-only'}` }, m.content ? richText(m.content) : null, m.image ? attachment(m.image, { id: m.id, mine, held: !mine, onReport: mine ? null : () => openPhotoReport(m.image, m.id) }) : null),
-    mine ? null : h('button', { class: 'icon-btn bare msg-act', type: 'button', 'aria-label': t('report'), title: t('report'), onclick: () => openReport('message', m.id) }, icon('flag', 14)),
+    mine ? null : h('button', { class: 'icon-btn bare msg-act', type: 'button', 'aria-label': t('report'), title: t('report'), onclick: () => (isDirectId(m.id) ? openReport('user', m.from) : openReport('message', m.id)) }, icon('flag', 14)),
     last ? h('span', { class: 'stamp' }, clock(m.ts)) : null);
 }
 
@@ -212,7 +214,7 @@ function dmComposer(peerId, c) {
     class: 'input', id: 'dm-input', maxlength: 1000, autocomplete: 'off', disabled: !canSend,
     placeholder: { none: t('knockPh'), incoming: t('replyPh'), outgoing: t('knockSent') }[phase] ?? t('msgPh'), 'aria-label': t('msgPh'),
   });
-  const form = h('form', { class: 'composer', onsubmit: submitText(input, guarded(`dm${peerId}`, (content) => send({ type: 'dm', to: peerId, content }))) },
+  const form = h('form', { class: 'composer', onsubmit: submitText(input, guarded(`dm${peerId}`, (content) => sendDirect(peerId, content) || send({ type: 'dm', to: peerId, content }))) },
     // A knock must be words; photos and GIFs wait until both get closer.
     phase === 'open' && c.ladder === 'close' ? shareButton((m, opts = {}) => send({ type: 'dm', to: peerId, media_id: m.id, view_once: !!opts.once }), t('sendTo', { name: c.peer.name })) : null,
     input,

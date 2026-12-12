@@ -419,10 +419,10 @@ turns, nothing else running.
 - Message round trip: the same (p50 131 to 134 ms, p99 312 to 323 ms).
   Nothing dropped in any run.
 
-**Decision: a gain, kept as a server setting, not code.** On a box with
-memory to spare, set `always`. On the smallest box, where memory runs out
-before CPU, leave `madvise`. Still to do: the same pair on two cores, and
-the line in the deploy files.
+**Decision: a gain, kept as a server setting, not code.** It is set in
+`deploy/drift.service`. On the smallest box, where memory runs out before
+CPU, take that line out. On two cores the gain did not show: see "Huge
+pages and io_uring on two cores" below.
 
 ### Profile-guided build (PGO): no gain seen (2026-12-12)
 
@@ -441,10 +441,14 @@ same load (a 55 KB `default.pgo`), and the server was built with it.
   up to 3.7%). Round trip and drops are the same.
 - Why so small: PGO only speeds up Drift's own Go code. About 75% of the
   CPU is the kernel's write calls, which no compiler setting touches.
-- **Decision: not adopted for now.** It costs a profile file in the repo
-  that must be refreshed when the hot code changes. It is worth another
-  look after the sender's kernel share goes down, because then Go code is
-  a bigger part of the whole.
+- **Decision: adopted, the owner's choice** ("any gain is a good gain",
+  2026-12-12). The profile is `cmd/server/default.pgo`; `go build` uses
+  it by itself. It did no harm, and it will matter more when the kernel's
+  share goes down.
+- **To refresh it** after the hot code changes: run the server under
+  load with `PPROF_ADDR` set, then
+  `curl -o cmd/server/default.pgo "http://$PPROF_ADDR/debug/pprof/profile?seconds=30"`.
+  A stale profile is safe: the compiler ignores what no longer matches.
 
 ### io_uring for the sender, whole server: 4.5% less CPU (2026-12-12)
 
@@ -499,8 +503,14 @@ taking turns. CPU seconds for the whole run:
   request right after connecting, so there is no early wake-up to save.
 - Round trip and drops: the same in every run.
 
-**Decision: all three stay off.** The settings stay in the code, off by
-default, so the trial can be run again on a real server.
+**Decision, the owner's choice on 2026-12-12: take what did not hurt.**
+
+- Nagle is now on by default (`SOCKET_NAGLE=true`). The trial had the
+  proxy's side on the same machine, as on our own box. Behind a proxy on
+  another machine (Render) it is not measured: if messages feel late
+  there, turn it off first.
+- Auto-corking is off in `deploy/sysctl.conf`.
+- Deferred accept stays off: it was worse in all three rounds.
 
 ### Sender pinned to one core, two cores: no gain (2026-12-12)
 
@@ -525,3 +535,36 @@ taking turns.
 **Decision: stays off.** Go already keeps a busy thread where it is. The
 setting stays in the code for the day there is one sender for each core,
 where pinning each to its own core is the usual design.
+
+### Huge pages and io_uring on two cores (2026-12-12)
+
+36,000 people, two cores, 2.8 GB, three rounds, the builds taking turns.
+CPU seconds for the whole run, lower is better.
+
+| Round | Normal | Huge pages | io_uring |
+|---|---|---|---|
+| 1 | 337.2 | 302.0 | 292.6 |
+| 2 | 315.1 | 313.9 | 297.9 |
+| 3 | 313.4 | 329.9 | 298.4 |
+| Mean | 321.9 | 315.3 | 296.3 |
+
+- **io_uring: 8.0% less CPU**, and it won all three rounds. Its three
+  runs are within 6 seconds of each other; the normal build's spread is
+  24. Nothing dropped. The slowest round trips were also shorter (p99
+  727 to 1,253 ms against 1,307 to 3,185 ms). The gain is bigger than
+  the 4.5% on one core.
+- **Huge pages: no clear gain on two cores.** It won round 1, tied round
+  2 and lost round 3. In round 3 it also dropped 70 people and 101
+  could not connect, the only run today that dropped anyone. One bad
+  round in three is not proof that huge pages caused it, but it is not
+  a win either.
+- Peak memory moved between 1.7 and 2.8 GB for every build with no
+  pattern, so this run says nothing about memory.
+
+**Decision.** io_uring is the biggest gain found, on one core and on
+two. It stays behind `SEND_MODE=ring` until the overload run is done,
+because ring mode dropped people under overload on 2026-12-03. Huge
+pages stay set in `deploy/drift.service` on every box: the owner's rule
+(2026-12-12) is that a setting that wins any round is kept. The round
+that dropped 70 people is still unexplained, so the next two-core run
+should watch for it.

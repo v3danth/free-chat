@@ -11,6 +11,8 @@ import { clock } from '../core/time.js';
 import { t } from '../core/words.js';
 import { isMessage } from './convos.js';
 import { isViewing } from './layout.js';
+import { isDirectId } from './linkflow.js';
+import { sendSeenDirect } from './linkhooks.js';
 
 // seenByThem maps each person to { id, ts }: how far they have read mine.
 const seenByThem = new Map();
@@ -27,7 +29,15 @@ export function markSeen(peerId) {
   const c = state.convos.get(peerId);
   if (!hasReceipts() || !isCloseChat(c) || !isViewing(peerId)) return;
   const newest = c.msgs.findLast((m) => isMessage(m) && m.from === peerId);
-  if (!newest || newest.id <= (toldThem.get(peerId) ?? 0)) return;
+  if (!newest) return;
+  // A direct message has no number the server could check or pass on, so
+  // its mark goes over the link it came by.
+  if (isDirectId(newest.id)) {
+    if (toldThem.get(peerId) !== newest.id && sendSeenDirect(peerId, newest.id)) toldThem.set(peerId, newest.id);
+    return;
+  }
+  const told = toldThem.get(peerId) ?? 0;
+  if (!isDirectId(told) && newest.id <= told) return;
   toldThem.set(peerId, newest.id);
   send({ type: 'seen', to: peerId, message_id: newest.id });
 }
@@ -49,11 +59,19 @@ export function placeSeenLine(bubbles, peerId) {
   // last few, so this touches a handful of rows, not the whole chat, on
   // every "seen" (one per message they read).
   for (let row = bubbles.lastElementChild; row; row = row.previousElementSibling) {
-    if (row.classList.contains('mine') && row.dataset.id && Number(row.dataset.id) <= seen.id) {
+    if (row.classList.contains('mine') && row.dataset.id && isSeenRow(row.dataset.id, seen.id)) {
       row.after(h('p', { class: 'seen-line' }, t('seenAt', { time: clock(seen.ts) })));
       return;
     }
   }
+}
+
+// isSeenRow says whether the row with rowId is the newest of mine they
+// have read. A server id covers every lower one; a direct id names its
+// own row, and the walk from the newest row stops there.
+function isSeenRow(rowId, seenId) {
+  if (isDirectId(seenId)) return rowId === seenId;
+  return !isDirectId(rowId) && Number(rowId) <= seenId;
 }
 
 // forgetReceipts clears every Seen line once receipts are turned off:

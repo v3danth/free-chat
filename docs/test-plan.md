@@ -1248,6 +1248,25 @@ stateDiagram-v2
     live --> idle: end
 ```
 
+### A direct link
+
+A private chat sent browser to browser while the server is over
+`DIRECT_CHATS_OVER` people (web/room/link.js, web/room/linkflow.js,
+internal/chat/direct.go, docs/design-direct-chats.md). Only between two
+close people, and only with calls on. The person sees no difference.
+
+| id | state | event | next | notes |
+| --- | --- | --- | --- | --- |
+| DIRECT-1 | server, close chat | the server goes over its limit | linking, then direct | every page gets `direct`; the lower id offers; no visible change |
+| DIRECT-2 | direct | send a message | direct | it goes over the link; the server sends no `dm`; my bubble shows at once |
+| DIRECT-3 | direct | they read my message | direct | "Seen" shows, sent over the link |
+| DIRECT-4 | direct | the link closes | server | the next message goes through the server |
+| DIRECT-5 | direct | the server has room again (under nine tenths of the limit) | server | every page gets `direct` off; links close |
+| DIRECT-6 | server, chat open but not close | the server goes over its limit | server | no link: a link would show IP addresses; a step sent anyway is refused |
+| DIRECT-7 | direct | block, leave, or they go away | server | the link closes at once |
+| DIRECT-8 | direct | the link ends with a message not confirmed | server | the message is sent again through the server |
+
+
 ---
 
 ## 32. RECEIPT (doc only)

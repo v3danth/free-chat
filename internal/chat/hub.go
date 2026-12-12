@@ -148,6 +148,11 @@ type Deps struct {
 	// RingLimiter caps rings, so nobody is rung over and over.
 	CallStepLimiter *ratelimit.Limiter
 	RingLimiter     *ratelimit.Limiter
+	// DirectOver is how many people may be online before close people's
+	// private chats move to a link between their browsers (direct.go). 0
+	// means never. LinkStepLimiter caps a person's link setup steps.
+	DirectOver      int
+	LinkStepLimiter *ratelimit.Limiter
 	// Fanout writes every socket from one shared goroutine (fanout.go)
 	// instead of a writer goroutine each; FanoutMode picks io_uring or plain
 	// writes. If the sender cannot start, the hub logs why and uses a
@@ -271,6 +276,9 @@ type Hub struct {
 	// closed is set by Close: sockets that end during shutdown start no grace
 	// period, or they would outlive the hub as timers.
 	closed bool
+	// direct is whether more people are online than DirectOver allows, so
+	// close people's chats may link browser to browser (direct.go).
+	direct bool
 }
 
 // absence keeps what a person left behind while they may still come back:
@@ -304,6 +312,9 @@ func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
 	}
 	if d.RingLimiter == nil {
 		d.RingLimiter = ratelimit.New(defaultRingRate)
+	}
+	if d.LinkStepLimiter == nil {
+		d.LinkStepLimiter = ratelimit.New(defaultLinkStepRate)
 	}
 	if d.CommandLimiter == nil {
 		d.CommandLimiter = ratelimit.New(defaultCommandRate)
@@ -381,9 +392,14 @@ func (h *Hub) dispatch(c *Client, cmd command) error {
 	return h.run(c, cmd)
 }
 
+// isCallStep covers a direct link's steps too: both set up a connection
+// with a burst of candidates that the command limit would cut off.
 func isCallStep(cmd command) bool {
-	_, ok := cmd.(callCmd)
-	return ok
+	switch cmd.(type) {
+	case callCmd, linkCmd:
+		return true
+	}
+	return false
 }
 
 func isMessage(cmd command) bool {
@@ -447,6 +463,8 @@ func (h *Hub) run(c *Client, cmd command) error {
 		return h.sendLetter(c, cmd)
 	case callCmd:
 		return h.relayCall(c, cmd)
+	case linkCmd:
+		return h.relayLink(c, cmd)
 	case seenCmd:
 		h.relaySeen(c, cmd)
 		return nil

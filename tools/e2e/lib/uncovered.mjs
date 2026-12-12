@@ -19,5 +19,7 @@ export const NOT_COVERED = {
   'LADDER-7': SAME_RUNG,
   'LADDER-9': SAME_RUNG,
   'LETTER-13': 'a letter takes LETTER_DELAY (60 s in the suite) to arrive, so the check is in Go: TestBannedWritersLetters and TestDueHoldsBackABannedWritersLetters (internal/letters), TestBanDropsLettersOnTheirWay (internal/moderation)',
+  'DIRECT-7': 'a data channel also closes by itself when the other page goes or the chat ends, so a browser test cannot tell that from the page closing it; the hooks are endLinkWith in frames.js and blocks.js',
+  'DIRECT-8': 'needs the link to die between a send and its confirmation, a few milliseconds two browsers cannot be made to hit',
   'PEOPLE-19': 'the server sends busy only after a week of hourly counts; the line is covered by the unit test in tools/e2e/unit (busyHours)',
 };

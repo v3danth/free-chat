@@ -366,6 +366,7 @@ func newHub(ctx context.Context, cfg config.Config, roomStore *rooms.SQLiteStore
 		NameHoldAfter: cfg.NameHoldAfter,
 		KeepDeleted:   cfg.KeepDeleted,
 		CallICE:       callICE(cfg),
+		DirectOver:    cfg.DirectChatsOver,
 		Fanout:        cfg.SendMode != "goroutines",
 		FanoutMode:    fanoutModes[cfg.SendMode],
 		EpollReads:    cfg.EpollReads,

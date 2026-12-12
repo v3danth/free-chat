@@ -64,7 +64,9 @@ type Config struct {
 	SocketSendBuffer, SocketRecvBuffer, SocketNotsentLowat int
 	SocketKeepAlive                                        bool
 	// SocketNagle lets the kernel join a chat socket's small frames into
-	// one packet (see chat.SocketTuning).
+	// one packet (see chat.SocketTuning). On by default, the owner's
+	// choice on 2026-12-12: it measured 0.3% less CPU, inside the noise,
+	// and no later round trips with the proxy on the same machine.
 	SocketNagle bool
 	// ListenDeferAccept is how long the kernel may hold a new connection
 	// until its request arrives (httpx.Listen); zero hands it over at once.
@@ -201,6 +203,12 @@ type Config struct {
 	// ./cmd/loadtest -soak). The capacity monitor warns at 80% of it and
 	// raises an error at 100%; 0 turns those alerts off.
 	CapacityUsers int
+	// DirectChatsOver is how many people may be online before private
+	// chats between close people leave the server for a link between
+	// their two browsers (DIRECT_CHATS_OVER, docs/design-direct-chats.md).
+	// 0, the default, means never. It needs Calls: a link shows each side
+	// the other's IP address, as a call does, and uses the same servers.
+	DirectChatsOver int
 	// MetricsAddr, when set, serves Prometheus metrics there. Loopback
 	// only, like the profiler: a scraper runs on the same machine.
 	MetricsAddr string
@@ -234,7 +242,7 @@ func Load() (Config, error) {
 		SocketRecvBuffer:   get(e, "SOCKET_RECV_BUFFER", 0, strconv.Atoi),
 		SocketNotsentLowat: get(e, "SOCKET_NOTSENT_LOWAT", 0, strconv.Atoi),
 		SocketKeepAlive:    get(e, "SOCKET_KEEPALIVE", true, strconv.ParseBool),
-		SocketNagle:        get(e, "SOCKET_NAGLE", false, strconv.ParseBool),
+		SocketNagle:        get(e, "SOCKET_NAGLE", true, strconv.ParseBool),
 		ListenDeferAccept:  get(e, "LISTEN_DEFER_ACCEPT", 0, time.ParseDuration),
 		SenderCore:         get(e, "SENDER_CORE", -1, strconv.Atoi),
 		Litestream:         get(e, "LITESTREAM", false, strconv.ParseBool),
@@ -296,6 +304,7 @@ func Load() (Config, error) {
 		PprofAddr:          os.Getenv("PPROF_ADDR"),
 		MetricsAddr:        os.Getenv("METRICS_ADDR"),
 		CapacityUsers:      get(e, "CAPACITY_USERS", defaultCapacity, strconv.Atoi),
+		DirectChatsOver:    get(e, "DIRECT_CHATS_OVER", 0, strconv.Atoi),
 	}
 	// A public address means a live site, where first-load size matters;
 	// local development sets none and wants modules as written.
@@ -331,6 +340,7 @@ func Load() (Config, error) {
 	e.check(cfg.PprofAddr == "" || isLoopback(cfg.PprofAddr), "PPROF_ADDR must be a loopback address such as localhost:6060")
 	e.check(cfg.MetricsAddr == "" || isLoopback(cfg.MetricsAddr), "METRICS_ADDR must be a loopback address such as localhost:9100")
 	e.check(cfg.CapacityUsers >= 0, "CAPACITY_USERS must be 0 or more")
+	e.check(cfg.DirectChatsOver >= 0, "DIRECT_CHATS_OVER must be 0 or more")
 
 	return cfg, errors.Join(e.errs...)
 }

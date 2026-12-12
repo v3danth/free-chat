@@ -27,6 +27,7 @@ import { addFeed, redrawFeed } from '../room/feed.js';
 import { announceKnock } from '../room/knocks.js';
 import { isRoomVisible, isViewing, openChat, refreshCounts, renderTabs, restorePlace } from '../room/layout.js';
 import { callRefused, endCallWith, onCallFrame } from '../room/callhooks.js';
+import { considerLinks, endLinkWith, linkHooks, onLinkFrame, resetLinks, setDirectMode } from '../room/linkhooks.js';
 import { onSeen } from '../room/receipts.js';
 import { keepLetter, openLetters } from '../room/letters.js';
 import { markPeopleStale, refreshPerson, refreshSheetKnock } from '../room/people.js';
@@ -104,6 +105,10 @@ const HANDLERS = {
     const cardOf = (id) => state.online.get(id) || doors.get(id)?.card;
     for (const id of doors.keys()) if (cardOf(id)) convo(id);
     for (const [id, c] of state.convos) syncChat(id, c, cardOf(id), doors.get(id));
+    // A link made on the old socket is dropped: the chats above are the
+    // server's view, and each may link again from there.
+    resetLinks();
+    setDirectMode(!!f.direct);
     enterRooms(f);
     state.busy = f.busy || null;
     state.letterTo = new Map((f.letter_to || []).map((l) => [l.id, { name: l.name, until: l.until }]));
@@ -186,6 +191,7 @@ const HANDLERS = {
     let moved = false;
     if (f.event === 'leave') {
       endCallWith(f.user_id);
+      endLinkWith(f.user_id);
       state.online.delete(f.user_id);
       forgetPersonInRooms(f.user_id);
       if (c && hasDoor(c)) {
@@ -266,6 +272,7 @@ const HANDLERS = {
 
   door_closed(f) {
     endCallWith(f.with);
+    endLinkWith(f.with);
     const c = state.convos.get(f.with);
     if (f.reason === 'left') {
       // They did not come back in time; the chat ends as a leave does.
@@ -305,6 +312,7 @@ const HANDLERS = {
     if (next === 'close' && was !== 'close') {
       addMarker(c, { ladder: 'close' });
       notify('door');
+      considerLinks(); // a close chat may leave a full server
       return;
     }
     if (next === 'invited' && was !== 'invited') {
@@ -317,6 +325,14 @@ const HANDLERS = {
 
   call(f) {
     onCallFrame(f);
+  },
+
+  direct(f) {
+    setDirectMode(!!f.on);
+  },
+
+  link(f) {
+    onLinkFrame(f);
   },
 
   seen(f) {
@@ -374,6 +390,12 @@ const HANDLERS = {
   },
 
   error(f) {
+    // A refused link step is not the person's doing and needs no words:
+    // the chat goes on through the server.
+    if (f.command === 'link') {
+      endLinkWith(f.to);
+      return;
+    }
     if (f.command === 'call') callRefused(f.to);
     if (f.code === 'RECONSIDER') openReconsider(f.error);
     else if (f.code === 'RATE_LIMITED' && f.retry_in) {
@@ -381,6 +403,18 @@ const HANDLERS = {
       toast(sendAgainText(f.retry_in * 1000), true, 'send-guard');
     } else toast(asSentence(f.error), true);
   },
+};
+
+// Direct messages (link.js) are drawn and kept exactly as the server's
+// are. One that never arrived is taken back before it goes through the
+// server, whose echo draws it again.
+linkHooks.message = (f) => HANDLERS.dm(f);
+linkHooks.seen = onSeen;
+linkHooks.unsent = (peerId, id) => {
+  const c = state.convos.get(peerId);
+  if (!c) return;
+  c.msgs = c.msgs.filter((m) => m.id !== id);
+  redrawChatsSoon();
 };
 
 // handleFrame runs the handler for one frame; unknown types are ignored,

@@ -20,6 +20,7 @@ func (h *Hub) register(c *Client) {
 	h.takeBackNameLocked(c)
 	h.clients[c.id()] = c
 	h.stats.online.Store(int64(len(h.clients)))
+	h.noteOnlineLocked(c)
 
 	h.peopleChangedLocked()
 	// The people list goes first, so the client has it when hello arrives.
@@ -55,6 +56,7 @@ func (h *Hub) register(c *Client) {
 		StaffReady:      c.staffReady,
 		KeepDeletedDays: int(h.KeepDeleted / (24 * time.Hour)),
 		CallICE:         h.CallICE,
+		Direct:          h.direct,
 	}))
 	h.mu.Unlock()
 
@@ -93,6 +95,7 @@ func (h *Hub) unregister(c *Client) {
 		delete(h.clients, c.id())
 		h.peopleChangedLocked()
 		h.stats.online.Store(int64(len(h.clients)))
+		h.noteOnlineLocked(nil)
 		// A chat begun after the server ended this visit (a knock in the
 		// moment before the socket closed) ends as the visit's did.
 		if c.farewell != chatsWait {

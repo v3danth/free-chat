@@ -159,6 +159,8 @@ func parseCommand(raw []byte) (command, error) {
 		return letterCmd{to: in.To, content: in.Content, confirm: in.Confirm}, nil
 	case "call":
 		return parseCall(in)
+	case "link":
+		return parseLink(in)
 	case "seen":
 		if in.To == 0 || in.MessageID == 0 {
 			return nil, errTarget
@@ -322,6 +324,10 @@ type helloEvent struct {
 	// CallICE is set only when voice calls are on: the STUN or TURN URLs
 	// the page gives RTCPeerConnection.
 	CallICE []ICEServer `json:"call_ice,omitempty"`
+	// Direct says the server is over its limit, so close people's chats
+	// may link browser to browser (direct.go). A later change comes as a
+	// "direct" frame.
+	Direct bool `json:"direct,omitempty"`
 }
 
 // letterToView is someone a letter may still go to after a chat ended,
@@ -717,6 +723,8 @@ func errorFrame(err error, cmd command, retryIn time.Duration) []byte {
 			ev.Command, ev.RoomID = "leave", cmd.room
 		case callCmd:
 			ev.Command, ev.To = "call", cmd.to
+		case linkCmd:
+			ev.Command, ev.To = "link", cmd.to
 		}
 		return encode(ev)
 	}

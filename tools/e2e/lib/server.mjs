@@ -56,6 +56,9 @@ export const SUITE_ADMIN = {
 };
 export const NAME_HOLD_AFTER_MS = 1000;
 export const SUITE_KEEP_DELETED_DAYS = 365;
+// Direct chats start over this many people online: more than any other
+// test gathers, and few enough for the direct test to pass with bots.
+export const SUITE_DIRECT_OVER = 30;
 const SUITE_ENV = {
   BEHIND_PROXY: 'true', METRICS_ADDR: '', PPROF_ADDR: '', LETTER_DELAY: '60', REJOIN_GRACE: '4',
   NAME_HOLD_AFTER: String(NAME_HOLD_AFTER_MS / 1000),
@@ -68,6 +71,7 @@ const SUITE_ENV = {
   // browsers share one machine and connect on their own addresses, so no
   // test traffic leaves it.
   CALLS: 'on', CALL_ICE_SERVERS: 'stun:127.0.0.1:3479',
+  DIRECT_CHATS_OVER: String(SUITE_DIRECT_OVER),
   ADMIN_EMAIL: SUITE_ADMIN.email, ADMIN_PASSWORD: SUITE_ADMIN.password, ADMIN_NAME: SUITE_ADMIN.name, STAFF_TWO_STEP: 'true',
   DELETED_ACCOUNT_DAYS: String(SUITE_KEEP_DELETED_DAYS),
 };

@@ -50,8 +50,36 @@ export async function launchEngine(name) {
 // the visit has lasted. It does not change what the app sees.
 function watchSockets() {
   const Native = window.WebSocket;
-  const e2e = { sockets: [], hellos: 0, helloAt: 0, frames: {} };
+  const e2e = { sockets: [], hellos: 0, helloAt: 0, frames: {}, channels: [], channelMessages: 0 };
   window.__e2e = e2e;
+  // Data channels (direct chats) are counted the same way: a test can
+  // wait for one to open, see that a message went over it, or close it.
+  const NativePeer = window.RTCPeerConnection;
+  if (NativePeer) {
+    const watch = (channel) => {
+      e2e.channels.push(channel);
+      channel.addEventListener('message', () => { e2e.channelMessages++; });
+    };
+    // The native class is patched in place, not subclassed: tests that
+    // reach for RTCPeerConnection.prototype must find the real members.
+    const proto = NativePeer.prototype;
+    const { createDataChannel, setRemoteDescription } = proto;
+    const watched = new WeakSet();
+    proto.createDataChannel = function (...args) {
+      const channel = createDataChannel.apply(this, args);
+      watch(channel);
+      return channel;
+    };
+    // Every connection takes a remote description before a channel from
+    // the other side can arrive, so this is where to start listening.
+    proto.setRemoteDescription = function (...args) {
+      if (!watched.has(this)) {
+        watched.add(this);
+        this.addEventListener('datachannel', (e) => watch(e.channel));
+      }
+      return setRemoteDescription.apply(this, args);
+    };
+  }
   window.WebSocket = class extends Native {
     constructor(...args) {
       super(...args);

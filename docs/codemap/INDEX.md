@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 999be44 (plus uncommitted changes). If the code changed since, run the
+Generated at commit 0571932 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -65,7 +65,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/botclient](go/internal-botclient.md) | 16 | Package botclient is the client side of Drift's API for programs that act as people: the simulator and the load tester. |
 | [internal/busy](go/internal-busy.md) | 14 | Package busy learns when each place is busy. |
 | [internal/capacity](go/internal-capacity.md) | 7 | Package capacity watches how close Drift is to the most people it was measured to hold. |
-| [internal/chat](go/internal-chat.md) | 271 | (no doc comment) |
+| [internal/chat](go/internal-chat.md) | 276 | (no doc comment) |
 | [internal/clienterrors](go/internal-clienterrors.md) | 7 | Package clienterrors counts the JavaScript errors browsers report, so a bug that breaks the page for some people shows on the control panel before anyone writes in. |
 | [internal/config](go/internal-config.md) | 11 | (no doc comment) |
 | [internal/database](go/internal-database.md) | 23 | Package database opens the app's SQLite database and holds the small helpers every repository shares. |
@@ -146,9 +146,11 @@ The output is sorted, so the same code gives the same files.
 | [web/room/knocks](web/room-knocks.md) | 6 | Drift: knocks for you. |
 | [web/room/layout](web/room-layout.md) | 17 | Drift: which tab is on screen: Tonight (the people pane, the home tab), the Lounge (the public room) or Chats. |
 | [web/room/letters](web/room-letters.md) | 7 | Drift: letters between members. |
+| [web/room/link](web/room-link.md) | 18 | Drift: a private chat sent browser to browser while the server is full (docs/design-direct-chats.md). |
 | [web/room/linkflow](web/room-linkflow.md) | 7 | Drift: the direct link of one private chat as a state machine, pure data so the unit tests can walk it. |
+| [web/room/linkhooks](web/room-linkhooks.md) | 9 | Drift: the small part of direct chats every page loads. |
 | [web/room/people](web/room-people.md) | 34 | Drift: Tonight, the home tab: who can knock on you, then the people in your city as big mask cards with one button each, and the country below when the city is quiet (room/tonight.js has the rules). |
-| [web/room/receipts](web/room-receipts.md) | 6 | Drift: read receipts, one "Seen" line under the newest message of mine the other person has read. |
+| [web/room/receipts](web/room-receipts.md) | 7 | Drift: read receipts, one "Seen" line under the newest message of mine the other person has read. |
 | [web/room/reconsider](web/room-reconsider.md) | 2 | Drift: the second look before a message with flagged words goes out. |
 | [web/room/rooms](web/room-rooms.md) | 25 | Drift: the public rooms. |
 | [web/room/sendguard](web/room-sendguard.md) | 7 | Drift: checks a line before it is sent, so a person hears "no" at once and keeps their words, instead of waiting for the server to refuse. |

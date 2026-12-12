@@ -13,6 +13,11 @@ User=drift
 Group=drift
 # The server and the web/ folder it serves, which it finds as ./web.
 WorkingDirectory=/opt/drift
+# Huge memory pages for the whole machine: 2.4% less CPU at 24,000 people,
+# for 28 to 119 MB more memory at the peak (measured 2026-12-12,
+# docs/perf/os-concepts-2026-12-12.md). Take this line out on a box where
+# memory runs out before CPU. The + runs it as root, before the server.
+ExecStartPre=+/bin/sh -c 'echo always > /sys/kernel/mm/transparent_hugepage/enabled'
 ExecStart=/opt/drift/server
 # Settings and secrets. Owned by root and readable by root only (chmod 600):
 # systemd reads it before it drops to the drift user.

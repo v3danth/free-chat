@@ -255,6 +255,38 @@ another tab is simply drawn as spent; it is not a move.
 The sender's bubble has two states: `sent` and `opened`. The server's
 `viewed` event moves it from one to the other.
 
+### A direct link (one per close chat, only while the server is full)
+
+Decided on 2026-12-12 ([design-direct-chats.md](design-direct-chats.md)).
+The table is `LINK` in `web/room/linkflow.js`; `web/room/link.js` sends
+the events.
+
+```mermaid
+stateDiagram-v2
+    [*] --> server
+    server --> linking: start
+    linking --> direct: opened
+    linking --> server: failed
+    direct --> server: closed
+    server --> server: sync
+    linking --> server: sync
+    direct --> server: sync
+```
+
+| State | A message goes | How the user gets out |
+|---|---|---|
+| `server` | through the server | nothing to get out of: this is the normal chat |
+| `linking` | through the server | by itself: the link opens, fails, or 20 seconds pass |
+| `direct` | over the link | by itself: the link closes, the other person goes away, the chat ends, a block, or the server has room again |
+
+- The person never sees these states. The chat looks the same in all
+  three.
+- A message sent on a link and not confirmed by the other page goes
+  through the server when the link ends. In the rare case where the
+  message arrived and only its confirmation was lost, the other person
+  sees it twice.
+- After a reload every chat starts in `server`.
+
 ## Server changes
 
 - `decline {user_id}`: the person who got the knock declines it. The server

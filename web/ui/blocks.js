@@ -6,6 +6,7 @@
 
 import { h } from '../core/dom.js';
 import { blockedKey } from '../core/keys.js';
+import { endLinkWith } from '../room/linkhooks.js';
 import { send } from '../core/socket.js';
 import { state } from '../core/state.js';
 import { writeJSON } from '../core/store.js';
@@ -20,6 +21,7 @@ const BLOCKED_KEEP = 200;
 // (Leave and block); the block itself works at once either way.
 export function sendBlock(person, { undo = false } = {}) {
   if (!send({ type: 'block', user_id: person.id, undo })) return false;
+  endLinkWith(person.id); // a block cuts a direct link at once, not when the server's word arrives
   saveBlocked([{ id: person.id, name: person.name }, ...state.blocked.filter((p) => p.id !== person.id)].slice(0, BLOCKED_KEEP));
   return true;
 }
