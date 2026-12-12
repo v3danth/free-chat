@@ -4,7 +4,7 @@
 // connection forms and real audio flows between the two pages.
 
 import { assert, seen, toastSeen, unseen, until } from '../lib/check.mjs';
-import { dialogOpen, getCloser, openDoor, openMe } from '../lib/drift.mjs';
+import { dialogOpen, getCloser, openChatFromList, openDoor, openMe } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
 const phone = (p, peer) => p.page.locator(`.convo[data-peer="${peer.id}"] .call-btn`);
@@ -27,10 +27,13 @@ export default [
     // Decline first.
     await phone(a, b.user).click();
     await seen(a.page, '#call-screen', { text: 'Ringing...' });
-    // v2.css turns --danger white; hanging up must stay a red circle.
-    const endColour = await a.page.locator('#call-screen .call-round.end').evaluate((el) => getComputedStyle(el).backgroundColor);
-    assert(endColour === 'rgb(255, 107, 97)', `the hang-up circle is red, not ${endColour}`);
+    // Cancel is a white circle with a black icon (black and white only).
+    const endColours = await a.page.locator('#call-screen .call-round.end').evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
+    assert(endColours.join() === 'rgb(255, 255, 255),rgb(0, 0, 0)', `Cancel is black on white, not ${endColours}`);
     await seen(b.page, '#call-screen', { text: 'Voice only' });
+    // Beside Answer, Decline is an outline: the two never look alike.
+    const declineFill = await b.page.locator('#call-screen .call-round.end').evaluate((el) => getComputedStyle(el).backgroundColor);
+    assert(declineFill === 'rgba(0, 0, 0, 0)', `Decline beside Answer has no fill, not ${declineFill}`);
     await b.page.locator('#call-screen .call-round.end').click();
     await unseen(a.page, '#call-screen');
     await seen(a.page, '.call-line', { text: `${b.user.name} could not take the call` });
@@ -40,6 +43,14 @@ export default [
     await phone(a, b.user).click();
     await b.page.locator('#call-screen .call-round.go').click();
     for (const p of [a, b]) await seen(p.page, '.call-bar', { text: 'On a call' });
+    // Under the pointer the hang-up button keeps its fill and its black
+    // icon stays readable (F160): the hover wash for icon buttons once
+    // won, a black icon on a black button.
+    const hangUp = a.page.locator('.call-bar .end');
+    await hangUp.hover();
+    const hovered = await hangUp.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
+    assert(hovered.join() === 'rgb(217, 217, 217),rgb(0, 0, 0)', `the hang-up button under the pointer is black on light grey, not ${hovered}`);
+    await a.page.mouse.move(0, 0);
     const setupMs = Date.now() - start;
     console.log(`call setup: ${setupMs} ms (tap to both live, same machine)`);
     await until(() => hearsAudio(a), 'Cal hears Dee');
@@ -126,6 +137,85 @@ export default [
     for (const p of [a, b]) await seen(p.page, '.call-bar', { text: 'On a call', timeout: 40000 });
     await a.page.locator('.call-bar .end').click();
     for (const p of [a, b]) await seen(p.page, '.call-line', { text: 'Voice call, 1 min' });
+  }),
+
+  test('call: a third person rings someone on a call', ['CALL-12'], async (t) => {
+    const a = await t.person({ label: 'Ana' });
+    const b = await t.person({ label: 'Ben' });
+    const c = await t.person({ label: 'Cy' });
+    // Cy first, so the chat Ana is left looking at is the one with Ben.
+    await openDoor(c, a, c.user, a.user);
+    await getCloser(c, a, c.user, a.user);
+    await openDoor(a, b, a.user, b.user);
+    await getCloser(a, b, a.user, b.user);
+
+    await phone(a, b.user).click();
+    await b.page.locator('#call-screen .call-round.go').click();
+    for (const p of [a, b]) await seen(p.page, '.call-bar', { text: 'On a call' });
+
+    t.step('the ring is turned away, and the call goes on untouched');
+    await phone(c, a.user).click();
+    await until(async () => (await c.page.locator(`.convo[data-peer="${a.user.id}"] .call-line`, { hasText: `${a.user.name} could not take the call` }).count()) > 0, 'Cy reads that Ana could not take the call');
+    await unseen(a.page, '#call-screen');
+    for (const p of [a, b]) await seen(p.page, '.call-bar', { text: 'On a call' });
+    assert(await hearsAudio(a) && await hearsAudio(b), 'the first call still has sound both ways');
+
+    t.step('Ana finds the missed call in her chat with Cy');
+    await a.page.locator('.call-bar .end').click();
+    for (const p of [a, b]) await seen(p.page, '.call-line', { text: 'Voice call, 1 min' });
+    await openChatFromList(a.page, c.user.id);
+    await seen(a.page, `.convo[data-peer="${c.user.id}"] .call-line`, { text: `Missed call from ${c.user.name}` });
+  }),
+
+  test('call: another microphone and speaker, picked during the call', ['CALL-13', 'CALL-14', 'CALL-15'], async (t) => {
+    const a = await t.person({ label: 'Mia' });
+    const b = await t.person({ label: 'Sol' });
+    await openDoor(a, b, a.user, b.user);
+    await getCloser(a, b, a.user, b.user);
+    await phone(a, b.user).click();
+    await b.page.locator('#call-screen .call-round.go').click();
+    for (const p of [a, b]) await seen(p.page, '.call-bar', { text: 'On a call' });
+    await until(() => hearsAudio(b), 'Sol hears Mia');
+
+    // The test browser has three fake microphones and three fake speakers.
+    const micInUse = () => a.page.evaluate(() => window.__e2e.peers.at(-1).getSenders().find((s) => s.track?.kind === 'audio').track.label);
+    const rows = (group) => a.page.locator(`#sound-menu [role="radiogroup"][aria-label="${group}"] .choice`);
+    const before = await micInUse();
+
+    t.step('the arrow opens both lists, the device in use marked');
+    await a.page.locator('.call-bar .call-sound').click();
+    await seen(a.page, '#sound-menu');
+    assert((await rows('Microphone').count()) >= 2 && (await rows('Speaker').count()) >= 2, 'the menu lists microphones and speakers');
+    assert((await a.page.locator('#sound-menu .choice[aria-checked="true"]').count()) === 2, 'one microphone and one speaker are marked');
+
+    t.step('a tap switches the microphone inside the live call');
+    const otherId = await a.page.locator('#sound-menu [role="radiogroup"][aria-label="Microphone"] .choice[aria-checked="false"]').last().getAttribute('data-device');
+    const other = a.page.locator(`#sound-menu [role="radiogroup"][aria-label="Microphone"] .choice[data-device="${otherId}"]`);
+    const otherName = await other.textContent();
+    await other.click();
+    await until(async () => (await micInUse()) !== before, 'another microphone on the call');
+    assert((await micInUse()) === otherName, `the call uses ${await micInUse()}, not the picked ${otherName}`);
+    await until(async () => (await other.getAttribute('aria-checked')) === 'true', 'the picked microphone marked');
+    await until(() => hearsAudio(b), 'Sol still hears Mia');
+    for (const p of [a, b]) await seen(p.page, '.call-bar', { text: 'On a call' });
+
+    t.step('a tap switches the speaker');
+    const speaker = rows('Speaker').last();
+    const speakerId = await speaker.getAttribute('data-device');
+    await speaker.click();
+    await until(() => a.page.evaluate((id) => document.getElementById('call-audio').sinkId === id, speakerId), 'the picked speaker playing the call');
+
+    t.step('Escape closes the list; the next call starts on the same devices');
+    await a.page.keyboard.press('Escape');
+    await unseen(a.page, '#sound-menu');
+    await a.page.locator('.call-bar .end').click();
+    for (const p of [a, b]) await seen(p.page, '.call-line', { text: 'Voice call, 1 min' });
+    await phone(a, b.user).click();
+    await b.page.locator('#call-screen .call-round.go').click();
+    for (const p of [a, b]) await seen(p.page, '.call-bar', { text: 'On a call' });
+    assert((await micInUse()) === otherName, `the second call uses ${await micInUse()}, not the kept ${otherName}`);
+    assert(await a.page.evaluate((id) => document.getElementById('call-audio').sinkId === id, speakerId), 'the second call plays through the kept speaker');
+    await a.page.locator('.call-bar .end').click();
   }),
 
   test('call: the Voice calls switch hides the phone and refuses rings', ['CALL-11'], async (t) => {

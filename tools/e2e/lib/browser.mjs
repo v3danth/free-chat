@@ -50,7 +50,7 @@ export async function launchEngine(name) {
 // the visit has lasted. It does not change what the app sees.
 function watchSockets() {
   const Native = window.WebSocket;
-  const e2e = { sockets: [], hellos: 0, helloAt: 0, frames: {}, channels: [], channelMessages: 0 };
+  const e2e = { sockets: [], hellos: 0, helloAt: 0, frames: {}, channels: [], channelMessages: 0, peers: [] };
   window.__e2e = e2e;
   // Data channels (direct chats) are counted the same way: a test can
   // wait for one to open, see that a message went over it, or close it.
@@ -75,6 +75,7 @@ function watchSockets() {
     proto.setRemoteDescription = function (...args) {
       if (!watched.has(this)) {
         watched.add(this);
+        e2e.peers.push(this); // a test reads which microphone a call sends
         this.addEventListener('datachannel', (e) => watch(e.channel));
       }
       return setRemoteDescription.apply(this, args);

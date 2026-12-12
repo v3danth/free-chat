@@ -57,3 +57,21 @@ export function callClock(seconds) {
   const s = Math.max(0, Math.floor(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+
+// soundChoices turns the browser's device list into the two lists of the
+// call's sound menu. using is the device in use now ({ mic, speaker }, ''
+// for the system's own choice); the one marked on is that device, or the
+// system's default when it is not in the list any more. Windows lists
+// every device a second time as "Communications"; those are left out. A
+// device with no name (the browser hides names until the microphone is
+// allowed) is numbered.
+export function soundChoices(devices, using) {
+  const listOf = (kind, usingId, word) => {
+    const list = devices.filter((d) => d.kind === kind && d.deviceId !== 'communications');
+    const known = list.some((d) => d.deviceId === usingId);
+    const onId = known ? usingId : (list.find((d) => d.deviceId === 'default') ?? list[0])?.deviceId;
+    return list.map((d, i) => ({ id: d.deviceId, label: d.label || `${word} ${i + 1}`, on: d.deviceId === onId }));
+  };
+  return { mics: listOf('audioinput', using.mic, 'Microphone'), speakers: listOf('audiooutput', using.speaker, 'Speaker') };
+}
+

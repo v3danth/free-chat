@@ -602,3 +602,40 @@ cost nothing that can be measured. The gain worth having is io_uring.
 "All" runs again, three more rounds on a quiet laptop, as the base of
 the next trial.
 
+### The four other socket settings together, one core (2026-12-12)
+
+The owner's rule is that a setting that beats or matches the old build
+in even one round is used. Four settings had done that alone and were
+still off: the unsent limit (16 KB), keepalive off, smaller socket
+buffers (32 KB out, 4 KB in) and deferred accept (3 s). This trial turns
+all four on at once, on top of "All" from the section above. 24,000
+people, one core, three rounds, taking turns, on a quiet laptop. CPU
+seconds, lower is better.
+
+| Round | All | All and the four | All, the four and io_uring |
+|---|---|---|---|
+| 1 | 141.2 | 145.8 | 137.6 |
+| 2 | 143.3 | 144.3 | 139.1 |
+| 3 | 148.2 | 146.4 | 140.5 |
+| Mean | 144.2 | 145.5 | 139.1 |
+
+- **The four together: no gain.** They lost round 1 by 3.3% and round 2
+  by 0.7%, and won round 3 by 1.2%. On average 0.9% more CPU, which is
+  inside the spread of "All" itself (141.2 to 148.2).
+- **With io_uring on top: 3.5% less CPU than "All"**, ahead in all three
+  rounds.
+- Nothing dropped in any run, and the round trip was the same (p50 129
+  to 133 ms, p99 309 to 345 ms). Peak memory was 870 to 960 MB, with one
+  run of "All" at 1,441 MB.
+- "All" on a quiet laptop: 141.2, 143.3, 148.2. That is the clean rerun
+  the section above asked for, and it sits a little under the old
+  build's usual 144 to 147.
+
+**Decision: on by default, by the owner's rule**, since they won a
+round. This is not a measured gain: the mean is slightly worse. All four
+can be turned back with `SOCKET_SEND_BUFFER=0`, `SOCKET_RECV_BUFFER=0`,
+`SOCKET_NOTSENT_LOWAT=0`, `SOCKET_KEEPALIVE=true` and
+`LISTEN_DEFER_ACCEPT=0`. The small receive buffer and the unsent limit
+are the ones to turn back first if big frames or slow phones misbehave;
+neither was tested with slow clients.
+

@@ -138,6 +138,7 @@ rows.
 | Rooms sheet (open, added later) | [lounge-rooms](lounge-rooms.html) | Open a room | One row per room, Join or Leave on each; no Close (a tap outside closes it) |
 | Country on a card (added 2026-12-12) | [country](country.html) | Read where someone is | The owner chose words on the card sheet: "Lagos, Nigeria" for someone abroad. Cards on Tonight are unchanged |
 | My city (added 2026-12-12) | [my-city](my-city.html) | Pick my city | City row on My card: Change, a search box, up to 6 cities of my own country, Use the guess, Cancel |
+| Call sound (added 2026-12-12) | [call-sound](call-sound.html) | Pick a microphone or speaker | The arrow beside Mute opens two lists; Safari and iPhones list microphones only. Hanging up is white, black and white only |
 
 In the app, a chat on a phone also keeps the top bar (Me) and the 3 tabs,
 so each chat and knock screen has 4 more taps than counted here. The

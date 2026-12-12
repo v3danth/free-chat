@@ -1,0 +1,60 @@
+<!-- Call sound: microphone and speaker (proposal) -->
+<style>
+.callbar { display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: var(--line-1) solid var(--color-line-hairline); font-size: var(--type-14); }
+.callbar b { flex: 1; font-weight: 600; }
+.callbar .icon-button { width: 36px; height: 36px; }
+.callbar .end { background: var(--color-text-primary); border-color: var(--color-text-primary); color: var(--color-ink); }
+.split { display: inline-flex; border: var(--line-1) solid var(--color-line-edge); border-radius: var(--radius-pill); }
+.split .icon-button { border: 0; }
+.split__more { width: 28px !important; border-left: var(--line-1) solid var(--color-line-edge) !important; border-radius: 0 var(--radius-pill) var(--radius-pill) 0; }
+.split__more[aria-expanded="true"] { background: var(--color-fill-pressed); }
+.sound-menu { margin: 0 var(--space-16) var(--space-16) auto; width: min(300px, calc(100% - 32px)); padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-8); border: var(--line-1) solid var(--color-line-edge); border-radius: var(--radius-16); background: var(--color-raise); }
+.sound-menu .option-row { height: auto; padding-top: 8px; padding-bottom: 8px; text-align: left; }
+.sound-menu .option-row span { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.sound-menu .text-label:not(:first-child) { margin-top: var(--space-8); }
+.frame > .note { padding-top: var(--space-4); max-width: 375px; }
+.toast-line { margin: var(--space-16); padding: var(--space-12) var(--space-16); border: var(--line-1) solid var(--color-line-edge); border-radius: var(--radius-12); font-size: var(--type-14); }
+</style>
+<body>
+<main class="board">
+  <header class="board__title"><h1 class="text-heading-l">Call sound: microphone and speaker</h1>
+  <p class="note">Today a call uses whatever microphone and speaker the browser picks. This adds a small arrow beside the mute button, the way video-call apps do it: tap the microphone to mute, tap the arrow to choose a device. The choice is remembered in this browser. Hanging up is the white button, black and white only. Built on 2026-12-12 (web/room/callsound.js).</p></header>
+  <div class="board__frames">
+
+    <section class="frame"><p class="frame__name">Call bar / closed</p>
+      <div class="frame__body"><div class="callbar"><b>On a call 02:41</b>
+          <span class="split"><button class="icon-button" type="button" aria-label="Mute"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="icon-button split__more" type="button" aria-label="Microphone and speaker" aria-expanded="false">{{i:down}}</button></span>
+          <button class="icon-button end" type="button" aria-label="Hang up"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14c5-5 13-5 18 0l-2 3-4-1v-3a10 10 0 0 0-6 0v3l-4 1z"/></svg></button></div><div class="thread" style="padding:var(--space-16)"><div class="message message--first"><p class="bubble">Call me? Typing is slow</p></div></div></div><p class="note">One new control: the arrow. Mute works as before.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">Call bar / arrow tapped</p>
+      <div class="frame__body"><div class="callbar"><b>On a call 02:41</b>
+          <span class="split"><button class="icon-button" type="button" aria-label="Mute"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="icon-button split__more" type="button" aria-label="Microphone and speaker" aria-expanded="true">{{i:down}}</button></span>
+          <button class="icon-button end" type="button" aria-label="Hang up"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14c5-5 13-5 18 0l-2 3-4-1v-3a10 10 0 0 0-6 0v3l-4 1z"/></svg></button></div><div class="sound-menu" role="dialog" aria-label="Microphone and speaker">
+            <p class="text-label">Microphone</p><div class="option-list" role="radiogroup" aria-label="Microphone"><button class="option-row" role="radio" aria-checked="false" type="button">MacBook Pro Microphone</button><button class="option-row" role="radio" aria-checked="true" type="button">AirPods Pro</button></div>
+            <p class="text-label">Speaker</p><div class="option-list" role="radiogroup" aria-label="Speaker"><button class="option-row" role="radio" aria-checked="false" type="button">MacBook Pro Speakers</button><button class="option-row" role="radio" aria-checked="true" type="button">AirPods Pro</button></div></div></div><p class="note">A tap on a device switches at once, inside the live call. A tap outside closes the list.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">Safari and iPhone / no speaker choice</p>
+      <div class="frame__body"><div class="callbar"><b>On a call 02:41</b>
+          <span class="split"><button class="icon-button" type="button" aria-label="Mute"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="icon-button split__more" type="button" aria-label="Microphone and speaker" aria-expanded="true">{{i:down}}</button></span>
+          <button class="icon-button end" type="button" aria-label="Hang up"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14c5-5 13-5 18 0l-2 3-4-1v-3a10 10 0 0 0-6 0v3l-4 1z"/></svg></button></div><div class="sound-menu" role="dialog" aria-label="Microphone and speaker">
+            <p class="text-label">Microphone</p><div class="option-list" role="radiogroup" aria-label="Microphone"><button class="option-row" role="radio" aria-checked="false" type="button">MacBook Pro Microphone</button><button class="option-row" role="radio" aria-checked="true" type="button">AirPods Pro</button></div>
+            <p class="meta">Your phone picks the speaker. Use its own sound controls to change it.</p></div></div><p class="note">These browsers cannot choose a speaker, so the list is left out and a line says why.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">A device is unplugged mid-call</p>
+      <div class="frame__body"><div class="callbar"><b>On a call 02:41</b>
+          <span class="split"><button class="icon-button" type="button" aria-label="Mute"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="icon-button split__more" type="button" aria-label="Microphone and speaker" aria-expanded="false">{{i:down}}</button></span>
+          <button class="icon-button end" type="button" aria-label="Hang up"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14c5-5 13-5 18 0l-2 3-4-1v-3a10 10 0 0 0-6 0v3l-4 1z"/></svg></button></div><p class="toast-line" role="status">AirPods Pro was disconnected. Using MacBook Pro Microphone.</p><div class="thread" style="padding:var(--space-16)"><div class="message message--first"><p class="bubble">Call me? Typing is slow</p></div></div></div><p class="note">The call goes on with the default device, and a note says so.</p>
+    </section>
+    <section class="frame"><p class="frame__name">Long device names</p>
+      <div class="frame__body"><div class="callbar"><b>On a call 02:41</b>
+          <span class="split"><button class="icon-button" type="button" aria-label="Mute"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="icon-button split__more" type="button" aria-label="Microphone and speaker" aria-expanded="true">{{i:down}}</button></span>
+          <button class="icon-button end" type="button" aria-label="Hang up"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14c5-5 13-5 18 0l-2 3-4-1v-3a10 10 0 0 0-6 0v3l-4 1z"/></svg></button></div><div class="sound-menu" role="dialog" aria-label="Microphone and speaker">
+            <p class="text-label">Microphone</p><div class="option-list" role="radiogroup" aria-label="Microphone"><button class="option-row" role="radio" aria-checked="false" type="button" title="Default - External Microphone (Realtek High Definition Audio)"><span>Default - External Microphone (Realtek High Definition Audio)</span></button><button class="option-row" role="radio" aria-checked="true" type="button" title="Jabra Evolve2 65 Flex Stereo Headset (Bluetooth) (0b0e:30c0)"><span>Jabra Evolve2 65 Flex Stereo Headset (Bluetooth) (0b0e:30c0)</span></button></div>
+            <p class="text-label">Speaker</p><div class="option-list" role="radiogroup" aria-label="Speaker"><button class="option-row" role="radio" aria-checked="false" type="button" title="Speakers (Realtek High Definition Audio)"><span>Speakers (Realtek High Definition Audio)</span></button><button class="option-row" role="radio" aria-checked="true" type="button" title="Jabra Evolve2 65 Flex Stereo Headset (Bluetooth) (0b0e:30c0)"><span>Jabra Evolve2 65 Flex Stereo Headset (Bluetooth) (0b0e:30c0)</span></button></div></div></div><p class="note">A name wraps to two lines, then is cut with an ellipsis; the list never grows wider than the screen. The whole name shows on hover or a long press, and is what a screen reader says.</p>
+    </section>
+  </div>
+</main>
+</body>

@@ -2,7 +2,7 @@
 // open chat that is not close, and a switch on My card that turns them
 // off both ways (web/room/receipts.js, internal/chat/receipts.go).
 
-import { never, seen, toastSeen, until } from '../lib/check.mjs';
+import { assert, never, seen, toastSeen, until } from '../lib/check.mjs';
 import { dialogOpen, getCloser, openDoor, openMe, writeInChat } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
@@ -24,6 +24,10 @@ export default [
     // Getting closer already showed Seen under the earlier message; it
     // moves down once Mo's page reports the new one.
     await until(async () => (await a.page.locator(seenLine(a, b.user)).evaluate((el) => el.previousElementSibling?.textContent).catch(() => '')).includes('now we are close'), 'Seen under the newest read message');
+    // One time under the message, not two (F161): Seen takes the place
+    // of the row's own time.
+    const stampShown = await a.page.locator(seenLine(a, b.user)).evaluate((el) => getComputedStyle(el.previousElementSibling.querySelector('.stamp')).display);
+    assert(stampShown === 'none', `the sent time still shows above Seen (display ${stampShown})`);
 
     t.step('the switch off: neither side sees Seen');
     await openMe(b.page, 'My card');

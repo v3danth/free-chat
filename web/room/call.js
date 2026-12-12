@@ -11,6 +11,7 @@ import { t } from '../core/words.js';
 import { notify } from '../ui/sounds.js';
 import { avatar } from '../ui/person.js';
 import { CONNECT_MS, DROP_MS, RING_MS, callClock, callMinutes, endNote, keepsMyCall, nextCallPhase } from './callflow.js';
+import { closeSoundMenu, openMicrophone, openMicrophoneById, toggleSoundMenu, useKeptSpeaker } from './callsound.js';
 import { addMarker } from './convos.js';
 
 // call is the one call in progress, or null. pc and mic are the browser's
@@ -139,6 +140,7 @@ function audioOut() {
   if (!el) {
     el = h('audio', { id: 'call-audio', autoplay: true, playsinline: true });
     document.body.append(el);
+    useKeptSpeaker(el);
   }
   return el;
 }
@@ -152,10 +154,60 @@ function isStale(mine) {
 }
 
 async function takeMicrophone(mine) {
-  mine.mic = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+  mine.mic = await openMicrophone();
   if (isStale(mine)) throw new Error('call ended');
   for (const track of mine.mic.getTracks()) mine.pc.addTrack(track, mine.mic);
+  watchMicrophone(mine);
 }
+
+// useMicrophone puts fresh in c's call in place of the microphone it has:
+// the same sender carries the new track, so nothing is set up again and
+// the other side hears no gap longer than the switch.
+async function useMicrophone(c, fresh) {
+  if (call !== c) {
+    fresh.getTracks().forEach((track) => track.stop());
+    throw new Error('call ended');
+  }
+  const [track] = fresh.getAudioTracks();
+  track.enabled = !c.muted;
+  await c.pc.getSenders().find((s) => s.track?.kind === 'audio')?.replaceTrack(track);
+  const old = c.mic;
+  c.mic = fresh;
+  for (const t0 of old.getTracks()) {
+    t0.onended = null;
+    t0.stop();
+  }
+  watchMicrophone(c);
+}
+
+// watchMicrophone carries the call over to the system's own microphone
+// when the one in use is unplugged, and says so. A track this page stops
+// itself does not fire "ended".
+function watchMicrophone(c) {
+  const [track] = c.mic.getAudioTracks();
+  if (!track) return;
+  track.onended = async () => {
+    if (call !== c) return;
+    try {
+      const fresh = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      await useMicrophone(c, fresh);
+      toast(t('callMicGone', { name: fresh.getAudioTracks()[0]?.label || t('microphone') }));
+    } catch {
+      if (call === c) toast(t('callMicLost'), true);
+    }
+  };
+}
+
+// callSound is the call's side of the sound menu (callsound.js).
+const callSound = {
+  micId: () => call?.mic?.getAudioTracks()[0]?.getSettings().deviceId || '',
+  pickMic: async (id) => {
+    const c = call;
+    if (!c?.mic) throw new Error('no call');
+    await useMicrophone(c, await openMicrophoneById(id));
+  },
+  get audio() { return audioOut(); },
+};
 
 // startCall rings peerId: the microphone, then the offer.
 export async function startCall(peerId) {
@@ -221,6 +273,7 @@ function finish(note) {
   const c = call;
   if (!c || !move('end')) return;
   call = null;
+  closeSoundMenu();
   clearTimeout(c.timer);
   clearTimeout(c.drop);
   clearInterval(ticker);
@@ -264,6 +317,7 @@ function takeRing(f) {
   if (!pc || !move('ring')) {
     pc?.close();
     step(f.from, 'decline');
+    noteMissedRing(f.from);
     return;
   }
   call = { peer: f.from, phase: 'ringing', caller: false, pending: [], offer: f.signal, pc, opener: document.activeElement };
@@ -271,6 +325,16 @@ function takeRing(f) {
   mine.timer = setTimeout(() => { if (call === mine && mine.phase === 'ringing') endCall('missed'); }, RING_MS);
   notify('knock');
   drawScreen();
+}
+
+// noteMissedRing leaves "Missed call from X" in the chat with someone
+// whose ring was turned away because I was on another call. Nothing rings
+// or pops up over the call I am in; the line is there when I look.
+function noteMissedRing(peerId) {
+  const chat = state.convos.get(peerId);
+  if (!chat) return;
+  addMarker(chat, { call: 'missed' });
+  redrawChatsSoon();
 }
 
 // onCallFrame is one step from the other side.
@@ -344,7 +408,12 @@ export function callBar() {
   return h('div', { class: 'call-bar' },
     h('b', {}, live ? t('callOn') : t('callConnecting'), ' ',
       h('time', { class: 'call-time', 'aria-hidden': 'true' }, live ? callClock((performance.now() - call.started) / 1000) : '')),
-    h('button', { class: `icon-btn bare call-mute${call.muted ? ' on' : ''}`, type: 'button', 'aria-pressed': String(!!call.muted), 'aria-label': t('callMute'), onclick: toggleMute }, icon(call.muted ? 'micOff' : 'mic', 18)),
+    h('span', { class: 'call-split' },
+      h('button', { class: `icon-btn bare call-mute${call.muted ? ' on' : ''}`, type: 'button', 'aria-pressed': String(!!call.muted), 'aria-label': t('callMute'), onclick: toggleMute }, icon(call.muted ? 'micOff' : 'mic', 18)),
+      h('button', {
+        class: 'icon-btn bare call-sound', type: 'button', 'aria-label': t('callSound'), 'aria-haspopup': 'dialog', 'aria-expanded': String(!!document.getElementById('sound-menu')),
+        onclick: (e) => toggleSoundMenu(e.currentTarget, callSound),
+      }, icon('down', 16))),
     h('button', { class: 'icon-btn end', type: 'button', 'aria-label': t('callHangUp'), onclick: () => endCall(null) }, icon('phoneEnd', 18)));
 }
 

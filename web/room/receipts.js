@@ -53,6 +53,7 @@ export function onSeen(f) {
 // they have read, in a chat already drawn.
 export function placeSeenLine(bubbles, peerId) {
   bubbles.querySelector('.seen-line')?.remove();
+  bubbles.querySelector('.msg.seen-here')?.classList.remove('seen-here');
   const seen = seenByThem.get(peerId);
   if (!seen || !hasReceipts() || !isCloseChat(state.convos.get(peerId))) return;
   // Walk up from the newest row: the read one is almost always among the
@@ -60,6 +61,9 @@ export function placeSeenLine(bubbles, peerId) {
   // every "seen" (one per message they read).
   for (let row = bubbles.lastElementChild; row; row = row.previousElementSibling) {
     if (row.classList.contains('mine') && row.dataset.id && isSeenRow(row.dataset.id, seen.id)) {
+      // "Seen 21:06" takes the place of the row's own time: the two, one
+      // under the other, read as the same thing said twice (F161).
+      row.classList.add('seen-here');
       row.after(h('p', { class: 'seen-line' }, t('seenAt', { time: clock(seen.ts) })));
       return;
     }
@@ -80,6 +84,7 @@ export function forgetReceipts() {
   if (hasReceipts()) return;
   seenByThem.clear();
   document.querySelectorAll('.seen-line').forEach((line) => line.remove());
+  document.querySelectorAll('.msg.seen-here').forEach((row) => row.classList.remove('seen-here'));
 }
 
 // A tab coming back to the front is a look at the open chat.

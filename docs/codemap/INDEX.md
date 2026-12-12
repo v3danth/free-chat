@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit b3a7cf2 (plus uncommitted changes). If the code changed since, run the
+Generated at commit d41e1a6 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -138,9 +138,10 @@ The output is sorted, so the same code gives the same files.
 | [web/media/shots](web/media-shots.md) | 13 | Drift: images inside chats. |
 | [web/media/voice](web/media-voice.md) | 6 | Drift: voice notes. |
 | [web/pow-worker](web/pow-worker.md) | 5 | Drift: proof-of-work solver (internal/pow). |
-| [web/room/call](web/room-call.md) | 27 | Drift: voice calls between two people who both chose to get closer. |
-| [web/room/callflow](web/room-callflow.md) | 5 | Drift: the voice call as a state machine, pure data so the unit tests can walk it. |
+| [web/room/call](web/room-call.md) | 30 | Drift: voice calls between two people who both chose to get closer. |
+| [web/room/callflow](web/room-callflow.md) | 6 | Drift: the voice call as a state machine, pure data so the unit tests can walk it. |
 | [web/room/callhooks](web/room-callhooks.md) | 9 | Drift: the small part of voice calls every page loads. |
+| [web/room/callsound](web/room-callsound.md) | 9 | Drift: which microphone and speaker a call uses. |
 | [web/room/chats](web/room-chats.md) | 8 | Drift: the chats pane: the list of chats (knocks first, then by last message, then past chats) beside the open one. |
 | [web/room/convos](web/room-convos.md) | 21 | Drift: private chats as data, with no DOM. |
 | [web/room/feed](web/room-feed.md) | 9 | Drift: the room feed. |
