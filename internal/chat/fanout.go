@@ -30,7 +30,7 @@ const fanoutQueue = 2048
 // hidden tab's writes about 25 times at the 40 ms window.
 const hiddenTabEvery = time.Second
 
-func newFanout(stats *hubStats, mode fanout.Mode) *fanout.Sender {
+func newFanout(stats *hubStats, mode fanout.Mode, cores []int) *fanout.Sender {
 	s, err := fanout.New(fanout.Options{
 		Mode:         mode,
 		Window:       func() time.Duration { return coalesceWindow(stats.online.Load()) },
@@ -43,6 +43,7 @@ func newFanout(stats *hubStats, mode fanout.Mode) *fanout.Sender {
 		// A hidden tab is written to once a second, not every window:
 		// nobody sees it until it comes back, and then it flushes at once.
 		BackgroundEvery: hiddenTabEvery,
+		Cores:           cores,
 	})
 	if err != nil {
 		slog.Warn("shared sender off, using a writer per socket", "err", err)

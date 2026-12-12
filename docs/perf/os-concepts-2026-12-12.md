@@ -119,6 +119,62 @@ goes in; what does not is written down here with its number.
 | 12 | Memory locked in place (`mlock`) | the kernel cannot page the server out | steadier, not faster | no |
 | 13 | Pressure stall information (PSI) | the kernel says how long tasks waited | a better overload signal | no |
 | 14 | Safety settings | no swap, a hard memory cap, killed last, CPU pinning | safety | no |
+| 15 | `sendfile` for static files | the kernel sends the file without copying it into the server | 30 to 40% of a static request from 16 KB up | yes |
+
+### 3b. More socket ideas (asked on 2026-12-12)
+
+A second pass over system calls, socket options and kernel settings for
+sockets alone. Two facts decide what is worth testing:
+
+- **Drift's sockets end at the proxy.** In production HAProxy (or Render)
+  holds the connection to the phone, and Drift's socket is the short hop
+  to the proxy. So an option on Drift's socket changes memory and CPU on
+  the box, not how the phone's network behaves. Network behaviour (loss,
+  dead phones, slow start) is set by kernel settings, which cover the
+  proxy too on our own box.
+- **On the test machine the client is on loopback.** The kernel does the
+  client's receive work inside the server's `write` call, so a send looks
+  dearer here than on a real network card. The capacity numbers are on
+  the safe side for that reason.
+
+To test (each is a setting, off by default, kept if it wins):
+
+| # | Idea | What it is | Expected |
+|---|---|---|---|
+| 16 | Nagle on (`TCP_NODELAY` off) | the kernel may join small frames into one packet while the last one is unanswered | fewer packets; adds delay, so likely no |
+| 17 | Auto-corking off (`tcp_autocorking=0`) | the kernel stops holding small writes back to merge them | either way; one setting |
+| 18 | `TCP_DEFER_ACCEPT` on the listener | the server is woken for a new connection only when its request has arrived | one wake-up less for each join |
+| 19 | Close with a reset (`SO_LINGER` 0) when dropping a slow or dead socket | its kernel memory is freed at once, not after timeouts | memory under overload |
+| 20 | Pin the sender to one core (`sched_setaffinity`) | the sender's thread stays on a warm cache | 2 cores only |
+| 21 | io_uring `SQPOLL` | a kernel thread picks up sends, so no system call to hand them over | 2 cores only: it burns a core |
+| 22 | io_uring `DEFER_TASKRUN` and `SINGLE_ISSUER` | completions run only when the sender asks | a few % of ring mode |
+| 23 | io_uring registered ring | the kernel skips a file lookup on every call | 1% of ring mode |
+| 24 | io_uring `SEND_ZC` | zero-copy send through the ring | loses at chat sizes, like `MSG_ZEROCOPY` |
+| 25 | `TCP_CORK` or `MSG_MORE` for static files | header and file leave as one packet train | static files only |
+| 26 | Buffer sizes by kernel setting (`tcp_wmem`, `tcp_rmem`) | the same as item 3 with no system call for each join | saves 2 calls a join; not testable here, the rig shares the kernel |
+| 27 | Reads without the wasted call | Go reads until the kernel says "nothing left", so each message costs two `read` calls; `TCP_INQ` or reading only on readiness saves one | under 1%: reads are 1.1% of CPU |
+
+Looked at and left out, with the reason:
+
+| Idea | Why not |
+|---|---|
+| `sendmmsg`, `recvmmsg` | UDP only; for TCP the batch across sockets is io_uring |
+| `TCP_FASTOPEN` | browsers do not use it |
+| `TCP_QUICKACK` | changes when the kernel answers; nothing to gain with a local proxy |
+| `SO_BUSY_POLL`, epoll busy poll, NAPI settings | spin a core, and need a real network card |
+| `SO_RCVLOWAT` | chat frames are tiny; nothing to hold back for |
+| `SO_REUSEPORT`, `SO_INCOMING_CPU`, `EPOLLEXCLUSIVE` | for more than one core; they go with "one sender for each core" |
+| `TCP_INFO`, `SIOCOUTQ` | ask the kernel how a socket is doing: a system call each, and a full queue already tells Drift |
+| `SO_MAX_PACING_RATE`, `SO_PRIORITY`, `IP_TOS` | traffic shaping; chat does not need it |
+| `TCP_REPAIR`, passing sockets to a new process | keeps connections over a restart; the chat state is in memory, so it does not help yet |
+| eBPF socket maps, AF_XDP | a different server design |
+| io_uring zero-copy receive | needs network card support; clients send little |
+
+For a real network (settings in `deploy/sysctl.conf`, marked "not
+measured", in addition to section 4): `tcp_retries2=8` drops a dead phone
+after about 100 seconds, not 15 minutes; `tcp_thin_linear_timeouts=1`
+resends sooner on a chat-thin stream; `tcp_fin_timeout` and
+`tcp_max_orphans` bound what closing sockets hold.
 
 ## 4. Real, but cannot test here
 
@@ -142,8 +198,7 @@ These go into `deploy/` marked "not measured".
   (RPS, RFS), keeping counters on their own cache lines.
 - **Restarts:** systemd socket activation keeps the listening socket open
   over a restart ([todo.md](../todo.md), section 9).
-- **Not worth it:** `splice` and `sendfile` (files are served from
-  memory), busy polling (burns the one core), AF_XDP and DPDK (not for
+- **Not worth it:** `splice` (`sendfile` is now item 15, on trial), busy polling (burns the one core), AF_XDP and DPDK (not for
   TCP chat), disk tuning (the database is off the message path).
 - **Do not do:** turning off the CPU's security mitigations. It makes
   system calls cheaper and the server less safe.
@@ -245,6 +300,98 @@ machine to prove.
 
 Every item below is screened on 1 core. A winner is then run again on 2
 cores. No item is run on 4 cores, for the reason above.
+
+### Ways to send (2026-12-12)
+
+`BenchmarkSendPath` in `internal/fanout` (Linux only): 1,000 sockets on
+the test machine, each sent one frame a round, with a reader draining
+them. The number is CPU time for one send, in nanoseconds, mean of three.
+
+| Way | 300 B | 4 KB | 16 KB | 40 KB | 140 KB |
+|---|---|---|---|---|---|
+| `write` of a ready buffer (today) | 1,250 | 1,704 | 2,555 | 3,507 | 9,515 |
+| join the parts, then `write` | 1,209 | 1,776 | 2,835 | 4,255 | 12,286 |
+| `writev` of the parts | 1,204 | 1,697 | 2,757 | 3,808 | 9,714 |
+| `MSG_ZEROCOPY` | 1,654 | 2,093 | 3,380 | 5,125 | 13,886 |
+| `sendfile` from a file | 1,269 | 1,431 | 1,778 | 2,184 | 5,669 |
+| io_uring | 1,031 | 1,513 | - | - | - |
+| io_uring, registered sockets | 1,056 | 1,585 | - | - | - |
+
+What it says:
+
+- **A room frame is about 300 bytes, and there the copy is not the cost.**
+  A 300-byte send costs 1,250 ns and a 4 KB one 1,704 ns: thirteen times
+  the bytes for a third more time. The time is the trip into the kernel
+  and through TCP, so nothing that only saves the copy can help chat.
+- **`MSG_ZEROCOPY`: slower at every size, 32 to 46%.** Not used. One
+  caution: these sockets are on loopback, where the kernel copies anyway,
+  so the big sizes are not a fair test of it. The small sizes are, and
+  small is what Drift sends.
+- **`writev`: no gain on small frames**, 11% better than joining at 40 KB.
+  Drift writes one ready buffer, which is as good or better. Not used.
+- **`sendfile`: 30 to 40% less CPU from 16 KB up.** That is the static
+  files (the app's script is 39 KB gzipped). Worth a trial, but small: a
+  visitor loads those files once and the browser keeps them for a year.
+  Drift serves them from memory today, so this means keeping them as
+  files too.
+- **io_uring: 11 to 17% less CPU for each send.** It is already in Drift
+  (`SEND_MODE=ring`), and whole-server trials on 2026-12-03 put it within
+  7% of plain writes and worse under overload. Worth one more whole-server
+  trial now that the rest of the pass is cheaper.
+- **Registered sockets with io_uring: no gain** (2 to 5% worse). Not used.
+
+### `sendfile` for static files: no gain (2026-12-12)
+
+The bare call won from 16 KB up (table above). A real request is more
+than the call: `sendfile` needs its own open file (taken from a pool) and
+a seek, and the header goes out on its own. `BenchmarkServeStaticFile` in
+`internal/httpx` is the whole request through `net/http`, CPU time in
+nanoseconds, mean of four on one core:
+
+| File size | From memory (today) | `sendfile` | |
+|---|---|---|---|
+| 4 KB | 8,962 | 10,168 | 13% worse |
+| 16 KB | 9,997 | 11,078 | 11% worse |
+| 39 KB (the app's script, gzipped) | 12,691 | 12,822 | 1% worse |
+| 140 KB | 23,369 | 22,754 | 3% better |
+
+Two cores gave the same picture (6% better at 140 KB). Drift's biggest
+static file is the 39 KB script, so there is nothing to win: files stay
+in memory. Static files over 2 MB already leave through
+`http.ServeFile`, which uses `sendfile`. `TCP_CORK` for static files
+(item 25) is dropped with it.
+
+One place is left where it could pay 3 to 6%: photos and voice notes,
+which are 100 KB and up and are read into memory and written out
+(`internal/media`). Not built; it is in [todo.md](../todo.md), section 10.
+
+### Socket buffers, unsent limit, keepalive: no gain (2026-12-12)
+
+24,000 people, one core, three rounds each, in turn. CPU-seconds for the
+whole trial:
+
+| Setting | Round 1 | Round 2 | Round 3 | Mean |
+|---|---|---|---|---|
+| as it is | 144.5 | 143.8 | 149.2 | 145.8 |
+| `SOCKET_SEND_BUFFER=32768`, `SOCKET_RECV_BUFFER=4096` | 145.2 | 144.6 | 153.2 | 147.7 |
+| `SOCKET_NOTSENT_LOWAT=16384` | 145.8 | 150.1 | 148.1 | 148.0 |
+| `SOCKET_KEEPALIVE=false` | 146.9 | 149.0 | 145.1 | 147.0 |
+
+Every run: nobody dropped, 0.27% failed, p99 316 to 363 ms.
+
+- **No setting is better than leaving the socket alone.** Each mean is
+  1% worse, which is inside the spread of the baseline itself (143.8 to
+  149.2, 3.7%). All three stay off.
+- **No memory to win either.** The kernel held 0.0 MB in the server's
+  socket queues in every run: the sender drains them, so there is nothing
+  for a smaller buffer to save while clients keep up. Smaller buffers
+  would matter only with many slow clients, and there Drift's own cap
+  (`MaxPending`) already drops them.
+- **What this trial cannot see.** Two runs of the same build differ by up
+  to 3.7%. A 1 to 2% gain needs a benchmark of the one thing changed (as
+  for the send paths), not a whole-server trial. That is the rule from
+  here on: small ideas are judged by a benchmark, and only a winner gets
+  whole-server rounds.
 
 ### Huge pages: not decided yet
 

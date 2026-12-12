@@ -69,6 +69,11 @@ type Options struct {
 	// messages wait and leave together, one write instead of one per
 	// Window. Zero turns this off.
 	BackgroundEvery time.Duration
+	// Cores, if set, are the CPU cores the sender's thread is held to
+	// (Linux). The sender is one thread doing most of the server's work;
+	// held to a core, it keeps that core's cache and the kernel never
+	// moves it. Empty leaves it to the kernel.
+	Cores []int
 	// OnDrop, if set, is told why a connection was dropped (ErrTooSlow or
 	// a send error). It runs on the sender goroutine; keep it short.
 	OnDrop func(c *Conn, reason error)
@@ -401,6 +406,11 @@ func (s *Sender) signal(ch chan struct{}) {
 
 func (s *Sender) run() {
 	defer close(s.stopped)
+	if len(s.opts.Cores) > 0 {
+		if err := pinThread(s.opts.Cores); err != nil {
+			slog.Warn("sender not held to its cores", "err", err)
+		}
+	}
 	var pings <-chan time.Time
 	if s.opts.PingEvery > 0 {
 		t := time.NewTicker(s.opts.PingEvery)

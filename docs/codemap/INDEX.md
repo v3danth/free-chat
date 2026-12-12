@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 0b26a62 (plus uncommitted changes). If the code changed since, run the
+Generated at commit 374cf83 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -53,7 +53,7 @@ The output is sorted, so the same code gives the same files.
 | Package | Functions | Purpose |
 |---|---|---|
 | [cmd/loadtest](go/cmd-loadtest.md) | 29 | Command loadtest measures what a visitor waits for, as percentiles: static files, faces, a signed-in API call, and the round trip of a room message through the websocket (sent, fanned out, and back to... |
-| [cmd/server](go/cmd-server.md) | 20 | (no doc comment) |
+| [cmd/server](go/cmd-server.md) | 21 | (no doc comment) |
 | [cmd/simulate](go/cmd-simulate.md) | 69 | Command simulate fills a local Drift server with scripted guests, so a person testing in a browser meets every chat state from both sides: knocks in and out, replies, declines, the reveal ladder, relo... |
 | [cmd/spambot](go/cmd-spambot.md) | 28 | Command spambot attacks a Drift server the way a spammer would and reports, tactic by tactic, what reached other people. |
 | [internal/admin](go/internal-admin.md) | 22 | Package admin is the control panel's backend: live and recent numbers, and staff accounts, which only the admin can create. |
@@ -72,11 +72,11 @@ The output is sorted, so the same code gives the same files.
 | [internal/database/dbtest](go/internal-database-dbtest.md) | 2 | Package dbtest gives each test its own fresh database file, so database tests need no server and no setup and run in plain `go test`. |
 | [internal/device](go/internal-device.md) | 20 | Package device recognises a browser that comes back after its account was banned (docs/requirements.md item 4). |
 | [internal/dictcomp](go/internal-dictcomp.md) | 8 | Package dictcomp sends an updated app bundle as the difference from the version the browser already has (Compression Dictionary Transport, RFC 9842: Chrome 130, Firefox 161). |
-| [internal/fanout](go/internal-fanout.md) | 72 | Package fanout writes WebSocket messages to thousands of connections from one goroutine. |
+| [internal/fanout](go/internal-fanout.md) | 73 | Package fanout writes WebSocket messages to thousands of connections from one goroutine. |
 | [internal/filter](go/internal-filter.md) | 43 | Package filter is a pure content filter. |
 | [internal/geo](go/internal-geo.md) | 6 | Package geo maps a client IP to an ISO 3166-1 alpha-2 country code using a local MaxMind-format database (e.g. |
 | [internal/gifs](go/internal-gifs.md) | 10 | Package gifs searches the GIF library (GIPHY) on the server's key and brings a chosen GIF into Drift as an ordinary upload, so it is stored, reported and removed like any other image and never hotlink... |
-| [internal/httpx](go/internal-httpx.md) | 34 | Package httpx holds the HTTP boundary helpers: decoding untrusted request bodies and encoding responses/errors. |
+| [internal/httpx](go/internal-httpx.md) | 36 | Package httpx holds the HTTP boundary helpers: decoding untrusted request bodies and encoding responses/errors. |
 | [internal/id](go/internal-id.md) | 3 | Package id issues unique, time-ordered 64-bit ids without a database round trip, so a message can be broadcast before it is written. |
 | [internal/janitor](go/internal-janitor.md) | 25 | Package janitor enforces retention: old messages, letters and images, guests who left long ago (with their image files), and expired IP bans. |
 | [internal/karma](go/internal-karma.md) | 14 | Package karma keeps a trust score for each person from what they do: good behaviour raises it, spam and abuse lower it (docs/requirements.md item 1). |

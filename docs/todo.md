@@ -214,4 +214,7 @@ Before turning them on for real users:
    7-core one cannot test a 4-core server.
 3. Send a busy frame as one JSON array: 14 to 42% less time to read it
    in the browser (docs/perf/protobuf-2026-12-12.md).
+4. Send photos and voice notes with `sendfile`: 3 to 6% less CPU for a
+   file over 100 KB (docs/perf/os-concepts-2026-12-12.md). Check first
+   that nothing changes the bytes on the way out.
 

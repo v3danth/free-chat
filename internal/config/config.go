@@ -63,6 +63,15 @@ type Config struct {
 	// SocketKeepAlive is its dead-peer probing (see chat.SocketTuning).
 	SocketSendBuffer, SocketRecvBuffer, SocketNotsentLowat int
 	SocketKeepAlive                                        bool
+	// SocketNagle lets the kernel join a chat socket's small frames into
+	// one packet (see chat.SocketTuning).
+	SocketNagle bool
+	// ListenDeferAccept is how long the kernel may hold a new connection
+	// until its request arrives (httpx.Listen); zero hands it over at once.
+	ListenDeferAccept time.Duration
+	// SenderCore is the CPU core the shared sender's thread is held to, or
+	// negative to let the kernel move it (fanout.Options.Cores).
+	SenderCore int
 	// Litestream says Litestream copies the database log to storage
 	// (deploy/litestream.yml), so it runs the checkpoints, not Drift.
 	Litestream bool
@@ -225,6 +234,9 @@ func Load() (Config, error) {
 		SocketRecvBuffer:   get(e, "SOCKET_RECV_BUFFER", 0, strconv.Atoi),
 		SocketNotsentLowat: get(e, "SOCKET_NOTSENT_LOWAT", 0, strconv.Atoi),
 		SocketKeepAlive:    get(e, "SOCKET_KEEPALIVE", true, strconv.ParseBool),
+		SocketNagle:        get(e, "SOCKET_NAGLE", false, strconv.ParseBool),
+		ListenDeferAccept:  get(e, "LISTEN_DEFER_ACCEPT", 0, time.ParseDuration),
+		SenderCore:         get(e, "SENDER_CORE", -1, strconv.Atoi),
 		Litestream:         get(e, "LITESTREAM", false, strconv.ParseBool),
 		Staging:            get(e, "STAGING", false, strconv.ParseBool),
 		KarmaTimeUnit:      get(e, "KARMA_TIME_UNIT", 10*time.Minute, seconds),

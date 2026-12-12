@@ -49,7 +49,10 @@ func TestSocketTuningReachesTheKernel(t *testing.T) {
 		t.Fatal("an accepted socket should start with keepalive on")
 	}
 	before := socketOption(t, tcp, unix.SOL_SOCKET, unix.SO_SNDBUF)
-	tuning := SocketTuning{SendBuffer: 32 << 10, RecvBuffer: 8 << 10, NotsentLowat: 16 << 10, NoKeepAlive: true}
+	if socketOption(t, tcp, unix.IPPROTO_TCP, unix.TCP_NODELAY) == 0 {
+		t.Fatal("an accepted socket should start with Nagle off")
+	}
+	tuning := SocketTuning{SendBuffer: 32 << 10, RecvBuffer: 8 << 10, NotsentLowat: 16 << 10, NoKeepAlive: true, Nagle: true}
 	if err := tuning.apply(tcp); err != nil {
 		t.Fatal(err)
 	}
@@ -62,6 +65,9 @@ func TestSocketTuningReachesTheKernel(t *testing.T) {
 	}
 	if socketOption(t, tcp, unix.SOL_SOCKET, unix.SO_KEEPALIVE) != 0 {
 		t.Error("keepalive is still on")
+	}
+	if socketOption(t, tcp, unix.IPPROTO_TCP, unix.TCP_NODELAY) != 0 {
+		t.Error("Nagle is still off")
 	}
 	checkNotsentLowat(t, tcp, 16<<10)
 }
@@ -77,5 +83,8 @@ func TestNoSocketTuningLeavesTheSocketAlone(t *testing.T) {
 	}
 	if socketOption(t, tcp, unix.SOL_SOCKET, unix.SO_KEEPALIVE) == 0 {
 		t.Error("keepalive was turned off with no tuning asked for")
+	}
+	if socketOption(t, tcp, unix.IPPROTO_TCP, unix.TCP_NODELAY) == 0 {
+		t.Error("Nagle was turned on with no tuning asked for")
 	}
 }

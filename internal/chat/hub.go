@@ -160,6 +160,9 @@ type Deps struct {
 	// the CPU, not memory, is the limit (docs/perf/README.md, "Epoll
 	// reads: tried, kept off").
 	EpollReads bool
+	// SenderCores holds the shared sender's thread to these CPU cores;
+	// empty lets the kernel place it.
+	SenderCores []int
 	// Sockets is what each chat socket asks of the kernel.
 	Sockets SocketTuning
 	// CheckDevice looks at the device signals a browser sent with its
@@ -335,7 +338,7 @@ func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
 		h.BlockUndo = defaultBlockUndo
 	}
 	if d.Fanout {
-		if h.sender = newFanout(&h.stats, d.FanoutMode); h.sender != nil {
+		if h.sender = newFanout(&h.stats, d.FanoutMode, d.SenderCores); h.sender != nil {
 			h.senderLag = h.sender.Lag
 			if d.EpollReads {
 				h.reader = newReader()

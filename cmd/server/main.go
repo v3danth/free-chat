@@ -306,10 +306,14 @@ func run() error {
 	}
 	server.RegisterOnShutdown(hub.Close) // hijacked WebSockets are not closed by Shutdown
 
+	listener, err := httpx.Listen(ctx, server.Addr, cfg.ListenDeferAccept)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", server.Addr, err)
+	}
 	serveErr := make(chan error, 1)
 	go func() {
 		slog.Info("server running", "addr", server.Addr)
-		serveErr <- server.ListenAndServe()
+		serveErr <- server.Serve(listener)
 	}()
 
 	select {
@@ -366,8 +370,10 @@ func newHub(ctx context.Context, cfg config.Config, roomStore *rooms.SQLiteStore
 		Sockets: chat.SocketTuning{
 			SendBuffer: cfg.SocketSendBuffer, RecvBuffer: cfg.SocketRecvBuffer,
 			NotsentLowat: cfg.SocketNotsentLowat, NoKeepAlive: !cfg.SocketKeepAlive,
+			Nagle: cfg.SocketNagle,
 		},
-		Tickets: tickets,
+		SenderCores: senderCores(cfg.SenderCore),
+		Tickets:     tickets,
 		// A second is quick enough to see someone arrive, and long enough
 		// that a crowd joining at once costs each listener one write.
 		PresenceEvery: time.Second,
@@ -524,6 +530,15 @@ func serveMetrics(addr string, monitor *capacity.Monitor, sample func() capacity
 
 // safetyMetrics writes the numbers deploy/watch.sh alerts on besides
 // capacity: a sign-up surge, the report queue and memory. Read once a
+// senderCores is the one core the sender's thread is held to, or none for
+// a negative core.
+func senderCores(core int) []int {
+	if core < 0 {
+		return nil
+	}
+	return []int{core}
+}
+
 // scrape (watch.sh: once a minute); the report count uses the queue index.
 func safetyMetrics(db *sql.DB, authSvc *auth.Service) func(context.Context, io.Writer) error {
 	mem := []metrics.Sample{{Name: "/memory/classes/total:bytes"}}

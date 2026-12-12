@@ -20,6 +20,10 @@ type SocketTuning struct {
 	// NoKeepAlive turns the kernel's own dead-peer probes off. The sender
 	// already pings every socket (pingPeriod) and drops one that is silent.
 	NoKeepAlive bool
+	// Nagle lets the kernel hold a small frame back while the one before it
+	// is unanswered, and send the two as one packet. Go turns that off for
+	// every socket; the sender already joins a pass's frames into one write.
+	Nagle bool
 }
 
 // apply sets t on a socket just upgraded. A proxy's socket that is not TCP
@@ -42,6 +46,11 @@ func (t SocketTuning) apply(conn net.Conn) error {
 	if t.NoKeepAlive {
 		if err := tcp.SetKeepAlive(false); err != nil {
 			return fmt.Errorf("keepalive: %w", err)
+		}
+	}
+	if t.Nagle {
+		if err := tcp.SetNoDelay(false); err != nil {
+			return fmt.Errorf("nagle: %w", err)
 		}
 	}
 	if t.NotsentLowat > 0 {
