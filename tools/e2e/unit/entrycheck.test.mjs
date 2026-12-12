@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cardProblems, fieldForServerError, serverMessage } from '../../../web/session/entrycheck.js';
+import { cardProblems, fieldForServerError, problemNote, serverMessage } from '../../../web/session/entrycheck.js';
 
 const guest = (over) => ({ mode: 'guest', name: 'Nova_12', age: '25', gender: 'female', email: '', agreed: true, ...over });
 
@@ -55,4 +55,10 @@ test('server refusals go under the field they are about', () => {
 test('server words read as plain sentences', () => {
   assert.equal(serverMessage('invalid credentials'), 'Wrong email or password.');
   assert.equal(serverMessage('you must be 18 or older'), 'You must be 18 or older.');
+});
+
+test('the note at the top says the first problem and counts the rest', () => {
+  assert.equal(problemNote([]), '');
+  assert.equal(problemNote(['Enter your age.']), 'Enter your age.');
+  assert.equal(problemNote(['Enter your age.', 'Pick who you are.', 'Tick the box.']), 'Enter your age. And 2 more below.');
 });

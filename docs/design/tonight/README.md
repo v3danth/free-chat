@@ -139,8 +139,8 @@ rows.
 | Country on a card (added 2026-12-12) | [country](country.html) | Read where someone is | The owner chose words on the card sheet: "Lagos, Nigeria" for someone abroad. Cards on Tonight are unchanged |
 | My city (added 2026-12-12) | [my-city](my-city.html) | Pick my city | City row on My card: Change, a search box, up to 6 cities of my own country, Use the guess, Cancel |
 | Call sound (added 2026-12-12) | [call-sound](call-sound.html) | Pick a microphone or speaker | The arrow beside Mute opens two lists; Safari and iPhones list microphones only. Hanging up is white, black and white only |
-| Call ring (added 2026-12-12) | [call-ring](call-ring.html) | Answer or decline a ring; pick a ringtone | A ring is a pill at the top, not a full screen; three ringtones in Me, Sounds |
-| Front page errors (proposal) | [enter-errors](enter-errors.html) | See what is wrong with the entry form | Not built: the same pill for form errors, with the line under the field kept |
+| Call ring (added 2026-12-12) | [call-ring](call-ring.html) | Answer or decline a ring; pick a ringtone | A ring shows in the island in the top bar, not a full screen; three ringtones in Me, Sounds |
+| Front page errors (added 2026-12-12) | [enter-errors](enter-errors.html) | See what is wrong with the entry form | The island in the top bar says the first problem and counts the rest; the line under each field stays |
 
 In the app, a chat on a phone also keeps the top bar (Me) and the 3 tabs,
 so each chat and knock screen has 4 more taps than counted here. The

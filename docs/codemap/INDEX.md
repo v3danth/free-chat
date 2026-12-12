@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 07c3f6f (plus uncommitted changes). If the code changed since, run the
+Generated at commit 321d18d (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -107,7 +107,7 @@ The output is sorted, so the same code gives the same files.
 | [web/core/back](web/core-back.md) | 3 | Drift: the phone back button. |
 | [web/core/cards](web/core-cards.md) | 3 | Drift: cards in their short form (internal/chat/protocol.go, compactCard), as the people list and presence notices carry them: each card is an array in a fixed order, which made a newcomer's hello les... |
 | [web/core/device](web/core-device.md) | 17 | Drift: the device signals a socket carries (internal/device on the server). |
-| [web/core/dom](web/core-dom.md) | 15 | Drift: building blocks for the DOM. |
+| [web/core/dom](web/core-dom.md) | 18 | Drift: building blocks for the DOM. |
 | [web/core/errors](web/core-errors.md) | 2 | Drift: reports this page's JavaScript errors to the server, so a bug that breaks the page for some people shows on the control panel (internal/clienterrors). |
 | [web/core/events](web/core-events.md) | 2 | Drift: counts taps by name (internal/uievents), so the team can see which ways in and which buttons people use. |
 | [web/core/face](web/core-face.md) | 2 | Drift: the masked face everyone has, drawn by the server from a name. |
@@ -162,7 +162,7 @@ The output is sorted, so the same code gives the same files.
 | [web/room/thread](web/room-thread.md) | 15 | Drift: one private chat on screen: its header with Leave, the knock panel or the thread of bubbles and markers, the closer bar (one sentence, at most one button), and the composer or the bar that repl... |
 | [web/room/tonight](web/room-tonight.md) | 10 | Drift: who Tonight lists, and in what order. |
 | [web/session/enter](web/session-enter.md) | 11 | Drift: the enter screen. |
-| [web/session/entrycheck](web/session-entrycheck.md) | 3 | Drift: the checks the enter card makes before it asks the server, and where a server refusal belongs. |
+| [web/session/entrycheck](web/session-entrycheck.md) | 4 | Drift: the checks the enter card makes before it asks the server, and where a server refusal belongs. |
 | [web/session/frames](web/session-frames.md) | 5 | Drift: what each server frame does to the client (SPEC.md lists them). |
 | [web/session/offline](web/session-offline.md) | 3 | Drift: the offline bar. |
 | [web/session/pow](web/session-pow.md) | 1 | Drift: the sign-up proof of work (internal/pow), solved in a worker while the person fills in the entry form, so it is ready by the time they press the button. |

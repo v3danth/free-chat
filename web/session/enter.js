@@ -7,10 +7,10 @@
 import { api } from '../core/api.js';
 import { chipGroup, clearFormError, createFormMachine, errorState, showFormError, tagEditor, withBusyButton } from '../ui/controls.js';
 import { isFormLocked } from '../core/forms.js';
-import { $, h, icon } from '../core/dom.js';
+import { $, closeToast, h, icon, toast } from '../core/dom.js';
 import { pictureStyle } from '../ui/person.js';
 import { createProofs } from './pow.js';
-import { cardProblems, fieldForServerError, serverMessage } from './entrycheck.js';
+import { cardProblems, fieldForServerError, problemNote, serverMessage } from './entrycheck.js';
 import { returningAs, savedProfile } from './profile.js';
 import { startRoom } from './screens.js';
 import { setSession } from './session.js';
@@ -102,6 +102,7 @@ function cardFields(d, form, machine, message, resume, draw) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     clearFormError(err);
+    closeToast(FORM_NOTE);
     err.classList.remove('note');
     tags?.value();
     if (showProblems(form, cardProblems(d, currentPassword()))) { machine.send('invalid'); return; }
@@ -135,7 +136,12 @@ function cardFields(d, form, machine, message, resume, draw) {
       }
       const field = fieldForServerError(ex.message);
       const text = serverMessage(ex.message);
-      if (!field || !showProblems(form, { [field]: text })) showFormError(err, text);
+      if (field && showProblems(form, { [field]: text })) return;
+      // The note at the top says it aloud; the box keeps the words on the
+      // card after the note has gone, so it must not say them a second time.
+      err.removeAttribute('role');
+      showFormError(err, text);
+      toast(text, true, FORM_NOTE);
     }
   };
   // Typing in a field, or picking, clears that field's message and puts
@@ -194,6 +200,10 @@ function cardFields(d, form, machine, message, resume, draw) {
     honeypot, agree, err, submit];
 }
 
+// FORM_NOTE is the key of the card's note at the top of the page, so a
+// new problem replaces the last one and a fixed card takes it away.
+const FORM_NOTE = 'form';
+
 // showProblems puts each message under its field and moves the cursor to
 // the first one. It reports whether there was anything to show. It clears
 // only the messages it made: the tag hint looks like one, but the tag box
@@ -202,6 +212,7 @@ function showProblems(form, problems) {
   form.querySelectorAll('[data-error]').forEach((el) => el.remove());
   form.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
   let first = null;
+  const shown = [];
   for (const [field, message] of Object.entries(problems)) {
     const host = form.querySelector(`[data-field="${field}"]`);
     if (!host) continue;
@@ -211,7 +222,11 @@ function showProblems(form, problems) {
     // Name and age share a row; their messages go on the line below it.
     (host.closest('.card-face') ?? host).append(h('small', { class: 'field-error', id: `error-${field}`, 'data-error': field }, icon('alert', 14), message));
     first ??= control;
+    shown.push(message);
   }
+  // On a phone the wrong field can be off screen: the top of the page
+  // says what to fix, in the same place as every other note.
+  if (first) toast(problemNote(shown), true, FORM_NOTE);
   first?.focus();
   return first !== null;
 }
@@ -221,6 +236,7 @@ function clearProblem(form, field) {
   if (!field) return;
   form.querySelector(`[data-error="${field}"]`)?.remove();
   form.querySelector(`[data-field="${field}"] [aria-invalid]`)?.removeAttribute('aria-invalid');
+  if (!form.querySelector('[data-error]')) closeToast(FORM_NOTE);
 }
 
 // profileBody is the card the server is asked to make.

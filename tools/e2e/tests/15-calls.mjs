@@ -29,12 +29,19 @@ export default [
     await seen(a.page, '#call-screen', { text: 'Ringing...' });
     // Cancel is a white circle with a black icon (black and white only).
     const endColours = await a.page.locator('#call-screen .call-round.end').evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
-    assert(endColours.join() === 'rgb(255, 255, 255),rgb(0, 0, 0)', `Cancel is black on white, not ${endColours}`);
+    assert(endColours.join() === 'rgb(0, 0, 0),rgb(255, 255, 255)', `Cancel in the light island is white on black, not ${endColours}`);
     await seen(b.page, '#call-screen', { text: 'Voice call' });
-    // CALL-2: a pill at the top, not a screen over the page. Ben can go on
-    // typing under it, and the ring takes no keys from him.
-    const pill = await b.page.locator('#call-screen').boundingBox();
-    assert(pill.height < 80 && pill.y < 40, `the ring is a pill at the top, not ${Math.round(pill.height)} px tall at ${Math.round(pill.y)}`);
+    // CALL-2: the ring shows in the island with the notes, inside the top
+    // bar, not over the page. Ben can go on typing under it, and the ring
+    // takes no keys from him.
+    const pill = await b.page.locator('#toasts > #call-screen').boundingBox();
+    const bar = await b.page.locator('.topbar').boundingBox();
+    assert(pill.y >= bar.y && pill.y + pill.height <= bar.y + bar.height, `the ring sits inside the top bar: ${JSON.stringify(pill)} in ${JSON.stringify(bar)}`);
+    const brand = await b.page.locator('.topbar .brand').boundingBox();
+    const centre = pill.x + pill.width / 2;
+    assert(Math.abs(centre - bar.width / 2) <= 2 && pill.x >= brand.x + brand.width, `the ring is in the middle of the bar and clear of the Drift name: ${JSON.stringify(pill)}`);
+    const pillColours = await b.page.locator('#call-screen').evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
+    assert(pillColours.join() === 'rgb(255, 255, 255),rgb(0, 0, 0)', `the island is black on white, not ${pillColours}`);
     await b.page.locator('#dm-input').fill('one sec');
     assert((await b.page.locator('#dm-input').inputValue()) === 'one sec', 'Ben types under the ring');
     await b.page.locator('#dm-input').fill('');

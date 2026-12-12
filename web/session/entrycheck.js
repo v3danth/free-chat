@@ -73,3 +73,10 @@ export function serverMessage(message) {
   const text = String(message || '').trim();
   return asSentence(PLAIN_SERVER_WORDS[text.toLowerCase()] ?? text);
 }
+
+// problemNote is the one line the top of the page shows for a card that
+// cannot be sent: the first problem, and how many more wait below it.
+export function problemNote(messages) {
+  if (messages.length < 2) return messages[0] ?? '';
+  return `${messages[0]} And ${messages.length - 1} more below.`;
+}

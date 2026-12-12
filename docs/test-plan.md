@@ -382,6 +382,7 @@ docs/design/form-states.md) and shows it as `data-state`.
 | ENTRY-40 | load, in a browser that blocks site data | fill the guest tab, submit | room | the card shows and the guest walks in, though even reading `localStorage` or `sessionStorage` throws there. Nothing can be kept, so a reload shows the card again. The page once stayed blank (finding F94) |
 | ENTRY-41 | a guest whose chats, nicknames and blocked list are kept in the browser | the 24-hour login runs out; make a new card | room | the new card is a new account, and nobody can be the old guest again, so what the old guest kept in this browser is removed. A member's keys stay, as the member can sign in again, and so does the device number. Before, each day's guest left its chats until Leave, until the browser's storage was full (finding F97) |
 | ENTRY-42 | a person who signed in here | Leave Drift, then reload | enter | the guest card is filled in with the name, age, gender and tags last used here, so coming back is one tap; the email is never kept after Leave (the owner's choice, finding F119) |
+| ENTRY-43 | enter, a card with something wrong | submit | invalid | besides the line under each field, the island in the top bar says the first problem ("Enter your age.") and counts the rest ("And 2 more below."); it goes when the last field is fixed. A refusal from the server (wrong password, too many tries) shows there too. Mockup: `docs/design/tonight/enter-errors.html` |
 
 ```mermaid
 stateDiagram-v2
@@ -1242,7 +1243,7 @@ and refuses them unless the chat is open and close.
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
 | CALL-1 | idle, close chat | tap the phone in the header | calling | the microphone is asked for; refused: toast "Calls need your microphone", idle |
-| CALL-2 | idle | their ring arrives | ringing | a pill at the top: their face and name, "Voice call", Decline and Answer; my ringtone repeats until I answer, decline or 30 seconds pass. The page under it stays usable and the pill takes no keys from someone typing. Mockup: `docs/design/tonight/call-ring.html` |
+| CALL-2 | idle | their ring arrives | ringing | the ring shows in the island in the top bar, where every note shows: their face and name, "Voice call", Decline and Answer; my ringtone repeats until I answer, decline or 30 seconds pass. The page stays usable and the ring takes no keys from someone typing. Mockup: `docs/design/tonight/call-ring.html` |
 | CALL-3 | ringing | Answer | connecting, then live | both see the call bar "On a call m:ss" with Mute and Hang up; the chat stays usable |
 | CALL-4 | live | Hang up, either side | idle | both chats get "Voice call, N min" |
 | CALL-5 | ringing | Decline | idle | the caller's chat says "NAME could not take the call" |
@@ -1258,7 +1259,7 @@ and refuses them unless the chat is open and close.
 | CALL-16 | live | my microphone is unplugged | live | the call carries on with the system's own microphone: "Your microphone was disconnected. Using X." |
 | CALL-17 | live, Safari or an iPhone | the arrow beside Mute | live, sound menu open | microphones only, and "Your phone picks the speaker. Use its own sound controls to change it." |
 | CALL-18 | idle | Me, Sounds, tap a ringtone | idle | three ringtones (Drift, Bell, Pulse); a tap picks one, plays it once and keeps it in this browser. Sounds off: a ring is silent |
-| CALL-19 | calling | I wait for an answer | calling | the same pill with "Ringing..." and Cancel; a quiet ringing hum repeats every 4 seconds and stops the moment they answer or the call ends |
+| CALL-19 | calling | I wait for an answer | calling | the same island with "Ringing..." and Cancel; a quiet ringing hum repeats every 4 seconds and stops the moment they answer or the call ends |
 | CALL-9 | connecting | the networks block a direct call | idle | toast "The call could not connect"; the server logs result=failed (counted to decide on a relay) |
 
 ```mermaid

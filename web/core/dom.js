@@ -131,6 +131,32 @@ export function toast(text, bad = false, key = null, action = null, ms = 0) {
   placeToasts();
 }
 
+// closeToast takes the note under key away now, such as a form's error
+// once the field is fixed.
+export function closeToast(key) {
+  const note = $(`#toasts [data-key="${CSS.escape(key)}"]`);
+  if (!note) return;
+  clearTimeout(note.timer);
+  note.remove();
+  markNoteShowing();
+}
+
+// holdNote shows el in the same place as the notes and keeps it there
+// until dropNote: a ringing call lasts as long as it rings, has buttons,
+// and must not be cleared with the passing notes. It goes first, so a
+// note that arrives meanwhile sits under it.
+export function holdNote(el) {
+  el.classList.add('toast', 'hold');
+  $('#toasts').prepend(el);
+  markNoteShowing();
+  placeToasts();
+}
+
+export function dropNote(el) {
+  el.remove();
+  markNoteShowing();
+}
+
 // markNoteShowing tells the page a note is up, so a phone's bar makes room
 // (style.css). A class, not a :has() on body: that selector is checked
 // again on every change anywhere in the page.
@@ -158,8 +184,9 @@ export function placeToasts() {
 function fitToastsInBar(box) {
   const bar = $('.topbar');
   const before = bar?.querySelector('.top-tabs')?.getBoundingClientRect().right || bar?.querySelector('.brand')?.getBoundingClientRect().right;
-  const after = bar?.querySelector('.right')?.getBoundingClientRect().left;
-  if (!before || !after) return;
+  // The front page's bar has only the brand: the free space runs to the edge.
+  const after = bar?.querySelector('.right')?.getBoundingClientRect().left ?? innerWidth;
+  if (!before) return;
   let left = Math.round(before) + 12;
   let right = Math.round(innerWidth - after) + 12;
   // The note sits in the middle of the screen, as a phone's island does:
@@ -172,7 +199,7 @@ function fitToastsInBar(box) {
 // clearToasts removes every note, for the end of a session: what it said
 // belongs to the session that ended.
 export function clearToasts() {
-  for (const note of document.querySelectorAll('#toasts .toast')) {
+  for (const note of document.querySelectorAll('#toasts .toast:not(.hold)')) {
     clearTimeout(note.timer);
     note.remove();
   }

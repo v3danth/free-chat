@@ -1010,16 +1010,20 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, 
 
 /* Voice calls (docs/design/tonight/calls.html). */
 .call-btn { flex: none; }
-/* A ringing call: a pill at the top, over a page that stays usable. */
-.call-pill {
-  position: fixed; z-index: 60; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
-  width: min(360px, calc(100vw - 24px)); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 12px;
-  background: var(--raise, #111); border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 8px 24px rgba(0, 0, 0, .6);
-}
-.call-pill-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; }
+/* A ringing call shows in the island with the notes (dom.js holdNote):
+   light on the dark page like them, so its buttons are the other way
+   round from the call bar's. Answer and a lone Cancel are filled, Decline
+   beside Answer is an outline. */
+#toasts .toast.call-pill { width: min(340px, 100%); max-width: none; gap: 10px; padding: 4px 4px 4px 6px; text-align: left; }
+#toasts .call-pill > .avatar { display: block; flex: none; }
+.call-pill-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
 .call-pill-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.call-pill-text span { color: var(--muted); font-size: 13px; }
-.call-row { display: flex; gap: 8px; flex: none; }
+.call-pill-text span { font-weight: 400; opacity: 0.7; }
+.call-row { display: flex; gap: 6px; flex: none; }
+#toasts .call-pill .call-round { width: 36px; height: 36px; background: none; border-color: var(--bg, #000); color: var(--bg, #000); }
+#toasts .call-pill .call-round.go, #toasts .call-pill .call-row:not(:has(.go)) .call-round.end { background: var(--bg, #000); color: var(--text); }
+#toasts .call-pill .call-round:hover { opacity: 0.75; }
+#toasts .call-pill .call-round:focus-visible { outline-color: var(--bg, #000); outline-offset: 2px; }
 .call-round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line); background: none; color: var(--text); cursor: pointer; }
 /* Hanging up is white with a black icon, like every "the one thing to
    do" button (owner, 2026-12-12: black and white only). Beside Answer it

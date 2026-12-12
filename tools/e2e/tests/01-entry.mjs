@@ -103,7 +103,7 @@ export default [
     assert(await meName(p.page) === p.name, 'Me does not show the new card');
   }),
 
-  test('entry: the form\'s own checks', ['ENTRY-2', 'ENTRY-3', 'ENTRY-25', 'ENTRY-27'], async (t) => {
+  test('entry: the form\'s own checks', ['ENTRY-2', 'ENTRY-3', 'ENTRY-25', 'ENTRY-27', 'ENTRY-43'], async (t) => {
     const p = await t.person({ label: 'Hana', kind: 'visitor' });
     await p.page.goto('/');
     t.step('an empty card names every missing field under that field');
@@ -113,6 +113,18 @@ export default [
     await expectFieldError(p.page, 'age', 'Enter your age.');
     await expectFieldError(p.page, 'gender', 'Pick who you are.');
     await expectFieldError(p.page, 'agree', 'Tick the box to agree to the Terms of Service.');
+    // ENTRY-43: the top of the page says the first problem and counts the
+    // rest, in the island where every note shows.
+    const note = await toastSeen(p.page, 'more below.');
+    const noteWords = await note.textContent();
+    assert(/^.+\. And \d more below\.$/.test(noteWords), `the note names one problem and counts the rest: ${noteWords}`);
+    const noteBox = await note.boundingBox();
+    const barBox = await p.page.locator('.topbar').boundingBox();
+    assert(noteBox.y >= barBox.y && noteBox.y + noteBox.height <= barBox.y + barBox.height, 'the note sits inside the top bar');
+    const brandBox = await p.page.locator('.topbar .brand').boundingBox();
+    const middle = noteBox.x + noteBox.width / 2;
+    assert(Math.abs(middle - barBox.width / 2) <= 2, `the note is in the middle of the bar, not at ${Math.round(middle)} of ${barBox.width}`);
+    assert(noteBox.x >= brandBox.x + brandBox.width, 'the note leaves the Drift name uncovered');
     await seen(p.page, `${form}[data-state=invalid]`);
     assert(await p.page.evaluate(() => document.activeElement?.name) === 'name', 'the cursor did not go to the first problem');
     t.step('a space in a name is caught before the server');
@@ -122,6 +134,7 @@ export default [
     t.step('fixing a field clears its message and the card is editing again');
     await p.page.fill(`${form} input[name=name]`, p.name);
     await unseen(p.page, `${form} [data-error=name]`);
+    await unseen(p.page, '#toasts .toast');
     await seen(p.page, `${form}[data-state=editing]`);
     t.step('under 18 and the unticked box are caught before the server');
     await fillCard(p.page, { name: p.name, age: '17', agree: false });
