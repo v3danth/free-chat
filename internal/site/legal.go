@@ -77,7 +77,7 @@ func terms() Page {
 
 func privacy() Page {
 	return Page{
-		Path: "/privacy", Nav: "Privacy policy", Legal: true, Updated: "2026-12-08",
+		Path: "/privacy", Nav: "Privacy policy", Legal: true, Updated: "2026-12-12",
 		Title:       "Privacy policy | Drift",
 		Description: "Drift's privacy policy: what Drift collects and why, how long it keeps it, who can see it, and how to ask for your data to be deleted.",
 		H1:          "Privacy policy",
@@ -130,6 +130,7 @@ func privacy() Page {
 			{H2: "Other services involved", Items: []string{
 				"GIF search is sent from our server to GIPHY. It receives the search words, not your IP address.",
 				"Lists of VPN, proxy and Tor addresses are downloaded from public sources. Nothing about you is sent to them.",
+				"The list of cities you can pick from comes from GeoNames (geonames.org), used under the Creative Commons Attribution 4.0 licence. The list is kept on our server, so your search is not sent to GeoNames.",
 				"Face blurring runs in your browser, on your device, with a face detector that Drift serves itself. Your photos are never sent anywhere else to be blurred. Our server does none of the blurring: it keeps the blurred copy your browser made next to your photo.",
 			}},
 			// What web/core/keys.js keeps, and the faces the browser's cache

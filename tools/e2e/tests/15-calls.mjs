@@ -167,7 +167,7 @@ export default [
     await seen(a.page, `.convo[data-peer="${c.user.id}"] .call-line`, { text: `Missed call from ${c.user.name}` });
   }),
 
-  test('call: another microphone and speaker, picked during the call', ['CALL-13', 'CALL-14', 'CALL-15'], async (t) => {
+  test('call: another microphone and speaker, picked during the call', ['CALL-13', 'CALL-14', 'CALL-15', 'CALL-17'], async (t) => {
     const a = await t.person({ label: 'Mia' });
     const b = await t.person({ label: 'Sol' });
     await openDoor(a, b, a.user, b.user);
@@ -215,6 +215,13 @@ export default [
     for (const p of [a, b]) await seen(p.page, '.call-bar', { text: 'On a call' });
     assert((await micInUse()) === otherName, `the second call uses ${await micInUse()}, not the kept ${otherName}`);
     assert(await a.page.evaluate((id) => document.getElementById('call-audio').sinkId === id, speakerId), 'the second call plays through the kept speaker');
+
+    t.step('a browser that cannot choose a speaker lists microphones only, and says why');
+    await a.page.evaluate(() => { delete HTMLMediaElement.prototype.setSinkId; });
+    await a.page.locator('.call-bar .call-sound').click();
+    await seen(a.page, '#sound-menu .fine', { text: 'Your phone picks the speaker' });
+    assert((await rows('Speaker').count()) === 0 && (await rows('Microphone').count()) >= 2, 'microphones only');
+    await a.page.keyboard.press('Escape');
     await a.page.locator('.call-bar .end').click();
   }),
 

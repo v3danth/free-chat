@@ -20,7 +20,6 @@ export const NOT_COVERED = {
   'LADDER-9': SAME_RUNG,
   'LETTER-13': 'a letter takes LETTER_DELAY (60 s in the suite) to arrive, so the check is in Go: TestBannedWritersLetters and TestDueHoldsBackABannedWritersLetters (internal/letters), TestBanDropsLettersOnTheirWay (internal/moderation)',
   'CALL-16': 'the test browser\'s fake microphones cannot be unplugged',
-  'CALL-17': 'needs a browser without setSinkId; soundChoices is unit tested, and the missing list is one feature check in callsound.js',
   'CITY-9': 'the test server places every address in one country; TestAPickedCityDoesNotFollowAbroad in internal/chat covers it',
   'DIRECT-7': 'a data channel also closes by itself when the other page goes or the chat ends, so a browser test cannot tell that from the page closing it; the hooks are endLinkWith in frames.js and blocks.js',
   'DIRECT-8': 'needs the link to die between a send and its confirmation, a few milliseconds two browsers cannot be made to hit',

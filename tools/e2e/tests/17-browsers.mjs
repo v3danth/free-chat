@@ -45,6 +45,41 @@ export default [
     await talk(a, b);
   })),
 
+  // Which engines can choose a speaker changes with their versions, so
+  // the test asks the page and checks the menu agrees. The list without
+  // speakers (CALL-17) is forced in 15-calls.mjs.
+  ...['webkit', 'firefox'].map((engine) => test(`browsers: the sound menu in ${engine}`, ['CALL-13', 'CALL-14'], async (t) => {
+    const a = await t.person({ label: 'Ana', engine });
+    const b = await t.person({ label: 'Ben', engine: 'chromium' });
+    await openDoor(a, b, a.user, b.user);
+    await getCloser(a, b, a.user, b.user);
+    await phone(a, b.user).click();
+    await b.page.locator('#call-screen .call-round.go').click();
+    for (const p of [a, b]) await seen(p.page, '.call-bar', { text: 'On a call', timeout: 30000 });
+    await until(() => hearsAudio(b), 'Ben hears Ana');
+
+    await a.page.locator('.call-bar .call-sound').click();
+    await seen(a.page, '#sound-menu');
+    const mics = a.page.locator('#sound-menu [role="radiogroup"][aria-label="Microphone"] .choice');
+    await until(async () => (await mics.count()) >= 1, 'a microphone in the list');
+    const marked = a.page.locator('#sound-menu [role="radiogroup"][aria-label="Microphone"] .choice[aria-checked="true"]');
+    await until(async () => (await marked.count()) === 1, 'the microphone in use marked');
+    const canPick = await a.page.evaluate(() => 'setSinkId' in HTMLMediaElement.prototype);
+    const speakers = await a.page.locator('#sound-menu [role="radiogroup"][aria-label="Speaker"] .choice').count();
+    console.log(`${engine}: ${await mics.count()} microphones, ${speakers} speakers, setSinkId ${canPick}`);
+    if (!canPick || speakers === 0) await seen(a.page, '#sound-menu .fine', { text: 'Your phone picks the speaker' });
+
+    t.step('picking a microphone keeps the call up and heard');
+    await mics.last().click();
+    await until(async () => (await mics.last().getAttribute('aria-checked')) === 'true', 'the picked microphone marked');
+    await until(() => hearsAudio(b), 'Ben still hears Ana');
+    await never(async () => (await a.page.locator('#toasts .toast', { hasText: 'could not be used' }).count()) > 0, 'a failed switch', 1500);
+    await a.page.keyboard.press('Escape');
+    await until(async () => (await a.page.locator('#sound-menu').count()) === 0, 'the menu closed');
+    await seen(a.page, '.call-bar', { text: 'On a call' });
+    await a.page.locator('.call-bar .end').click();
+  })),
+
   test('browsers: webkit and firefox read receipts', ['RECEIPT-2', 'RECEIPT-1'], async (t) => {
     const a = await t.person({ label: 'Cy', engine: 'webkit' });
     const b = await t.person({ label: 'Di', engine: 'firefox' });
