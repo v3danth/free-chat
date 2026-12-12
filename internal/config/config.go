@@ -273,9 +273,9 @@ func Load() (Config, error) {
 
 		MessageHistoryLimit: get(e, "MESSAGE_HISTORY_LIMIT", 20, strconv.Atoi),
 		MessageMaxLength:    get(e, "MESSAGE_MAX_LENGTH", 1000, strconv.Atoi),
-		MessageRateLimit:    get(e, "MESSAGE_RATE_LIMIT", 12, strconv.Atoi),
+		MessageRateLimit:    get(e, "MESSAGE_RATE_LIMIT", 60, strconv.Atoi),
 		MessageRateWindow:   get(e, "MESSAGE_RATE_WINDOW", 60*time.Second, seconds),
-		MessageBurstLimit:   get(e, "MESSAGE_BURST_LIMIT", 3, strconv.Atoi),
+		MessageBurstLimit:   get(e, "MESSAGE_BURST_LIMIT", 8, strconv.Atoi),
 		MessageBurstWindow:  get(e, "MESSAGE_BURST_WINDOW", 5*time.Second, seconds),
 
 		KnockRateLimit:  get(e, "KNOCK_RATE_LIMIT", 3, strconv.Atoi),

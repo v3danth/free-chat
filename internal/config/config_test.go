@@ -100,3 +100,24 @@ func TestICEServers(t *testing.T) {
 		}
 	}
 }
+
+// The message limits a server gets with nothing set. They were 12 a minute
+// and 3 in 5 seconds, and a quick talker in two chats hit them in normal
+// use; the owner asked for room (2026-12-12). Spam is held by the repeat
+// and same-pitch mutes, not by a tight count.
+func TestMessageLimitsLeaveRoomToTalk(t *testing.T) {
+	setRequired(t)
+	for _, key := range []string{"MESSAGE_RATE_LIMIT", "MESSAGE_RATE_WINDOW", "MESSAGE_BURST_LIMIT", "MESSAGE_BURST_WINDOW"} {
+		t.Setenv(key, "")
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.MessageRateLimit != 60 || cfg.MessageRateWindow != time.Minute {
+		t.Errorf("messages: %d in %v, want 60 in 1m0s", cfg.MessageRateLimit, cfg.MessageRateWindow)
+	}
+	if cfg.MessageBurstLimit != 8 || cfg.MessageBurstWindow != 5*time.Second {
+		t.Errorf("burst: %d in %v, want 8 in 5s", cfg.MessageBurstLimit, cfg.MessageBurstWindow)
+	}
+}
