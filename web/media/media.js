@@ -10,7 +10,7 @@ import { state } from '../core/state.js';
 import {
   clearFormError, closeButton, closeIconButton, labelledSwitch, sheet, showFormFailure, toastError,
 } from '../ui/controls.js';
-import { h } from '../core/dom.js';
+import { h, icon } from '../core/dom.js';
 import { SEND_PREFS_KEY } from '../core/keys.js';
 import { blockSaving, wipe } from './private-image.js';
 import { readJSON, writeJSON } from '../core/store.js';
@@ -25,32 +25,47 @@ const PREVIEW_MAX_SIDE = 1280;
 // uploads as a few hundred KB.
 const UPLOAD_MAX_SIDE = 1280;
 
-// shareButton is the word button beside a close chat's message box.
-// onSend gets an uploaded image ({ id, url }) or a voice note to post, and
-// the send options ({ once }).
-// Its class is attach-btn, never share-btn: ad blockers' social lists hide
-// "share" buttons by class, and a laptop with one showed close chats with
-// no way to send a photo (tools/e2e/unit/blockers.test.mjs).
-export function shareButton(onSend, title) {
-  return h('button', { class: 'btn sm attach-btn', type: 'button', onclick: () => openShare(onSend, title) }, t('share'));
+// attachButtons are Photo, Voice note and GIF beside a close chat's
+// message box, one tap each (the Share button and its sheet made every
+// photo two taps). On a laptop all three always show. A phone has no room
+// for them beside a line being typed, so they fold behind one plus button
+// there: a tap on it shows them, and a tap in the message box folds them
+// again (foldAttach). onSend gets an uploaded image ({ id, url }) or a
+// voice note to post, and the send options ({ once }).
+// Their class is attach-btn, never share-btn: ad blockers' social lists
+// hide "share" buttons by class, and a laptop with one showed close chats
+// with no way to send a photo (tools/e2e/unit/blockers.test.mjs).
+export function attachButtons(onSend, title) {
+  const fileId = 'share-photo';
+  const file = photoInput(fileId, (picked) => openSendSheet(picked, title, onSend));
+  // Browsers give the microphone only to secure pages (HTTPS, or
+  // localhost): the button says so rather than hide the choice.
+  const noVoice = canRecord() ? '' : window.isSecureContext ? t('voiceUnsupported') : t('voiceNeedsHttps');
+  const button = (key, label, attrs, ...inside) => h('button', {
+    class: 'icon-btn attach-btn', type: 'button', 'data-key': `attach-${key}`, 'aria-label': label, title: label, ...attrs,
+  }, ...inside);
+  const more = button('more', t('share'), { class: 'icon-btn attach-btn attach-more', 'aria-expanded': 'false', onclick: () => setAttachOpen(wrap, wrap.dataset.open !== 'true') }, icon('plus'));
+  const wrap = h('span', { class: 'attach', 'data-open': 'false' },
+    more,
+    h('span', { class: 'attach-set' },
+      button('photo', t('sharePhoto'), { onclick: () => file.click() }, icon('photo')),
+      file,
+      button('voice', t('shareVoice'), { disabled: Boolean(noVoice), title: noVoice || t('shareVoice'), onclick: () => recordVoice(onSend, title) }, icon('mic')),
+      state.gifsOff ? null : button('gif', t('shareGif'), { class: 'icon-btn attach-btn attach-gif', onclick: () => openGifPicker(onSend, title) }, t('shareGif'))));
+  return wrap;
 }
 
-// openShare is the Share sheet: Photo, Voice note (where the browser can
-// record), GIF (unless the server has no GIF library), Cancel.
-function openShare(onSend, title) {
-  countTap('share_open');
-  const fileId = 'share-photo';
-  const item = (label, run) => h('button', { class: 'sheet-item', type: 'button', onclick: () => { d.close(); run(); } }, label);
-  const d = sheet(h('div', { class: 'sheet-list' },
-    h('div', { class: 'sheet-head' }, h('b', {}, title)),
-    h('label', { class: 'sheet-item', for: fileId }, t('sharePhoto')),
-    photoInput(fileId, (file) => { d.close(); openSendSheet(file, title, onSend); }),
-    canRecord() ? item(t('shareVoice'), () => recordVoice(onSend, title))
-      // Browsers give the microphone only to secure pages (HTTPS, or
-      // localhost): say so rather than hide the choice.
-      : h('button', { class: 'sheet-item muted', type: 'button', disabled: true }, t('shareVoice'), h('small', {}, window.isSecureContext ? t('voiceUnsupported') : t('voiceNeedsHttps'))),
-    state.gifsOff ? null : item(t('shareGif'), () => openGifPicker(onSend, title)),
-    item(t('cancel'), () => {})));
+function setAttachOpen(wrap, open) {
+  if (open) countTap('share_open');
+  wrap.dataset.open = String(open);
+  wrap.querySelector('.attach-more').setAttribute('aria-expanded', String(open));
+}
+
+// foldAttach folds a phone's three buttons behind the plus again, when
+// the person goes to type. wrap may be null: a chat that is not close has
+// no buttons.
+export function foldAttach(wrap) {
+  if (wrap?.dataset.open === 'true') setAttachOpen(wrap, false);
 }
 
 // blurredCopy blurs in the browser (blur.js). There is no server

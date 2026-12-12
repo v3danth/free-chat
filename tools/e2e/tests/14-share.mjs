@@ -12,8 +12,10 @@ import { test } from '../lib/suite.mjs';
 
 // shareState says how the chat's Share button stands: 'visible', or why not.
 const shareState = (page) => page.evaluate(() => {
-  const btn = document.querySelector('.convo .composer .attach-btn');
-  if (!btn) return 'missing';
+  // The first one drawn: Photo on a laptop, the plus on a phone.
+  const all = [...document.querySelectorAll('.convo .composer .attach-btn')];
+  if (!all.length) return 'missing';
+  const btn = all.find((el) => el.getBoundingClientRect().width) || all[0];
   const r = btn.getBoundingClientRect();
   if (!r.width || !r.height) return 'no size';
   if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) return `off screen at ${Math.round(r.x)},${Math.round(r.y)}`;
@@ -73,6 +75,42 @@ export default [
     await openChatFromList(a.page, b.user.id);
   }),
 
+  test('share: three buttons on a laptop; a phone folds them behind a plus, and a tap in the box folds them again', ['SHARE-7'], async (t) => {
+    const a = await t.person({ label: 'Fda' });
+    const b = await t.person({ label: 'Fdb', phone: true });
+    await openDoor(a, b, a.user, b.user);
+    await getCloser(a, b, a.user, b.user);
+    const shown = (page, key) => page.locator(`.convo .composer [data-key="attach-${key}"]`).isVisible();
+
+    t.step('a laptop shows Photo, Voice note and GIF, and no plus');
+    await seen(a.page, '.closer-bar', { text: 'You are close' });
+    for (const key of ['photo', 'voice', 'gif']) assert(await shown(a.page, key), `the laptop does not show ${key}`);
+    assert(!(await shown(a.page, 'more')), 'the laptop shows a plus');
+    await a.page.click('#dm-input');
+    for (const key of ['photo', 'voice', 'gif']) assert(await shown(a.page, key), `typing on a laptop hid ${key}`);
+
+    t.step('a phone shows only the plus');
+    await seen(b.page, '.closer-bar', { text: 'You are close' });
+    const plus = b.page.locator('.convo .composer [data-key="attach-more"]');
+    assert(await shown(b.page, 'more') && (await plus.getAttribute('aria-expanded')) === 'false', 'the phone has no folded plus');
+    for (const key of ['photo', 'voice', 'gif']) assert(!(await shown(b.page, key)), `the phone shows ${key} before the plus is pressed`);
+
+    t.step('the plus shows the three, inside the screen, with the box still there');
+    await plus.click();
+    for (const key of ['photo', 'voice', 'gif']) assert(await shown(b.page, key), `the plus did not show ${key}`);
+    assert((await plus.getAttribute('aria-expanded')) === 'true', 'the plus does not say it is open');
+    const width = b.page.viewportSize().width;
+    const send = await b.page.locator('.convo .composer .send').boundingBox();
+    const box = await b.page.locator('#dm-input').boundingBox();
+    assert(send.x + send.width <= width, `Send ends at ${Math.round(send.x + send.width)}, off a ${width} wide phone`);
+    assert(box.width >= 80, `the message box is ${Math.round(box.width)} wide with the buttons open`);
+
+    t.step('a tap in the message box folds them again');
+    await b.page.click('#dm-input');
+    for (const key of ['photo', 'voice', 'gif']) assert(!(await shown(b.page, key)), `${key} still shows while typing`);
+    assert((await plus.getAttribute('aria-expanded')) === 'false', 'the plus still says it is open');
+  }),
+
   test('pen: blur by hand paints blur exactly where drawn, and stores it as the copy', ['UPLOAD-18'], async (t) => {
     const a = await t.person({ label: 'Pna' });
     const b = await t.person({ label: 'Pnb' });
@@ -80,7 +118,7 @@ export default [
     await getCloser(a, b, a.user, b.user);
     const share = await openShare(a.page);
     const chooser = a.page.waitForEvent('filechooser');
-    await share.locator('.sheet-item', { hasText: 'Photo' }).click();
+    await share.locator('[data-key="attach-photo"]').click();
     await (await chooser).setFiles(photoFile(51));
     const sheet = 'dialog[open] .send-sheet';
     await seen(a.page, `${sheet} button:not([disabled])`, { text: 'Send photo', timeout: 20000 });

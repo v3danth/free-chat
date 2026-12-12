@@ -901,7 +901,19 @@ body[data-away] .bubbles-wrap::after { content: attr(data-curtain); position: ab
 @media (max-width: 640px) {
   .people.tonight .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 }
-.composer .attach-btn { flex: none; }
+/* Photo, Voice note and GIF beside the message box of a close chat. A
+   laptop always shows the three. A phone folds them behind one plus: a
+   tap shows them, a tap in the message box folds them again. */
+.attach, .attach-set { display: flex; align-items: center; gap: 6px; flex: none; }
+.composer .attach-btn { flex: none; width: 40px; height: 40px; }
+.attach-gif { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; }
+.attach-more { display: none; }
+.attach-more svg { transition: transform 0.15s ease-out; }
+@media (max-width: 640px) {
+  .attach-more { display: inline-flex; }
+  .attach[data-open="false"] .attach-set { display: none; }
+  .attach[data-open="true"] .attach-more svg { transform: rotate(45deg); }
+}
 .karma-tag, .evasion-tag { white-space: nowrap; }
 .busy-line { margin: -8px 0 0; font-size: 13px; color: var(--muted); }
 

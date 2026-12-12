@@ -129,11 +129,10 @@ export default [
     const { a } = await closeChat(t, 'Oto', 'Oya');
     a.expectHttpError('/media/upload');
     const before = await lineCount(a.page);
-    t.step('Share is one word button: Photo, Voice note, Cancel');
+    t.step('Photo, Voice note and GIF are buttons beside the message box, each with its name');
     const share = await openShare(a.page);
-    for (const label of ['Photo', 'Voice note', 'Cancel']) await seen(a.page, 'dialog[open] .sheet-item', { text: label });
-    await share.locator('.sheet-item', { hasText: 'Cancel' }).click();
-    await unseen(a.page, 'dialog[open] .sheet-list');
+    for (const label of ['Photo', 'Voice note', 'GIF']) await seen(a.page, `.convo .composer .attach-btn[aria-label="${label}"]`);
+    assert(!(await share.locator('.attach-btn', { hasText: 'Share' }).count()), 'the old Share word button is still there');
     await pickSharePhoto(a.page, notAnImage());
     await exactToastSeen(a.page, 'Only JPEG, PNG, GIF and WebP images are allowed.');
     // A huge photo is shrunk on the phone before upload (UPLOAD_MAX_SIDE),
@@ -336,9 +335,9 @@ export default [
       return route.fulfill({ status: 201, json: up });
     });
     const picker = 'dialog[open] .gif-picker';
-    t.step('Share, GIF opens trending GIFs with the credit (UPLOAD-19)');
+    t.step('GIF opens trending GIFs with the credit (UPLOAD-19)');
     const share = await openShare(a.page);
-    await share.locator('.sheet-item', { hasText: /^GIF$/ }).click();
+    await share.locator('[data-key="attach-gif"]').click();
     await seen(a.page, `${picker} .gif-credit`, { text: 'Powered by GIPHY' });
     await until(async () => (await a.page.locator(`${picker} button.gif-tile`).count()) === 2, 'two trending tiles');
     assert(searches[0] === '', `the first load searched for "${searches[0]}", want trending`);
@@ -357,11 +356,11 @@ export default [
     t.step('no GIF library: the picker says so, and Share leaves GIF out (UPLOAD-22)');
     await a.page.unroute('**/gifs?*');
     a.expectHttpError('/gifs');
-    await (await openShare(a.page)).locator('.sheet-item', { hasText: /^GIF$/ }).click();
+    await (await openShare(a.page)).locator('[data-key="attach-gif"]').click();
     await seen(a.page, `${picker} .gif-status`, { text: 'GIFs are not set up on this server yet.' });
     await a.page.keyboard.press('Escape');
     await unseen(a.page, picker);
     const again = await openShare(a.page);
-    assert(!(await again.locator('.sheet-item', { hasText: /^GIF$/ }).count()), 'Share still offers GIF after the server said it has none');
+    assert(!(await again.locator('[data-key="attach-gif"]').count()), 'GIF is still offered after the server said it has none');
   }, { timeout: 60000 }),
 ];

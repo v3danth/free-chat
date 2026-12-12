@@ -84,7 +84,12 @@ export function openGifPicker(onSend, title) {
     } catch (ex) {
       if (mine !== seq) return;
       if (reset) grid.replaceChildren();
-      if (ex.status === 404) state.gifsOff = true;
+      if (ex.status === 404) {
+        // No GIF library on this server: the GIF button beside the
+        // message box goes, and stays gone for the visit.
+        state.gifsOff = true;
+        document.querySelectorAll('[data-key="attach-gif"]').forEach((el) => el.remove());
+      }
       showStatus(ex.status === 404 ? t('gifOff') : t('gifDown'), ex.status !== 404);
     } finally {
       if (mine === seq) loading = false;

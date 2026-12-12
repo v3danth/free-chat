@@ -5,7 +5,7 @@
 
 import { sheet, submitText, trackTyping } from '../ui/controls.js';
 import { append, h, icon } from '../core/dom.js';
-import { shareButton } from '../media/media.js';
+import { attachButtons, foldAttach } from '../media/media.js';
 import { richText } from '../ui/mentions.js';
 import { avatar, canReport, messageHalo, whoName } from '../ui/person.js';
 import { renderSide } from '../core/redraw.js';
@@ -215,9 +215,14 @@ function dmComposer(peerId, c) {
     class: 'input', id: 'dm-input', maxlength: 1000, autocomplete: 'off', disabled: !canSend,
     placeholder: { none: t('knockPh'), incoming: t('replyPh'), outgoing: t('knockSent') }[phase] ?? t('msgPh'), 'aria-label': t('msgPh'),
   });
+  // A knock must be words; photos, voice notes and GIFs wait until both
+  // get closer.
+  const attach = phase === 'open' && c.ladder === 'close'
+    ? attachButtons((m, opts = {}) => send({ type: 'dm', to: peerId, media_id: m.id, view_once: !!opts.once }), t('sendTo', { name: c.peer.name }))
+    : null;
+  input.addEventListener('focus', () => foldAttach(attach));
   const form = h('form', { class: 'composer', onsubmit: submitText(input, guarded(`dm${peerId}`, (content) => sendDirect(peerId, content) || send({ type: 'dm', to: peerId, content }))) },
-    // A knock must be words; photos and GIFs wait until both get closer.
-    phase === 'open' && c.ladder === 'close' ? shareButton((m, opts = {}) => send({ type: 'dm', to: peerId, media_id: m.id, view_once: !!opts.once }), t('sendTo', { name: c.peer.name })) : null,
+    attach,
     input,
     h('button', { class: 'icon-btn send', type: 'submit', disabled: !canSend, 'aria-label': t('send') }, icon('send')));
   trackTyping(form, input);

@@ -12,7 +12,7 @@ export const FEED_KEEP = 120;
 
 export const state = {
   token: null,
-  gifsOff: false,    // the server said it has no GIF library (404): Share leaves GIF out       // the login in this tab: boot (app.js) reads the saved one
+  gifsOff: false,    // the server said it has no GIF library (404): no GIF button       // the login in this tab: boot (app.js) reads the saved one
   me: null,
   online: new Map(), // id -> Card
   rooms: [],         // { id, name }: the open rooms, as the server lists them

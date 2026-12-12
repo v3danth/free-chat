@@ -559,24 +559,28 @@ stateDiagram-v2
 
 ## 11. SHARE (doc only)
 
-One word button beside a close chat's message box (web/media/media.js).
+Photo, Voice note and GIF beside a close chat's message box
+(web/media/media.js `attachButtons`). A phone folds them behind a plus.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| SHARE-1 | closed | Share | open | Photo, Voice note (where the browser can record), Cancel; no Share before getting closer |
-| SHARE-2 | open | Cancel | closed | nothing sent |
-| SHARE-3 | open | Voice note | recorder | VOICE-1 |
-| SHARE-4 | open | Photo, pick a file | uploading | UPLOAD-1; a failed upload keeps the sheet |
-| SHARE-5 | close chat | look at the message box | close chat | Share is drawn, inside the window and not covered, on a laptop and a phone, and after a reload (a laptop once showed a close chat without it) |
-| SHARE-6 | close chat, they leave and come back | knock again, reply, both Get closer | close chat | no Share until both get closer again; then Share is visible on both sides |
+| SHARE-1 | close chat | look beside the message box | close chat | Photo, Voice note and GIF are three buttons, each with its name; there is no Share button and no sheet; none of them before getting closer |
+| SHARE-2 | close chat | pick a file that is not a picture | close chat | nothing sent; the note says why |
+| SHARE-3 | close chat | Voice note | recorder | VOICE-1 |
+| SHARE-4 | close chat | Photo, pick a file | uploading | UPLOAD-1; a failed upload sends nothing |
+| SHARE-5 | close chat | look at the message box | close chat | the first button (Photo on a laptop, the plus on a phone) is drawn, inside the window and not covered, and after a reload (a laptop once showed a close chat without it) |
+| SHARE-6 | close chat, they leave and come back | knock again, reply, both Get closer | close chat | no buttons until both get closer again; then they are visible on both sides |
+| SHARE-7 | close chat | laptop: look; phone: press the plus, then tap the message box | close chat | a laptop always shows the three and no plus; a phone shows only a plus, which opens the three with Send still on screen, and a tap in the message box folds them again |
 
 ```mermaid
 stateDiagram-v2
-    [*] --> closed
-    closed --> open: Share
-    open --> closed: Cancel
-    open --> recorder: Voice note
-    open --> uploading: Photo
+    [*] --> folded: phone
+    [*] --> shown: laptop
+    folded --> shown: plus
+    shown --> folded: plus, or a tap in the message box (phone)
+    shown --> recorder: Voice note
+    shown --> uploading: Photo
+    shown --> picker: GIF
 ```
 
 ## 12. PHOTO (doc only)
@@ -1553,6 +1557,7 @@ fix was small, and a test failed before it and passes after it.
 | F166 | The message limits from F130 (12 a minute, 3 in 5 seconds) were too tight for normal talk: a quick talker in two chats was told to slow down. The owner asked for more room (2026-12-12). | 60 a minute and 8 in 5 seconds, in the defaults, `.env.example` and `deploy/render-free.env`. The page reads the numbers from the server, so it needs no change. Spam is still held by the mutes for the same line sent again and again or to many people. Knocks, reports and sign-in tries are unchanged. | `TestMessageLimitsLeaveRoomToTalk` (failed with "12 in 1m0s" and "3 in 5s" before) |
 | F167 | To see the next person on Tonight, a profile had to be closed and another card pressed. Every card carried its own button, the sections ran into each other under plain headings, and the one line about me was called About and could only be added after entering (owner, 2026-12-12; mockup `docs/design/tonight/profile-swipe.html`). | A card has no button and opens the profile; the profile goes on to the next person with a swipe, Next or the arrow keys, and a swipe left opens the box to say hi. Sections have a line, a name and a count. The line is called Bio and is on the front page. | `tools/e2e/tests/20-profile.mjs` (new behaviour, so the tests cannot run on the old page), `tools/e2e/unit/browse.test.mjs` |
 | F168 | A fuzz run (`tools/e2e/fuzz.mjs`, seed 2) pulled the window from 1280 to 320 wide while a note showed: the note kept the gaps measured at the old width and was squeezed to a 24px sliver past the right edge. A ringing call's pill is held in the same place, so it would go too. | The island is fitted again when the window changes size, once per frame. | `room: a note stays on screen when the window is pulled narrow` (failed before: the note was never inside the 320 window) |
+| F169 | Every photo, voice note and GIF in a close chat took two taps: Share, then a choice in a sheet (owner, 2026-12-12). | Photo, Voice note and GIF are three buttons beside the message box, one tap each; the Share button and its sheet are gone. A laptop always shows them. A phone folds them behind one plus, and a tap in the message box folds them again, so a line being typed keeps its room. With no GIF library on the server the GIF button goes. | `tools/e2e/tests/14-share.mjs` "share: three buttons on a laptop; a phone folds them behind a plus, and a tap in the box folds them again" (fails when the fold on focus is switched off: "photo still shows while typing"); `05-images.mjs`, `12-voice.mjs` use the buttons. `SHARE-1` to `SHARE-7`. |
 
 Severity: 1 cosmetic or doc, 2 minor, 3 major, 4 blocker.
 

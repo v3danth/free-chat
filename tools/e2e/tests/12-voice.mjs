@@ -8,10 +8,10 @@ import { test } from '../lib/suite.mjs';
 
 const recorder = 'dialog[open] .rec-sheet';
 
-// startRecording opens the recorder from the chat's Share sheet.
+// startRecording opens the recorder with the Voice note button.
 async function startRecording(page) {
   const share = await openShare(page);
-  await share.locator('.sheet-item', { hasText: 'Voice note' }).click();
+  await share.locator('[data-key="attach-voice"]').click();
 }
 
 // recordNote records about two seconds in the open chat, sets play once

@@ -232,8 +232,12 @@ Tonight".
 
 **Chat.** Header: back, mask, name, "Woman, 32 · here", and **Leave**
 always visible. Under it the closer bar: one sentence and at most one
-button (see flows.md, flow 5). When close, a "Share" word button appears
-by the message box (photo or voice note). They step away: a toast,
+button (see flows.md, flow 5). When close, Photo, Voice note and GIF
+are three buttons by the message box, one tap each. A laptop always
+shows them. A phone folds them behind one plus: a tap shows them, and a
+tap in the message box folds them again (`media/media.js`
+`attachButtons`; this replaced the Share button and its sheet on
+2026-12-13). They step away: a toast,
 "amara stepped away. Your chat stays open in case they come back." The
 box stays open, but the server refuses a message until they are back.
 They leave: the header and the bar at the bottom say "amara left. This
