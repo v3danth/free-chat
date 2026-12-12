@@ -99,7 +99,7 @@ func (h *Hub) sendDM(c *Client, cmd dmCmd) error {
 	if err != nil {
 		return err
 	}
-	if isKnock && !h.KnockLimiter.Allow(c.id()) {
+	if isKnock && !allowed(h.KnockLimiter, c) {
 		h.karma(c.id(), karma.RateLimited)
 		return errTooManyKnock
 	}

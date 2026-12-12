@@ -7,7 +7,7 @@ import { sheet, submitText, trackTyping } from '../ui/controls.js';
 import { append, h, icon } from '../core/dom.js';
 import { shareButton } from '../media/media.js';
 import { richText } from '../ui/mentions.js';
-import { avatar, messageHalo, whoName } from '../ui/person.js';
+import { avatar, messageHalo, staffRole, whoName } from '../ui/person.js';
 import { renderSide } from '../core/redraw.js';
 import { openPhotoReport, openReport } from '../ui/report.js';
 import { attachment } from '../media/attachment.js';
@@ -237,6 +237,6 @@ function openLeave(peerId) {
     h('button', { class: 'btn primary wide', type: 'button', onclick: () => { d.close(); leaveAndBlock(peerId); } }, t('leaveAndBlock', { name: peer.name })),
     h('div', { class: 'sheet-list' },
       letters ? item(t('letter'), () => composeLetter(peerId)) : null,
-      item(t('reportName', { name: peer.name }), () => openReport('user', peerId), 'danger'),
+      staffRole(peer) === 'admin' ? null : item(t('reportName', { name: peer.name }), () => openReport('user', peerId), 'danger'),
       item(t('cancel'), () => {}, 'muted'))));
 }

@@ -358,7 +358,9 @@ export function openPerson(id, fallbackName) {
     h('div', { class: 'quiet-actions' },
       h('button', { class: 'btn ghost sm', type: 'button', 'data-key': `nickname-${id}`, onclick: closing(() => openNickname(card)) }, nicknameOf(id) ? t('nicknameChange') : t('nicknameAdd')),
       h('button', { class: 'btn ghost sm', type: 'button', onclick: closing(() => blockPerson(id, card.name)) }, t('blockName', { name: card.name })),
-      h('button', { class: 'btn ghost sm', type: 'button', onclick: closing(() => openReport('user', id)) }, t('reportName', { name: card.name })),
+      // An admin cannot be reported: the server refuses it, so the page
+      // does not offer it.
+      staffRole(card) === 'admin' ? null : h('button', { class: 'btn ghost sm', type: 'button', onclick: closing(() => openReport('user', id)) }, t('reportName', { name: card.name })),
       c?.peer.photo_url && c.peer.photo_id
         ? h('button', { class: 'btn ghost sm', type: 'button', 'data-key': `report-photo-${id}`, onclick: closing(() => openReport('media', c.peer.photo_id)) }, t('reportPhoto'))
         : null),

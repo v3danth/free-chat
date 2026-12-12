@@ -61,7 +61,7 @@ func (h *Hub) relayLink(c *Client, cmd linkCmd) error {
 	if len(h.CallICE) == 0 {
 		return errCallsOff
 	}
-	if !h.LinkStepLimiter.Allow(c.id()) {
+	if !allowed(h.LinkStepLimiter, c) {
 		return errRateLimited
 	}
 	h.mu.Lock()

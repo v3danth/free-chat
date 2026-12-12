@@ -611,13 +611,15 @@ func TestContentRemovalFollowsTheRoleLadder(t *testing.T) {
 	if err := f.svc.RemoveMedia(ctx, mod, 6); !errors.Is(err, ErrOutranked) {
 		t.Fatalf("mod removing the admin's image: %v", err)
 	}
-	// Reports on staff content wait for a human: never auto-hidden.
+	// Reports on staff content wait for a human: never auto-hidden. A
+	// moderator's line shows it; an admin's cannot be reported at all.
+	f.msgs.byID[31] = message.NewRoom(31, 1, mod.UserID, "mod1", "mod note", 0)
 	for _, who := range []auth.Identity{b, c} {
-		if err := f.svc.Report(ctx, who, ReportInput{TargetType: TargetMessage, TargetID: 30, Reason: "spam"}); err != nil {
+		if err := f.svc.Report(ctx, who, ReportInput{TargetType: TargetMessage, TargetID: 31, Reason: "spam"}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if f.msgs.hidden[30] {
+	if f.msgs.hidden[31] {
 		t.Fatal("staff content must not be auto-hidden")
 	}
 }
@@ -1039,5 +1041,41 @@ func TestAutoBanIsLoggedEvenWhenLettersFail(t *testing.T) {
 	f.expectBanRecorded(t, again.UserID, 0)
 	if want := "automatic: same browser as banned troll; until 9999-12-31 00:00:00"; f.store.actions[len(f.store.actions)-1].Detail != want {
 		t.Fatalf("audit detail %q, want %q", f.store.actions[len(f.store.actions)-1].Detail, want)
+	}
+}
+
+// An admin cannot be reported: reports go to the admin, and three of them
+// must never hide an admin's line. An admin's own reports have no limit.
+func TestAnAdminCannotBeReportedAndReportsWithoutLimit(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	admin := f.person(t, "boss", user.KindMember, user.RoleAdmin)
+	mod := f.person(t, "mod", user.KindMember, user.RoleModerator)
+	a := f.person(t, "a", user.KindMember, user.RoleUser)
+	f.msgs.byID[20] = message.NewRoom(20, 1, admin.UserID, "boss", "a notice", 0)
+	f.msgs.byID[21] = message.NewRoom(21, 1, mod.UserID, "mod", "a word", 0)
+
+	msg := func(id uint64) ReportInput {
+		return ReportInput{TargetType: TargetMessage, TargetID: id, Reason: "harassment"}
+	}
+	if err := f.svc.Report(ctx, a, msg(20)); !errors.Is(err, ErrReportAdmin) {
+		t.Fatalf("a report of an admin's line: %v, want ErrReportAdmin", err)
+	}
+	if err := f.svc.Report(ctx, a, ReportInput{TargetType: TargetUser, TargetID: admin.UserID, Reason: "spam"}); !errors.Is(err, ErrReportAdmin) {
+		t.Fatalf("a report of an admin: %v, want ErrReportAdmin", err)
+	}
+	if got := len(f.store.reports); got != 0 {
+		t.Fatalf("%d reports kept against an admin, want 0", got)
+	}
+	if err := f.svc.Report(ctx, a, msg(21)); err != nil {
+		t.Fatalf("a moderator can be reported: %v", err)
+	}
+
+	for i := range 12 {
+		id := uint64(100 + i)
+		f.msgs.byID[id] = message.NewRoom(id, 1, a.UserID, "a", "a line", 0)
+		if err := f.svc.Report(ctx, admin, msg(id)); err != nil {
+			t.Fatalf("report %d by an admin: %v", i+1, err)
+		}
 	}
 }

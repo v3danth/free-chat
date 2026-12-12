@@ -5,7 +5,7 @@
 // the plain cases: anything subtler is left for the server.
 
 import { toast } from '../core/dom.js';
-import { state } from '../core/state.js';
+import { isAdmin, state } from '../core/state.js';
 import { t } from '../core/words.js';
 import { minuteLeft, sendAgainText, spendMinute } from './sendpace.js';
 
@@ -67,6 +67,9 @@ function countMinute(now) {
 // refusalFor is why text to destination `to` must not go out now, or null.
 function refusalFor(to, text, now) {
   if (LINK.test(text)) return t('noLinks');
+  // The server holds an admin to no pace and no repeat rule, so the page
+  // must not either (user.Role.Unlimited in internal/user/model.go).
+  if (isAdmin()) return null;
   if (minuteLeft(state.minute, now) === 0) return sendAgainText(state.minute.resetAt - now);
   const pace = state.pace || DEFAULT_PACE;
   while (sentAt.length && now - sentAt[0] >= pace.seconds * 1000) sentAt.shift();

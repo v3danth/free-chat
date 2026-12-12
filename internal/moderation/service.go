@@ -268,7 +268,7 @@ func ParseReport(targetType, reason string, targetID uint64, note string) (Repor
 }
 
 func (s *Service) Report(ctx context.Context, reporter auth.Identity, in ReportInput) error {
-	if !s.reports.Allow(reporter.UserID) {
+	if !reporter.Role.Unlimited() && !s.reports.Allow(reporter.UserID) {
 		return ErrReportRate
 	}
 	evidence, targetUser, err := s.evidence(ctx, reporter.UserID, in)
@@ -277,6 +277,11 @@ func (s *Service) Report(ctx context.Context, reporter auth.Identity, in ReportI
 	}
 	if targetUser == reporter.UserID {
 		return ErrReportSelf
+	}
+	// An admin is who reports go to, so one against them has nobody
+	// above to read it. The owner's rule, 2026-12-12.
+	if target, err := s.Users.GetByID(ctx, targetUser); err == nil && target.Role == user.RoleAdmin {
+		return ErrReportAdmin
 	}
 	raw, err := json.Marshal(evidence)
 	if err != nil {

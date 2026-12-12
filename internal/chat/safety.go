@@ -223,17 +223,21 @@ func (h *Hub) prepare(c *Client, content string, mediaID uint64, confirm bool, t
 		return prepared{}, errReconsider
 	}
 	shape := lineShape(content)
-	if h.isRepeatSpam(c, repeatHash(to, shape, content, mediaID), isPitch(shape)) {
-		h.muteForSpam(c, "You sent the same message over and over")
-		return prepared{}, errMuted
-	}
-	if h.isPitchSpam(c, shape, to) {
-		h.muteForSpam(c, "You sent the same message to many people")
-		return prepared{}, errMuted
-	}
-	if h.BurstLimiter != nil && !h.BurstLimiter.Allow(c.id()) || !h.Limiter.Allow(c.id()) {
-		h.karma(c.id(), karma.RateLimited)
-		return prepared{}, errRateLimited
+	// An admin is not held to the pace of a stranger: no spam mute and no
+	// rate limit (user.Role.Unlimited). The word filter above still ran.
+	if !c.user.Role.Unlimited() {
+		if h.isRepeatSpam(c, repeatHash(to, shape, content, mediaID), isPitch(shape)) {
+			h.muteForSpam(c, "You sent the same message over and over")
+			return prepared{}, errMuted
+		}
+		if h.isPitchSpam(c, shape, to) {
+			h.muteForSpam(c, "You sent the same message to many people")
+			return prepared{}, errMuted
+		}
+		if h.BurstLimiter != nil && !h.BurstLimiter.Allow(c.id()) || !h.Limiter.Allow(c.id()) {
+			h.karma(c.id(), karma.RateLimited)
+			return prepared{}, errRateLimited
+		}
 	}
 	out := prepared{name: name, body: res.Content, filtered: res.Filtered}
 	if mediaID != 0 && c.onProbation(time.Now()) {

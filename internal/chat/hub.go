@@ -382,11 +382,17 @@ var defaultCallStepRate = ratelimit.Config{Rate: 120, Window: 10 * time.Second}
 // over and over.
 var defaultRingRate = ratelimit.Config{Rate: 6, Window: time.Minute}
 
+// allowed spends one of c's turns on limit and says whether there was
+// one. An admin has no limits (user.Role.Unlimited), and spends nothing.
+func allowed(limit *ratelimit.Limiter, c *Client) bool {
+	return c.user.Role.Unlimited() || limit.Allow(c.id())
+}
+
 // dispatch runs one command. Messages spend the message limit in prepare,
 // after the filter, so being asked to reconsider never costs one; every
 // other command spends the command limit here.
 func (h *Hub) dispatch(c *Client, cmd command) error {
-	if !isMessage(cmd) && !isCallStep(cmd) && !h.CommandLimiter.Allow(c.id()) {
+	if !isMessage(cmd) && !isCallStep(cmd) && !allowed(h.CommandLimiter, c) {
 		return errRateLimited
 	}
 	return h.run(c, cmd)

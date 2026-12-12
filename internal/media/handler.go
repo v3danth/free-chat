@@ -69,10 +69,19 @@ func (h handler) upload(w http.ResponseWriter, r *http.Request, id auth.Identity
 }
 
 // admit refuses an upload while photos are paused or the uploader is
-// over their limit.
+// over their limit. An admin has no limit (user.Role.Unlimited).
 func (h handler) admit(id auth.Identity) error {
 	if err := h.cfg.Switches.Check(switches.Photos); err != nil {
 		return err
+	}
+	return h.withinLimit(id)
+}
+
+// withinLimit spends one of the uploader's uploads, unless they have no
+// limit.
+func (h handler) withinLimit(id auth.Identity) error {
+	if id.Role.Unlimited() {
+		return nil
 	}
 	return h.svc.Admit(id.UserID)
 }
@@ -143,7 +152,7 @@ func (h handler) blurred(w http.ResponseWriter, r *http.Request, id auth.Identit
 		httpx.Error(w, err)
 		return
 	}
-	if err := h.svc.Admit(id.UserID); err != nil {
+	if err := h.withinLimit(id); err != nil {
 		httpx.Error(w, err)
 		return
 	}

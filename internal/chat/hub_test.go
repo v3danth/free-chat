@@ -1300,3 +1300,49 @@ func TestDeletedAccountLeaves(t *testing.T) {
 	}
 	h.waitNameFree("ravi")
 }
+
+// An admin has no limits (user.Role.Unlimited): the owner answers many
+// people at once. Four knocks pass where a guest's fourth is refused, and
+// so does a burst of lines to the room far over the message limit.
+func TestAnAdminHasNoLimits(t *testing.T) {
+	h := newHarness(t)
+	admin := h.joinStaff("boss", user.RoleAdmin)
+	others := []*peer{h.join("b1"), h.join("b2"), h.join("b3"), h.join("b4")}
+	for i, p := range others {
+		admin.send(map[string]any{"type": "dm", "to": p.id, "content": "hi"})
+		if got := p.expect("dm"); got["content"] != "hi" {
+			t.Fatalf("knock %d from an admin = %v", i+1, got)
+		}
+	}
+	lines := h.hub.Limiter.Config().Rate + 5
+	for i := range lines {
+		admin.send(map[string]any{"type": "chat", "room_id": 1, "content": fmt.Sprintf("notice %d", i)})
+	}
+	for i := range lines {
+		if got := others[0].expect("chat"); got["content"] != fmt.Sprintf("notice %d", i) {
+			t.Fatalf("room line %d of %d from an admin = %v", i+1, lines, got)
+		}
+	}
+	// The same words many times are a notice, not spam, from an admin.
+	for range 6 {
+		admin.send(map[string]any{"type": "chat", "room_id": 1, "content": "the same notice"})
+	}
+	for i := range 6 {
+		if got := others[0].expect("chat"); got["content"] != "the same notice" {
+			t.Fatalf("repeated line %d from an admin = %v", i+1, got)
+		}
+	}
+}
+
+// A moderator keeps the limits: only the admin role is without them.
+func TestAModeratorKeepsTheLimits(t *testing.T) {
+	h := newHarness(t)
+	mod := h.joinStaff("mod", user.RoleModerator)
+	others := []*peer{h.join("c1"), h.join("c2"), h.join("c3"), h.join("c4")}
+	for _, p := range others[:3] {
+		mod.send(map[string]any{"type": "dm", "to": p.id, "content": "hi"})
+		p.expect("dm")
+	}
+	mod.send(map[string]any{"type": "dm", "to": others[3].id, "content": "hi"})
+	mod.expectError("RATE_LIMITED")
+}

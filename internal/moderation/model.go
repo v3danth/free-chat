@@ -145,6 +145,7 @@ var (
 	ErrReportNotFound  = apperr.New(apperr.NotFound, "report not found")
 	ErrInvalidReport   = apperr.New(apperr.Invalid, "target_type (message, media, user), target_id and a valid reason are required")
 	ErrReportSelf      = apperr.New(apperr.Invalid, "you cannot report yourself")
+	ErrReportAdmin     = apperr.New(apperr.Forbidden, "an admin cannot be reported")
 	ErrReportRate      = apperr.New(apperr.RateLimited, "too many reports, try again later")
 	ErrNotVisible      = apperr.New(apperr.NotFound, "message not found")
 	ErrSelf            = apperr.New(apperr.Invalid, "you cannot moderate yourself")

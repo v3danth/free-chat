@@ -19,7 +19,7 @@ func Routes(mux *http.ServeMux, lib *Library, images *media.Service, authSvc *au
 	searches := ratelimit.New(ratelimit.Config{Rate: 60, Window: time.Minute})
 
 	mux.Handle("GET /gifs", authSvc.RequireBearer(ipOf, func(w http.ResponseWriter, r *http.Request, id auth.Identity) {
-		if !searches.Allow(id.UserID) {
+		if !id.Role.Unlimited() && !searches.Allow(id.UserID) {
 			httpx.Error(w, errSearchRate)
 			return
 		}
@@ -39,9 +39,11 @@ func Routes(mux *http.ServeMux, lib *Library, images *media.Service, authSvc *au
 			httpx.Error(w, ErrDisabled)
 			return
 		}
-		if err := images.AdmitGIF(id.UserID); err != nil {
-			httpx.Error(w, err)
-			return
+		if !id.Role.Unlimited() {
+			if err := images.AdmitGIF(id.UserID); err != nil {
+				httpx.Error(w, err)
+				return
+			}
 		}
 		raw, err := lib.Fetch(r.Context(), in.ID, maxUpload)
 		if err != nil {

@@ -40,6 +40,13 @@ func (r Role) rank() int {
 // AtLeast reports whether r has min's privileges.
 func (r Role) AtLeast(min Role) bool { return r.rank() >= min.rank() }
 
+// Unlimited says whether the rate limits skip this role. The owner runs
+// Drift as the admin and must be able to answer many people at once,
+// upload and test without being told to slow down (owner, 2026-12-12).
+// Moderators keep the limits: an account that is taken over must not be
+// able to flood.
+func (r Role) Unlimited() bool { return r == RoleAdmin }
+
 // Outranks reports whether r may moderate someone holding other.
 func (r Role) Outranks(other Role) bool { return r.rank() > other.rank() }
 

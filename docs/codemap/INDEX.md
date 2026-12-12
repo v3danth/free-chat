@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 082b61f (plus uncommitted changes). If the code changed since, run the
+Generated at commit dc71cbe (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -65,7 +65,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/botclient](go/internal-botclient.md) | 16 | Package botclient is the client side of Drift's API for programs that act as people: the simulator and the load tester. |
 | [internal/busy](go/internal-busy.md) | 14 | Package busy learns when each place is busy. |
 | [internal/capacity](go/internal-capacity.md) | 7 | Package capacity watches how close Drift is to the most people it was measured to hold. |
-| [internal/chat](go/internal-chat.md) | 281 | (no doc comment) |
+| [internal/chat](go/internal-chat.md) | 282 | (no doc comment) |
 | [internal/cities](go/internal-cities.md) | 2 | Package cities is the list of cities a person may say they are in: every city of more than 15,000 people, by country. |
 | [internal/clienterrors](go/internal-clienterrors.md) | 7 | Package clienterrors counts the JavaScript errors browsers report, so a bug that breaks the page for some people shows on the control panel before anyone writes in. |
 | [internal/config](go/internal-config.md) | 11 | (no doc comment) |
@@ -83,7 +83,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/karma](go/internal-karma.md) | 14 | Package karma keeps a trust score for each person from what they do: good behaviour raises it, spam and abuse lower it (docs/requirements.md item 1). |
 | [internal/letters](go/internal-letters.md) | 10 | Package letters is slow mail between members. |
 | [internal/mac](go/internal-mac.md) | 4 | Package mac makes HMAC-SHA256 tags with one server key, for the session token, the photo tickets and the IP hashes. |
-| [internal/media](go/internal-media.md) | 105 | (no doc comment) |
+| [internal/media](go/internal-media.md) | 106 | (no doc comment) |
 | [internal/mediapath](go/internal-mediapath.md) | 8 | Package mediapath is the single definition of where image variants live on disk and at which URLs they are opened. |
 | [internal/mediaticket](go/internal-mediaticket.md) | 7 | Package mediaticket signs the capability a viewer needs to open an image. |
 | [internal/message](go/internal-message.md) | 21 | (no doc comment) |
@@ -98,7 +98,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/text](go/internal-text.md) | 16 | Package text holds small pure string helpers shared across packages. |
 | [internal/twostep](go/internal-twostep.md) | 20 | Package twostep is the second sign-in step for staff: a 6-digit code from an authenticator app (RFC 6238, the TOTP standard every app supports). |
 | [internal/uievents](go/internal-uievents.md) | 4 | Package uievents counts what people tap on the page, by event name only, so the team can see which ways in and which buttons get used (which entry tab people pick, how many open a sheet and then send)... |
-| [internal/user](go/internal-user.md) | 52 | (no doc comment) |
+| [internal/user](go/internal-user.md) | 53 | (no doc comment) |
 | [internal/user/usertest](go/internal-user-usertest.md) | 23 | Package usertest provides an in-memory user.Repository that enforces the same constraints as the database schema, for use in other packages' tests. |
 | [tools/lint/node_modules/flatted/golang/pkg/flatted](go/tools-lint-node_modules-flatted-golang-pkg-flatted.md) | 11 | (no doc comment) |
 | [web/app](web/app.md) | 1 | Drift: browser client. |
