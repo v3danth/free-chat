@@ -94,8 +94,7 @@ async function removeWord(admin, word) {
 export default [
   test('staff: two-step sign-in and the attack switches', [
     'DESK-34', 'DESK-35', 'DESK-36', 'DESK-37', 'DESK-38', 'DESK-39', 'DESK-40', 'DESK-41', 'DESK-42', 'DESK-43', 'DESK-44',
-    'MENTION-21',
-  ], async (t) => {
+    'MENTION-21', 'DESK-60'], async (t) => {
     const p = await t.person({ label: 'Ada', kind: 'visitor' });
     const api = apiFor(t.base, p.ip);
     p.expectHttpError('/admin/');

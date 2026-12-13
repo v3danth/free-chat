@@ -93,7 +93,7 @@ export default [
     await seen(b.page, '.convo .voice-clip');
   }),
 
-  test('voice: only in close chats; play once plays one time', ['VOICE-5', 'VOICE-7', 'VOICE-8'], async (t) => {
+  test('voice: only in close chats; play once plays one time', ['VOICE-5', 'VOICE-7', 'VOICE-8', 'VOICE-9'], async (t) => {
     const a = await t.person({ label: 'Xia' });
     const b = await t.person({ label: 'Yon' });
     await openDoor(a, b, a.user, b.user);
@@ -111,5 +111,44 @@ export default [
     await seen(b.page, '.convo .voice-clip.once', { text: 'Played' });
     t.step('it cannot be played again');
     assert(await b.page.locator('.convo .voice-clip.once .voice-play').last().isDisabled(), 'the play button is still on');
+  }),
+
+  test('voice: a second tap pauses and a third carries on; a play-once note is fetched once; the flag reports the note', ['VOICE-10', 'REPORT-20'], async (t) => {
+    const a = await t.person({ label: 'Pau' });
+    const b = await t.person({ label: 'Res' });
+    await openDoor(a, b, a.user, b.user);
+    await getCloser(a, b, a.user, b.user);
+    const fetched = [];
+    b.page.on('request', (r) => { if (r.method() === 'GET' && r.url().includes('/media/t/')) fetched.push(r.url()); });
+    const clip = b.page.locator('.convo .voice-clip').last();
+    const iconPath = () => clip.locator('.voice-play svg path').first().getAttribute('d');
+    const paused = async () => (await iconPath())?.startsWith('M8 5l11');
+    const heardSoFar = () => clip.locator('.voice-fill').evaluate((el) => parseFloat(el.style.width) || 0);
+
+    t.step('a play-once note: play, pause, play again');
+    await recordNote(a.page, { once: true });
+    await openChatWith(b.page, a.user.id);
+    await seen(b.page, '.convo .voice-clip.once', { text: 'Plays once' });
+    await playClip(b.page, '.convo');
+    await clip.locator('.voice-play').click();
+    await until(paused, 'the note to pause');
+    const at = await heardSoFar();
+    await b.page.waitForTimeout(400);
+    assert((await heardSoFar()) === at, 'the note went on playing while paused');
+    assert(!(await clip.evaluate((el) => el.classList.contains('done'))), 'a pause used the note up');
+    await clip.locator('.voice-play').click();
+    await seen(b.page, '.convo .voice-clip.once.done', { text: 'Played', timeout: 15000 });
+    assert(fetched.length === 1, `a play-once note was fetched ${fetched.length} times: pause and play must not spend it twice`);
+
+    t.step('the flag on a voice note reports that note');
+    await recordNote(a.page);
+    await until(async () => (await b.page.locator('.convo .voice-clip').count()) === 2, 'the second note to arrive');
+    const sent = b.page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/reports'));
+    await clip.locator('button[aria-label="Report"]').click();
+    await b.page.locator('dialog[open] .chip[data-v="harassment"]').click();
+    await b.page.locator('dialog[open] button[type=submit]').click();
+    const report = (await sent).postDataJSON();
+    assert(report.target_type === 'media' && report.target_id > 0, `the report is about the voice note: ${JSON.stringify(report)}`);
+    await toastSeen(b.page, 'Reported');
   }),
 ];

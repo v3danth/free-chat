@@ -4,8 +4,8 @@
 
 import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  clickBesidePhoto, dialogOpen, exactToastSeen, formErrorSeen, getCloser, openChatFromList, openDoor, openShare, pickSharePhoto,
-  pressScreenshotKeys, sendPlainPhoto, sendRaw, uploadAs, viewerPoint,
+  clickBesidePhoto, deliverFrame, dialogOpen, exactToastSeen, formErrorSeen, getCloser, openChatFromList, openDoor, openShare, pickSharePhoto,
+  pressScreenshotKeys, sendPlainPhoto, sendRaw, showSide, uploadAs, viewerPoint,
 } from '../lib/drift.mjs';
 import { animatedGif, heicPhoto, hugeImage, notAnImage, photoFile } from '../lib/images.mjs';
 import { test } from '../lib/suite.mjs';
@@ -362,5 +362,144 @@ export default [
     await unseen(a.page, picker);
     const again = await openShare(a.page);
     assert(!(await again.locator('[data-key="attach-gif"]').count()), 'GIF is still offered after the server said it has none');
+  }, { timeout: 60000 }),
+
+  test('images: hold with a key; no menu, drag or selection; the screenshot note opens the chat; a library GIF pauses; a veiled thumbnail', [
+    'PHOTO-19', 'PHOTO-23', 'PHOTO-24', 'PHOTO-20 (fake frame)', 'PHOTO-21 (fake frame)', 'PHOTO-22 (fake frame)',
+  ], async (t) => {
+    const { a, b } = await closeChat(t, 'Key', 'Hol');
+    const theirs = '.bubbles .msg:not(.mine) .shot-btn';
+    await sendPlainPhoto(t.base, a, b.user.id, photoFile(61));
+    const thumb = await seen(b.page, `${theirs} canvas.shot`);
+
+    t.step('right-click, drag and select on a photo do nothing');
+    const allowed = await thumb.evaluate((el) => ['contextmenu', 'dragstart', 'selectstart']
+      .filter((type) => el.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }))));
+    assert(allowed.length === 0, `a photo allows ${allowed.join(', ')}`);
+
+    t.step('Space or Enter held on the photo shows it; letting go hides it');
+    await b.page.locator(theirs).last().click();
+    const stage = await seen(b.page, `${viewer} .viewer-stage`);
+    await stage.focus();
+    for (const key of ['Space', 'Enter']) {
+      await b.page.keyboard.down(key);
+      await seen(b.page, `${viewer} .viewer-stage[data-shown]`);
+      await b.page.keyboard.up(key);
+      await unseen(b.page, `${viewer} .viewer-stage[data-shown]`);
+    }
+
+    t.step('a likely screenshot tells the sender; a tap on that note opens the chat');
+    await showSide(a.page, 'Lounge');
+    await b.page.keyboard.down('Space');
+    await pressScreenshotKeys(b.page);
+    await b.page.keyboard.up('Space');
+    await unseen(b.page, viewer);
+    const note = await toastSeen(a.page, `${b.name} may have screenshotted your photo`);
+    await note.locator('.toast-act').click();
+    await seen(a.page, `.chats[data-open="true"] .convo[data-peer="${b.user.id}"]`);
+
+    t.step('a GIF from the library plays in the chat; a tap shows it large with no name mark; Pause holds the frame');
+    // The suite's server has no GIF library, so the mark the server puts
+    // on a library GIF is added to the frame on its way in.
+    await b.page.evaluate(() => {
+      const ws = window.__e2e.sockets.at(-1);
+      const deliver = ws.onmessage;
+      ws.onmessage = (e) => deliver.call(ws, typeof e.data === 'string'
+        ? new MessageEvent('message', { data: e.data.replace('"animated":true', '"animated":true,"library":true') }) : e);
+    });
+    await sendPlainPhoto(t.base, a, b.user.id, animatedGif());
+    await (await seen(b.page, `${theirs}.gif:not(.veiled)`)).click();
+    await seen(b.page, `${viewer} canvas.viewer-photo`);
+    assert(!(await b.page.locator(`${viewer} .viewer-stage`).count()), 'a library GIF asked to be held');
+    const pause = await seen(b.page, `${viewer} .viewer-foot button`, { text: 'Pause' });
+    assert(!(await viewerFoot(b.page)).includes(MARKED), 'a GIF says it is marked with their name');
+    await pause.click();
+    await seen(b.page, `${viewer} .viewer-foot button`, { text: 'Play' });
+    const frame = () => b.page.locator(`${viewer} canvas.viewer-photo`).evaluate((c) => c.toDataURL());
+    const held = await frame();
+    await b.page.waitForTimeout(400);
+    assert(await frame() === held, 'the GIF went on moving after Pause');
+    await b.page.locator(`${viewer} .viewer-foot button`, { hasText: 'Close' }).click();
+    await unseen(b.page, viewer);
+
+    t.step('a picture on a room line is blurred until tapped; the next tap opens the viewer');
+    const url = await b.page.locator(`${theirs}.veiled`).first().getAttribute('data-picture');
+    const words = `veil ${Date.now()}`;
+    await showSide(b.page, 'Lounge');
+    await deliverFrame(b.page, {
+      type: 'chat', id: 987654321, room_id: 1, sender_id: a.user.id, name: a.name, content: words, ts: Math.floor(Date.now() / 1000),
+      image: { url, thumb_url: url.replace(/\/[^/]+$/, '/thumb') },
+    });
+    const veiled = await seen(b.page, '#feed .line[data-id="987654321"] .shot-btn.veiled', { text: 'Tap to view' });
+    await veiled.click();
+    await seen(b.page, '#feed .line[data-id="987654321"] .shot-btn:not(.veiled)');
+    assert(!(await b.page.locator(viewer).count()), 'the first tap opened the viewer');
+    await b.page.locator('#feed .line[data-id="987654321"] .shot-btn').click();
+    await seen(b.page, `${viewer} canvas.viewer-photo`);
+  }, { timeout: 60000 }),
+
+  test('images: the GIF picker: Try again, more on a scroll to the end, and three ways to close that send nothing', ['UPLOAD-23', 'UPLOAD-24', 'UPLOAD-25'], async (t) => {
+    const { a, b } = await closeChat(t, 'Gus', 'Hei');
+    const picker = 'dialog[open] .gif-picker';
+    const preview = `data:image/gif;base64,${animatedGif().buffer.toString('base64')}`;
+    const tiles = (from, n) => Array.from({ length: n }, (_, i) => ({ id: `g${from + i}`, title: `gif ${from + i}`, preview_url: preview, width: 200, height: 200 }));
+    // answer says how the library replies: 'down', 'ok', or 'slow' (held
+    // until release is called).
+    let answer = 'down';
+    let release = () => {};
+    const asked = [];
+    await a.page.route('**/gifs?*', async (route) => {
+      const next = new URL(route.request().url()).searchParams.get('next');
+      asked.push(next);
+      if (answer === 'down') return route.fulfill({ status: 502, json: { error: 'the GIF library did not answer, try again' } });
+      if (answer === 'slow') await new Promise((done) => { release = done; });
+      if (next === 'page2') return route.fulfill({ json: { provider: 'giphy', next: '', results: tiles(13, 4) } });
+      return route.fulfill({ json: { provider: 'giphy', next: 'page2', results: tiles(1, 12) } });
+    });
+    const openPicker = async () => (await openShare(a.page)).locator('[data-key="attach-gif"]').click();
+    const tileCount = () => a.page.locator(`${picker} button.gif-tile`).count();
+    const before = await lineCount(b.page);
+
+    t.step('the library is down: words and Try again, which loads the grid');
+    a.expectHttpError('/gifs');
+    await openPicker();
+    await seen(a.page, `${picker} .gif-status`, { text: 'GIFs are not loading right now.' });
+    answer = 'ok';
+    await a.page.locator(`${picker} .gif-status button`, { hasText: 'Try again' }).click();
+    await until(async () => (await tileCount()) >= 12, 'the grid to load');
+    await unseen(a.page, `${picker} .gif-status button`);
+
+    t.step('a scroll to the end adds the next page below, once');
+    await a.page.locator(`${picker} .gif-more`).scrollIntoViewIfNeeded();
+    await until(async () => (await tileCount()) === 16, 'four more GIFs');
+    await a.page.locator(`${picker} .gif-more`).scrollIntoViewIfNeeded();
+    await a.page.waitForTimeout(400);
+    const labels = await a.page.locator(`${picker} button.gif-tile`).evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
+    assert(new Set(labels).size === 16 && labels.length === 16, `a GIF shows twice: ${labels.join(', ')}`);
+    assert(asked.filter((next) => next === 'page2').length === 1, `the second page was asked for ${asked.filter((next) => next === 'page2').length} times`);
+
+    t.step('Close, Escape and a press outside all close it and send nothing');
+    await a.page.locator(`${picker} .gif-picker-head button`, { hasText: 'Close' }).click();
+    await unseen(a.page, picker);
+    await openPicker();
+    await until(async () => (await tileCount()) >= 12, 'the grid to load');
+    await a.page.keyboard.press('Escape');
+    await unseen(a.page, picker);
+    await openPicker();
+    await until(async () => (await tileCount()) >= 12, 'the grid to load');
+    await a.page.mouse.click(4, 4);
+    await unseen(a.page, picker);
+
+    t.step('a search still on its way when the picker closes is dropped');
+    answer = 'slow';
+    await openPicker();
+    await seen(a.page, `${picker} .gif-tile.skeleton`);
+    await a.page.keyboard.press('Escape');
+    await unseen(a.page, picker);
+    release();
+    await a.page.waitForTimeout(400);
+    assert(!(await a.page.locator('dialog[open]').count()), 'the late answer opened something');
+    assert(!(await a.page.locator('#toasts .toast.bad').count()), 'the late answer raised an error');
+    assert(await lineCount(b.page) === before, 'a GIF was sent without a pick');
   }, { timeout: 60000 }),
 ];

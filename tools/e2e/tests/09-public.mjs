@@ -81,4 +81,21 @@ export default [
     await seen(p.page, 'form.make-card');
     assert((await p.page.inputValue('form.make-card input[name=name]')) !== name, 'Start chatting carried the name over');
   }),
+
+  test('public: every link under the front page opens its page, and Back returns to the front page', ['ENTRY-50'], async (t) => {
+    const p = await t.person({ label: 'Lin', kind: 'visitor' });
+    await p.page.goto('/');
+    const links = await (await seen(p.page, 'footer.seo-foot nav.seo-links')).locator('a').evaluateAll((els) => els.map((el) => [el.getAttribute('href'), el.textContent]));
+    assert(links.length >= 9, `the front page has ${links.length} links under it`);
+    for (const [href, label] of links) {
+      t.step(label);
+      await p.page.locator('footer.seo-foot nav.seo-links a', { hasText: label }).first().click();
+      await p.page.waitForURL(`**${href}`);
+      await seen(p.page, 'h1');
+      assert(!(await p.page.locator('footer.seo-foot').count()), `${href} is still the front page`);
+      await p.page.goBack();
+      await seen(p.page, 'footer.seo-foot nav.seo-links');
+      assert(new URL(p.page.url()).pathname === '/', `Back from ${href} went to ${p.page.url()}`);
+    }
+  }),
 ];

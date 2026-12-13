@@ -4,7 +4,7 @@
 import { assert, clearToasts, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
   cardOf, deliverFrame, dialogOpen, dropSocket, fakeSocketDown, guestProof, helloCount, leaveDrift, meName, said, sayInRoom,
-  sendRaw, showSide, signUpGuest, stayForNameHold, tryGuestSignUp, waitLive,
+  openChatFromList, openDoor, sendRaw, showSide, signUpGuest, stayForNameHold, tryGuestSignUp, waitLive, writeInChat,
 } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
@@ -610,5 +610,47 @@ export default [
     const all = await a.page.locator('.main-tabs .tab').count();
     assert(kept === all && all > 0, `${all - kept} of ${all} tab buttons were replaced while someone joined, knocked and left`);
     await seen(a.page, '.main-tabs .tab[aria-selected="true"]:visible', { text: 'Tonight' });
+  }),
+
+  test('room: what arrived while the tab was hidden clears on return; a page the browser saved reconnects at once', ['PHONE-18', 'SESSION-23 (simulated)'], async (t) => {
+    const a = await t.person({ label: 'Hid' });
+    const b = await t.person({ label: 'Awa' });
+    const setHidden = (hidden) => a.page.evaluate((h) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    const counted = async () => (await a.page.title()).startsWith('(1) ');
+    await openDoor(a, b, a.user, b.user);
+
+    t.step('a mention while the Lounge tab is hidden: counted, then cleared on return');
+    await showSide(a.page, 'Lounge');
+    await setHidden(true);
+    await sayInRoom(b.page, said(`are you there @${a.name}`));
+    await seen(a.page, '.main-tabs .tab .badge', { text: '@1' });
+    await until(counted, 'the count in the title');
+    await setHidden(false);
+    await unseen(a.page, '.main-tabs .tab .badge', { text: '@1' });
+    await until(async () => !(await counted()), 'the title to lose its count');
+
+    t.step('a message while the chat is on screen but the tab is hidden: counted, then cleared on return');
+    await openChatFromList(a.page, b.user.id);
+    await openChatFromList(b.page, a.user.id);
+    await setHidden(true);
+    await writeInChat(b.page, said('while you were away'));
+    await until(counted, 'the count in the title');
+    await setHidden(false);
+    await until(async () => !(await counted()), 'the title to lose its count');
+    await unseen(a.page, '.main-tabs .tab .badge');
+
+    t.step('the browser saves the page on the way out: the socket closes, and opens at once on the way back');
+    const hellos = await helloCount(a.page);
+    await a.page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+    await until(() => a.page.evaluate(() => window.__e2e.sockets.at(-1).readyState >= 2), 'the socket to close');
+    await a.page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await until(async () => (await helloCount(a.page)) > hellos, 'a new connection');
+    await seen(a.page, `.convo[data-peer="${b.user.id}"] .bubble`, { text: said('while you were away') });
+    await writeInChat(b.page, said('after the way back'));
+    await seen(a.page, `.convo[data-peer="${b.user.id}"] .bubble`, { text: said('after the way back') });
   }),
 ];

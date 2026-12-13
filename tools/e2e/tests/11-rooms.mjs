@@ -569,4 +569,30 @@ export default [
     await seen(vic.page, '#feed .line.call-any', { text: first });
     await never(async () => (await chimeCount(vic.page)) > 0, 'the history rang');
   }),
+
+  test('rooms: a held Enter on Leave leaves once; it does not flip between Leave and Join', ['ROOM-28'], async (t) => {
+    const p = await t.person({ label: 'Hel', card: { tags: ['night owl'] } });
+    await until(() => p.page.evaluate(() => (window.__e2e.frames.history || 0) >= 2), 'both room histories');
+    await p.page.evaluate(() => {
+      const ws = window.__e2e.sockets.at(-1);
+      const send = ws.send.bind(ws);
+      window.__turns = [];
+      ws.send = (frame) => {
+        const type = JSON.parse(frame).type;
+        if (type === 'leave' || type === 'join') window.__turns.push(type);
+        return send(frame);
+      };
+    });
+    const row = p.page.locator('dialog[open] .room-row', { hasText: 'night owl' }).first();
+    await p.page.click('#room-head .room-switch');
+    await row.locator('button.btn', { hasText: 'Leave' }).focus();
+    // A key held down sends keydown again and again before one keyup.
+    for (let i = 0; i < 6; i++) await p.page.keyboard.down('Enter');
+    await p.page.keyboard.up('Enter');
+    await seen(row, 'button.btn', { text: 'Join' });
+    await p.page.waitForTimeout(300);
+    const turns = await p.page.evaluate(() => window.__turns);
+    assert(turns.join() === 'leave', `a held Enter sent ${turns.join(', ') || 'nothing'}, want one leave`);
+    await seen(row, 'button.btn', { text: 'Join' });
+  }),
 ];

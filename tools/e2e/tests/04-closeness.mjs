@@ -4,7 +4,7 @@
 
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, clickBesidePhoto, dialogOpen, dropSocket, enterWithToken, getCloser, givePhoto, helloCount, leaveDrift, openChatFromList, openChatWith, openDoor, openLeave, openMe, openProfile, pickSharePhoto,
+  cardOf, clickBesidePhoto, deliverFrame, dialogOpen, dropSocket, enterWithToken, getCloser, givePhoto, helloCount, leaveDrift, openChatFromList, openChatWith, openDoor, openLeave, openMe, openProfile, pickSharePhoto,
   pressOnPhoto, sendPlainPhoto, pressScreenshotKeys, said, sayInRoom, sendRaw, sheetItem, showSide, signIn, uploadAs, viewerPoint, waitLive, waitPhase, writeInChat,
 } from '../lib/drift.mjs';
 import { photoFile } from '../lib/images.mjs';
@@ -417,5 +417,19 @@ export default [
     await a.page.locator('.knock-panel button', { hasText: `Block ${bot.name}` }).click();
     await unseen(a.page, `.convo[data-peer="${bot.user.id}"]`);
     await bot.waitFrame('presence', (f) => f.event === 'leave' && f.user_id === a.user.id);
+  }),
+
+  test('closeness: a tap on the note of a letter that arrived opens Letters, and the count clears', ['LETTER-14 (fake frame)'], async (t) => {
+    const b = await t.person({ label: 'Pen', kind: 'member' });
+    // A real letter takes a minute or more to arrive (see "letters between
+    // members"), so this one is handed to the page as the server sends it.
+    await deliverFrame(b.page, { type: 'letter', id: 424242, name: 'Quill', content: 'A letter for the note test.', sent_at: Math.floor(Date.now() / 1000) - 7200 });
+    const note = await toastSeen(b.page, 'Letter from Quill');
+    await showSide(b.page, 'Chats');
+    await seen(b.page, '.letters-item .badge', { text: '1' });
+    await note.locator('.toast-act').click();
+    await dialogOpen(b.page, 'A letter for the note test.');
+    await b.page.locator('dialog[open] button', { hasText: 'Close' }).click();
+    await unseen(b.page, '.letters-item .badge');
   }),
 ];

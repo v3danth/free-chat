@@ -286,7 +286,7 @@ export default [
     await until(async () => (await a.page.locator('.choice[data-tune="bell"]').getAttribute('aria-checked')) === 'true', 'Bell kept after a reload');
   }),
 
-  test('call: the Voice calls switch hides the phone and refuses rings', ['CALL-11'], async (t) => {
+  test('call: the Voice calls switch hides the phone and refuses rings', ['CALL-11', 'CARD-19'], async (t) => {
     const a = await t.person({ label: 'Ned' });
     const b = await t.person({ label: 'Ola' });
     await openDoor(a, b, a.user, b.user);

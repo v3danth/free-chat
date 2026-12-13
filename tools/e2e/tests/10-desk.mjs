@@ -4,7 +4,7 @@
 // Real staff sign-in, against the real server, is in 13-staff.mjs.
 
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
-import { deskMain, installFakeDesk, onFakeDesk } from '../lib/fake-desk.mjs';
+import { deliverFakeFrame, deskMain, installFakeDesk, onFakeDesk } from '../lib/fake-desk.mjs';
 import { leaveDrift, openMe, showSide } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
@@ -334,5 +334,90 @@ export default [
     await seen(p.page, '.enter-main .hero p', { text: 'Drift is open in another tab.' });
     await p.page.locator('button', { hasText: 'Use here' }).click();
     await seen(p.page, '.overview .tiles');
+  }),
+
+  test('desk: tabs, a reported photo, See messages, Ban 24h on a row, and a new staff account', onFakeDesk([
+    'DESK-61', 'DESK-62', 'DESK-63', 'DESK-64', 'DESK-65', 'DESK-66', 'DESK-67', 'DESK-68',
+  ]), async (t) => {
+    const { p, d } = await staff(t, 'Zoe');
+    p.expectHttpError('/admin/evidence');
+    d.reports.push({
+      id: 9, reporter_id: 11, target_type: 'media', target_id: 55, target_user_id: 12, reason: 'nudity', note: '',
+      evidence: { message: { id: 55, sender_id: 12, sender_name: 'kit', recipient_id: 11, body: '' }, image: { url: '/admin/evidence/55.png' } },
+      status: 'open', created_at: new Date().toISOString(),
+    });
+    const photoReport = p.page.locator(`${deskMain} article.report`, { has: p.page.locator('.reported-image') });
+
+    t.step('a tab press shows that page and marks the tab');
+    await deskTab(p.page, 'Reports');
+    await seen(p.page, '.desk nav button[aria-current="page"]', { text: 'Reports' });
+    assert((await p.page.locator('.desk nav button[aria-current="page"]').count()) === 1, 'two desk tabs are marked');
+    await seen(p.page, deskMain, { text: 'buy now' });
+
+    t.step('Show the photo: a file that is gone says why; then it shows in the card');
+    d.evidenceDown = true;
+    await photoReport.locator('button', { hasText: 'Show the photo' }).click();
+    await seen(p.page, '#toasts .toast.bad');
+    d.evidenceDown = false;
+    await photoReport.locator('button', { hasText: 'Show the photo' }).click();
+    await seen(p.page, `${deskMain} .reported-image img[alt="The reported photo"]`);
+
+    t.step('Mute 30 min on the report: said, and the report stays');
+    await photoReport.locator('.report-actions button', { hasText: 'Mute 30 min' }).click();
+    await toastSeen(p.page, 'kit is muted for 30 minutes.');
+    await seen(p.page, `${deskMain} .reported-image`);
+
+    t.step('Remove photo: the report goes with the photo');
+    await photoReport.locator('.report-actions button', { hasText: 'Remove photo' }).click();
+    await until(async () => !(await p.page.locator(`${deskMain} .reported-image`).count()), 'the photo report to go');
+    assert(d.requests.includes('POST /admin/media/55/remove'), `Remove photo sent ${d.requests.filter((r) => r.includes('media')).join(', ') || 'nothing'}`);
+
+    t.step('See messages: Private or Room before each line; words when there are none');
+    await deskTab(p.page, 'People online');
+    await row(p.page, 'maya').locator('button', { hasText: 'See messages' }).click();
+    await seen(p.page, 'dialog[open] h3', { text: 'Recent messages from maya' });
+    await seen(p.page, 'dialog[open] .message-list li', { text: 'Room buy now' });
+    await seen(p.page, 'dialog[open] .message-list li', { text: 'Private psst, a deal' });
+    await p.page.locator('dialog[open] .actions button', { hasText: 'Close' }).click();
+    await unseen(p.page, 'dialog[open]');
+    await row(p.page, 'rahul').locator('button', { hasText: 'See messages' }).click();
+    await seen(p.page, 'dialog[open]', { text: 'rahul has not written anything we still keep.' });
+    await p.page.locator('dialog[open] .actions button', { hasText: 'Close' }).click();
+
+    t.step('Ban 24h on a row asks first; on confirm they leave the list');
+    await row(p.page, 'rahul').locator('button', { hasText: 'Ban 24h' }).click();
+    await seen(p.page, 'dialog[open] button.danger');
+    assert(await row(p.page, 'rahul').count(), 'rahul was banned before the confirm');
+    await p.page.locator('dialog[open] button.danger').click();
+    await toastSeen(p.page, 'rahul is banned for 24 hours.');
+    await until(async () => !(await row(p.page, 'rahul').count()), 'rahul to leave the list');
+    assert(d.bans.some((b) => b.user_id === 11 && b.ip === false), `the ban sent: ${JSON.stringify(d.bans)}`);
+
+    t.step('a staff account is made with the gender and role picked');
+    await deskTab(p.page, 'Staff');
+    const form = `${deskMain} form.staff-form`;
+    await p.page.fill(`${form} [name=name]`, 'mod_new');
+    await p.page.fill(`${form} [name=age]`, '33');
+    await p.page.locator(`${form} .chips[aria-label="Gender"] .chip[data-v="male"]`).click();
+    await p.page.fill(`${form} [name=email]`, 'new@example.test');
+    await p.page.fill(`${form} [name=password]`, 'a-temporary-pass');
+    await p.page.locator(`${form} .chips[aria-label="Role"] .chip[data-v="admin"]`).click();
+    await p.page.locator(`${form} button[type=submit]`).click();
+    await toastSeen(p.page, 'Staff account for mod_new created.');
+    await seen(p.page, `${deskMain} .table`, { text: 'mod_new' });
+    assert(d.staffMade?.role === 'admin' && d.staffMade?.gender === 'male' && d.staffMade?.age === 33, `the staff account sent: ${JSON.stringify({ ...d.staffMade, password: 'hidden' })}`);
+  }),
+
+  test('desk: the bin on a room line removes it, says so, and the line goes when the server says', onFakeDesk(['FEED-12']), async (t) => {
+    const { p, d } = await staff(t, 'Bin', 'moderator', '/');
+    await showSide(p.page, 'Lounge');
+    const line = '#feed .line[data-id="31337"]';
+    await deliverFakeFrame(p.page, { type: 'chat', id: 31337, room_id: 1, sender_id: 10, name: 'maya', content: 'a line a moderator removes', ts: Math.floor(Date.now() / 1000) });
+    await seen(p.page, line, { text: 'a line a moderator removes' });
+    await p.page.locator(`${line} .acts button[aria-label="Remove"]`).click({ force: true });
+    await toastSeen(p.page, 'Message removed.');
+    assert(d.requests.includes('POST /admin/messages/31337/remove'), `the bin sent ${d.requests.filter((r) => r.includes('messages')).join(', ') || 'nothing'}`);
+    await deliverFakeFrame(p.page, { type: 'removed', message_id: 31337 });
+    await unseen(p.page, line);
   }),
 ];

@@ -3,7 +3,7 @@
 // internal/chat/direct.go). The limit is SUITE_DIRECT_OVER, and bots are
 // the crowd that passes it.
 
-import { assert, never, seen, until } from '../lib/check.mjs';
+import { assert, never, seen, unseen, until } from '../lib/check.mjs';
 import { getCloser, openDoor, writeInChat } from '../lib/drift.mjs';
 import { SUITE_DIRECT_OVER } from '../lib/server.mjs';
 import { test } from '../lib/suite.mjs';
@@ -22,7 +22,7 @@ async function say(from, to, text) {
 }
 
 export default [
-  test('direct: a close chat leaves a full server and comes back', ['DIRECT-1', 'DIRECT-2', 'DIRECT-3', 'DIRECT-4', 'DIRECT-5'], async (t) => {
+  test('direct: a close chat leaves a full server and comes back', ['DIRECT-1', 'DIRECT-2', 'DIRECT-3', 'DIRECT-4', 'DIRECT-5', 'REPORT-19'], async (t) => {
     const a = await t.person({ label: 'Ana' });
     const b = await t.person({ label: 'Ben' });
     await openDoor(a, b, a.user, b.user);
@@ -49,6 +49,17 @@ export default [
 
     t.step('Seen comes over the link too');
     await seen(b.page, seenLine(a.user));
+
+    t.step('the flag on a message that came over the link reports the person: the server has no copy of the line');
+    const theirs = b.page.locator(`.convo[data-peer="${a.user.id}"] .msg:not(.mine)`, { hasText: 'over the link' });
+    const sent = b.page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/reports'));
+    await theirs.hover();
+    await theirs.locator('.msg-act').click();
+    await b.page.locator('dialog[open] .chip[data-v="spam"]').click();
+    await b.page.locator('dialog[open] button[type=submit]').click();
+    const report = (await sent).postDataJSON();
+    assert(report.target_type === 'user' && report.target_id === a.user.id, `the report from a direct chat: ${JSON.stringify(report)}`);
+    await unseen(b.page, 'dialog[open]');
 
     t.step('the link closes: the next message goes through the server');
     await a.page.evaluate(() => window.__e2e.channels.forEach((c) => c.close()));

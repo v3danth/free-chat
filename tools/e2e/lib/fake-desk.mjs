@@ -63,6 +63,10 @@ export function freshDesk(role) {
     nextId: 1000,
     fail: {}, // path prefix -> 500 | 'empty'
     requests: [],
+    // What each person wrote lately, by user id, for See messages.
+    messages: { 10: [{ id: 1, body: 'buy now' }, { id: 2, recipient_id: 11, body: 'psst, a deal' }] },
+    evidenceDown: false, // true: a reported file can no longer be fetched
+    staffMade: null, // the body of the last staff account made
   };
 }
 
@@ -80,6 +84,9 @@ function overview(d) {
 
 const json = (route, status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const done = (route) => route.fulfill({ status: 204, body: '' });
+
+// PIXEL is a one-pixel PNG, served as a reported photo.
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 // answerAdmin is the fake /admin/* API.
 function answerAdmin(d, route, method, path, body, deliver) {
@@ -138,6 +145,18 @@ function answerAdmin(d, route, method, path, body, deliver) {
   if ((m = /^\/admin\/(messages|media)\/(\d+)\/remove$/.exec(path))) {
     d.reports = d.reports.filter((r) => r.target_id !== Number(m[2]));
     return done(route);
+  }
+  if ((m = /^\/admin\/users\/(\d+)\/messages$/.exec(path)) && method === 'GET') return json(route, 200, d.messages[m[1]] || []);
+  if (key === 'POST /admin/staff') {
+    const made = { id: d.nextId++, kind: 'member', tags: [], ...body };
+    delete made.password;
+    d.staff.push(made);
+    d.staffMade = body;
+    return json(route, 201, made);
+  }
+  // Evidence files have no public address; a test names one under /admin/.
+  if (path.startsWith('/admin/evidence/') && method === 'GET') {
+    return d.evidenceDown ? json(route, 404, { error: 'that file is gone' }) : route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL });
   }
   return json(route, 404, { error: `no fake for ${key}` });
 }
