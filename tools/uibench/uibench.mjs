@@ -385,7 +385,9 @@ async function launchBrowser() {
   const cache = join(homedir(), 'Library/Caches/ms-playwright');
   const shell = existsSync(cache) && readdirSync(cache).filter((d) => d.startsWith('chromium_headless_shell')).sort().pop();
   const exe = shell && join(cache, shell, 'chrome-headless-shell-mac-arm64/chrome-headless-shell');
-  return chromium.launch(exe && existsSync(exe) ? { executablePath: exe } : {});
+  // Muted: a benchmark must never play through the machine's speakers.
+  const args = ['--mute-audio'];
+  return chromium.launch(exe && existsSync(exe) ? { executablePath: exe, args } : { args });
 }
 
 // openRoom loads a fresh page as a returning user and waits until the

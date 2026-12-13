@@ -26,9 +26,15 @@ function chromiumPath() {
   return null;
 }
 
+// A test browser never plays through the machine's speakers: rings, the
+// fake microphone's beep and call audio took over the sound of whoever
+// was working on the machine during a run (owner, 2026-12-13). Tests read
+// the audio track's state, never the sound, so nothing is lost.
+const MUTED = '--mute-audio';
+
 export async function launchBrowser({ headed = false } = {}) {
   const executablePath = headed ? undefined : chromiumPath() ?? undefined;
-  return chromium.launch({ headless: !headed, executablePath, args: ['--disable-features=LocalNetworkAccessChecks', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+  return chromium.launch({ headless: !headed, executablePath, args: ['--disable-features=LocalNetworkAccessChecks', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', MUTED] });
 }
 
 // launchEngine starts Firefox or WebKit (Safari's engine) for the tests
@@ -37,10 +43,34 @@ export async function launchBrowser({ headed = false } = {}) {
 export async function launchEngine(name) {
   if (name === 'firefox') {
     return firefox.launch({
-      firefoxUserPrefs: { 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true, 'media.autoplay.default': 0 },
+      firefoxUserPrefs: { 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true, 'media.autoplay.default': 0, 'media.volume_scale': '0.0' },
     });
   }
   return webkit.launch();
+}
+
+// silenceSound runs in every page before the app, in every engine. The
+// launch switches above mute Chromium and Firefox, but WebKit has none,
+// and a run still played rings and call audio on the machine. So the page
+// itself goes quiet: tones are wired to a node that leads nowhere, and
+// every audio element plays muted. The app's own nodes, tracks and timings
+// are untouched, which is all the tests read.
+function silenceSound() {
+  const Context = window.AudioContext || window.webkitAudioContext;
+  if (Context) {
+    const sinks = new WeakMap();
+    Object.defineProperty(Context.prototype, 'destination', {
+      get() {
+        if (!sinks.has(this)) sinks.set(this, this.createGain());
+        return sinks.get(this);
+      },
+    });
+  }
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function playMuted() {
+    this.muted = true;
+    return play.call(this);
+  };
 }
 
 // watchSockets runs in every page before the app. It keeps each WebSocket
@@ -136,6 +166,7 @@ export async function createPerson(browser, { base, ip, label, phone = false, en
     permissions: { chromium: ['clipboard-read', 'clipboard-write'], webkit: ['microphone'], firefox: [] }[engine],
   });
   await ctx.addInitScript(watchSockets);
+  await ctx.addInitScript(silenceSound);
   // Every test browser is the same headless Chrome, so all would share one
   // render print, and one ban would then ban every later person on the
   // render print (F129). Real people draw differently: tag each person's
