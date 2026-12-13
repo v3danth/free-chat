@@ -6,7 +6,7 @@ import { debounce } from '../core/dom.js';
 import { chatsKey } from '../core/keys.js';
 import { nextState, refuse } from '../core/machine.js';
 import { redrawChatsSoon } from '../core/redraw.js';
-import { CHAT, state } from '../core/state.js';
+import { CHAT, LADDER_START, movePlace, state } from '../core/state.js';
 import { readJSON, writeJSON } from '../core/store.js';
 import { isWithinDays } from '../core/time.js';
 import { isSavedAccount } from '../session/profile.js';
@@ -49,7 +49,7 @@ export function moveChat(peerId, c, event) {
 export function convo(peerId) {
   let c = state.convos.get(peerId);
   if (!c) {
-    c = { peer: state.online.get(peerId) || { id: peerId, name: '?' }, msgs: [...(state.archive.get(peerId)?.msgs || [])], phase: 'none', unread: 0, ladder: 'face' };
+    c = { peer: state.online.get(peerId) || { id: peerId, name: '?' }, msgs: [...(state.archive.get(peerId)?.msgs || [])], phase: 'none', unread: 0, ladder: LADDER_START };
     state.convos.set(peerId, c);
   }
   return c;
@@ -124,7 +124,7 @@ export function syncChat(peerId, c, card, d) {
     c.phase = 'gone';
     return;
   }
-  const ladder = d?.open ? ladderOf(d) : 'face';
+  const ladder = d?.open ? ladderOf(d) : LADDER_START;
   c.peer = {
     ...card, gender: card.gender || (d?.open ? c.peer.gender : undefined),
     ...revealedPhoto(d?.peer?.photo_url ? d.peer : c.peer, ladder === 'close' && card.has_photo),
@@ -204,7 +204,7 @@ export function adoptReturned(cards) {
       peer: { ...kept.peer, id: card.id, photo_url: undefined, photo_id: undefined },
       msgs: kept.msgs.map((m) => withPeer(m, oldId, card.id)),
     });
-    if (state.active === oldId) state.active = card.id;
+    movePlace('rekey', oldId, card.id);
     ended.delete(card.name);
     changed.push(oldId, card.id);
   }

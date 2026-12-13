@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 7de588c. If the code changed since, run the
+Generated at commit 920706b (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -117,10 +117,11 @@ The output is sorted, so the same code gives the same files.
 | [web/core/lines](web/core-lines.md) | 3 | Drift: room lines in their short form (internal/chat/protocol.go, roomLineFrame). |
 | [web/core/machine](web/core-machine.md) | 4 | Drift: state machines. |
 | [web/core/nicknames](web/core-nicknames.md) | 3 | Drift: nicknames you give people, kept only in this browser. |
+| [web/core/place](web/core-place.md) | 0 | Drift: where this tab is: the tab showing, the pane Tonight and Chats share, and the open chat. |
 | [web/core/redraw](web/core-redraw.md) | 9 | Drift: redraws that travel up the import graph. |
 | [web/core/roompeople](web/core-roompeople.md) | 6 | Drift: who is in each room this device is in, from the server's room_people frames. |
 | [web/core/socket](web/core-socket.md) | 10 | Drift: the WebSocket boundary. |
-| [web/core/state](web/core-state.md) | 4 | Drift: the client's shared mutable state, and the machines that say how the screen and the connection may move (docs/chat-states.md draws them). |
+| [web/core/state](web/core-state.md) | 5 | Drift: the client's shared mutable state, and the machines that say how the screen and the connection may move (docs/chat-states.md draws them). |
 | [web/core/store](web/core-store.md) | 5 | Browser storage that never throws. |
 | [web/core/time](web/core-time.md) | 7 | Drift: times as people read them. |
 | [web/core/words](web/core-words.md) | 8 | Drift: the interface's words, looked up with t(), and the labels for the values the server sends (genders, knock settings, report reasons). |

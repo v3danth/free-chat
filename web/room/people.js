@@ -15,7 +15,7 @@ import { canReport, pictureStyle, staffBadge, staffRole, whoName } from '../ui/p
 import { reachBar } from '../ui/reach.js';
 import { redrawChatsSoon, renderSide } from '../core/redraw.js';
 import { openReport } from '../ui/report.js';
-import { isAdmin, isStaff, screen, state } from '../core/state.js';
+import { isAdmin, isStaff, movePlace, screen, state } from '../core/state.js';
 import { STAFF_ROLES, genderAge, genderLabel, t } from '../core/words.js';
 import { hasDoor, isStarted, saveArchive } from './convos.js';
 import { BROWSE, browseOrder, neighbour, placeIn, stepFrom } from './browse.js';
@@ -662,7 +662,7 @@ function blockAndForget(peerId, opts = {}, fallbackName = '?') {
   saveArchive();
   state.online.delete(peerId);
   forgetWayBack(peerId);
-  if (state.active === peerId) state.active = null;
+  movePlace('close', peerId);
   forgetMentionNames();
   renderSide();
   refreshCounts();

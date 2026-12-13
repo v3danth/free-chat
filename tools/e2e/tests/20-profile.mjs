@@ -5,7 +5,7 @@
 // Tonight's sections and the Bio line on the front page.
 
 import { assert, seen, unseen, until } from '../lib/check.mjs';
-import { cardOf, openDoor, openMe, phaseOf, sayInRoom, showSide, uniqueName, waitLive } from '../lib/drift.mjs';
+import { cardOf, knock, leaveDrift, openChatFromList, openDoor, openMe, phaseOf, sayInRoom, showSide, signIn, uniqueName, waitLive } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
 const sheet = 'dialog[open] #person-sheet';
@@ -305,5 +305,27 @@ export default [
     await a.page.keyboard.press('Escape');
     await unseen(a.page, 'dialog[open]');
     await seen(a.page, `.convo[data-peer="${b.user.id}"] #dm-input`);
+  }),
+
+  test('profile: the way back to a profile ends with the session; after signing in again, Back from a chat leads to the list', ['PERSON-27'], async (t) => {
+    const a = await t.person({ label: 'Ses', kind: 'member', phone: true, tab: 'Tonight' });
+    const b = await t.person({ label: 'Bak' });
+    t.step('the message box opened from a profile, nothing sent');
+    await cardOf(a.page, b.user.id);
+    await a.page.click(`[data-key="card-${b.user.id}"]`);
+    await a.page.click(`${sheetOf(b.user.id)} [data-key="sheet-knock-${b.user.id}"]`);
+    await seen(a.page, `.convo[data-peer="${b.user.id}"] #dm-input`);
+    t.step('leave, and sign in again on the same page');
+    const hellos = await a.page.evaluate(() => window.__e2e.hellos);
+    await leaveDrift(a.page);
+    await signIn(a.page, a.email, a.password);
+    await waitLive(a.page, hellos);
+    t.step('they knock; the chat opened from the list goes back to the list');
+    await knock(b.page, a.user.id, 'hello again');
+    await a.page.locator('.phone-tabs .tab', { hasText: 'Chats' }).click();
+    await openChatFromList(a.page, b.user.id);
+    await a.page.click('.convo button[aria-label="Back"]');
+    await seen(a.page, `.chats[data-open="false"] .convo-item[data-peer="${b.user.id}"]`);
+    assert(!(await a.page.locator('dialog[open]').count()), 'Back opened the profile the last session was looking at');
   }),
 ];

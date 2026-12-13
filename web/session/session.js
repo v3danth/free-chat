@@ -9,7 +9,8 @@ import { PLACE_KEY, TOKEN_KEY, isAccountKey } from '../core/keys.js';
 import { draftFromProfile, forgetEarlierGuest, rememberProfile, savedProfile } from './profile.js';
 import { renderEnter, resumeSession } from '../core/redraw.js';
 import { closeSocket } from '../core/socket.js';
-import { enterDraft, photos, state } from '../core/state.js';
+import { enterDraft, movePlace, photos, state } from '../core/state.js';
+import { forgetWayBack } from '../room/layout.js';
 import { closeDialogs } from '../ui/controls.js';
 import { readStore, storedKeys, writeStore } from '../core/store.js';
 
@@ -64,7 +65,8 @@ export function endSession(message, { forget = false, keepLogin = false } = {}) 
   state.convos.clear();
   state.archive = new Map();
   state.feed = [];
-  state.active = null;
+  movePlace('close');
+  forgetWayBack();
   state.mentions = 0;
   state.unseenFeed = 0;
   state.spent = new Set();

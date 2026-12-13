@@ -6,7 +6,7 @@
 import { toast } from '../core/dom.js';
 import { redrawChatsSoon } from '../core/redraw.js';
 import { send } from '../core/socket.js';
-import { state } from '../core/state.js';
+import { movePlace, state } from '../core/state.js';
 import { t } from '../core/words.js';
 import { forgetWayBack, openChat, savePlace } from './layout.js';
 
@@ -38,10 +38,7 @@ export function passKnock(peerId) {
   };
   passing.set(peerId, { timer: setTimeout(() => sendPass(peerId), PASS_UNDO_MS), ticker: setInterval(showLeft, 1000) });
   forgetWayBack(peerId);
-  if (state.active === peerId) {
-    state.active = null;
-    savePlace();
-  }
+  if (movePlace('close', peerId)) savePlace();
   redrawChatsSoon();
   showLeft();
 }

@@ -14,7 +14,7 @@ import { attachment } from '../media/attachment.js';
 import { callBar, callMarkerText, canCall, isInCallWith, startCall } from './callhooks.js';
 import { markSeen, placeSeenLine } from './receipts.js';
 import { send } from '../core/socket.js';
-import { isAdmin, state } from '../core/state.js';
+import { isAdmin, movePlace, state } from '../core/state.js';
 import { clock } from '../core/time.js';
 import { genderAge, t } from '../core/words.js';
 import { hasDoor, isEnded, isMessage, pastConvo, takeFreshMarker } from './convos.js';
@@ -49,7 +49,7 @@ function earlierChat(c) {
 // closeChat goes back from a chat to the list: the Back button and the
 // swipe right (swipe.js).
 function closeChat() {
-  state.active = null;
+  movePlace('close');
   savePlace();
   renderSide();
   returnFromChat();

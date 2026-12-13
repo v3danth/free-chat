@@ -9,7 +9,8 @@ import { setTab, tabButton } from '../ui/controls.js';
 import { $ } from '../core/dom.js';
 import { PLACE_KEY } from '../core/keys.js';
 import { refreshHereCount, renderSide } from '../core/redraw.js';
-import { screen, state } from '../core/state.js';
+import { movePlace, screen, state } from '../core/state.js';
+import { VIEWS } from '../core/place.js';
 import { t } from '../core/words.js';
 import { convo } from './convos.js';
 import { countTap } from '../core/events.js';
@@ -83,7 +84,6 @@ function mainTabs() {
 
 // The tab and the open chat are kept for a reload of this browser tab
 // (sessionStorage: another tab starts fresh). Only ids, nothing said.
-const VIEWS = ['room', 'people', 'chats'];
 let placeRestored = false;
 
 // savePlace notes where this tab is; storage may be off (private mode).
@@ -102,9 +102,7 @@ function savedPlace() {
 // the chats come from the server.
 export function restoreTab() {
   const saved = savedPlace();
-  if (!VIEWS.includes(saved?.view)) return;
-  state.view = saved.view;
-  if (saved.view !== 'room') state.side = saved.view;
+  movePlace('show', saved?.view);
 }
 
 // restorePlace puts a reloaded page back on its tab and its open chat,
@@ -120,8 +118,7 @@ export function restorePlace() {
 
 // showView switches to the Tonight (people), Lounge (room) or Chats tab.
 export function showView(view) {
-  state.view = view;
-  if (view !== 'room') state.side = view;
+  movePlace('show', view);
   const shown = view === 'chats' ? state.convos.get(state.active) : null;
   if (shown) shown.unread = 0;
   if (view === 'room') state.mentions = 0;
@@ -155,9 +152,10 @@ export function openChatFrom(peerId, back, lost) {
 // forgetWayBack drops the way back to a profile when the chat with peerId
 // ends for good (Leave chat, a pass, a block): Back then leads to the
 // list. Left in place, a later visit to that chat from the list jumped
-// to the profile on Back.
-export function forgetWayBack(peerId) {
-  if (afterChat?.peerId !== peerId) return;
+// to the profile on Back. With no peer it drops whatever way back there
+// is: the session ended, and the next person here never opened it.
+export function forgetWayBack(peerId = afterChat?.peerId) {
+  if (!afterChat || afterChat.peerId !== peerId) return;
   afterChat.lost?.();
   afterChat = null;
 }
@@ -175,8 +173,8 @@ export function showChat(peerId) {
     afterChat = null;
   }
   // Back closes an open chat, back to the list, like any chat app.
-  if (state.active == null) pushLayer(() => { state.active = null; savePlace(); renderSide(); returnFromChat(); }, () => state.active != null);
-  state.active = peerId;
+  if (state.active == null) pushLayer(() => { movePlace('close'); savePlace(); renderSide(); returnFromChat(); }, () => state.active != null);
+  movePlace('open', peerId);
   const c = state.convos.get(peerId);
   if (c) c.knockSeen = true;
   showView('chats');

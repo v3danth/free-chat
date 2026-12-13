@@ -3,6 +3,7 @@
 // State that more than one module changes lives here and nowhere else;
 // every other module keeps its own state private behind functions.
 
+import { PLACE } from './place.js';
 import { createMachine } from './machine.js';
 import { createPhotoCache, fetchImage } from '../media/private-image.js';
 import { draftFromProfile, savedProfile } from '../session/profile.js';
@@ -62,6 +63,18 @@ const SCREEN = {
 };
 export const screen = createMachine('screen', SCREEN, 'boot');
 
+// movePlace makes one PLACE move (place.js) and says whether anything
+// changed, so the caller knows to save the place or draw again.
+export function movePlace(move, ...args) {
+  const was = { view: state.view, side: state.side, active: state.active };
+  const now = PLACE[move](was, ...args);
+  if (now === was) return false;
+  state.view = now.view;
+  state.side = now.side;
+  state.active = now.active;
+  return true;
+}
+
 // CONN is the socket's life. Only retrying and offline may reconnect on
 // their own, so a backoff timer that fires after leaving finds the machine
 // closed. A first drop is a blip and stays quiet; a reconnect that fails
@@ -96,6 +109,10 @@ export const CHAT = {
 
 // LADDER is the reveal ladder inside an open chat. It only climbs: face,
 // then one side asks (asked by me, or invited by them), then close.
+// LADDER_START is where every new chat stands: a knock, an opened door
+// and a chat that starts over all begin at face. It is the one way down.
+export const LADDER_START = 'face';
+
 export const LADDER = {
   face: { face: 'face', asked: 'asked', invited: 'invited', close: 'close' },
   asked: { asked: 'asked', close: 'close' },

@@ -153,6 +153,33 @@ to come back, so a reload does not undo a decline or reset the spam count.
   leaves. A stranger who takes it shows under the old messages on my
   device. They cannot read them.
 
+### Where the tab is (tab, pane and open chat)
+
+Three values say where a browser tab is: the tab showing (Lounge,
+Tonight or Chats), the pane Tonight and Chats share, and the open chat.
+They used to be set by hand in nine places. Now they change in one way
+only: `PLACE` in `web/core/place.js`, through `movePlace` in
+`web/core/state.js`.
+
+Every tab leads to every tab, so this is a list of moves, not a drawing:
+
+| Move | What it does |
+| --- | --- |
+| show a tab | That tab shows. Tonight and Chats take the shared pane. The Lounge leaves the pane as it was. A tab that does not exist changes nothing. |
+| open a chat | The chat is the open one, on the Chats tab, from any tab. |
+| close | No chat is open. With a person named, only if their chat is the open one (a pass, a block, a door closed). |
+| rekey | The same person came back under a new id: their open chat stays open. |
+
+Rules that follow from it:
+
+- Switching tabs never closes the open chat. Only Back, Leave chat, a
+  pass, a block or the end of the session does.
+- The end of the session closes the open chat and drops the way back to
+  a profile (below), so the next person to sign in on this page starts
+  clean.
+- The tab and the open chat are saved for a reload of the same browser
+  tab. Another browser tab starts fresh.
+
 ### Looking through profiles (Tonight)
 
 One machine per page: `BROWSE` in `web/room/browse.js`, held in

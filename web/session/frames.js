@@ -15,7 +15,7 @@ import { refreshDeskPeople, renderSignedIn } from '../core/redraw.js';
 import { endSession } from './session.js';
 import { markSpent, redrawOnce } from '../media/shots.js';
 import { notify } from '../ui/sounds.js';
-import { FEED_KEEP, LADDER, conn, screen, state } from '../core/state.js';
+import { FEED_KEEP, LADDER, LADDER_START, conn, movePlace, screen, state } from '../core/state.js';
 import { readJSON } from '../core/store.js';
 import { clock } from '../core/time.js';
 import { asSentence, t } from '../core/words.js';
@@ -79,7 +79,7 @@ function endLeftChat(peerId, c) {
 function startOver(peerId, c) {
   if (c.phase !== 'gone' || moveChat(peerId, c, 'returned') !== 'moved') return false;
   markRestart(c);
-  c.ladder = 'face';
+  c.ladder = LADDER_START;
   Object.assign(c.peer, revealedPhoto(c.peer, false));
   return true;
 }
@@ -248,7 +248,7 @@ const HANDLERS = {
     const move = moveChat(peerId, c, f.knock ? (mine ? 'knockSent' : 'knockIn') : 'message');
     if (move === 'refused') return;
     if (f.knock) {
-      c.ladder = 'face';
+      c.ladder = LADDER_START;
       c.knockSeen = false;
       markRestart(c); // a new conversation, below the old one's messages
     }
@@ -272,7 +272,7 @@ const HANDLERS = {
     const c = convo(f.with.id);
     if (moveChat(f.with.id, c, 'opened') === 'refused') return;
     c.peer = f.with;
-    c.ladder = 'face';
+    c.ladder = LADDER_START;
     addMarker(c, { door: true });
     notify('door');
     refreshPerson(f.with.id);
@@ -303,7 +303,7 @@ const HANDLERS = {
       state.archive.delete(f.with);
       saveArchive();
       forgetWayBack(f.with);
-      if (state.active === f.with) state.active = null;
+      movePlace('close', f.with);
     }
     refreshPerson(f.with);
     redrawChatsSoon();

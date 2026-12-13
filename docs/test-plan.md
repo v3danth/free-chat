@@ -44,41 +44,42 @@ All findings are listed together at the end.
 
 | # | Machine | Where | Kind | States | Moves |
 | --- | --- | --- | --- | --- | --- |
-| 1 | SCREEN | web/core/state.js | code | 5 | 17 |
-| 2 | CONN | web/core/state.js, web/session/offline.js | code | 7 | 19 |
-| 3 | CHAT | web/core/state.js | code | 7 | 20 |
+| 1 | SCREEN | web/core/state.js | code | 5 | 18 |
+| 2 | CONN | web/core/state.js, web/session/offline.js | code | 7 | 21 |
+| 3 | CHAT | web/core/state.js | code | 7 | 23 |
 | 4 | LADDER | web/core/state.js | code | 4 | 11 |
 | 5 | ONCE | web/media/private-image.js | code | 4 | 8 |
-| 6 | ENTRY | web/session/enter.js, app.js | doc only | 5 | 42 |
-| 7 | COMPOSER | web/room/shell.js | doc only | 3 | 14 |
-| 8 | FEED | web/room/feed.js | doc only | 2 | 10 |
+| 6 | ENTRY | web/session/enter.js, app.js | doc only | 5 | 50 |
+| 7 | COMPOSER | web/room/shell.js | doc only | 3 | 16 |
+| 8 | FEED | web/room/feed.js | doc only | 2 | 12 |
 | 9 | MENTION | web/ui/mentions.js, web/core/roompeople.js | doc only | 2 | 24 |
-| 10 | UPLOAD | web/media/media.js | doc only | 5 | 18 |
-| 11 | SHARE | web/media/media.js | doc only | 3 | 6 |
-| 12 | PHOTO | web/media/shots.js | doc only | 6 | 16 |
-| 13 | PEOPLE | web/room/people.js, tonight.js | doc only | 3 | 15 |
-| 14 | PERSON | web/room/people.js | doc only | 2 | 13 |
+| 10 | UPLOAD | web/media/media.js | doc only | 5 | 25 |
+| 11 | SHARE | web/media/media.js | doc only | 3 | 7 |
+| 12 | PHOTO | web/media/shots.js | doc only | 6 | 22 |
+| 13 | PEOPLE | web/room/people.js, tonight.js | doc only | 3 | 17 |
+| 14 | PERSON | web/room/people.js | doc only | 2 | 25 |
 | 15 | KNOCK | web/room/knocks.js, chats.js | doc only | 3 | 6 |
-| 16 | CHATS | web/room/chats.js, thread.js | doc only | 3 | 15 |
-| 17 | LEAVE | web/room/thread.js | doc only | 2 | 5 |
-| 18 | LETTER | web/room/letters.js, thread.js | doc only | 6 | 13 |
+| 16 | CHATS | web/room/chats.js, thread.js | doc only | 3 | 18 |
+| 17 | LEAVE | web/room/thread.js | doc only | 2 | 7 |
+| 18 | LETTER | web/room/letters.js, thread.js | doc only | 6 | 14 |
 | 19 | REACH | web/ui/reach.js | doc only | 2 | 8 |
-| 20 | ACCOUNT | web/ui/me.js | doc only | 4 | 12 |
-| 21 | CARD | web/ui/me.js | doc only | 4 | 14 |
+| 20 | ACCOUNT | web/ui/me.js | doc only | 4 | 16 |
+| 21 | CARD | web/ui/me.js | doc only | 4 | 27 |
 | 22 | SOUNDS | web/ui/me.js, sounds.js | doc only | 2 | 6 |
-| 23 | REPORT | web/ui/report.js | doc only | 5 | 17 |
+| 23 | REPORT | web/ui/report.js | doc only | 5 | 20 |
 | 24 | BLOCK | web/room/people.js, web/ui/blocks.js | doc only | 3 | 13 |
-| 25 | SESSION | web/session/session.js, app.js | doc only | 4 | 21 |
-| 26 | DESK | web/desk/desk.js, overview.js | doc only | 5 | 59 |
-| 27 | PUBLIC | internal/site, web/faces.* | doc only | 2 | 14 |
-| 28 | PHONE | web/room/layout.js | doc only | 3 | 17 |
-| 29 | ROOM | web/room/rooms.js | doc only | 2 | 19 |
-| 30 | VOICE | web/media/voice.js | doc only | 5 | 8 |
+| 25 | SESSION | web/session/session.js, app.js | doc only | 4 | 23 |
+| 26 | DESK | web/desk/desk.js, overview.js | doc only | 5 | 68 |
+| 27 | PUBLIC | internal/site, web/faces.* | doc only | 2 | 18 |
+| 28 | PHONE | web/room/layout.js | doc only | 3 | 19 |
+| 29 | ROOM | web/room/rooms.js | doc only | 2 | 21 |
+| 30 | VOICE | web/media/voice.js | doc only | 5 | 10 |
+| 31 | CALL | web/room/call.js, callflow.js, link.js, linkflow.js | code | 5 | 31 |
+| 32 | RECEIPT | web/room/receipts.js | doc only | 2 | 3 |
 
-30 machines, 480 moves. Each move has an id below. The PROMISE and NOTE
+32 machines, 607 moves (counted 2026-12-13). Each move has an id below. Three small sets of rows sit inside a bigger table and are counted with it: AWAY and NOTE with CONN, CITY with CARD, DIRECT with CALL. Two more tables in the code have no rows here because they are pure and tested without a page: BROWSE (web/room/browse.js, the order profiles are looked through) and PLACE (web/core/place.js, the tab and the open chat); both are drawn in docs/chat-states.md. The PROMISE and NOTE
 machines, the knock tray and the chat menu were cut with the Tonight design
-(docs/design/tonight/README.md); REACH and ACCOUNT are new. The GIF picker
-was cut from chats too; SHARE (Photo, Voice note) took its place.
+(docs/design/tonight/README.md); REACH and ACCOUNT are new. SHARE offers Photo, Voice note and GIF.
 
 ---
 
@@ -707,6 +708,7 @@ Someone's card in a sheet: one white Knock, Block and Report quiet below.
 | PERSON-24 | nickname sheet | Cancel | list | no change; the profile is not opened again |
 | PERSON-25 | chat open | tap the face or name in the header | profile | their profile opens over the chat; Back returns to the chat; an ended chat gives "X left." |
 | PERSON-26 | lounge | someone joins and writes a line within the same second; I tap their name on it | profile | their profile opens: the server sends a newcomer's join ahead of their first line, so the page never shows a line from someone it has not heard of |
+| PERSON-27 | chat opened from a profile | the session ends (Leave Drift, a kick, a login that ran out) | list | the way back to that profile is dropped: after the next sign-in on this page, Back from any chat leads to the list |
 
 ```mermaid
 stateDiagram-v2
@@ -1052,7 +1054,7 @@ How a session in a tab ends, or moves to another tab.
 | SESSION-5 | room (tab A) | tab B opens | elsewhere | "Drift is open in another tab." |
 | SESSION-6 | elsewhere | Use here | room | the other tab steps aside |
 | SESSION-7 | elsewhere (tab A) | Leave Drift in tab B | enter | "You left the room." in both tabs |
-| SESSION-8 | desk (tab A) | tab B opens | elsewhere | today it keeps the socket (finding F1) |
+| SESSION-8 | desk (tab A) | tab B opens | elsewhere | tab A steps aside and says Drift is open in another tab; Use here takes it back (finding F1, fixed) |
 | SESSION-9 | room | socket drops | room | reconnects; chats and the feed come back |
 | SESSION-10 | room | reload | room | open chats and a waiting knock come back |
 | SESSION-11 | room, an open chat | a moderator bans you | enter card | "You have been banned." on the card, never a blank page; the other side's chat ends; a reload and a new sign-in are refused |
@@ -1638,6 +1640,8 @@ fix was small, and a test failed before it and passes after it.
 | F178 | Every button, key, swipe and form in the page was read against this plan (2026-12-13): 239 places to act, 54 with no row. | A row for each of the 54: ENTRY-45 and the rest added that day (54 rows), and a test for every one. Fourteen run against a made-up frame or a made-up server answer, and the tests say so: PHOTO-20 to PHOTO-22, LETTER-14, SESSION-23, FEED-12 and DESK-61 to DESK-68. Writing the tests found F179 and F180. | The run's coverage table. |
 | F179 | A tap on a tab was lost now and then: every arrival, departure and count change built the three tab buttons again, and a press that began on a button swapped out before the finger lifted got no click. Seen as Firefox and WebKit tests that could not reach Tonight about one run in three; in a busy room it would hit real people. | The tab buttons are built once and changed in place (`setTab` in `web/ui/controls.js`, `renderTabs` in `web/room/layout.js`). | `02-room.mjs` "tabs: the tab buttons stay in place while people come and go, so a press is never lost". `PHONE-19`. |
 | F180 | For up to a second after someone joined, a tap on their name on a Lounge line said "X left." although they were there. The server sends a room line at once but batches join notices once a second, so the line could arrive before the join. Found by a browser test that failed only under load. | A newcomer's waiting join goes to the room ahead of their line (`introduceRoomLocked` in `internal/chat/presence.go`), as a knock already did for one person. It is repeated in the batch, which is harmless. | `TestARoomHearsOfANewcomerBeforeTheirFirstLine` in `internal/chat/presence_test.go`; `20-profile.mjs` "profile: a name on a room line and the chat header both open the profile...". `PERSON-26`. |
+| F181 | The tab showing, the pane under it and the open chat were set by hand in nine places (found by the click audit, F178). Each place had to remember the others. | One table, `PLACE` in `web/core/place.js`, and one way to change them, `movePlace` in `web/core/state.js`. The ladder's first step has one name, `LADDER_START`. No behaviour changed. | `tools/e2e/unit/place.test.mjs`; the chat, profile and phone tests. |
+| F182 | The way back from a chat to a profile outlived the session. After Leave Drift and a new sign-in on the same page, Back from a chat opened from the list jumped to the profile the last session had open (found by the click audit, F178). | The session's end drops the way back (`forgetWayBack` with no peer, called from `endSession`), which also puts `BROWSE` back to list. | `20-profile.mjs` "profile: the way back to a profile ends with the session...". `PERSON-27`. |
 
 Severity: 1 cosmetic or doc, 2 minor, 3 major, 4 blocker.
 
