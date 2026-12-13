@@ -5,7 +5,7 @@
 
 import { assert, never, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, dialogOpen, dropSocket, formErrorSeen, helloCount, meName, openChatWith, openDoor, openEnterTab, openMe, openProfile, showSide, signIn, waitLive,
+  cardOf, dialogOpen, dropSocket, formErrorSeen, helloCount, meName, openChatFromList, openChatWith, openDoor, openEnterTab, openMe, openProfile, showSide, signIn, waitLive,
   waitPhase, writeInChat,
 } from '../lib/drift.mjs';
 import { notAnImage, photoFile } from '../lib/images.mjs';
@@ -415,5 +415,29 @@ export default [
     await unseen(a.page, open);
     const login = await a.api('POST', '/auth/login', { email: a.email, password: a.password, accept_terms: true });
     assert(login.status === 200, `the old password got ${login.status} after a cancelled change`);
+  }),
+
+  test('nickname: Cancel changes nothing; a private chat hides when the window loses focus', ['PERSON-24', 'CHATS-18'], async (t) => {
+    const a = await t.person({ label: 'Can' });
+    const b = await t.person({ label: 'Cab' });
+    await openDoor(a, b, a.user, b.user);
+    t.step('Cancel on the nickname sheet keeps the real name and opens nothing');
+    await openProfile(a.page, b.user.id);
+    await a.page.click(`[data-key="nickname-${b.user.id}"]`);
+    await a.page.fill('dialog[open] input[name=nickname]', 'Never saved');
+    await a.page.locator('dialog[open] .actions button', { hasText: /^Cancel$/ }).click();
+    await unseen(a.page, 'dialog[open]');
+    const kept = await a.page.evaluate((me) => localStorage.getItem(`drift.nicknames.${me}`), a.user.id);
+    assert(!kept || !kept.includes('Never saved'), `Cancel saved the nickname: ${kept}`);
+    assert(!(await a.page.locator('body', { hasText: 'Never saved' }).count()), 'the cancelled nickname shows on the page');
+    t.step('the window loses focus: the chat hides; focus comes back: it shows');
+    await openChatFromList(a.page, b.user.id);
+    await a.page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await seen(a.page, 'body[data-away]');
+    const blur = await a.page.locator('.bubbles-wrap .bubbles').evaluate((el) => getComputedStyle(el).filter);
+    assert(blur.includes('blur'), `the messages are not hidden while away: filter ${blur}`);
+    await a.page.bringToFront();
+    await a.page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await unseen(a.page, 'body[data-away]');
   }),
 ];

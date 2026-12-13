@@ -317,4 +317,52 @@ export default [
     await keeper.page.locator('.call-bar .end').click();
     for (const p of [keeper, taker]) await seen(p.page, '.call-line', { text: 'Voice call, 1 min' });
   }),
+
+  test('call: Cancel on my ring, keys in the ring, Mute, and the sound menu on a resize', ['CALL-20', 'CALL-21', 'CALL-22', 'CALL-23'], async (t) => {
+    const a = await t.person({ label: 'Mut' });
+    const b = await t.person({ label: 'Key' });
+    await openDoor(a, b, a.user, b.user);
+    await getCloser(a, b, a.user, b.user);
+    const ringGone = async () => { for (const p of [a, b]) await unseen(p.page, '#call-screen'); };
+
+    t.step('Cancel on my own ring stops theirs');
+    await phone(a, b.user).click();
+    await seen(b.page, '#call-screen', { text: 'Voice call' });
+    await a.page.locator('#call-screen .call-round.end').click();
+    await ringGone();
+
+    t.step('a key pressed in the message box leaves the ring alone; Escape in the ring declines');
+    await phone(a, b.user).click();
+    await seen(b.page, '#call-screen', { text: 'Voice call' });
+    await b.page.locator('#dm-input').press('Enter');
+    await b.page.waitForTimeout(300);
+    assert(await b.page.locator('#call-screen').count(), 'Enter in the message box answered or ended the ring');
+    assert(!(await b.page.locator('.call-bar').count()), 'Enter in the message box answered the call');
+    await b.page.locator('#call-screen .call-round.go').press('Escape');
+    await ringGone();
+
+    t.step('Enter on Answer picks up');
+    await phone(a, b.user).click();
+    await seen(b.page, '#call-screen', { text: 'Voice call' });
+    await b.page.locator('#call-screen .call-round.go').press('Enter');
+    for (const p of [a, b]) await seen(p.page, '.call-bar', { text: 'On a call', timeout: 30000 });
+
+    t.step('Mute changes in place and keeps the focus; again to unmute');
+    const mute = a.page.locator('.call-bar .call-mute');
+    await mute.click();
+    await seen(a.page, '.call-bar .call-mute[aria-pressed="true"]');
+    assert(await a.page.evaluate(() => document.activeElement?.classList.contains('call-mute')), 'Mute lost the focus');
+    assert(await a.page.locator('.call-bar', { hasText: 'On a call' }).count(), 'the call ended on Mute');
+    await mute.click();
+    await seen(a.page, '.call-bar .call-mute[aria-pressed="false"]');
+
+    t.step('the sound menu closes when the window changes size');
+    await a.page.locator('.call-bar .call-sound').click();
+    await seen(a.page, '#sound-menu');
+    const size = a.page.viewportSize();
+    await a.page.setViewportSize({ width: size.width - 120, height: size.height - 80 });
+    await unseen(a.page, '#sound-menu');
+    await a.page.locator('.call-bar .end').click();
+    for (const p of [a, b]) await until(async () => (await p.page.locator('.call-bar').count()) === 0, 'the call ends');
+  }),
 ];

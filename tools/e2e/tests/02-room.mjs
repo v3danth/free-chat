@@ -95,7 +95,7 @@ export default [
     await unseen(b.page, 'dialog[open]');
   }),
 
-  test('room: reading back while lines arrive', ['FEED-2', 'FEED-3', 'FEED-4', 'FEED-5'], async (t) => {
+  test('room: reading back while lines arrive', ['FEED-2', 'FEED-3', 'FEED-4', 'FEED-5', 'FEED-11'], async (t) => {
     const a = await t.person({ label: 'Cy' });
     const b = await t.person({ label: 'Di' });
     // Four bots share the filler: one person sending 16 lines at test speed
@@ -126,6 +126,16 @@ export default [
     await b.page.click('#feed-jump');
     await unseen(b.page, '#feed-jump');
     assert(await atEnd(), 'the jump button did not go to the end');
+    t.step('scrolling down to the end by hand also clears the button (FEED-11)');
+    await scrollUp();
+    await sayInRoom(a.page, said('news while reading 3'));
+    await seen(b.page, '#feed-jump', { text: '1 new message' });
+    await b.page.evaluate(() => {
+      const feed = document.querySelector('#feed');
+      feed.scrollTop = feed.scrollHeight;
+      feed.dispatchEvent(new Event('scroll'));
+    });
+    await unseen(b.page, '#feed-jump');
     await scrollUp();
     await sayInRoom(b.page, said('my own line while reading'));
     await until(atEnd, 'my own line scrolling to the end');
