@@ -87,3 +87,9 @@ test('the City row says where the city came from, and is off with no country', (
   assert.deepEqual(cityStatus({ city_country: 'IN' }), { city: '', source: 'none', was: '' });
   assert.deepEqual(cityStatus({ city_country: 'AE', city: 'Dubai', city_was: 'Pune' }), { city: 'Dubai', source: 'guessed', was: 'Pune' });
 });
+
+test('two who arrived in the same second: the later arrival first, as the live pane shows them', () => {
+  const cards = [{ id: 1, online_since: 100 }, { id: 2, online_since: 100 }, { id: 3, online_since: 90 }, { id: 4, online_since: 100 }];
+  assert.deepEqual(inOrder(cards, () => false).map((c) => c.id), [4, 2, 1, 3]);
+  assert.deepEqual(cards.map((c) => c.id), [1, 2, 3, 4], 'the list given was changed');
+});

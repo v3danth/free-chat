@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 89f8c9b (plus uncommitted changes). If the code changed since, run the
+Generated at commit 1d4d8ff (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -65,7 +65,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/botclient](go/internal-botclient.md) | 16 | Package botclient is the client side of Drift's API for programs that act as people: the simulator and the load tester. |
 | [internal/busy](go/internal-busy.md) | 14 | Package busy learns when each place is busy. |
 | [internal/capacity](go/internal-capacity.md) | 7 | Package capacity watches how close Drift is to the most people it was measured to hold. |
-| [internal/chat](go/internal-chat.md) | 284 | (no doc comment) |
+| [internal/chat](go/internal-chat.md) | 285 | (no doc comment) |
 | [internal/cities](go/internal-cities.md) | 2 | Package cities is the list of cities a person may say they are in: every city of more than 15,000 people, by country. |
 | [internal/clienterrors](go/internal-clienterrors.md) | 7 | Package clienterrors counts the JavaScript errors browsers report, so a bug that breaks the page for some people shows on the control panel before anyone writes in. |
 | [internal/config](go/internal-config.md) | 11 | (no doc comment) |
@@ -172,7 +172,7 @@ The output is sorted, so the same code gives the same files.
 | [web/session/session](web/session-session.md) | 7 | Drift: the session in this tab: starting it after sign-in, ending it on Leave, a kick or an expired login, and telling the other tabs. |
 | [web/ui/blocks](web/ui-blocks.md) | 5 | Drift: the people I blocked. |
 | [web/ui/city](web/ui-city.md) | 1 | Drift: the City row on My card. |
-| [web/ui/controls](web/ui-controls.md) | 25 | Drift: the controls every screen shares: dialogs, sheets and confirms, busy buttons, error states, tabs, switches, chip groups, the tag editor and the composer submit. |
+| [web/ui/controls](web/ui-controls.md) | 26 | Drift: the controls every screen shares: dialogs, sheets and confirms, busy buttons, error states, tabs, switches, chip groups, the tag editor and the composer submit. |
 | [web/ui/me](web/ui-me.md) | 20 | Drift: Me, everything about you in one list (docs/design/tonight/README.md): My card, Who can knock, Sounds, Blocked people, Save my card or Account, and Leave Drift. |
 | [web/ui/mentions](web/ui-mentions.md) | 12 | Drift: "@name" in a room. |
 | [web/ui/person](web/ui-person.md) | 13 | Drift: how a person is drawn anywhere in the app: their face or photo, their name, their flag. |

@@ -388,6 +388,12 @@ docs/design/form-states.md) and shows it as `data-state`.
 | ENTRY-42 | a person who signed in here | Leave Drift, then reload | enter | the guest card is filled in with the name, age, gender and tags last used here, so coming back is one tap; the email is never kept after Leave (the owner's choice, finding F119) |
 | ENTRY-43 | enter, a card with something wrong | submit | invalid | besides the line under each field, the island in the top bar says the first problem ("Enter your age.") and counts the rest ("And 2 more below."); it goes when the last field is fixed. A refusal from the server (wrong password, too many tries) shows there too. Mockup: `docs/design/tonight/enter-errors.html` |
 | ENTRY-44 | enter, the Guest tab | type a Bio line (optional, 140 characters) | room | the line is on my card for others, on my profile, and in My card under Bio. A new account and a 320 wide phone have no Bio line on the front page, so Enter stays on screen; it is in My card |
+| ENTRY-45 | editing | pick an "I am" chip | editing | the face changes colour; a gender error goes |
+| ENTRY-46 | editing | type a tag, then a comma | editing | the tag becomes a chip, as with Enter; the comma is not kept |
+| ENTRY-47 | editing, tags added, the box empty | Backspace | editing | the last chip goes |
+| ENTRY-48 | editing | the x on a tag chip | editing | that chip goes; with three tags, the box takes text again |
+| ENTRY-49 | editing | tap a suggested tag | editing | it becomes a chip and leaves the ideas; at three tags the ideas are off |
+| ENTRY-50 | enter | tap a footer link (Faces, Terms, Privacy, a public page) | public page | that page loads; Back returns to the front page |
 
 ```mermaid
 stateDiagram-v2
@@ -460,6 +466,8 @@ The room's lines.
 | FEED-8 | any | line @me, room not showing | same | mention toast and `@n` badge |
 | FEED-9 | any | line with a phone number, UPI ID or email | same | shown with `[hidden]` in its place |
 | FEED-10 | reading | another room on screen | pinned | the jump button goes; its count was zeroed before the redraw and it stayed (F126) |
+| FEED-11 | reading | scroll down to the last line by hand | pinned | the "n new" button goes |
+| FEED-12 | staff, any | the bin on a room line | same | the line goes for everyone; a note; an audit row |
 
 ```mermaid
 stateDiagram-v2
@@ -546,6 +554,9 @@ in a private chat is view once.
 | UPLOAD-20 | picking | type a word | picking | after a pause in typing, one search for that word; arrows move between tiles |
 | UPLOAD-21 | picking | tap a GIF | idle | it is copied to Drift (POST /gifs/import) and sent; the picker closes and the other side gets it |
 | UPLOAD-22 | picking | the server has no GIF library (404) | idle | the picker says GIFs are not set up yet, and Share leaves GIF out from then on |
+| UPLOAD-23 | picking, "GIFs are down" | Try again | picking | the grid loads again |
+| UPLOAD-24 | picking | Close, a press outside, or Escape | idle | nothing sent; a slow search answer is dropped |
+| UPLOAD-25 | picking | scroll to the end of the grid | picking | more GIFs are added below; none twice |
 
 ```mermaid
 stateDiagram-v2
@@ -611,6 +622,12 @@ it veiled until tapped, so that code stays, untested here.)
 | PHOTO-16 | viewer (hold) | Enter on Close after a hold | closed | a keyboard click always counts |
 | PHOTO-17 | viewer | click on the photo | viewer | a click on the photo never closes it |
 | PHOTO-18 | mine | the same photo (one upload) sent a 4th time in a row by a client without the app's Share sheet | muted | notice "You sent the same message over and over"; the 4th never reaches them; the app uploads afresh for every photo, so it cannot trip this |
+| PHOTO-19 | sender | tap the note "may have taken a screenshot" | chat | the chat with that person opens |
+| PHOTO-20 | veiled thumbnail | tap | thumbnail | the picture shows in the line; a second tap opens the viewer |
+| PHOTO-21 | a GIF they sent | tap | viewer | the GIF plays large, with no name mark |
+| PHOTO-22 | viewer, a GIF playing | Pause | viewer, still | the frame holds; the button reads Play |
+| PHOTO-23 | viewer (hold to see) | hold Space or Enter | shown | the photo shows while the key is down; letting go hides it |
+| PHOTO-24 | any photo | right-click, long press, or drag | same | no menu, no drag picture, nothing selected |
 
 ```mermaid
 stateDiagram-v2
@@ -686,6 +703,10 @@ Someone's card in a sheet: one white Knock, Block and Report quiet below.
 | PERSON-20 | profile | the person shown leaves | profile | the profile stays with "Not here now"; Next goes to whoever took their place in the list and Previous to the one before |
 | PERSON-21 | chat, opened from a profile | another chat is opened (a note's See, the chat list) | list | the way back to the profile is forgotten; Back from the new chat leads to the chat list |
 | PERSON-22 | chat, opened from a profile | Leave chat, Pass, or a block | list | the chat closes to the chat list, not to their profile, and a later Back from a chat with them leads to the list |
+| PERSON-23 | lounge | tap a name on a room line | profile | their profile opens, with no "n of m" if Tonight does not list them; my own name does nothing; someone gone gives "X left." |
+| PERSON-24 | nickname sheet | Cancel | list | no change; the profile is not opened again |
+| PERSON-25 | chat open | tap the face or name in the header | profile | their profile opens over the chat; Back returns to the chat; an ended chat gives "X left." |
+| PERSON-26 | lounge | someone joins and writes a line within the same second; I tap their name on it | profile | their profile opens: the server sends a newcomer's join ahead of their first line, so the page never shows a line from someone it has not heard of |
 
 ```mermaid
 stateDiagram-v2
@@ -742,6 +763,8 @@ table is what each phase lets the user do.
 | CHATS-14 | ended chat, they came back | knock again | outgoing | the first chat's messages stay, under a "New chat. Your earlier messages are above." divider; before, they were cleared |
 | CHATS-15 | open chat on a phone | swipe right across a third of the screen (not from the very edge) | list | the chat follows the finger and closes; a short swipe springs back; up-down drags still scroll; the very left edge is left to the browser's own Back |
 | CHATS-16 | chat ended (they left) | the same person comes back and knocks | one chat | the knock lands in the chat I already have with them, below a line "New chat. Your earlier messages are above." Chats lists their name once. A registered person keeps their account, so this goes by account. A guest who left Drift comes back as a new account, so it goes by name: the ended chat moves to the new account. Closeness and the photo start over |
+| CHATS-17 | empty | Go to Tonight | tonight | the Tonight tab shows |
+| CHATS-18 | open chat | the mouse leaves the window, or the window loses focus | curtained | the messages hide behind a line of words; they come back with the mouse or the focus |
 
 ```mermaid
 stateDiagram-v2
@@ -792,6 +815,7 @@ Letters between members.
 | LETTER-11 | ended, may write | reload | past, may write | hello.letter_to keeps the offer on the kept chat |
 | LETTER-12 | past, may write | Write a letter, Send | waiting | the server allows one letter within 24 hours |
 | LETTER-13 | waiting | the writer is banned (by staff, or automatically by device) | closed | the server deletes the letter, so it never arrives; a letter sent while the ban lands is refused. Go tests: TestBannedWritersLetters (internal/letters), TestBanDropsLettersOnTheirWay (internal/moderation) |
+| LETTER-14 | a letter arrived | tap the note "A letter from X arrived" | read | the Letters sheet opens; the badge clears |
 
 ```mermaid
 stateDiagram-v2
@@ -851,6 +875,10 @@ Drift.
 | ACCOUNT-10 | member in an open chat | Delete my account, the name typed | enter | the other side's chat ends at once, as a leave, with no wait for a rejoin and no letter either way; knocks and a Leave and block waiting for Undo end too. Its photos, voice notes and letters (both ways) are deleted, except an image an open report still needs, which is kept, taken down (F62), and its room lines leave the history, also after a restart |
 | ACCOUNT-11 | enter, after a delete | Create account or Save my card with its email | failed | "this email belongs to an account that was deleted. Sign in with it to bring the account back." under Email; its name stays taken for new accounts too ("that name belongs to a member") |
 | ACCOUNT-12 | member, `DELETED_ACCOUNT_DAYS` set (365 for the browser tests) | Delete my account, the name typed | enter | the sheet says to sign in with the email and password "within 365 days. After that it is erased for good."; the note after says "Your account is switched off. Sign in with your email and password within 365 days to bring it back. After that it is erased for good."; signing in adds "It is erased for good on <date>." (ENTRY-36). At 0 none of them names a limit (tools/e2e/unit/words.test.mjs) |
+| ACCOUNT-13 | Me list open | Close | closed | nothing changes |
+| ACCOUNT-14 | a form refused (Save my card, Change password, Delete account, Two-step) | type in a field | editing | the form can be sent again |
+| ACCOUNT-15 | a form open | Cancel, a press outside, or Escape | closed | nothing is sent; nothing changes |
+| ACCOUNT-16 | Account sheet | Close | closed | nothing changes |
 
 ```mermaid
 stateDiagram-v2
@@ -885,6 +913,8 @@ save with Save.
 | CARD-15 | other people | my settings | changed | gender hidden on my card |
 | CARD-16 | open | hide my city | saving | my city leaves my card |
 | CARD-17 | open, a save on its way | Save again | saving | nothing more is sent; one save, one "Saved" |
+| CARD-18 | open | Read receipts off | saving, then open | "Saved"; Seen lines stop both ways; a failed save puts the switch back |
+| CARD-19 | open | Voice calls off | saving, then open | "Saved"; the phone leaves my chat headers at once |
 
 ### My city
 
@@ -904,6 +934,7 @@ only in its own country. Mockup: `docs/design/tonight/my-city.html`.
 | CITY-7 | searching, city picked | Use the guess | closed row | back to the guessed city |
 | CITY-8 | My card open, no country | look for City | none | no row; a raw PATCH is refused |
 | CITY-9 | city picked | I connect from another country | closed row | the guess there, and "Your city was Pune. You are in another country now, so it went back to the guess."; back home the pick holds again |
+| CITY-10 | searching | Cancel | closed row | nothing saved; the old city shows |
 
 ```mermaid
 stateDiagram-v2
@@ -961,6 +992,8 @@ The report sheet. This is where the user's bug was.
 | REPORT-16 | closed | Report photo in the viewer | choosing | target: the photo (`media`, its id). A frame with no `media_id` reports the message |
 | REPORT-17 | closed | Report photo on their sheet, once close | choosing | target: their profile photo (`media`, `photo_id`) |
 | REPORT-18 | closed | looking at an admin: their line in a room, their card, their private messages, the Leave sheet | closed | no Report is offered. The server refuses one sent anyway: "An admin cannot be reported." (F165) |
+| REPORT-19 | chat over a direct link | the flag on their message | choosing | the report is about the person: the server has no copy of the line |
+| REPORT-20 | closed | the flag on a voice note | choosing | the report is about that voice note |
 
 ```mermaid
 stateDiagram-v2
@@ -1034,6 +1067,7 @@ How a session in a tab ends, or moves to another tab.
 | SESSION-20 | enter, with Try again, as a guest (the network failed at boot) | another tab makes a new card; then Try again | room | Try again comes back as the login saved now, the new card, as a reload would; not as the earlier guest, whose chats the new card removed (finding F116) |
 | SESSION-21 | room, a note showing | Leave Drift | enter | the note goes with the session (F126) |
 | SESSION-22 | room, a sheet open | kicked, banned, or Leave in another tab | enter | the sheet closes with the session; nothing stays over the front page |
+| SESSION-23 | room | go to another site, then Back (the page comes from the browser's cache) | room | the connection closes on the way out and opens at once on return; chats come back |
 
 ```mermaid
 stateDiagram-v2
@@ -1112,6 +1146,15 @@ The control panel for staff. Every page loads the same way.
 | DESK-57 | a browser connected once | the taskbar or dock grows; reload | same | the screen part changes and the other two parts and the print stay: the extra traits (taskbar space, calendar and number system, maths rounding) go into the parts only (finding F124) |
 | DESK-58 | any | the socket opens | same | its parts end with the render print (canvas, WebGL, audio, fonts); it stays the same across a reload, and another way of drawing changes it alone (F129) |
 | DESK-59 | desk open | the evasion list has a render-print match | same | "Draws like the device of banned X", with no ban button: alone it is a hint (F129) |
+| DESK-60 | two-step setup sheet | tap "Add to authenticator app" | setup sheet | the authenticator app opens with the key; the sheet is still there on return |
+| DESK-61 | any desk page | press another tab (Overview, Reports, People online, Words, Rooms, Staff, Switches, Audit) | that page | the tab is marked; the page loads and starts at the top |
+| DESK-62 | People online | See messages | messages sheet | their recent lines, each marked Private or Room; words say so when there are none; Close |
+| DESK-63 | People online | Ban 24h on a row | confirm | asks first; on confirm they leave the list |
+| DESK-64 | Staff | fill the form, Create staff account | Staff | a note says so and the new person is in the list; a refusal shows the reason and keeps the form |
+| DESK-65 | Staff | pick a Gender or Role chip on that form | Staff | the account is made with that gender and role |
+| DESK-66 | Reports | Show the photo, or Play the voice note | Reports | the evidence shows in the card; the audit log records the look; a failure says why |
+| DESK-67 | Reports | Remove photo, or Remove voice note | Reports | it is gone from the chat; a note says so; the page loads again |
+| DESK-68 | Reports | Mute 30 min, or Kick, on a report | Reports | a note says so; the report stays until dismissed |
 
 ```mermaid
 stateDiagram-v2
@@ -1145,6 +1188,10 @@ Pages anyone can open without a card.
 | PUBLIC-12 | /faces | pick a gender | faces | the face changes |
 | PUBLIC-13 | /faces | New names | faces | the wall changes |
 | PUBLIC-14 | /faces | Use this name | enter screen | the name is filled in |
+| PUBLIC-15 | /faces | tap a face on the wall | /faces | the name box and the big face take that name; the page scrolls up |
+| PUBLIC-16 | /faces | Copy link | /faces | "Link copied."; if the browser refuses, the note shows the address |
+| PUBLIC-17 | /faces | Save image | /faces | a picture of the face downloads |
+| PUBLIC-18 | /faces | Drift, or Start chatting | enter screen | the front page, with its own suggested name; the name from the faces page is not carried over (Use this name does that) |
 
 ```mermaid
 stateDiagram-v2
@@ -1176,6 +1223,8 @@ the bottom; a wide screen has the same three in the top bar.
 | PHONE-15 | any tab | tap a note that has no button | same | the note closes, and the tap never reaches what is under it (a chat row, Get closer, a staff button). A note with Undo still lets taps through but for its button, so a stray tap never undoes (finding F118) |
 | PHONE-16 | any | tap on the words of a note with a button | same | nothing under it opens; the note closes from its own close button (F126) |
 | PHONE-17 | sheet open | a note shows, then a tap on it | sheet open | the note shows over the sheet and the sheet stays open (F126) |
+| PHONE-18 | tab hidden, a mention or a message arrived | come back to the tab | same | the badge and the count in the title clear for what is now on screen |
+| PHONE-19 | any tab | someone joins, knocks or leaves while I press a tab | that tab | the press is not lost: the tab buttons stay in place and only their marks and counts change |
 
 ```mermaid
 stateDiagram-v2
@@ -1220,6 +1269,7 @@ close rooms on the desk. The Lounge is text only.
 | ROOM-25 | rooms sheet, a room counting "1 new" | that line is removed | same | the count goes; it named a line that was gone (note 70) |
 | ROOM-26 | rooms sheet | the server refuses a Leave or a Join | same | the room goes back to where the server has it (note 71) |
 | ROOM-27 | a note shows | the window is pulled narrow or wide (a phone turned, a laptop window resized) | a note shows | the note keeps to the free space of the top bar at the new size: on screen and wide enough to read (F168) |
+| ROOM-28 | rooms sheet | hold Enter on Leave or Join | rooms sheet | it acts once; it does not flip between Leave and Join |
 
 ```mermaid
 stateDiagram-v2
@@ -1244,6 +1294,8 @@ ffmpeg and measures it.
 | VOICE-6 | received | tap play | playing | fetched with the token on the first tap, shown with its length before |
 | VOICE-7 | received, play once | tap play | played | plays one time; "Played", the button goes off |
 | VOICE-8 | played | tap again | played | nothing; the server answers 410 to a second open |
+| VOICE-9 | listening | Play once on, then Send | sent | the other side can play it one time |
+| VOICE-10 | playing | tap again | paused | it stops where it is; another tap carries on; a play-once note is not spent twice |
 
 ```mermaid
 stateDiagram-v2
@@ -1286,6 +1338,10 @@ and refuses them unless the chat is open and close.
 | CALL-17 | live, Safari or an iPhone | the arrow beside Mute | live, sound menu open | microphones only, and "Your phone picks the speaker. Use its own sound controls to change it." |
 | CALL-18 | idle | Me, Sounds, tap a ringtone | idle | three ringtones (Drift, Bell, Pulse); a tap picks one, plays it once and keeps it in this browser. Sounds off: a ring is silent |
 | CALL-19 | calling | I wait for an answer | calling | the same island with "Ringing..." and Cancel; a quiet ringing hum repeats every 4 seconds and stops the moment they answer or the call ends |
+| CALL-20 | live | Mute | live, muted | they stop hearing me; the button shows a crossed microphone and keeps the focus; again to unmute |
+| CALL-21 | calling | Cancel on my ring | idle | their ring stops |
+| CALL-22 | ringing | Escape or Enter with the focus in the ring | idle or connecting | Escape is Decline; Enter answers; neither acts while I type in a box |
+| CALL-23 | live, the sound menu open | resize the window or turn the phone | live | the menu closes |
 | CALL-9 | connecting | the networks block a direct call | idle | toast "The call could not connect"; the server logs result=failed (counted to decide on a relay) |
 
 ```mermaid
@@ -1578,6 +1634,10 @@ fix was small, and a test failed before it and passes after it.
 | F174 | The tabs read Tonight, Lounge, Chats and the app opened on Tonight (owner, 2026-12-13: Lounge first, and open on it). | The tabs are Lounge, Tonight, Chats, and the app opens on the Lounge. A reload still returns to the tab the person was on. | `01-entry.mjs` waits for the Lounge after entering; every test that needs Tonight goes there by its tab. |
 | F175 | Someone who left and came back showed as two people in Chats: the ended chat and a new one under the same name (owner, 2026-12-13, seen with the bots). A guest who leaves Drift and returns is a new account, and chats were kept by account. Also, for anyone (registered people too): after a reload, a new knock from someone with a kept chat started an empty chat, and the next save wrote it over the kept messages. | A chat follows the name when the account is new: when someone arrives whose name has an ended chat under another account that is not here, that chat moves to them (`adoptReturned` in `web/room/convos.js`). A live chat starts from the kept one (`convo`). Risk, accepted by the owner's rule "same name, same chat": a guest name is free again 10 minutes after its owner leaves, so a stranger who takes it is shown under the old messages on my device. They cannot read those messages, and closeness and the photo never carry over. | `03-chats.mjs` "chats: a guest who left and came back under the same name keeps one chat, old messages above" and "chats: a registered person who comes back and knocks again lands in the same chat, old messages above". `CHATS-16`. |
 | F176 | Found by reading every click in the page against this plan (2026-12-13): (1) on "Drift is open in another tab", a change of the address hash drew the room with no connection; (2) a session that ended under an open sheet (kick, ban, Leave in another tab) left the sheet over the front page; (3) a double press on Save in My card sent the save twice; (4) a chat opened from a profile and then ended by Leave chat, a pass or a block kept its way back, so a later Back jumped to the profile. | (1) only a tab that holds the connection follows the address; (2) `closeDialogs` at the end of a session; (3) a lock while the save is on its way; (4) `forgetWayBack` in `web/room/layout.js`. | `01-entry.mjs` "screen: \"open in another tab\" stays when the address hash changes", "session: a kick while a sheet is open closes the sheet with the session", "card: a second press on Save while the first is on its way sends nothing more"; `04-closeness.mjs` Leave chat test. `SCREEN-18`, `SESSION-22`, `CARD-17`, `PERSON-22`. |
+| F177 | Two people who arrived in the same second swapped places on Tonight whenever the list was drawn again (after a visit to Chats, for one): the live list puts an arrival on top, and the list drawn from scratch kept the earlier one first. Seen as a browser test that failed only under load. | `inOrder` in `web/room/tonight.js` breaks a tie by arrival order, later first, the same as the live list. | `tools/e2e/unit/tonight.test.mjs` "two who arrived in the same second: the later arrival first, as the live pane shows them". |
+| F178 | Every button, key, swipe and form in the page was read against this plan (2026-12-13): 239 places to act, 54 with no row. | A row for each of the 54: ENTRY-45 and the rest added that day (54 rows). Tests follow area by area; until then the test run lists them as not covered. | The run's coverage table. |
+| F179 | A tap on a tab was lost now and then: every arrival, departure and count change built the three tab buttons again, and a press that began on a button swapped out before the finger lifted got no click. Seen as Firefox and WebKit tests that could not reach Tonight about one run in three; in a busy room it would hit real people. | The tab buttons are built once and changed in place (`setTab` in `web/ui/controls.js`, `renderTabs` in `web/room/layout.js`). | `02-room.mjs` "tabs: the tab buttons stay in place while people come and go, so a press is never lost". `PHONE-19`. |
+| F180 | For up to a second after someone joined, a tap on their name on a Lounge line said "X left." although they were there. The server sends a room line at once but batches join notices once a second, so the line could arrive before the join. Found by a browser test that failed only under load. | A newcomer's waiting join goes to the room ahead of their line (`introduceRoomLocked` in `internal/chat/presence.go`), as a knock already did for one person. It is repeated in the batch, which is harmless. | `TestARoomHearsOfANewcomerBeforeTheirFirstLine` in `internal/chat/presence_test.go`; `20-profile.mjs` "profile: a name on a room line and the chat header both open the profile...". `PERSON-26`. |
 
 Severity: 1 cosmetic or doc, 2 minor, 3 major, 4 blocker.
 

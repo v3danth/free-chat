@@ -586,4 +586,19 @@ export default [
       }, `the note inside a ${size.width} wide window, wide enough to read`);
     }
   }),
+
+  test('tabs: the tab buttons stay in place while people come and go, so a press is never lost', ['PHONE-19'], async (t) => {
+    const a = await t.person({ label: 'Tab' });
+    await a.page.evaluate(() => { for (const tab of document.querySelectorAll('.main-tabs .tab')) tab.dataset.kept = 'yes'; });
+    const bot = await t.bot('tabber');
+    await cardOf(a.page, bot.user.id);
+    bot.send({ type: 'dm', to: a.user.id, content: 'a knock, for the Chats badge' });
+    await seen(a.page, '.main-tabs .tab:visible .badge');
+    bot.close();
+    await unseen(a.page, `.pcard[data-person="${bot.user.id}"]`);
+    const kept = await a.page.locator('.main-tabs .tab[data-kept="yes"]').count();
+    const all = await a.page.locator('.main-tabs .tab').count();
+    assert(kept === all && all > 0, `${all - kept} of ${all} tab buttons were replaced while someone joined, knocked and left`);
+    await seen(a.page, '.main-tabs .tab[aria-selected="true"]:visible', { text: 'Tonight' });
+  }),
 ];

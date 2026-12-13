@@ -564,4 +564,38 @@ export default [
     await seen(p.page, '#toasts .toast', { text: 'Saved' });
     assert(saves === 1, `My card was saved ${saves} times for one press`);
   }),
+
+  test('entry: tags by comma, Backspace, the x on a chip, and the ideas; "I am" clears its error', ['ENTRY-45', 'ENTRY-46', 'ENTRY-47', 'ENTRY-48', 'ENTRY-49'], async (t) => {
+    const p = await t.person({ label: 'Tag', kind: 'visitor' });
+    await p.page.goto('/');
+    const tagBox = `${form} input.tag-input`;
+    const chips = () => p.page.locator(`${form} .tag-chip`).allInnerTexts();
+    t.step('a comma adds the tag, and is not kept');
+    await p.page.fill(tagBox, 'films');
+    await p.page.press(tagBox, ',');
+    await seen(p.page, `${form} .tag-chip`, { text: 'films' });
+    assert((await p.page.inputValue(tagBox)) === '', `the box kept "${await p.page.inputValue(tagBox)}" after a comma`);
+    t.step('Backspace in the empty box takes the last tag away');
+    await p.page.press(tagBox, 'Backspace');
+    await until(async () => (await chips()).length === 0, 'the chip gone after Backspace');
+    t.step('an idea becomes a chip and leaves the ideas');
+    const idea = p.page.locator(`${form} .tag-ideas .chip`).first();
+    const word = (await idea.innerText()).replace(/^\+\s*/, '');
+    await idea.click();
+    await seen(p.page, `${form} .tag-chip`, { text: word });
+    assert(!(await p.page.locator(`${form} .tag-ideas .chip`, { hasText: new RegExp(`^\\+ ${word}$`) }).count()), 'a picked idea is still offered');
+    t.step('at three tags the box and the ideas are off; the x on a chip frees them');
+    for (const tag of ['one', 'two']) { await p.page.fill(tagBox, tag); await p.page.press(tagBox, 'Enter'); }
+    await until(async () => (await chips()).length === 3, 'three chips');
+    assert(await p.page.locator(tagBox).isDisabled(), 'the tag box takes a fourth tag');
+    assert(await p.page.locator(`${form} .tag-ideas .chip`).first().isDisabled(), 'an idea can be added as a fourth tag');
+    await p.page.locator(`${form} .tag-chip button[aria-label="Remove one"]`).click();
+    await until(async () => (await chips()).length === 2, 'two chips after the x');
+    assert(!(await p.page.locator(tagBox).isDisabled()), 'the tag box stayed off after a chip was removed');
+    t.step('an "I am" chip clears the gender error');
+    await p.page.click(submit);
+    await seen(p.page, `${form} [data-error="gender"]`);
+    await p.page.locator(`${form} .chips .chip`, { hasText: /^Woman$/ }).click();
+    await unseen(p.page, `${form} [data-error="gender"]`);
+  }),
 ];

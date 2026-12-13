@@ -58,4 +58,27 @@ export default [
     await seen(p.page, 'form.make-card');
     assert(await p.page.inputValue('form.make-card input[name=name]') === 'moon_walker', 'Use this name did not fill the name');
   }),
+
+  test('public: the faces page: a face on the wall, Copy link, Save image, Start chatting', ['PUBLIC-15', 'PUBLIC-16', 'PUBLIC-17', 'PUBLIC-18'], async (t) => {
+    const p = await t.person({ label: 'Wal', kind: 'visitor' });
+    await p.page.goto('/faces');
+    t.step('a face on the wall becomes the name and the big face');
+    const tile = p.page.locator('#wall .tile').nth(3);
+    const name = await tile.locator('span').innerText();
+    await tile.click();
+    await until(async () => (await p.page.inputValue('#name')) === name, 'the name box takes the tile\'s name');
+    await until(async () => (await p.page.locator('#big-face').getAttribute('src'))?.includes(name), 'the big face for that name');
+    t.step('Copy link copies this page\'s address and says so');
+    await p.page.click('#copy');
+    await seen(p.page, 'body', { text: 'Link copied.' });
+    const copied = await p.page.evaluate(() => navigator.clipboard.readText());
+    assert(copied === p.page.url(), `Copy link copied ${copied}, not ${p.page.url()}`);
+    t.step('Save image downloads a picture');
+    const [download] = await Promise.all([p.page.waitForEvent('download'), p.page.click('#save')]);
+    assert(/\.(png|svg|webp|jpe?g)$/.test(download.suggestedFilename()), `Save image gave ${download.suggestedFilename()}`);
+    t.step('Start chatting leads to the front page; the name from the wall is not carried over');
+    await p.page.locator('.topbar a', { hasText: 'Start chatting' }).click();
+    await seen(p.page, 'form.make-card');
+    assert((await p.page.inputValue('form.make-card input[name=name]')) !== name, 'Start chatting carried the name over');
+  }),
 ];

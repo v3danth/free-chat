@@ -202,6 +202,22 @@ export function tabButton(label, selected, onPick, badge = null) {
     label, badge ? h('span', { class: 'badge' }, badge) : null);
 }
 
+// setTab brings a tab made by tabButton in line with new facts, in place.
+// The button itself must stay: a press is a pointer going down and up on
+// the same element, and a button swapped for a new one in between gets
+// no click. The main tabs change on every arrival and departure, so in a
+// busy room a tap on a tab was lost now and then (seen in Firefox).
+export function setTab(button, selected, badge = null) {
+  const want = String(selected);
+  if (button.getAttribute('aria-selected') !== want) button.setAttribute('aria-selected', want);
+  const old = button.querySelector('.badge');
+  const text = badge ? String(badge) : '';
+  if ((old?.textContent ?? '') === text) return;
+  if (!text) old.remove();
+  else if (old) old.textContent = text;
+  else button.append(h('span', { class: 'badge' }, text));
+}
+
 // switchRow is an on/off setting: a label, optional help, and a switch.
 export function switchRow(label, help, checked, onChange) {
   return labelledSwitch(label, help,

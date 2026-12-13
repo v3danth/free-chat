@@ -12,9 +12,14 @@ export const QUIET = 5;
 
 const newestFirst = (a, b) => (b.online_since || 0) - (a.online_since || 0);
 
-// inOrder puts the newest first and those who turn me away last.
+// inOrder puts the newest first and those who turn me away last. cards
+// come in arrival order, and the times are whole seconds, so two people
+// who arrived in the same second are told apart by that order: the later
+// one first. That is where the live pane puts an arrival (on top), so a
+// pane drawn again shows the same order. Before, such a pair swapped
+// places whenever Tonight was drawn again.
 export function inOrder(cards, isRefused) {
-  const sorted = cards.toSorted(newestFirst);
+  const sorted = cards.toReversed().toSorted(newestFirst);
   return [...sorted.filter((c) => !isRefused(c)), ...sorted.filter(isRefused)];
 }
 

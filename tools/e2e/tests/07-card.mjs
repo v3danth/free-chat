@@ -366,4 +366,54 @@ export default [
     await a.page.locator('dialog[open] button', { hasText: 'Remove' }).click();
     await until(async () => !(await a.page.locator(`[data-person="${b.user.id}"] .real-name`).count()), 'the nickname gone');
   }),
+
+  test('card: a switch saves at once; the city search has Cancel; Account has Close; a refused form can be sent again or cancelled', ['CARD-18', 'CITY-10', 'ACCOUNT-14', 'ACCOUNT-15', 'ACCOUNT-16'], async (t) => {
+    await t.server({ DEV_PLACE: 'IN/India/Mumbai' }); // a place, so My card has its City row
+    const a = await t.person({ label: 'Swi', kind: 'member' });
+    const open = 'dialog[open]';
+    t.step('Read receipts off: saved at once, with a note');
+    await openMe(a.page, 'My card');
+    const receipts = a.page.locator(`${open} .switch-row`, { hasText: 'Read receipts' }).locator('input');
+    assert(await receipts.isChecked(), 'Read receipts starts off');
+    await receipts.click();
+    await seen(a.page, '#toasts .toast', { text: 'Saved' });
+    assert(!(await receipts.isChecked()), 'the switch went back on');
+    t.step('the city search: Cancel returns to the row and saves nothing');
+    const city = await a.page.locator('#my-city').innerText();
+    await a.page.click(`${open} [data-key="city-change"]`);
+    await seen(a.page, '#city-search');
+    await a.page.locator(`${open} .field .actions button`, { hasText: /^Cancel$/ }).click();
+    await unseen(a.page, '#city-search');
+    assert((await a.page.locator('#my-city').innerText()) === city, 'Cancel in the city search changed the city');
+    await a.page.keyboard.press('Escape');
+    await unseen(a.page, open);
+    t.step('the setting holds after the card is opened again');
+    await openMe(a.page, 'My card');
+    assert(!(await a.page.locator(`${open} .switch-row`, { hasText: 'Read receipts' }).locator('input').isChecked()), 'Read receipts came back on');
+    await a.page.keyboard.press('Escape');
+    t.step('Account: Close closes it');
+    await openMe(a.page, 'Account');
+    await a.page.locator(`${open} .sheet-item`, { hasText: /^Close$/ }).click();
+    await unseen(a.page, open);
+    t.step('Change password with a wrong current password is refused; typing lets it be sent again');
+    a.expectHttpError('/me/password');
+    let sent = 0;
+    a.page.on('request', (r) => { if (r.method() !== 'GET' && r.url().includes('password')) sent++; });
+    await openMe(a.page, 'Account');
+    await a.page.locator(`${open} .sheet-item`, { hasText: 'Change password' }).click();
+    const fields = a.page.locator(`${open} form input[type=password]`);
+    await fields.nth(0).fill('not-my-password');
+    await fields.nth(1).fill('a-new-password-1');
+    await a.page.locator(`${open} form button[type=submit]`).click();
+    await until(() => sent === 1, 'the first send');
+    await seen(a.page, '#toasts .toast.bad');
+    await fields.nth(0).fill('still-not-my-password');
+    await a.page.locator(`${open} form button[type=submit]`).click();
+    await until(() => sent === 2, 'a second send after typing');
+    t.step('Cancel closes the form; the old password still signs in');
+    await a.page.locator(`${open} form button`, { hasText: /^Cancel$/ }).click();
+    await unseen(a.page, open);
+    const login = await a.api('POST', '/auth/login', { email: a.email, password: a.password, accept_terms: true });
+    assert(login.status === 200, `the old password got ${login.status} after a cancelled change`);
+  }),
 ];

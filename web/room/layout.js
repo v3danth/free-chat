@@ -5,7 +5,7 @@
 // redraw.js, since the panes import it.
 
 import { pushLayer } from '../core/back.js';
-import { tabButton } from '../ui/controls.js';
+import { setTab, tabButton } from '../ui/controls.js';
 import { $ } from '../core/dom.js';
 import { PLACE_KEY } from '../core/keys.js';
 import { refreshHereCount, renderSide } from '../core/redraw.js';
@@ -55,17 +55,30 @@ function unseenCount() {
 
 // renderTabs draws the three tabs: in the top bar on a wide screen, along
 // the bottom on a phone. Both are the same buttons; CSS shows one.
+// renderTabs brings the tabs in line with state. The buttons are built
+// once and then changed in place (setTab), so a press is never lost to a
+// redraw.
 export function renderTabs() {
   updateTitle();
-  for (const nav of document.querySelectorAll('.main-tabs')) nav.replaceChildren(...mainTabs());
+  const tabs = mainTabs();
+  for (const nav of document.querySelectorAll('.main-tabs')) {
+    if (nav.children.length !== tabs.length) {
+      nav.replaceChildren(...tabs.map((tab) => tabButton(tab.label, state.view === tab.view, () => showView(tab.view), tab.badge)));
+      continue;
+    }
+    tabs.forEach((tab, i) => setTab(nav.children[i], state.view === tab.view, tab.badge));
+  }
 }
 
+// mainTabs is what each tab says now. The Lounge is first and is where
+// the app opens: a room with people talking greets a newcomer better than
+// a grid of cards (owner, 2026-12-13).
 function mainTabs() {
-  const tab = (view, label, badge) => tabButton(label, state.view === view, () => showView(view), badge);
-  // The Lounge is first and is where the app opens: a room with people
-  // talking greets a newcomer better than a grid of cards (owner,
-  // 2026-12-13).
-  return [tab('room', t('lounge'), state.mentions ? `@${state.mentions}` : null), tab('people', t('tonight')), tab('chats', t('chats'), unseenCount())];
+  return [
+    { view: 'room', label: t('lounge'), badge: state.mentions ? `@${state.mentions}` : null },
+    { view: 'people', label: t('tonight'), badge: null },
+    { view: 'chats', label: t('chats'), badge: unseenCount() },
+  ];
 }
 
 // The tab and the open chat are kept for a reload of this browser tab

@@ -5,7 +5,7 @@
 // Tonight's sections and the Bio line on the front page.
 
 import { assert, seen, unseen, until } from '../lib/check.mjs';
-import { cardOf, openDoor, openMe, phaseOf, showSide, uniqueName, waitLive } from '../lib/drift.mjs';
+import { cardOf, openDoor, openMe, phaseOf, sayInRoom, showSide, uniqueName, waitLive } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
 const sheet = 'dialog[open] #person-sheet';
@@ -269,5 +269,41 @@ export default [
     await openMe(p.page, 'My card');
     const field = p.page.locator('dialog[open] label.field', { hasText: /^Bio/ });
     assert((await field.locator('input').inputValue()) === bio, 'My card does not hold the bio under Bio');
+  }),
+
+  test('profile: a name on a room line and the chat header both open the profile; Me and empty Chats have their ways out', ['PERSON-23', 'PERSON-25', 'PERSON-26', 'CHATS-17', 'ACCOUNT-13'], async (t) => {
+    const a = await t.person({ label: 'Nam' });
+    const b = await t.person({ label: 'Nab' });
+    t.step('empty Chats: Go to Tonight shows Tonight');
+    await showSide(a.page, 'Chats');
+    await a.page.locator('#side .empty button', { hasText: 'Go to Tonight' }).click();
+    await seen(a.page, '#stage[data-view="people"] .tonight-head');
+    t.step('Me: the Close row closes the list');
+    await openMe(a.page, 'Close');
+    await unseen(a.page, 'dialog[open]');
+    t.step('a name on a room line opens their profile; my own name does nothing');
+    await showSide(a.page, 'Lounge');
+    // Unique words: the Lounge keeps lines from earlier runs.
+    const [theirLine, myLine] = [uniqueName('theirs'), uniqueName('mine')];
+    await sayInRoom(b.page, theirLine);
+    await sayInRoom(a.page, myLine);
+    const theirs = a.page.locator('#feed .line', { hasText: theirLine }).locator('button.who-name');
+    await theirs.click();
+    await seen(a.page, sheetOf(b.user.id));
+    await a.page.keyboard.press('Escape');
+    await unseen(a.page, 'dialog[open]');
+    const mine = a.page.locator('#feed .line', { hasText: myLine }).locator('.who-name').first();
+    await mine.click({ force: true });
+    await a.page.waitForTimeout(200);
+    assert(!(await a.page.locator('dialog[open]').count()), 'my own name on a line opened a sheet');
+    t.step('the face and name in a chat header open the profile over the chat; closing it returns to the chat');
+    await a.page.locator('#feed .line', { hasText: theirLine }).locator('button.who-name').click();
+    await a.page.click(`${sheet} [data-key="sheet-knock-${b.user.id}"]`);
+    await seen(a.page, `.convo[data-peer="${b.user.id}"] #dm-input`);
+    await a.page.click(`.convo[data-peer="${b.user.id}"] .who-btn`);
+    await seen(a.page, sheetOf(b.user.id));
+    await a.page.keyboard.press('Escape');
+    await unseen(a.page, 'dialog[open]');
+    await seen(a.page, `.convo[data-peer="${b.user.id}"] #dm-input`);
   }),
 ];
