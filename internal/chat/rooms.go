@@ -127,6 +127,7 @@ func (h *Hub) sendRoom(c *Client, cmd roomSendCmd) error {
 	h.mu.Lock()
 	if r, ok := h.rooms[cmd.room]; ok {
 		r.push(ev, h.HistoryLimit)
+		h.introduceRoomLocked(c, r)
 		h.broadcastRoomLocked(r, frame, c)
 	}
 	h.mu.Unlock()

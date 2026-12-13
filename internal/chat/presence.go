@@ -104,6 +104,17 @@ func (h *Hub) introduceLocked(c, peer *Client) {
 	}
 }
 
+// introduceRoomLocked sends everyone in r the join of c ahead of a line
+// from c, when that join is still waiting for its batch. A newcomer's
+// first line goes out at once and their join up to PresenceEvery later;
+// in between, the line was from someone the page had not heard of, and a
+// tap on their name said they had left. The caller holds h.mu.
+func (h *Hub) introduceRoomLocked(c *Client, r *room) {
+	if frame, ok := h.presence.pendingJoin(c.id()); ok {
+		h.broadcastRoomLocked(r, frame, c)
+	}
+}
+
 // RunPresence sends the waiting presence changes, and then who came into
 // and went out of each room, every PresenceEvery until ctx ends, then
 // sends the last batch.

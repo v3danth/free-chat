@@ -145,6 +145,36 @@ func TestIntroduceSendsAWaitingJoinFirst(t *testing.T) {
 	}
 }
 
+func TestARoomHearsOfANewcomerBeforeTheirFirstLine(t *testing.T) {
+	h, cs := batchHub(t, 1, 2)
+	x := bareClient(10)
+	cs[2].blocked[10] = struct{}{} // 2 blocked x: no line, so no introduction
+	x.blocked[2] = struct{}{}
+	r := &room{members: map[*Client]struct{}{cs[1]: {}, cs[2]: {}, x: {}}}
+
+	h.introduceRoomLocked(x, r)
+	if got := queued(t, cs[1]); len(got) != 0 {
+		t.Fatalf("introduced someone with no waiting join: %v", got)
+	}
+
+	h.announce(x, "join", json.RawMessage(`{}`))
+	h.introduceRoomLocked(x, r)
+	frames := queued(t, cs[1])
+	if len(frames) != 1 || strings.Join(eventsOf(frames[0]), " ") != "join:10" {
+		t.Fatalf("the room heard %v, want join:10", frames)
+	}
+	if got := queued(t, cs[2]); len(got) != 0 {
+		t.Fatalf("someone who blocked the newcomer heard of them: %v", got)
+	}
+
+	h.flushPresence()
+	queued(t, cs[1])
+	h.introduceRoomLocked(x, r)
+	if got := queued(t, cs[1]); len(got) != 0 {
+		t.Fatalf("a join that already went out was sent again: %v", got)
+	}
+}
+
 // drainSent empties every listener's queue and returns the bytes it held:
 // what a flush puts on the wire before compression.
 func drainSent(clients map[uint64]*Client) int {
