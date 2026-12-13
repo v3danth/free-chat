@@ -615,3 +615,4 @@ The levers listed here on 2026-11-19 are done or tried:
 - [os-concepts-2026-12-12.md](os-concepts-2026-12-12.md): every OS and kernel idea looked at, what was measured, and the list still to test.
 - [protobuf-2026-12-12.md](protobuf-2026-12-12.md): protobuf against JSON on the server and in three browsers; JSON stays; a room message 1,035 ns -> 162 ns by hand.
 - [http-version-and-headers-2026-12-12.md](http-version-and-headers-2026-12-12.md): which HTTP version for pages and for the chat socket, HTTP/3 weighed, TLS handshake size, and header bytes; research, not load tested.
+- [load-run-2026-12-13.md](load-run-2026-12-13.md): live and local load, spam and bot runs after the Leave chat release.

@@ -175,7 +175,8 @@ export default [
     assert(await a.page.locator(`.convo[data-peer="${b.user.id}"]`).count(), 'a short swipe closed the chat');
     t.step('a swipe across most of the screen leaves the chat');
     await swipe(60, 330, 400);
-    await seen(a.page, `.convo-item[data-peer="${b.user.id}"]`);
+    // The chat was opened from their profile, so leaving it returns there.
+    await seen(a.page, `dialog[open] #person-sheet[data-person="${b.user.id}"]`);
     assert(!(await a.page.locator(`.convo[data-peer="${b.user.id}"]`).count()), 'the chat stayed open after a long swipe');
   }),
 ];

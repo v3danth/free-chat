@@ -62,12 +62,15 @@ export function renderTabs() {
 
 function mainTabs() {
   const tab = (view, label, badge) => tabButton(label, state.view === view, () => showView(view), badge);
-  return [tab('people', t('tonight')), tab('room', t('lounge'), state.mentions ? `@${state.mentions}` : null), tab('chats', t('chats'), unseenCount())];
+  // The Lounge is first and is where the app opens: a room with people
+  // talking greets a newcomer better than a grid of cards (owner,
+  // 2026-12-13).
+  return [tab('room', t('lounge'), state.mentions ? `@${state.mentions}` : null), tab('people', t('tonight')), tab('chats', t('chats'), unseenCount())];
 }
 
 // The tab and the open chat are kept for a reload of this browser tab
 // (sessionStorage: another tab starts fresh). Only ids, nothing said.
-const VIEWS = ['people', 'room', 'chats'];
+const VIEWS = ['room', 'people', 'chats'];
 let placeRestored = false;
 
 // savePlace notes where this tab is; storage may be off (private mode).
@@ -81,7 +84,7 @@ function savedPlace() {
 }
 
 // restoreTab puts a reloaded page on its saved tab before the first draw,
-// so it does not show Tonight for the second until hello arrives (seen on
+// so it does not show the first tab for the second until hello arrives (seen on
 // a laptop). The open chat itself waits for hello (restorePlace), since
 // the chats come from the server.
 export function restoreTab() {
@@ -127,13 +130,23 @@ export function refreshCounts() {
 
 // afterChat is where Back from a chat leads when the chat was opened from
 // a profile: back to that profile, so the person can go on to the next
-// one. Opening any other chat forgets it.
+// one. Opening any other chat forgets it, and says so (lost).
 let afterChat = null;
 
 // openChatFrom opens the chat with peerId and remembers the way back.
-export function openChatFrom(peerId, back) {
+export function openChatFrom(peerId, back, lost) {
   openChat(peerId);
-  afterChat = { peerId, back };
+  afterChat = { peerId, back, lost };
+}
+
+// forgetWayBack drops the way back to a profile when the chat with peerId
+// ends for good (Leave chat, a pass, a block): Back then leads to the
+// list. Left in place, a later visit to that chat from the list jumped
+// to the profile on Back.
+export function forgetWayBack(peerId) {
+  if (afterChat?.peerId !== peerId) return;
+  afterChat.lost?.();
+  afterChat = null;
 }
 
 // returnFromChat takes the way back a closed chat was opened with, once.
@@ -144,7 +157,10 @@ export function returnFromChat() {
 }
 
 export function showChat(peerId) {
-  if (afterChat?.peerId !== peerId) afterChat = null;
+  if (afterChat && afterChat.peerId !== peerId) {
+    afterChat.lost?.();
+    afterChat = null;
+  }
   // Back closes an open chat, back to the list, like any chat app.
   if (state.active == null) pushLayer(() => { state.active = null; savePlace(); renderSide(); returnFromChat(); }, () => state.active != null);
   state.active = peerId;

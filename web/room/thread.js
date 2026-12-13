@@ -20,7 +20,7 @@ import { genderAge, t } from '../core/words.js';
 import { hasDoor, isEnded, isMessage, pastConvo, takeFreshMarker } from './convos.js';
 import { GROUP_SECONDS } from './feed.js';
 import { passKnock } from './knocks.js';
-import { openChat, returnFromChat, savePlace } from './layout.js';
+import { forgetWayBack, openChat, returnFromChat, savePlace } from './layout.js';
 import { canLetterAfter, composeLetter } from './letters.js';
 import { blockPerson, leaveAndBlock, openPerson } from './people.js';
 import { guarded } from './sendguard.js';
@@ -233,7 +233,9 @@ function dmComposer(peerId, c) {
 // server tells both sides (door_closed), and that is what ends it here
 // too, so the two pages cannot disagree.
 function leaveChat(peerId) {
-  if (send({ type: 'leave_chat', user_id: peerId })) closeChat();
+  if (!send({ type: 'leave_chat', user_id: peerId })) return;
+  forgetWayBack(peerId); // a chat I left does not end on their profile
+  closeChat();
 }
 
 // openLeave is the sheet behind Leave: the way out spelled out. Leave

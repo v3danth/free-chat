@@ -227,7 +227,7 @@ export default [
     await unseen(b.page, `${head} small`, { text: 'Away' });
   }),
 
-  test('closeness: Leave chat ends it for both and blocks nobody; either can knock again', ['LEAVE-6', 'LEAVE-7', 'CHAT-23'], async (t) => {
+  test('closeness: Leave chat ends it for both and blocks nobody; either can knock again', ['PERSON-22', 'LEAVE-6', 'LEAVE-7', 'CHAT-23'], async (t) => {
     const a = await t.person({ label: 'Lea' });
     const b = await t.person({ label: 'Leb' });
     await openDoor(a, b, a.user, b.user);
@@ -239,6 +239,7 @@ export default [
     await a.page.click(`[data-key="leave-only-${b.user.id}"]`);
     await unseen(a.page, `.convo[data-peer="${b.user.id}"]`);
     await toastSeen(a.page, `You left the chat with ${b.name}.`);
+    assert(!(await a.page.locator('dialog[open] #person-sheet').count()), 'leaving the chat opened their profile');
     await toastSeen(b.page, `${a.name} left the chat.`);
     await waitPhase(b.page, a.user.id, 'none');
     t.step('nobody is blocked: each still sees the other on Tonight');

@@ -42,11 +42,14 @@ export function moveChat(peerId, c, event) {
   return moved ? 'moved' : 'stayed';
 }
 
-// convo is the live chat with peerId, created on first use.
+// convo is the live chat with peerId, created on first use. It starts
+// from the chat kept with them on this device, so a new knock goes below
+// the old messages. (It used to start empty, and the first save then
+// wrote the empty chat over the kept one.)
 export function convo(peerId) {
   let c = state.convos.get(peerId);
   if (!c) {
-    c = { peer: state.online.get(peerId) || { id: peerId, name: '?' }, msgs: [], phase: 'none', unread: 0, ladder: 'face' };
+    c = { peer: state.online.get(peerId) || { id: peerId, name: '?' }, msgs: [...(state.archive.get(peerId)?.msgs || [])], phase: 'none', unread: 0, ladder: 'face' };
     state.convos.set(peerId, c);
   }
   return c;
@@ -159,6 +162,54 @@ export function pastConvos() {
 function keptChat(c) {
   const { id, name, gender, age, country, tags } = c.peer;
   return { peer: { id, name, gender, age, country, tags, ...revealedPhoto(c.peer, true) }, msgs: c.msgs.slice(-PAST_MESSAGES), ts: lastTs(c) };
+}
+
+// endedChatsByName maps a name to the id of the ended chat with that
+// name, for chats whose person is not here.
+function endedChatsByName() {
+  const ended = new Map();
+  for (const [id, kept] of state.archive) if (!state.online.has(id)) ended.set(kept.peer.name, id);
+  for (const [id, c] of state.convos) {
+    if (c.phase === 'gone' && c.msgs.some(isMessage)) ended.set(c.peer.name, id);
+    else ended.delete(c.peer.name); // a live chat with that name owns it
+  }
+  return ended;
+}
+
+// withPeer is message m of a chat with oldId, now told as one with newId.
+const withPeer = (m, oldId, newId) => (isMessage(m)
+  ? { ...m, from: m.from === oldId ? newId : m.from, to: m.to === oldId ? newId : m.to }
+  : m);
+
+// adoptReturned gives each person in cards the ended chat kept under
+// their name, when they came back as a new account. A guest who leaves
+// Drift and returns gets a new id, and the chat list then showed the same
+// name twice: the ended chat and the new one (owner, 2026-12-13). Names
+// are unique among people online, so a name has at most one such chat.
+// Closeness and the photo do not carry over: the name is all that links
+// the two accounts. It returns the ids that changed, old and new.
+export function adoptReturned(cards) {
+  const ended = endedChatsByName();
+  const changed = [];
+  if (!ended.size) return changed;
+  for (const card of cards) {
+    const oldId = ended.get(card.name);
+    if (oldId == null || oldId === card.id || state.convos.has(card.id) || state.archive.has(card.id)) continue;
+    const live = state.convos.get(oldId);
+    const kept = live ? keptChat(live) : state.archive.get(oldId);
+    state.convos.delete(oldId);
+    state.archive.delete(oldId);
+    state.archive.set(card.id, {
+      ...kept,
+      peer: { ...kept.peer, id: card.id, photo_url: undefined, photo_id: undefined },
+      msgs: kept.msgs.map((m) => withPeer(m, oldId, card.id)),
+    });
+    if (state.active === oldId) state.active = card.id;
+    ended.delete(card.name);
+    changed.push(oldId, card.id);
+  }
+  if (changed.length) saveArchive();
+  return changed;
 }
 
 // recentChats drops chats past retention and keeps the newest PAST_CHATS.

@@ -8,7 +8,7 @@ import { redrawChatsSoon } from '../core/redraw.js';
 import { send } from '../core/socket.js';
 import { state } from '../core/state.js';
 import { t } from '../core/words.js';
-import { openChat, savePlace } from './layout.js';
+import { forgetWayBack, openChat, savePlace } from './layout.js';
 
 // PASS_UNDO_MS is how long Pass can be undone. The toast counts it down
 // and lives exactly as long, so Undo is there for the whole time.
@@ -37,6 +37,7 @@ export function passKnock(peerId) {
     toast(t('passedToast', { name, left }), false, `pass-${peerId}`, { label: t('undo'), run: () => undoPass(peerId) }, ends - Date.now());
   };
   passing.set(peerId, { timer: setTimeout(() => sendPass(peerId), PASS_UNDO_MS), ticker: setInterval(showLeft, 1000) });
+  forgetWayBack(peerId);
   if (state.active === peerId) {
     state.active = null;
     savePlace();

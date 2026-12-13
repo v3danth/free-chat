@@ -10,6 +10,7 @@ import { draftFromProfile, forgetEarlierGuest, rememberProfile, savedProfile } f
 import { renderEnter, resumeSession } from '../core/redraw.js';
 import { closeSocket } from '../core/socket.js';
 import { enterDraft, photos, state } from '../core/state.js';
+import { closeDialogs } from '../ui/controls.js';
 import { readStore, storedKeys, writeStore } from '../core/store.js';
 
 // Tabs share one login, and the server keeps one socket per person, so two
@@ -69,6 +70,7 @@ export function endSession(message, { forget = false, keepLogin = false } = {}) 
   state.spent = new Set();
   state.openedByThem.clear();
   photos.clear();
+  closeDialogs();
   clearToasts();
   location.hash = '';
   if (!keepLogin) forgetPlace();

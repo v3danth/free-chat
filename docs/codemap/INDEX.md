@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit b2fa26e (plus uncommitted changes). If the code changed since, run the
+Generated at commit 89f8c9b (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -54,7 +54,7 @@ The output is sorted, so the same code gives the same files.
 |---|---|---|
 | [cmd/loadtest](go/cmd-loadtest.md) | 29 | Command loadtest measures what a visitor waits for, as percentiles: static files, faces, a signed-in API call, and the round trip of a room message through the websocket (sent, fanned out, and back to... |
 | [cmd/server](go/cmd-server.md) | 21 | (no doc comment) |
-| [cmd/simulate](go/cmd-simulate.md) | 69 | Command simulate fills a local Drift server with scripted guests, so a person testing in a browser meets every chat state from both sides: knocks in and out, replies, declines, the reveal ladder, relo... |
+| [cmd/simulate](go/cmd-simulate.md) | 72 | Command simulate fills a local Drift server with scripted guests, so a person testing in a browser meets every chat state from both sides: knocks in and out, replies, declines, the reveal ladder, relo... |
 | [cmd/spambot](go/cmd-spambot.md) | 28 | Command spambot attacks a Drift server the way a spammer would and reports, tactic by tactic, what reached other people. |
 | [internal/admin](go/internal-admin.md) | 22 | Package admin is the control panel's backend: live and recent numbers, and staff accounts, which only the admin can create. |
 | [internal/anonymizer](go/internal-anonymizer.md) | 18 | Package anonymizer tells whether an IP belongs to a VPN, proxy, Tor exit or hosting provider, so Drift can refuse anonymous networks: a person banned here should not be back a minute later on a fresh ... |
@@ -138,21 +138,21 @@ The output is sorted, so the same code gives the same files.
 | [web/media/shots](web/media-shots.md) | 13 | Drift: images inside chats. |
 | [web/media/voice](web/media-voice.md) | 6 | Drift: voice notes. |
 | [web/pow-worker](web/pow-worker.md) | 5 | Drift: proof-of-work solver (internal/pow). |
-| [web/room/browse](web/room-browse.md) | 3 | Drift: the order profiles are looked through. |
+| [web/room/browse](web/room-browse.md) | 4 | Drift: the order profiles are looked through. |
 | [web/room/call](web/room-call.md) | 31 | Drift: voice calls between two people who both chose to get closer. |
 | [web/room/callflow](web/room-callflow.md) | 6 | Drift: the voice call as a state machine, pure data so the unit tests can walk it. |
 | [web/room/callhooks](web/room-callhooks.md) | 9 | Drift: the small part of voice calls every page loads. |
 | [web/room/callsound](web/room-callsound.md) | 9 | Drift: which microphone and speaker a call uses. |
 | [web/room/chats](web/room-chats.md) | 8 | Drift: the chats pane: the list of chats (knocks first, then by last message, then past chats) beside the open one. |
-| [web/room/convos](web/room-convos.md) | 21 | Drift: private chats as data, with no DOM. |
+| [web/room/convos](web/room-convos.md) | 24 | Drift: private chats as data, with no DOM. |
 | [web/room/feed](web/room-feed.md) | 9 | Drift: the room feed. |
 | [web/room/knocks](web/room-knocks.md) | 6 | Drift: knocks for you. |
-| [web/room/layout](web/room-layout.md) | 19 | Drift: which tab is on screen: Tonight (the people pane, the home tab), the Lounge (the public room) or Chats. |
+| [web/room/layout](web/room-layout.md) | 20 | Drift: which tab is on screen: Tonight (the people pane, the home tab), the Lounge (the public room) or Chats. |
 | [web/room/letters](web/room-letters.md) | 7 | Drift: letters between members. |
 | [web/room/link](web/room-link.md) | 18 | Drift: a private chat sent browser to browser while the server is full (docs/design-direct-chats.md). |
 | [web/room/linkflow](web/room-linkflow.md) | 7 | Drift: the direct link of one private chat as a state machine, pure data so the unit tests can walk it. |
 | [web/room/linkhooks](web/room-linkhooks.md) | 9 | Drift: the small part of direct chats every page loads. |
-| [web/room/people](web/room-people.md) | 44 | Drift: Tonight, the home tab: who can knock on you, then the people in your city as big mask cards, and the country below when the city is quiet (room/tonight.js has the rules). |
+| [web/room/people](web/room-people.md) | 45 | Drift: Tonight, the home tab: who can knock on you, then the people in your city as big mask cards, and the country below when the city is quiet (room/tonight.js has the rules). |
 | [web/room/receipts](web/room-receipts.md) | 7 | Drift: read receipts, one "Seen" line under the newest message of mine the other person has read. |
 | [web/room/reconsider](web/room-reconsider.md) | 2 | Drift: the second look before a message with flagged words goes out. |
 | [web/room/rooms](web/room-rooms.md) | 25 | Drift: the public rooms. |
@@ -172,7 +172,7 @@ The output is sorted, so the same code gives the same files.
 | [web/session/session](web/session-session.md) | 7 | Drift: the session in this tab: starting it after sign-in, ending it on Leave, a kick or an expired login, and telling the other tabs. |
 | [web/ui/blocks](web/ui-blocks.md) | 5 | Drift: the people I blocked. |
 | [web/ui/city](web/ui-city.md) | 1 | Drift: the City row on My card. |
-| [web/ui/controls](web/ui-controls.md) | 24 | Drift: the controls every screen shares: dialogs, sheets and confirms, busy buttons, error states, tabs, switches, chip groups, the tag editor and the composer submit. |
+| [web/ui/controls](web/ui-controls.md) | 25 | Drift: the controls every screen shares: dialogs, sheets and confirms, busy buttons, error states, tabs, switches, chip groups, the tag editor and the composer submit. |
 | [web/ui/me](web/ui-me.md) | 20 | Drift: Me, everything about you in one list (docs/design/tonight/README.md): My card, Who can knock, Sounds, Blocked people, Save my card or Account, and Leave Drift. |
 | [web/ui/mentions](web/ui-mentions.md) | 12 | Drift: "@name" in a room. |
 | [web/ui/person](web/ui-person.md) | 13 | Drift: how a person is drawn anywhere in the app: their face or photo, their name, their flag. |

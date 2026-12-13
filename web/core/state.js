@@ -24,7 +24,7 @@ export const state = {
   convos: new Map(), // peer id -> { peer, msgs, phase, unread, ladder, knockSeen }
   archive: new Map(), // peer id -> { peer, msgs, ts }: ended chats kept on this device
   active: null,      // peer id of the open chat
-  view: 'people',    // the tab showing: people (Tonight) | room (Lounge) | chats
+  view: 'room',      // the tab showing: room (Lounge, where the app opens) | people (Tonight) | chats
   side: 'people',    // the pane Tonight and Chats share: people | chats
   ws: null,
   retry: 0,

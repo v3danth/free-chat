@@ -57,6 +57,7 @@ const WORDS = {
   name: 'Name',
   age: 'Age', gender: 'I am', tags: 'Here to',
   about: 'Bio', aboutPh: 'One line about you', bioOptional: 'Bio (one line, optional)',
+  cardKnockedYou: 'Knocked on you', cardKnockSent: 'Knock sent',
   chatting: 'Chatting', placeOf: '{at} of {of}', nextPerson: 'Next person', previousPerson: 'Previous person',
   profileHint: 'Swipe up for the next person. Swipe left to say hi.',
   photo: 'Add a photo',

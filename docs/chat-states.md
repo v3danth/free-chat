@@ -139,6 +139,55 @@ to come back, so a reload does not undo a decline or reset the spam count.
 | gone | Replaced by the ended bar | Thread, read only | Faded |
 | past | Ended bar; Knock again while they are here | Thread, read only | Faded |
 
+### The same person, one chat
+
+- A registered person keeps their account, so their chat is found by
+  account.
+- A guest who leaves Drift and comes back is a new account. When someone
+  arrives whose name has an ended chat under another account, and that
+  account is not here, the ended chat moves to the new account
+  (`adoptReturned` in `web/room/convos.js`).
+- A new knock goes below the old messages, after the line "New chat. Your
+  earlier messages are above." Closeness and the photo start over.
+- Known limit: a guest name is free again 10 minutes after its owner
+  leaves. A stranger who takes it shows under the old messages on my
+  device. They cannot read them.
+
+### Looking through profiles (Tonight)
+
+One machine per page: `BROWSE` in `web/room/browse.js`, held in
+`web/room/people.js`.
+
+```mermaid
+stateDiagram-v2
+    [*] --> list
+    list --> profile: press a card (always, whatever chat or knock there is)
+    profile --> profile: Next, Previous, arrow key, swipe up or down
+    profile --> profile: another profile opens (a name in a room line)
+    profile --> list: Back, Escape, a press outside, Block, Report
+    profile --> chat: the white button, or swipe left
+    chat --> profile: Back, they are still here
+    chat --> list: Back, they left; or another chat was opened; or this chat ended (Leave chat, a pass, a block)
+    chat --> profile: their profile opened from the chat's own header
+```
+
+Rules that follow from it:
+
+- A card always opens the profile. For a while a card with a chat or a
+  knock opened the chat instead, and somebody knocking threw the person
+  out of going through Tonight. The card says where things stand
+  ("Knocked on you", "Knock sent", "Chatting"), and the profile's white
+  button leads to the chat.
+- Back from a chat that a profile opened returns to that profile,
+  whatever was sent meanwhile, so the next person is one step away.
+- A knock that arrives while a profile is open is a note in the island.
+  The profile stays, and stepping goes on.
+- Someone who leaves while their profile is open stays on screen with
+  "Not here now". Next goes to whoever took their place in the list, and
+  Previous to the one before (`stepFrom`).
+- Nothing here survives a reload: the page comes back on its tab with no
+  profile open.
+
 ### The reveal ladder (inside open)
 
 ```mermaid

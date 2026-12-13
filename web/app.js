@@ -49,7 +49,9 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-window.addEventListener('hashchange', () => { if (state.token && state.me) renderSignedIn(); });
+// Only a tab that holds the connection follows the address: the tab that
+// stepped aside would draw a room with no connection behind it.
+window.addEventListener('hashchange', () => { if (state.token && state.me && screen.is('room', 'desk')) renderSignedIn(); });
 if (FEATURES.privacyCurtain) watchAttention((here) => document.body.toggleAttribute('data-away', !here));
 
 // A tab coming back catches up on what changed while it was hidden.

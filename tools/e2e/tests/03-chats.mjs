@@ -4,7 +4,7 @@
 
 import { assert, clearToasts, never, readable, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, dropSocket, enterWithToken, helloCount, knock, openChatFromList, openChatWith, openDoor, openMe, phaseOf, sendRaw, showSide, waitLive,
+  cardOf, dropSocket, enterWithToken, helloCount, knock, leaveDrift, openChatFromList, openChatWith, openDoor, openMe, phaseOf, sendRaw, showSide, waitLive,
   waitPhase, writeInChat,
 } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
@@ -320,6 +320,59 @@ export default [
     await seen(a.page, '.composer.ended button', { text: 'Knock again' });
     await a.page.locator('.composer.ended button', { hasText: 'Knock again' }).click();
     await waitPhase(a.page, b.user.id, 'none');
+  }),
+
+  test('chats: a guest who left and came back under the same name keeps one chat, old messages above', ['CHATS-16'], async (t) => {
+    const a = await t.person({ label: 'Pia' });
+    const b = await t.person({ label: 'Quin' });
+    await openDoor(a, b, a.user, b.user);
+    await writeInChat(a.page, 'first talk');
+    await seen(b.page, '.bubbles .msg .bubble', { text: 'first talk' });
+    t.step('B leaves Drift and comes back: a new account with the same name');
+    await leaveDrift(b.page);
+    await waitPhase(a.page, b.user.id, 'gone');
+    const back = await t.person({ label: 'QuinBack', card: { name: b.name } });
+    assert(back.user.id !== b.user.id, 'the returning guest kept their id; this test needs a new one');
+    t.step('A has one chat under that name, the old messages in it');
+    await seen(a.page, `.convo[data-peer="${back.user.id}"] .bubbles .msg .bubble`, { text: 'first talk' });
+    await showSide(a.page, 'Chats');
+    await until(async () => (await a.page.locator('.convo-item', { hasText: b.name }).count()) === 1, 'one chat row with their name');
+    assert(!(await a.page.locator(`.convo-item[data-peer="${b.user.id}"]`).count()), 'the chat with the old account is still listed');
+    t.step('they knock again: the knock lands in the same chat, below a divider');
+    await knock(back.page, a.user.id, 'back again');
+    await seen(a.page, `.convo[data-peer="${back.user.id}"] .knock-msg`, { text: 'back again' });
+    await seen(a.page, `.convo[data-peer="${back.user.id}"] .bubbles .msg .bubble`, { text: 'first talk' });
+    await seen(a.page, `.convo[data-peer="${back.user.id}"] .door-banner`, { text: 'New chat. Your earlier messages are above.' });
+    assert((await a.page.locator('.convo-item', { hasText: b.name }).count()) === 1, 'the same name is listed twice in Chats');
+    t.step('it holds after a reload');
+    await a.page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await a.page.reload();
+    await waitLive(a.page);
+    await showSide(a.page, 'Chats');
+    await until(async () => (await a.page.locator('.convo-item', { hasText: b.name }).count()) === 1, 'one chat row after a reload');
+  }),
+
+  test('chats: a registered person who comes back and knocks again lands in the same chat, old messages above', ['CHATS-16'], async (t) => {
+    const a = await t.person({ label: 'Rae' });
+    const b = await t.person({ label: 'Sol', kind: 'member' });
+    await openDoor(a, b, a.user, b.user);
+    await writeInChat(a.page, 'member talk');
+    await seen(b.page, '.bubbles .msg .bubble', { text: 'member talk' });
+    t.step('B leaves; A reloads, so the chat is only what the device kept');
+    await b.page.close();
+    await waitPhase(a.page, b.user.id, 'gone');
+    await a.page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await a.page.reload();
+    await waitLive(a.page);
+    t.step('B signs in again and knocks');
+    const back = await b.newTab();
+    await enterWithToken(back, b.token);
+    await knock(back, a.user.id, 'member again');
+    await showSide(a.page, 'Chats');
+    await until(async () => (await a.page.locator('.convo-item', { hasText: b.name }).count()) === 1, 'one chat row with their name');
+    await openChatFromList(a.page, b.user.id);
+    await seen(a.page, '.knock-msg', { text: 'member again' });
+    await seen(a.page, '.bubbles .msg .bubble', { text: 'member talk' });
   }),
 ];
 

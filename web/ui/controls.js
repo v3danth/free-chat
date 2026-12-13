@@ -39,6 +39,13 @@ export function sheet(...children) {
   return d;
 }
 
+// closeDialogs closes every open dialog. A session can end under an open
+// sheet (a kick, a ban, Leave in another tab), and the sheet then stayed
+// over the front page with buttons that act for nobody.
+export function closeDialogs() {
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
+}
+
 // A close button finds its dialog when pressed, so it can be built before
 // the dialog that will hold it, or drawn again inside it later.
 export const closeOwnDialog = (e) => e.currentTarget.closest('dialog').close();

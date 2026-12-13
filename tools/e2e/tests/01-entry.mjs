@@ -102,7 +102,7 @@ export default [
     await p.page.click(`${form} .enter-tabs [data-mode=signin]`, { force: true });
     assert(await p.page.getAttribute(form, 'data-mode') === 'guest', 'a tab switched while the card was sending');
     await waitLive(p.page);
-    await seen(p.page, '.tonight-head');
+    await seen(p.page, '#room-head', { text: 'Lounge' }); // the app opens on the Lounge
     assert(await meName(p.page) === p.name, 'Me does not show the new card');
   }),
 
@@ -295,7 +295,7 @@ export default [
     await fillCard(p.page, { name: p.name });
     await p.page.click(submit);
     await waitLive(p.page);
-    await seen(p.page, '.tonight-head');
+    await seen(p.page, '#room-head', { text: 'Lounge' }); // the app opens on the Lounge
     t.step('nothing could be kept, so a reload shows the card again');
     await p.page.reload();
     await seen(p.page, form);
@@ -528,5 +528,40 @@ export default [
     await unseen(p.page, hint);
     await p.page.click(submit);
     await seen(p.page, '#stage');
+  }),
+
+  test('session: a kick while a sheet is open closes the sheet with the session', ['SESSION-22'], async (t) => {
+    const p = await t.person({ label: 'Oust' });
+    await openMe(p.page);
+    await deliverFrame(p.page, { type: 'notice', code: 'kicked', text: 'a moderator removed you from the chat' });
+    await seen(p.page, 'form.make-card');
+    assert(!(await p.page.locator('dialog[open]').count()), 'a sheet stayed open over the front page after the session ended');
+  }),
+
+  test('screen: "open in another tab" stays when the address hash changes', ['SCREEN-18'], async (t) => {
+    const p = await t.person({ label: 'Els' });
+    const tab2 = await p.newTab();
+    await tab2.goto('/');
+    await waitLive(tab2);
+    await seen(p.page, '.enter-main .hero p', { text: 'Drift is open in another tab.' });
+    await p.page.evaluate(() => { location.hash = '#anything'; });
+    await p.page.waitForTimeout(300);
+    await seen(p.page, '.enter-main .hero p', { text: 'Drift is open in another tab.' });
+    assert(!(await p.page.locator('#stage').count()), 'the room was drawn in a tab with no connection');
+  }),
+
+  test('card: a second press on Save while the first is on its way sends nothing more', ['CARD-17'], async (t) => {
+    const p = await t.person({ label: 'Dub' });
+    let saves = 0;
+    await p.page.route('**/me', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.continue();
+      saves++;
+      await new Promise((done) => setTimeout(done, 400));
+      return route.continue();
+    });
+    await openMe(p.page, 'My card');
+    await p.page.locator('dialog[open] form.dlg').evaluate((form) => { form.requestSubmit(); form.requestSubmit(); });
+    await seen(p.page, '#toasts .toast', { text: 'Saved' });
+    assert(saves === 1, `My card was saved ${saves} times for one press`);
   }),
 ];

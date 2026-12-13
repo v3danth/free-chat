@@ -142,10 +142,13 @@ function openEditCard() {
     photos.get(up.url).then((src) => { preview.style.backgroundImage = `url("${src}")`; },
       () => { showFormError(t('photoFailed')); });
   }, (ex) => { showFormFailure(ex); });
+  let saving = false;
   const d = dialog(h('form', {
     class: 'dlg',
     onsubmit: async (e) => {
       e.preventDefault();
+      if (saving) return; // a second press while the first save is on its way
+      saving = true;
       const body = { tags: tagBox.value(), about: about.value.trim() };
       if (photoId !== undefined) body.photo_id = photoId;
       try {
@@ -154,7 +157,7 @@ function openEditCard() {
         d.close();
         toast(t('saved'));
         renderSignedIn();
-      } catch (ex) { showFormFailure(ex); }
+      } catch (ex) { showFormFailure(ex); } finally { saving = false; }
     },
   },
     h('h3', {}, t('myCard')),

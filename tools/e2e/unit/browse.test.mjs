@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { browseOrder, neighbour, placeIn } from '../../../web/room/browse.js';
+import { BROWSE, browseOrder, neighbour, placeIn, stepFrom } from '../../../web/room/browse.js';
 
 const sections = [
   { key: 'city', people: [{ id: 7 }, { id: 3 }] },
@@ -35,4 +35,47 @@ test('the place counts from 1', () => {
   assert.deepEqual(placeIn(ids, 7), { at: 1, of: 3 });
   assert.deepEqual(placeIn(ids, 9), { at: 3, of: 3 });
   assert.equal(placeIn(ids, 42), null);
+});
+
+// next is BROWSE's move from state on event, or undefined when refused.
+const next = (state, event) => BROWSE[state]?.[event];
+
+test('browsing: a card opens a profile, steps stay on one, and Back closes it', () => {
+  assert.equal(next('list', 'open'), 'profile');
+  assert.equal(next('profile', 'step'), 'profile');
+  assert.equal(next('profile', 'open'), 'profile');
+  assert.equal(next('profile', 'close'), 'list');
+});
+
+test('browsing: the chat a profile opened leads back to it, or to the list when they left', () => {
+  assert.equal(next('profile', 'write'), 'chat');
+  assert.equal(next('chat', 'back'), 'profile');
+  assert.equal(next('chat', 'lost'), 'list');
+  assert.equal(next('chat', 'open'), 'profile');
+});
+
+test('browsing: moves nobody designed are refused', () => {
+  for (const [state, event] of [['list', 'step'], ['list', 'close'], ['list', 'write'], ['list', 'back'], ['profile', 'back'], ['profile', 'lost'], ['chat', 'step'], ['chat', 'close'], ['chat', 'write']]) {
+    assert.equal(next(state, event), undefined, `${event} from ${state}`);
+  }
+  assert.deepEqual(Object.keys(BROWSE).sort(), ['chat', 'list', 'profile']);
+});
+
+test('a step from someone still listed is the neighbour', () => {
+  assert.equal(stepFrom([7, 3, 9], 3, 1, 1), 9);
+  assert.equal(stepFrom([7, 3, 9], 3, -1, 1), 7);
+  assert.equal(stepFrom([7, 3, 9], 9, 1, 2), null);
+});
+
+test('a step from someone who left goes to who took their place, or the one before', () => {
+  // 3 was at place 1 of [7, 3, 9] and left.
+  assert.equal(stepFrom([7, 9], 3, 1, 1), 9);
+  assert.equal(stepFrom([7, 9], 3, -1, 1), 7);
+  // The last one left: nobody after, the one before is still there.
+  assert.equal(stepFrom([7, 3], 9, 1, 2), null);
+  assert.equal(stepFrom([7, 3], 9, -1, 2), 3);
+  // The first one left.
+  assert.equal(stepFrom([3, 9], 7, 1, 0), 3);
+  assert.equal(stepFrom([3, 9], 7, -1, 0), null);
+  assert.equal(stepFrom([], 7, 1, 0), null);
 });

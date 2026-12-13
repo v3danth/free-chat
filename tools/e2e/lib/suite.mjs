@@ -59,7 +59,7 @@ export function createTestContext({ browser, base: sharedBase, startOwn }) {
     // person makes a test user. kind: 'visitor' (no card yet), 'guest' or
     // 'member'. enter: false makes the card but leaves the page blank.
     // tab is the tab to stand on once in: most tests talk in the Lounge,
-    // so that is where they start; the app itself opens on Tonight.
+    // so that is where they start, and it is where the app opens.
     // engine 'firefox' or 'webkit' opens the person in that browser, for
     // the tests that cross browsers; each engine starts once per test.
     async person({ label, kind = 'guest', phone = false, card = {}, enter = true, tab = 'Lounge', engine = 'chromium' } = {}) {
@@ -84,7 +84,7 @@ export function createTestContext({ browser, base: sharedBase, startOwn }) {
       p.api = apiFor(base, p.ip, made.token);
       if (enter) {
         await enterWithToken(p.page, p.token);
-        if (tab !== 'Tonight') await showSide(p.page, tab);
+        if (tab !== 'Lounge') await showSide(p.page, tab);
       }
       return p;
     },

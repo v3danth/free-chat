@@ -101,17 +101,88 @@ export default [
     await a.page.click('.convo button[aria-label="Back"]');
     await seen(a.page, `${sheetOf(order[0])} [data-key="sheet-knock-${order[0]}"]`, { text: 'Knock' });
 
-    t.step('after a knock, Back leads to the chat list, not to the profile');
+    t.step('after a knock too, Back returns to the profile, and Next goes on');
     await a.page.click(`${sheet} [data-key="sheet-knock-${order[0]}"]`);
     await a.page.fill('#dm-input', 'hi there');
     await a.page.press('#dm-input', 'Enter');
     await until(async () => (await phaseOf(a.page, order[0])) !== 'none', 'the knock on its way');
     await a.page.click('.convo button[aria-label="Back"]');
-    await seen(a.page, `.convo-item[data-peer="${order[0]}"]`);
-    assert(!(await a.page.locator('dialog[open]').count()), 'a profile opened after a knock was sent');
+    await seen(a.page, `${sheetOf(order[0])} [data-key="sheet-knock-${order[0]}"]`, { text: 'Open chat' });
+    // Tonight may have been drawn again while the chat was up, so step by
+    // the order it shows now.
+    const now = await listed(a.page);
+    const at = now.indexOf(order[0]);
+    await a.page.keyboard.press(at === 0 ? 'ArrowDown' : 'ArrowUp');
+    await seen(a.page, sheetOf(now[at === 0 ? 1 : at - 1]));
   }),
 
-  test('tonight: a card has no button; the card of someone I talk to says Chatting and opens the chat', ['PEOPLE-22'], async (t) => {
+  test('profile: a knock does not stop going through profiles', ['PERSON-19', 'PERSON-21', 'PEOPLE-22'], async (t) => {
+    const a = await t.person({ label: 'Kno', tab: 'Tonight' });
+    const bots = [await t.bot('kone'), await t.bot('ktwo'), await t.bot('kthree')];
+    for (const bot of bots) await cardOf(a.page, bot.user.id);
+    const order = await listed(a.page);
+    const knocker = bots.find((bot) => bot.user.id === order[2]);
+
+    t.step('a knock arrives while a profile is open: the profile stays, and Next works');
+    await a.page.click(`[data-key="card-${order[0]}"]`);
+    await seen(a.page, sheetOf(order[0]));
+    knocker.send({ type: 'dm', to: a.user.id, content: 'knock knock' });
+    await seen(a.page, '#toasts .toast', { text: `${knocker.user.name} knocked` });
+    await seen(a.page, sheetOf(order[0]));
+    await a.page.keyboard.press('ArrowDown');
+    await seen(a.page, sheetOf(order[1]));
+    await a.page.keyboard.press('ArrowDown');
+    await seen(a.page, `${sheetOf(order[2])} [data-key="sheet-knock-${order[2]}"]`, { text: 'Open chat' });
+    await a.page.keyboard.press('ArrowUp');
+    await seen(a.page, sheetOf(order[1]));
+    await a.page.keyboard.press('Escape');
+    await unseen(a.page, 'dialog[open]');
+
+    t.step('the knocker\'s card says so, and still opens their profile');
+    await seen(a.page, `.pcard[data-person="${order[2]}"] .card-note.on`, { text: 'Knocked on you' });
+    await a.page.click(`.pcard[data-person="${order[2]}"] .sub`);
+    await seen(a.page, sheetOf(order[2]));
+    assert(!(await a.page.locator('.convo[data-peer]').count()), 'the card of someone who knocked opened the chat');
+
+    t.step('the white button opens their knock; Back returns to the profile');
+    await a.page.click(`${sheet} [data-key="sheet-knock-${order[2]}"]`);
+    await seen(a.page, `.convo[data-peer="${order[2]}"]`);
+    await a.page.click('.convo button[aria-label="Back"]');
+    await seen(a.page, sheetOf(order[2]));
+
+    t.step('a chat opened another way forgets the profile: Back leads to the chat list');
+    await a.page.click(`${sheet} [data-key="sheet-knock-${order[2]}"]`);
+    await seen(a.page, `.convo[data-peer="${order[2]}"]`);
+    bots.find((bot) => bot.user.id === order[1]).send({ type: 'dm', to: a.user.id, content: 'me too' });
+    await a.page.click('.convo button[aria-label="Back"]');
+    await seen(a.page, sheetOf(order[2]));
+    await a.page.keyboard.press('Escape');
+    await showSide(a.page, 'Chats');
+    await a.page.click(`.convo-item[data-peer="${order[1]}"]`);
+    await seen(a.page, `.convo[data-peer="${order[1]}"]`);
+    await a.page.click('.convo button[aria-label="Back"]');
+    await seen(a.page, `.convo-item[data-peer="${order[1]}"]`);
+    assert(!(await a.page.locator('dialog[open]').count()), 'a profile opened after a chat from the list');
+  }),
+
+  test('profile: someone who leaves while their profile is open does not stop Next', ['PERSON-20'], async (t) => {
+    const a = await t.person({ label: 'Lev', tab: 'Tonight' });
+    const bots = [await t.bot('lone'), await t.bot('ltwo'), await t.bot('lthree')];
+    for (const bot of bots) await cardOf(a.page, bot.user.id);
+    const order = await listed(a.page);
+    await a.page.click(`[data-key="card-${order[1]}"]`);
+    await seen(a.page, sheetOf(order[1]));
+    t.step('the person shown leaves: the profile stays and says so');
+    bots.find((bot) => bot.user.id === order[1]).close();
+    await seen(a.page, `${sheetOf(order[1])} [data-key="sheet-knock-${order[1]}"]`, { text: 'Not here now' });
+    t.step('Next goes to who took their place; Previous from there to the one before');
+    await a.page.keyboard.press('ArrowDown');
+    await seen(a.page, sheetOf(order[2]));
+    await a.page.keyboard.press('ArrowUp');
+    await seen(a.page, sheetOf(order[0]));
+  }),
+
+  test('tonight: a card has no button; the card of someone I talk to says Chatting and opens their profile', ['PEOPLE-22'], async (t) => {
     const a = await t.person({ label: 'Vik' });
     const b = await t.person({ label: 'Wyn' });
     const stranger = await t.bot('stranger');
@@ -127,10 +198,10 @@ export default [
     await seen(a.page, `${sheetOf(stranger.user.id)} [data-key="sheet-knock-${stranger.user.id}"]`, { text: 'Knock' });
     await a.page.keyboard.press('Escape');
 
-    t.step('a press on the card of someone I talk to opens the chat, with no profile between');
+    t.step('a press on the card of someone I talk to opens their profile too; its button opens the chat');
     await a.page.click(`.pcard[data-person="${b.user.id}"] .sub`);
+    await a.page.click(`${sheetOf(b.user.id)} [data-key="sheet-knock-${b.user.id}"]`);
     await seen(a.page, `.convo[data-peer="${b.user.id}"]`);
-    assert(!(await a.page.locator('dialog[open]').count()), 'a profile opened on the way to an open chat');
   }),
 
   test('tonight: a section below the first has its own head, with a count that follows who is there', ['PEOPLE-23'], async (t) => {

@@ -18,8 +18,9 @@ import { openReport } from '../ui/report.js';
 import { isAdmin, isStaff, screen, state } from '../core/state.js';
 import { STAFF_ROLES, genderAge, genderLabel, t } from '../core/words.js';
 import { hasDoor, isStarted, saveArchive } from './convos.js';
-import { browseOrder, neighbour, placeIn } from './browse.js';
-import { isPeopleShowing, openChat, openChatFrom, refreshCounts, showChat, showView } from './layout.js';
+import { BROWSE, browseOrder, neighbour, placeIn, stepFrom } from './browse.js';
+import { createMachine } from '../core/machine.js';
+import { forgetWayBack, isPeopleShowing, openChatFrom, refreshCounts, showChat, showView } from './layout.js';
 import { phoneLike, swipeToBrowse } from './swipe.js';
 import { QUIET, busyHours, hereCount, placeLine, tonightList, whereIAm } from './tonight.js';
 import { countTap } from '../core/events.js';
@@ -309,20 +310,24 @@ function knockButton(card, c, cls, onclick, key = null) {
 // onTonightClick is the one click listener for every card on Tonight. With
 // thousands online, one listener on the list instead of one per card makes
 // building the list cheaper. A card has no button of its own: a press
-// anywhere on it opens the person's profile, where Knock is, or the chat
-// with someone I am already talking to.
+// anywhere on it opens the person's profile, always. The profile's one
+// white button leads to the chat, whether that is a first knock, a knock
+// of theirs to answer or a talk under way. (For a while a card with a
+// chat or a knock opened the chat instead, which threw anyone going
+// through Tonight out of it as soon as somebody knocked.)
 function onTonightClick(e) {
   const id = Number(e.target.closest('.pcard')?.dataset.person);
-  if (!id) return;
-  const c = state.convos.get(id);
-  if (c && isStarted(c)) openChat(id);
-  else openPerson(id);
+  if (id) openPerson(id);
 }
 
-// cardNote is the one quiet line under a card's facts: that we are already
-// talking, or why I may not knock. Most cards have none.
+// CARD_NOTES names where a started chat stands, on its person's card.
+const CARD_NOTES = { incoming: 'cardKnockedYou', outgoing: 'cardKnockSent' };
+
+// cardNote is the one quiet line under a card's facts: that they knocked,
+// that my knock waits, that we are talking, or why I may not knock. Most
+// cards have none.
 function cardNote(card, c) {
-  if (c && isStarted(c)) return h('span', { class: 'card-note on' }, t('chatting'));
+  if (c && isStarted(c)) return h('span', { class: 'card-note on' }, t(CARD_NOTES[c.phase] ?? 'chatting'));
   const refusal = knockRefusal(card, c);
   return refusal ? h('span', { class: 'card-note' }, refusal) : null;
 }
@@ -369,8 +374,14 @@ function browseIds() {
   return layout.keys.flatMap((key) => [
     ...Array.from(layout.strips.get(key)?.children ?? [], (el) => Number(el.dataset.person)),
     ...waiting.filter(([, section]) => section === key).map(([id]) => id),
-  ]);
+  ]).filter((id) => state.online.has(id)); // a card may outlive its person by a frame
 }
+
+// browse follows where the person is while looking through profiles
+// (BROWSE in browse.js). browsedAt is the open profile's place in the
+// order when it was drawn, from 0, kept for a profile whose person leaves.
+const browse = createMachine('browse', BROWSE, 'list');
+let browsedAt = 0;
 
 // hintShown is set once a profile has said how to swipe, so the line shows
 // on the first profile of a visit only.
@@ -383,11 +394,15 @@ let hintShown = false;
 export function openPerson(id, fallbackName) {
   countTap('card_open');
   if (!state.online.has(id)) { toast(`${fallbackName || 'They'} left.`); return; }
+  browse.send('open');
   const d = dialog(profileSheet(id));
   d.classList.add('profile');
   d.tabIndex = -1;
   fitProfile(d);
   d.addEventListener('keydown', onProfileKey);
+  // Back, Escape, a press outside and every button that leaves the
+  // profile end here; the way on to the chat has moved on already.
+  d.addEventListener('close', () => { if (browse.is('profile') && !$('#person-sheet')) browse.send('close'); });
   swipeToBrowse(d, { up: () => stepProfile(1), down: () => stepProfile(-1), left: () => sayHi(sheetPersonId()) });
 }
 
@@ -406,8 +421,8 @@ function onProfileKey(e) {
 // it stays where it is.
 function stepProfile(step) {
   const sheet = $('#person-sheet');
-  const next = sheet && neighbour(browseIds(), Number(sheet.dataset.person), step);
-  if (next == null) return;
+  const next = sheet && stepFrom(browseIds(), Number(sheet.dataset.person), step, browsedAt);
+  if (next == null || !browse.send('step')) return;
   countTap('profile_step');
   const fresh = profileSheet(next);
   fresh.classList.add(step > 0 ? 'from-below' : 'from-above');
@@ -429,20 +444,26 @@ function fitProfile(d) {
   d.classList.toggle('fits', d.firstElementChild.offsetHeight <= d.clientHeight);
 }
 
-// sayHi leaves the profile for the chat with id, where the first message
-// is the knock. Someone who only looked at the box and went Back returns
-// to the profile, if they are still here, and can go on to the next
-// person. Once a knock or a chat is under way, Back leads to the list as
-// from any chat: a talk does not end on a profile page.
+// sayHi leaves the profile for the chat with id: the box for a first
+// knock, their knock to answer, or the talk under way. Back from that
+// chat returns to the profile, whatever was said meanwhile, so the person
+// can go on to the next one; if they left, it returns to Tonight. Opening
+// another chat from there forgets the way back.
 function sayHi(id) {
-  if (id == null || knockRefusal(state.online.get(id), state.convos.get(id))) return;
+  if (id == null || knockRefusal(state.online.get(id), state.convos.get(id)) || !browse.send('write')) return;
   $('#person-sheet')?.closest('dialog').close();
-  openChatFrom(id, () => {
-    const c = state.convos.get(id);
-    if (!state.online.has(id) || (c && isStarted(c))) return;
-    showView('people');
-    openPerson(id);
-  });
+  openChatFrom(id, () => backToProfile(id), () => { if (browse.is('chat')) browse.send('lost'); });
+}
+
+// backToProfile is Back from a chat that a profile opened. A profile
+// opened meanwhile from the chat's own header has taken over (browse is
+// no longer in chat), and then Back leads to the list as from any chat.
+function backToProfile(id) {
+  if (!browse.is('chat')) return;
+  showView('people');
+  if (!state.online.has(id)) { browse.send('lost'); return; }
+  browse.send('back');
+  openPerson(id);
 }
 
 // profileSheet is the content of id's profile: the way back and where I
@@ -471,6 +492,7 @@ function profileSheet(id) {
 
   const ids = browseIds();
   const place = placeIn(ids, id);
+  if (place) browsedAt = place.at - 1;
   const stepButton = (step, label, key) => h('button', {
     class: 'icon-btn bare', type: 'button', 'aria-label': t(label), title: t(label), 'data-key': key,
     disabled: neighbour(ids, id, step) == null, onclick: () => stepProfile(step),
@@ -639,6 +661,7 @@ function blockAndForget(peerId, opts = {}, fallbackName = '?') {
   state.archive.delete(peerId);
   saveArchive();
   state.online.delete(peerId);
+  forgetWayBack(peerId);
   if (state.active === peerId) state.active = null;
   forgetMentionNames();
   renderSide();

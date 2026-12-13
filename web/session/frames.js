@@ -21,11 +21,11 @@ import { clock } from '../core/time.js';
 import { asSentence, t } from '../core/words.js';
 import { redrawChatsSoon, showNewMessage } from '../room/chats.js';
 import {
-  addMarker, convo, hasDoor, keepMessage, ladderOf, markRestart, moveChat, revealedPhoto, saveArchive, saveArchiveSoon, syncChat,
+  addMarker, adoptReturned, convo, hasDoor, keepMessage, ladderOf, markRestart, moveChat, revealedPhoto, saveArchive, saveArchiveSoon, syncChat,
 } from '../room/convos.js';
 import { addFeed, redrawFeed } from '../room/feed.js';
 import { announceKnock } from '../room/knocks.js';
-import { isRoomVisible, isViewing, openChat, refreshCounts, renderTabs, restorePlace } from '../room/layout.js';
+import { forgetWayBack, isRoomVisible, isViewing, openChat, refreshCounts, renderTabs, restorePlace } from '../room/layout.js';
 import { callRefused, endCallWith, onCallFrame } from '../room/callhooks.js';
 import { considerLinks, endLinkWith, linkHooks, onLinkFrame, resetLinks, setDirectMode } from '../room/linkhooks.js';
 import { onSeen } from '../room/receipts.js';
@@ -113,6 +113,7 @@ const HANDLERS = {
     // The server is the source of truth for private chats: doors survive a
     // quick reconnect but close when either side really disconnects. A
     // door with someone away carries their card, since they are not online.
+    adoptReturned(state.online.values()); // those who came back while this page was away
     const doors = new Map((f.doors || []).map((d) => [d.with, d]));
     const cardOf = (id) => state.online.get(id) || doors.get(id)?.card;
     for (const id of doors.keys()) if (cardOf(id)) convo(id);
@@ -199,6 +200,7 @@ const HANDLERS = {
       if (f.user) state.me = meFromCard(state.me, f.user, state.staffReady);
       return;
     }
+    if (f.event !== 'leave' && f.user && adoptReturned([f.user]).length) redrawChatsSoon();
     const c = state.convos.get(f.user_id);
     let moved = false;
     if (f.event === 'leave') {
@@ -300,6 +302,7 @@ const HANDLERS = {
       state.convos.delete(f.with);
       state.archive.delete(f.with);
       saveArchive();
+      forgetWayBack(f.with);
       if (state.active === f.with) state.active = null;
     }
     refreshPerson(f.with);

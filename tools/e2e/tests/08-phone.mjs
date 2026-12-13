@@ -255,7 +255,11 @@ export default [
     const leave = await a.page.locator(`[data-key="leave-${b.user.id}"]`).boundingBox();
     assert(leave.x + leave.width <= a.page.viewportSize().width, `Leave ends at ${Math.round(leave.x + leave.width)} px, off the screen`);
     await fits(a.page, 'a chat with a long staff name');
+    // The chat was opened from their profile, so Back returns there.
     await a.page.locator('.convo-head button[aria-label="Back"]').click();
+    await seen(a.page, `dialog[open] #person-sheet[data-person="${b.user.id}"]`);
+    await a.page.keyboard.press('Escape');
+    await showSide(a.page, 'Chats');
     const row = await seen(a.page, `.chats[data-open="false"] .convo-item[data-peer="${b.user.id}"]`);
     const inList = await staffNameRow(row, '.t b');
     assert(inList.sameRow && inList.whole && inList.cut, `the chat list: ${JSON.stringify(inList)}`);
