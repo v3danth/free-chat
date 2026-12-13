@@ -653,4 +653,40 @@ export default [
     await writeInChat(b.page, said('after the way back'));
     await seen(a.page, `.convo[data-peer="${b.user.id}"] .bubble`, { text: said('after the way back') });
   }),
+
+  test('taps: cards on Tonight and the rows and buttons of Chats stay in place while others come, knock, write and go', ['PHONE-20'], async (t) => {
+    const a = await t.person({ label: 'Tap' });
+    const b = await t.person({ label: 'Row' });
+    const stay = await t.bot('stays');
+    await openDoor(a, b, a.user, b.user);
+    // mark tags what is on screen; replaced counts the tagged nodes gone.
+    const mark = (selector) => a.page.evaluate((sel) => {
+      window.__marked = [...document.querySelectorAll(sel)];
+      return window.__marked.length;
+    }, selector);
+    const replaced = () => a.page.evaluate(() => window.__marked.filter((el) => !el.isConnected).map((el) => el.className || el.id || el.tagName));
+    const stir = async () => {
+      const bot = await t.bot('stirs');
+      bot.send({ type: 'dm', to: a.user.id, content: 'a knock while you look' });
+      await until(async () => (await a.page.locator('.main-tabs .tab:visible .badge').count()) > 0, 'the knock to arrive');
+      await writeInChat(b.page, said('a line while you look'));
+      await a.page.waitForTimeout(300);
+      bot.close();
+      await a.page.waitForTimeout(1500);
+    };
+
+    t.step('Tonight: the cards of people who stay are not built again');
+    await cardOf(a.page, stay.user.id);
+    assert(await mark(`.pcard[data-person="${stay.user.id}"], .pcard[data-person="${b.user.id}"]`) === 2, 'two cards to watch');
+    await openChatFromList(b.page, a.user.id);
+    await stir();
+    assert((await replaced()).length === 0, `cards built again on Tonight: ${(await replaced()).join(', ')}`);
+
+    t.step('Chats: the open chat\'s row, its header buttons and its message box are not built again');
+    await openChatFromList(a.page, b.user.id);
+    const watched = await mark(`.convo-item[data-peer="${b.user.id}"], .convo[data-peer="${b.user.id}"] .convo-head button, #dm-input, .convo .composer button`);
+    assert(watched >= 3, `only ${watched} things to watch in Chats`);
+    await stir();
+    assert((await replaced()).length === 0, `built again in Chats: ${(await replaced()).join(', ')}`);
+  }),
 ];

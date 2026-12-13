@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit 920706b (plus uncommitted changes). If the code changed since, run the
+Generated at commit b65e231 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -107,7 +107,7 @@ The output is sorted, so the same code gives the same files.
 | [web/core/back](web/core-back.md) | 3 | Drift: the phone back button. |
 | [web/core/cards](web/core-cards.md) | 3 | Drift: cards in their short form (internal/chat/protocol.go, compactCard), as the people list and presence notices carry them: each card is an array in a fixed order, which made a newcomer's hello les... |
 | [web/core/device](web/core-device.md) | 17 | Drift: the device signals a socket carries (internal/device on the server). |
-| [web/core/dom](web/core-dom.md) | 18 | Drift: building blocks for the DOM. |
+| [web/core/dom](web/core-dom.md) | 21 | Drift: building blocks for the DOM. |
 | [web/core/errors](web/core-errors.md) | 2 | Drift: reports this page's JavaScript errors to the server, so a bug that breaks the page for some people shows on the control panel (internal/clienterrors). |
 | [web/core/events](web/core-events.md) | 2 | Drift: counts taps by name (internal/uievents), so the team can see which ways in and which buttons people use. |
 | [web/core/face](web/core-face.md) | 2 | Drift: the masked face everyone has, drawn by the server from a name. |
@@ -144,7 +144,7 @@ The output is sorted, so the same code gives the same files.
 | [web/room/callflow](web/room-callflow.md) | 6 | Drift: the voice call as a state machine, pure data so the unit tests can walk it. |
 | [web/room/callhooks](web/room-callhooks.md) | 9 | Drift: the small part of voice calls every page loads. |
 | [web/room/callsound](web/room-callsound.md) | 9 | Drift: which microphone and speaker a call uses. |
-| [web/room/chats](web/room-chats.md) | 8 | Drift: the chats pane: the list of chats (knocks first, then by last message, then past chats) beside the open one. |
+| [web/room/chats](web/room-chats.md) | 9 | Drift: the chats pane: the list of chats (knocks first, then by last message, then past chats) beside the open one. |
 | [web/room/convos](web/room-convos.md) | 24 | Drift: private chats as data, with no DOM. |
 | [web/room/feed](web/room-feed.md) | 9 | Drift: the room feed. |
 | [web/room/knocks](web/room-knocks.md) | 6 | Drift: knocks for you. |

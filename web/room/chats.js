@@ -3,9 +3,9 @@
 // costs one redraw a frame, and a plain new message adds one bubble and
 // one list row instead of a redraw.
 
-import { $, h, icon, isNearBottom } from '../core/dom.js';
+import { $, h, icon, isNearBottom, settled } from '../core/dom.js';
 import { fillText } from '../ui/controls.js';
-import { avatar, whoName } from '../ui/person.js';
+import { avatar, keepPictures, whoName } from '../ui/person.js';
 import { renderSide } from '../core/redraw.js';
 import { state } from '../core/state.js';
 import { t } from '../core/words.js';
@@ -30,11 +30,17 @@ function convoItem(id, c) {
   return h('button', {
     class: `convo-item${isEnded(c) ? ' gone' : ''}${c.phase === 'incoming' ? ' knock-in' : ''}`, type: 'button',
     'aria-current': String(state.active === id), 'data-peer': id,
-    onclick: () => (c.phase === 'past' ? showChat(id) : openChat(id)),
+    // Read when pressed, not when drawn: the row outlives a redraw (settled).
+    onclick: () => (state.convos.has(id) ? openChat(id) : showChat(id)),
   }, withPresence(avatar(c.peer, 40), isOnlineNow(id, c), c.away && !isEnded(c)),
   h('span', { class: 't' }, h('b', {}, whoName(c.peer)), h('small', {}, convoPreview(c))),
   c.unread ? h('span', { class: 'badge' }, c.unread) : null);
 }
+
+// isChatShell: the parts of the Chats pane that only hold other parts
+// (the pane, the list, a row, the open chat), which settled keeps in
+// place when the pane is drawn again (dom.js).
+export const isChatShell = (el) => el.matches('.chats, .convo-list, .convo-item, .convo');
 
 export function chatsPane() {
   // Knocks wait at the top: they ask for a decision, messages do not.
@@ -76,10 +82,13 @@ export function showNewMessage(peerId, c, m) {
   const bubbles = view?.querySelector('.bubbles');
   const atBottom = bubbles ? wasAtBottom(bubbles) : false;
   renderTabs();
-  const row = list.querySelector(`.convo-item[data-peer="${peerId}"]`);
-  row?.remove();
-  const newest = list.querySelector('.convo-item:not(.knock-in):not(.letters-item)');
-  list.insertBefore(convoItem(peerId, c), newest);
+  // The row moves to the top as the same button, with its words changed
+  // in place, so a press already on it still lands (finding F183).
+  const old = list.querySelector(`.convo-item[data-peer="${peerId}"]`);
+  const row = settled(old, convoItem(peerId, c), isChatShell, keepPictures);
+  if (row !== old) old?.remove();
+  const newest = [...list.querySelectorAll('.convo-item:not(.knock-in):not(.letters-item)')].find((item) => item !== row);
+  list.insertBefore(row, newest ?? null);
   if (!bubbles) return;
   const mine = m.from === state.me.id;
   const prev = c.msgs[c.msgs.length - 2];

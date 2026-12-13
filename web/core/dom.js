@@ -45,6 +45,37 @@ export function append(el, children) {
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 
+// partKey names a part among its siblings, so a part that moved in a list
+// is still found: the person it is about, its key, its id, or its class.
+const partKey = (node) => node.dataset?.peer || node.dataset?.key || node.id || node.className || node.nodeName;
+
+function hasSameAttributes(a, b) {
+  if (a.attributes.length !== b.attributes.length) return false;
+  for (const { name, value } of a.attributes) if (b.getAttribute(name) !== value) return false;
+  return true;
+}
+
+// settled is the tree to show in place of old, given fresh, the same pane
+// drawn again from state. A pane drawn again used to replace every node,
+// and a press that began on a button swapped out before the finger lifted
+// was lost, along with a half-typed line's cursor (finding F183). A part
+// that draws the same is kept as it is. A shell (isShell: a part that
+// only holds other parts) is kept and settled part by part. Anything else
+// that changed is the fresh one, after carry moves what the old one had
+// already loaded into it.
+export function settled(old, fresh, isShell, carry) {
+  if (!old || old.nodeType !== fresh.nodeType || old.nodeName !== fresh.nodeName) return fresh;
+  if (old.isEqualNode(fresh)) return old;
+  if (old.nodeType !== Node.ELEMENT_NODE) return fresh;
+  if (!isShell(fresh) || !hasSameAttributes(old, fresh)) {
+    carry(old, fresh);
+    return fresh;
+  }
+  const parts = Map.groupBy(old.childNodes, partKey);
+  old.replaceChildren(...[...fresh.childNodes].map((part) => settled(parts.get(partKey(part))?.shift(), part, isShell, carry)));
+  return old;
+}
+
 // A scroller within this many pixels of its end counts as at the end, so a
 // new line keeps it pinned there.
 const NEAR_BOTTOM_PX = 80;

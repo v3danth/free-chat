@@ -4,14 +4,14 @@
 // that draws the side pane; lower modules ask for that through redraw.js.
 
 import { submitText, trackTyping } from '../ui/controls.js';
-import { $, focusedKey, h, icon, refocus } from '../core/dom.js';
+import { $, focusedKey, h, icon, refocus, settled } from '../core/dom.js';
 import { mentionBox } from '../ui/mentions.js';
 import { keepPictures } from '../ui/person.js';
 import { send } from '../core/socket.js';
 import { screen, state } from '../core/state.js';
 import { topbar } from '../ui/topbar.js';
 import { t } from '../core/words.js';
-import { chatsPane } from './chats.js';
+import { chatsPane, isChatShell } from './chats.js';
 import { noteFeedScroll, redrawFeed, scrollFeedToEnd } from './feed.js';
 import { renderTabs } from './layout.js';
 import { fillPeopleTo, peoplePane } from './people.js';
@@ -63,9 +63,15 @@ export function renderSide() {
   // was scrolled to and which control had focus.
   const scrolls = ['.people', '.convo-list'].map((sel) => [sel, side.querySelector(sel)?.scrollTop]);
   const focusKey = focusedKey(side);
-  const pane = state.side === 'chats' ? chatsPane() : peoplePane();
-  keepPictures(side, pane);
-  side.replaceChildren(pane);
+  const old = side.firstElementChild;
+  let pane;
+  if (state.side === 'chats') {
+    pane = settled(old, chatsPane(), isChatShell, keepPictures);
+  } else {
+    pane = peoplePane();
+    keepPictures(side, pane);
+  }
+  if (pane !== old) side.replaceChildren(pane);
   for (const [sel, top] of scrolls) {
     const el = side.querySelector(sel);
     if (!el || top == null) continue;
