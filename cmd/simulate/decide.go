@@ -3,6 +3,7 @@ package main
 import (
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/v3danth/free-chat/internal/botclient"
@@ -30,6 +31,42 @@ type world struct {
 	// Seen is the latest room line from someone else: the thing a bot can
 	// report, as a person can only report what they saw.
 	Seen roomLine
+	// MutedUntil is when a mute the server told this bot about ends. A
+	// person who is muted reads the note and waits; a bot that kept
+	// talking was refused 89 times in five minutes on a live server.
+	MutedUntil time.Time
+	// Passed are the people who turned this bot's knock down. The server
+	// refuses a second knock on them, so a bot does not try one.
+	Passed map[uint64]bool
+	// Recent are the last lines this bot said, newest last. It does not
+	// say one of them again: the server mutes whoever repeats a line.
+	Recent []string
+}
+
+// recentKept is how many of its own lines a bot remembers. The server
+// mutes at the third copy of a line within two minutes, among the
+// sender's last 60 lines; never repeating one of the last eight stays
+// far from that at any pace.
+const recentKept = 8
+
+func (w world) muted(now time.Time) bool { return now.Before(w.MutedUntil) }
+
+// unsaid picks a line from lines that this bot has not said lately,
+// starting at roll, and returns the world that remembers it. When every
+// line was said lately it takes the one at roll.
+func unsaid(w world, lines []string, roll int) (world, string) {
+	line := lines[roll%len(lines)]
+	for i := range lines {
+		if candidate := lines[(roll+i)%len(lines)]; !slices.Contains(w.Recent, candidate) {
+			line = candidate
+			break
+		}
+	}
+	w.Recent = append(slices.Clone(w.Recent), line)
+	if len(w.Recent) > recentKept {
+		w.Recent = w.Recent[len(w.Recent)-recentKept:]
+	}
+	return w, line
 }
 
 type roomLine struct{ ID, Sender uint64 }
@@ -117,8 +154,9 @@ func asList(v any) []frame {
 	return out
 }
 
-// react is how a bot answers one server frame. roll is 0-99.
-func react(w world, f frame, roll int) (world, []move) {
+// react is how a bot answers one server frame. roll is 0-99. now is the
+// clock, passed in so the decisions stay pure.
+func react(w world, f frame, roll int, now time.Time) (world, []move) {
 	switch f.str("type") {
 	case "people": // just before hello: everyone online
 		w.Online = peopleOf(f)
@@ -129,6 +167,9 @@ func react(w world, f frame, roll int) (world, []move) {
 			next.Online = maps.Clone(w.Online)
 			delete(next.Online, next.Me)
 		}
+		// What the bot learned about itself outlives a reload, as a
+		// person's memory does.
+		next.MutedUntil, next.Passed, next.Recent = w.MutedUntil, w.Passed, w.Recent
 		return next, []move{{Frame: map[string]any{"type": "join", "room_id": 1}}}
 	case "presence":
 		return onPresence(w, f), nil
@@ -138,20 +179,54 @@ func react(w world, f frame, roll int) (world, []move) {
 		}
 		return w, nil
 	case "dm":
-		return onDM(w, f, roll)
+		return onDM(w, f, roll, now)
 	case "door":
 		peer := f.obj("with").id("id")
 		c := w.Chats[peer]
 		c.Phase = "open"
 		return withChat(w, peer, c), nil
 	case "door_closed":
-		return withoutChat(w, f.id("with")), []move{{Tally: "door closed: " + f.str("reason")}}
+		peer := f.id("with")
+		if f.str("reason") == "declined" && !f.flag("by_me") {
+			w.Passed = maps.Clone(w.Passed)
+			if w.Passed == nil {
+				w.Passed = map[uint64]bool{}
+			}
+			w.Passed[peer] = true
+		}
+		return withoutChat(w, peer), []move{{Tally: "door closed: " + f.str("reason")}}
+	case "notice":
+		return onNotice(w, f, now), nil
 	case "closer":
 		return onCloser(w, f, roll)
 	case "error":
+		// A refusal for being muted with no notice seen (the mute began
+		// before a reload): stay quiet a while before trying again.
+		if strings.Contains(f.str("error"), "muted") && !w.muted(now) {
+			w.MutedUntil = now.Add(mutedBackoff)
+		}
 		return w, []move{{Tally: "refused: " + f.str("code") + ": " + f.str("error")}}
 	}
 	return w, nil
+}
+
+// mutedBackoff is how long a bot stays quiet after a refusal that says it
+// is muted, when it does not know when the mute ends.
+const mutedBackoff = 2 * time.Minute
+
+// onNotice follows the server's word on a mute: when it ends, or that it
+// was lifted.
+func onNotice(w world, f frame, now time.Time) world {
+	switch f.str("code") {
+	case "muted":
+		w.MutedUntil = now.Add(mutedBackoff)
+		if until := int64(f.id("until")); until > 0 {
+			w.MutedUntil = time.Unix(until, 0)
+		}
+	case "unmuted":
+		w.MutedUntil = time.Time{}
+	}
+	return w
 }
 
 func onPresence(w world, f frame) world {
@@ -165,7 +240,7 @@ func onPresence(w world, f frame) world {
 	return w
 }
 
-func onDM(w world, f frame, roll int) (world, []move) {
+func onDM(w world, f frame, roll int, now time.Time) (world, []move) {
 	mine := f.id("from") == w.Me
 	peer := f.id("from")
 	if mine {
@@ -176,17 +251,27 @@ func onDM(w world, f frame, roll int) (world, []move) {
 	case f.flag("knock") && mine:
 		return withChat(w, peer, chat{Phase: "outgoing", Said: 1}), nil
 	case f.flag("knock"):
-		return answerKnock(withChat(w, peer, chat{Phase: "incoming", Heard: 1}), peer, roll)
+		return answerKnock(withChat(w, peer, chat{Phase: "incoming", Heard: 1}), peer, roll, now)
 	case mine:
 		c.Phase, c.Said = "open", c.Said+1
 		return withChat(w, peer, c), nil
 	}
 	c.Phase, c.Heard = "open", c.Heard+1
 	w = withChat(w, peer, c)
-	if c.Said >= maxRepliesInChat {
+	if w.muted(now) {
 		return w, nil
 	}
-	reply := say(peer, replies[roll%len(replies)], thinkingTime(roll))
+	if c.Said >= maxRepliesInChat {
+		// A talk that has run its course ends: half the time the bot
+		// leaves the chat (nobody is blocked), so the person testing sees
+		// that too, and both are free to knock again.
+		if roll < leaveChatPct {
+			return w, []move{{Delay: thinkingTime(roll), Frame: map[string]any{"type": "leave_chat", "user_id": peer}, Tally: "leave chat"}}
+		}
+		return w, nil
+	}
+	w, line := unsaid(w, replies, roll)
+	reply := say(peer, line, thinkingTime(roll))
 	if c.Close && roll%dmPictureEvery == 0 {
 		reply = show(pictureOf(peer, roll), thinkingTime(roll))
 	}
@@ -199,10 +284,13 @@ func onDM(w world, f frame, roll int) (world, []move) {
 
 // answerKnock replies, declines or leaves the knock waiting, so the person
 // testing sees all three from the knocking side.
-func answerKnock(w world, peer uint64, roll int) (world, []move) {
+func answerKnock(w world, peer uint64, roll int, now time.Time) (world, []move) {
 	switch {
+	case w.muted(now): // a muted person cannot answer; the knock waits
+		return w, []move{{Tally: "knock ignored"}}
 	case roll < replyToKnockPct:
-		return w, []move{say(peer, replies[roll%len(replies)], thinkingTime(roll))}
+		w, line := unsaid(w, replies, roll)
+		return w, []move{say(peer, line, thinkingTime(roll))}
 	case roll < replyToKnockPct+declinePct:
 		return w, []move{{Delay: thinkingTime(roll), Frame: map[string]any{"type": "decline", "user_id": peer}, Tally: "decline"}}
 	}
@@ -226,24 +314,30 @@ func onCloser(w world, f frame, roll int) (world, []move) {
 // initiative is a bot's own move when nothing is asking it to answer:
 // talk to the room, knock on the person testing or another bot, reload
 // the page, or leave for a while.
-func initiative(w world, target string, roll int) []move {
+func initiative(w world, target string, roll int, now time.Time) (world, []move) {
 	switch {
 	case roll < reloadPct:
-		return []move{{Reload: true, Tally: "reload"}}
+		return w, []move{{Reload: true, Tally: "reload"}}
 	case roll < reloadPct+leavePct:
-		return []move{{Leave: true, Tally: "leave and return"}}
+		return w, []move{{Leave: true, Tally: "leave and return"}}
 	}
 	if r, ok := reportable(w, roll); ok {
-		return []move{{Report: &r, Tally: "report " + r.TargetType}}
+		return w, []move{{Report: &r, Tally: "report " + r.TargetType}}
+	}
+	if w.muted(now) { // nothing a muted person writes goes through
+		return w, []move{{Tally: "quiet while muted"}}
 	}
 	if peer, ok := knockable(w, target); ok && roll < 35 {
-		return []move{{Frame: map[string]any{"type": "dm", "to": peer, "content": knocks[roll%len(knocks)]}, Tally: "knock"}}
+		w, line := unsaid(w, knocks, roll)
+		return w, []move{{Frame: map[string]any{"type": "dm", "to": peer, "content": line}, Tally: "knock"}}
 	}
-	line := roomLines[roll%len(roomLines)]
-	if roll < 45 && slices.Contains(slices.Collect(maps.Values(w.Online)), target) {
-		return []move{{Frame: map[string]any{"type": "chat", "room_id": 1, "content": "@" + target + " " + line}, Tally: "mention"}}
+	w, line := unsaid(w, roomLines, roll)
+	// With nobody named to test with, there is nobody to mention: an
+	// empty name wrote "@ evening all" into a live room.
+	if target != "" && roll < 45 && slices.Contains(slices.Collect(maps.Values(w.Online)), target) {
+		return w, []move{{Frame: map[string]any{"type": "chat", "room_id": 1, "content": "@" + target + " " + line}, Tally: "mention"}}
 	}
-	return []move{{Frame: map[string]any{"type": "chat", "room_id": 1, "content": line}, Tally: "room line"}}
+	return w, []move{{Frame: map[string]any{"type": "chat", "room_id": 1, "content": line}, Tally: "room line"}}
 }
 
 // reportable is the report a bot files on the last room line it saw, now
@@ -261,11 +355,11 @@ func reportable(w world, roll int) (botclient.Report, bool) {
 }
 
 // knockable picks someone to knock: the person testing first, then anyone
-// this bot has no chat with yet.
+// this bot has no chat with yet and who has not turned it down.
 func knockable(w world, target string) (uint64, bool) {
 	var fallback uint64
 	for id, name := range w.Online {
-		if _, busy := w.Chats[id]; busy || id == w.Me {
+		if _, busy := w.Chats[id]; busy || id == w.Me || w.Passed[id] {
 			continue
 		}
 		if target != "" && name == target {

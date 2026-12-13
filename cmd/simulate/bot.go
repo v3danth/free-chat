@@ -205,12 +205,14 @@ func (b *bot) run(ctx context.Context) {
 				continue
 			}
 			var moves []move
-			b.w, moves = react(b.w, f, b.rng.IntN(100))
+			b.w, moves = react(b.w, f, b.rng.IntN(100), time.Now())
 			b.schedule(ctx, moves)
 		case m := <-b.due:
 			b.apply(ctx, m)
 		case <-next.C:
-			b.schedule(ctx, initiative(b.w, b.cfg.target, b.rng.IntN(100)))
+			var moves []move
+			b.w, moves = initiative(b.w, b.cfg.target, b.rng.IntN(100), time.Now())
+			b.schedule(ctx, moves)
 			next.Reset(b.gap())
 		}
 	}

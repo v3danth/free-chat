@@ -72,15 +72,28 @@ var personas = []persona{
 	card("Pax", "non-binary", 33, []string{"roleplay", "switch"}, "", "Oslo"),
 }
 
+// The lists are long enough that a bot which never repeats one of its
+// last recentKept lines always has a fresh one to say.
 var roomLines = []string{
 	"evening all", "anyone else awake?", "this room is quiet tonight",
 	"what is everyone drinking", "hi hi", "who is up for a chat",
 	"rain here, again", "just got in", "what music are you on tonight",
+	"long day, glad to sit down", "is it always this calm in here?",
+	"tea or coffee at this hour?", "someone tell me something good",
+	"first time in the lounge", "what are you all watching these days",
+	"cannot sleep, so here I am", "hello from a very small kitchen",
+	"who else is hiding from work", "weekend plans, anyone?",
+	"it is far too hot here tonight", "the cat just walked over my keys",
+	"any night owls around?", "back again, missed this place",
+	"what did everyone have for dinner",
 }
 
 var knocks = []string{
 	"hey, your card made me smile", "hi, how is your night going?",
 	"hello from across the room", "you seem fun, want to talk?",
+	"hi, I liked your one line", "evening, up for a chat?",
+	"hello, what brings you here tonight?", "hey, fancy talking for a bit?",
+	"hi there, how has your day been?", "your tags caught my eye, hello",
 }
 
 // reportReasons are the reasons bots pick; the rest of the list exists but
@@ -90,6 +103,11 @@ var reportReasons = []string{"spam", "harassment", "scam", "other"}
 var replies = []string{
 	"haha yes", "tell me more", "that is fair", "oh nice", "same here honestly",
 	"what made you come here tonight?", "ok you got me", "mm, go on",
+	"really? I would not have guessed", "ha, I know that feeling",
+	"where are you writing from?", "what do you do when you are not here?",
+	"that made me laugh", "fair enough", "I was about to say the same",
+	"so what happened next?", "you are easy to talk to", "good question, let me think",
+	"no way", "I like how you put that",
 }
 
 // Odds, in percent, for each choice a bot makes.
@@ -99,6 +117,7 @@ const (
 	acceptCloserPct  = 70
 	askCloserAfter   = 3 // messages each way before a bot asks
 	maxRepliesInChat = 12
+	leaveChatPct     = 50 // leave a chat that has run its course, otherwise let it rest
 	reportPct        = 4  // per move, once the bot has seen a room line
 	reloadPct        = 3  // per move
 	leavePct         = 2  // per move
