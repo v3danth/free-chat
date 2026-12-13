@@ -1,0 +1,5 @@
+thp-madvise r1 cpu_s=143.3 hold_cpu%=41.8 peak_rss=97MB :: Capacity: 24000 people held for 1m30s with under 1.0% of requests failing
+thp-always r1 cpu_s=139.8 hold_cpu%=41.2 peak_rss=86MB :: Capacity: 24000 people held for 1m30s with under 1.0% of requests failing
+thp-madvise r2 cpu_s=151.4 hold_cpu%=45.9 peak_rss=90MB :: Capacity: 24000 people held for 1m30s with under 1.0% of requests failing
+thp-always r2 cpu_s=150.3 hold_cpu%=41.8 peak_rss=847MB :: Capacity: 24000 people held for 1m30s with under 1.0% of requests failing
+DONE

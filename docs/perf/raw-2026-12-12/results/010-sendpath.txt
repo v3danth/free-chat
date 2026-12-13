@@ -1,0 +1,89 @@
+BenchmarkSendPath/write/300B-7         	     300	   1418901 ns/op	      1272 cpu-ns/send
+BenchmarkSendPath/write/300B-7         	     300	   1416283 ns/op	      1255 cpu-ns/send
+BenchmarkSendPath/write/300B-7         	     300	   1395550 ns/op	      1222 cpu-ns/send
+BenchmarkSendPath/join-then-write/300B-7         	     300	   1354899 ns/op	      1204 cpu-ns/send
+BenchmarkSendPath/join-then-write/300B-7         	     300	   1372223 ns/op	      1210 cpu-ns/send
+BenchmarkSendPath/join-then-write/300B-7         	     300	   1390256 ns/op	      1214 cpu-ns/send
+BenchmarkSendPath/writev/300B-7                  	     300	   1383128 ns/op	      1204 cpu-ns/send
+BenchmarkSendPath/writev/300B-7                  	     300	   1372719 ns/op	      1196 cpu-ns/send
+BenchmarkSendPath/writev/300B-7                  	     300	   1366830 ns/op	      1211 cpu-ns/send
+BenchmarkSendPath/msg-zerocopy/300B-7            	     300	   1796562 ns/op	      1654 cpu-ns/send
+BenchmarkSendPath/msg-zerocopy/300B-7            	     300	   1779537 ns/op	      1633 cpu-ns/send
+BenchmarkSendPath/msg-zerocopy/300B-7            	     300	   1821634 ns/op	      1675 cpu-ns/send
+BenchmarkSendPath/sendfile/300B-7                	     300	   1460312 ns/op	      1278 cpu-ns/send
+BenchmarkSendPath/sendfile/300B-7                	     300	   1430203 ns/op	      1270 cpu-ns/send
+BenchmarkSendPath/sendfile/300B-7                	     300	   1424080 ns/op	      1258 cpu-ns/send
+BenchmarkSendPath/ring/300B-7                    	     300	   1207820 ns/op	      1047 cpu-ns/send	         0 short-%
+BenchmarkSendPath/ring/300B-7                    	     300	   1219124 ns/op	      1022 cpu-ns/send	         0 short-%
+BenchmarkSendPath/ring/300B-7                    	     300	   1197830 ns/op	      1024 cpu-ns/send	         0 short-%
+BenchmarkSendPath/ring-registered/300B-7         	     300	   1218796 ns/op	      1060 cpu-ns/send	         0 short-%
+BenchmarkSendPath/ring-registered/300B-7         	     300	   1190563 ns/op	      1042 cpu-ns/send	         0 short-%
+BenchmarkSendPath/ring-registered/300B-7         	     300	   1245454 ns/op	      1066 cpu-ns/send	         0 short-%
+BenchmarkSendPath/write/4096B-7                  	     300	   1975661 ns/op	      1698 cpu-ns/send
+BenchmarkSendPath/write/4096B-7                  	     300	   1994730 ns/op	      1708 cpu-ns/send
+BenchmarkSendPath/write/4096B-7                  	     300	   1992928 ns/op	      1706 cpu-ns/send
+BenchmarkSendPath/join-then-write/4096B-7        	     300	   2021763 ns/op	      1761 cpu-ns/send
+BenchmarkSendPath/join-then-write/4096B-7        	     300	   2050950 ns/op	      1781 cpu-ns/send
+BenchmarkSendPath/join-then-write/4096B-7        	     300	   2096856 ns/op	      1785 cpu-ns/send
+BenchmarkSendPath/writev/4096B-7                 	     300	   1935941 ns/op	      1691 cpu-ns/send
+BenchmarkSendPath/writev/4096B-7                 	     300	   1979471 ns/op	      1702 cpu-ns/send
+BenchmarkSendPath/writev/4096B-7                 	     300	   1960383 ns/op	      1698 cpu-ns/send
+BenchmarkSendPath/msg-zerocopy/4096B-7           	     300	   2325989 ns/op	      2124 cpu-ns/send
+BenchmarkSendPath/msg-zerocopy/4096B-7           	     300	   2274810 ns/op	      2076 cpu-ns/send
+BenchmarkSendPath/msg-zerocopy/4096B-7           	     300	   2259330 ns/op	      2080 cpu-ns/send
+BenchmarkSendPath/sendfile/4096B-7               	     300	   1609037 ns/op	      1430 cpu-ns/send
+BenchmarkSendPath/sendfile/4096B-7               	     300	   1626624 ns/op	      1420 cpu-ns/send
+BenchmarkSendPath/sendfile/4096B-7               	     300	   1660624 ns/op	      1443 cpu-ns/send
+BenchmarkSendPath/ring/4096B-7                   	     300	   1743918 ns/op	      1507 cpu-ns/send	         0 short-%
+BenchmarkSendPath/ring/4096B-7                   	     300	   1754948 ns/op	      1522 cpu-ns/send	         0 short-%
+BenchmarkSendPath/ring/4096B-7                   	     300	   1701719 ns/op	      1510 cpu-ns/send	         0 short-%
+BenchmarkSendPath/ring-registered/4096B-7        	     300	   1760403 ns/op	      1562 cpu-ns/send	         0 short-%
+BenchmarkSendPath/ring-registered/4096B-7        	     300	   1774303 ns/op	      1575 cpu-ns/send	         0 short-%
+BenchmarkSendPath/ring-registered/4096B-7        	     300	   1826768 ns/op	      1617 cpu-ns/send	         0 short-%
+BenchmarkSendPath/write/16384B-7                 	     300	   2879443 ns/op	      2557 cpu-ns/send
+BenchmarkSendPath/write/16384B-7                 	     300	   2852867 ns/op	      2549 cpu-ns/send
+BenchmarkSendPath/write/16384B-7                 	     300	   2862502 ns/op	      2558 cpu-ns/send
+BenchmarkSendPath/join-then-write/16384B-7       	     300	   3281472 ns/op	      2860 cpu-ns/send
+BenchmarkSendPath/join-then-write/16384B-7       	     300	   3224578 ns/op	      2822 cpu-ns/send
+BenchmarkSendPath/join-then-write/16384B-7       	     300	   3254382 ns/op	      2824 cpu-ns/send
+BenchmarkSendPath/writev/16384B-7                	     300	   3175151 ns/op	      2779 cpu-ns/send
+BenchmarkSendPath/writev/16384B-7                	     300	   3134373 ns/op	      2762 cpu-ns/send
+BenchmarkSendPath/writev/16384B-7                	     300	   3087876 ns/op	      2730 cpu-ns/send
+BenchmarkSendPath/msg-zerocopy/16384B-7          	     300	   3785950 ns/op	      3406 cpu-ns/send
+BenchmarkSendPath/msg-zerocopy/16384B-7          	     300	   3828236 ns/op	      3358 cpu-ns/send
+BenchmarkSendPath/msg-zerocopy/16384B-7          	     300	   3796806 ns/op	      3375 cpu-ns/send
+BenchmarkSendPath/sendfile/16384B-7              	     300	   2024075 ns/op	      1790 cpu-ns/send
+BenchmarkSendPath/sendfile/16384B-7              	     300	   1964245 ns/op	      1777 cpu-ns/send
+BenchmarkSendPath/sendfile/16384B-7              	     300	   1992099 ns/op	      1768 cpu-ns/send
+BenchmarkSendPath/write/40960B-7                 	     300	   4049401 ns/op	      3513 cpu-ns/send
+BenchmarkSendPath/write/40960B-7                 	     300	   3903777 ns/op	      3489 cpu-ns/send
+BenchmarkSendPath/write/40960B-7                 	     300	   3987890 ns/op	      3518 cpu-ns/send
+BenchmarkSendPath/join-then-write/40960B-7       	     300	   5036261 ns/op	      4265 cpu-ns/send
+BenchmarkSendPath/join-then-write/40960B-7       	     300	   4982419 ns/op	      4274 cpu-ns/send
+BenchmarkSendPath/join-then-write/40960B-7       	     300	   5017834 ns/op	      4227 cpu-ns/send
+BenchmarkSendPath/writev/40960B-7                	     300	   4365791 ns/op	      3797 cpu-ns/send
+BenchmarkSendPath/writev/40960B-7                	     300	   4448282 ns/op	      3835 cpu-ns/send
+BenchmarkSendPath/writev/40960B-7                	     300	   4374296 ns/op	      3793 cpu-ns/send
+BenchmarkSendPath/msg-zerocopy/40960B-7          	     300	   5864949 ns/op	      5122 cpu-ns/send
+BenchmarkSendPath/msg-zerocopy/40960B-7          	     300	   5978525 ns/op	      5164 cpu-ns/send
+BenchmarkSendPath/msg-zerocopy/40960B-7          	     300	   5862430 ns/op	      5089 cpu-ns/send
+BenchmarkSendPath/sendfile/40960B-7              	     300	   2350959 ns/op	      2140 cpu-ns/send
+BenchmarkSendPath/sendfile/40960B-7              	     300	   2428121 ns/op	      2219 cpu-ns/send
+BenchmarkSendPath/sendfile/40960B-7              	     300	   2390733 ns/op	      2193 cpu-ns/send
+BenchmarkSendPath/write/143360B-7                	     300	  11815578 ns/op	      9588 cpu-ns/send
+BenchmarkSendPath/write/143360B-7                	     300	  11705893 ns/op	      9477 cpu-ns/send
+BenchmarkSendPath/write/143360B-7                	     300	  11876976 ns/op	      9481 cpu-ns/send
+BenchmarkSendPath/join-then-write/143360B-7      	     300	  15155589 ns/op	     12414 cpu-ns/send
+BenchmarkSendPath/join-then-write/143360B-7      	     300	  14714983 ns/op	     12165 cpu-ns/send
+BenchmarkSendPath/join-then-write/143360B-7      	     300	  15220795 ns/op	     12279 cpu-ns/send
+BenchmarkSendPath/writev/143360B-7               	     300	  11828489 ns/op	      9676 cpu-ns/send
+BenchmarkSendPath/writev/143360B-7               	     300	  11922537 ns/op	      9680 cpu-ns/send
+BenchmarkSendPath/writev/143360B-7               	     300	  12050493 ns/op	      9786 cpu-ns/send
+BenchmarkSendPath/msg-zerocopy/143360B-7         	     300	  17322966 ns/op	     13837 cpu-ns/send
+BenchmarkSendPath/msg-zerocopy/143360B-7         	     300	  17625894 ns/op	     13892 cpu-ns/send
+BenchmarkSendPath/msg-zerocopy/143360B-7         	     300	  17593204 ns/op	     13930 cpu-ns/send
+BenchmarkSendPath/sendfile/143360B-7             	     300	   6598857 ns/op	      5655 cpu-ns/send
+BenchmarkSendPath/sendfile/143360B-7             	     300	   6622846 ns/op	      5691 cpu-ns/send
+BenchmarkSendPath/sendfile/143360B-7             	     300	   6710462 ns/op	      5661 cpu-ns/send
+ok  	github.com/v3danth/free-chat/internal/fanout	111.369s
+EXIT 0
