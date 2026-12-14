@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit a39fcd5 (plus uncommitted changes). If the code changed since, run the
+Generated at commit 1e5eb43 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it

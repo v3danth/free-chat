@@ -180,6 +180,34 @@ Rules that follow from it:
 - The tab and the open chat are saved for a reload of the same browser
   tab. Another browser tab starts fresh.
 
+### Small states left as plain variables, and why
+
+The click audit (2026-12-13) listed about twenty small states that live in
+plain variables, not tables. Each was read for the one thing that goes
+wrong with loose state: two places deciding the same thing. Two did, and
+are fixed: the tab and the open chat (PLACE, above) and the send sheet's
+Send button (one rule, `updateSend`, finding F185). The rest stay as they
+are, because each lives inside one function and has one writer for each
+value:
+
+- The voice recorder and a voice note: they move one way only
+  (recording, listening back, sending; idle, playing, paused, played).
+- The pen, the GIF picker, the mention list, the Share buttons, the
+  city row, a blocked person's row and the reach bar: open or closed,
+  set by their own buttons.
+- Pass and Leave and block with their Undo time: a timer each, walked by
+  KNOCK-6 and BLOCK-8 to BLOCK-13.
+- Rooms joined, with the put-back on a refusal: walked by ROOM-25 and
+  ROOM-26.
+- Someone away (`c.away`): set only by the server's frames.
+- The desk's tab and search, and the enter card's code step: one page
+  each.
+- A refused call move is quiet on purpose: a second ring while busy is
+  normal (`callflow.js`).
+- The chat's sync after a reconnect sets the phase to what the server
+  says, from any phase. That is the one move a table cannot hold, and
+  `syncChat` says so. A block removes the chat, so it has no phase.
+
 ### Looking through profiles (Tonight)
 
 One machine per page: `BROWSE` in `web/room/browse.js`, held in

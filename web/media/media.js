@@ -98,11 +98,17 @@ function openSendSheet(file, title, deliver) {
   let upload = null; // the original on the server, once uploaded
   let current = null; // what Send sends: the original or a blurred copy
   let seq = 0; // a newer blur request wins over a slower older one
+  let blurring = false; // a face blur is on its way
+  let painting = false; // Blur by hand is open
+  // Send is decided here only. It was set in four places, and a face blur
+  // that finished while Blur by hand was open turned Send back on, so a
+  // press sent the photo without the painted blur (finding F185).
+  const updateSend = () => { sendBtn.disabled = !current || blurring || painting; };
   const canvas = h('canvas', { class: 'send-preview', role: 'img', 'aria-label': t('sendPhotoBtn') });
   blockSaving(canvas);
   const status = h('p', { class: 'send-status', role: 'status' });
   const wholeBtn = h('button', { class: 'btn sm', type: 'button', hidden: true, onclick: () => blur(true) }, t('blurWhole'));
-  const pen = penTool(canvas, () => current, (v, words) => show(v, words, false), (on) => { sendBtn.disabled = on || !upload; }, () => upload,
+  const pen = penTool(canvas, () => current, (v, words) => show(v, words, false), (on) => { painting = on; updateSend(); }, () => upload,
     (ex) => showFormFailure(ex));
   const sendBtn = h('button', { class: 'btn primary', type: 'button', disabled: true, onclick: () => { d.close(); deliver(current, { once: onceBox.checked }); } }, t('sendPhotoBtn'));
   const savePrefs = () => writeJSON(SEND_PREFS_KEY, { blur: blurBox.checked, once: onceBox.checked });
@@ -140,12 +146,14 @@ function openSendSheet(file, title, deliver) {
     status.classList.remove('working');
     clearFormError();
     wholeBtn.hidden = !offerWhole;
-    sendBtn.disabled = false;
+    blurring = false;
+    updateSend();
     blobOf(v).then((b) => paintBlob(canvas, b, PREVIEW_MAX_SIDE)).catch((ex) => showFormFailure(ex));
   };
   const blur = async (whole) => {
     const mine = ++seq;
-    sendBtn.disabled = true;
+    blurring = true;
+    updateSend();
     wholeBtn.hidden = true;
     clearFormError();
     working(t('findingFaces'));

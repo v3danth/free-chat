@@ -559,6 +559,7 @@ in a private chat is view once.
 | UPLOAD-23 | picking, "GIFs are down" | Try again | picking | the grid loads again |
 | UPLOAD-24 | picking | Close, a press outside, or Escape | idle | nothing sent; a slow search answer is dropped |
 | UPLOAD-25 | picking | scroll to the end of the grid | picking | more GIFs are added below; none twice |
+| UPLOAD-26 | blurring faces, Blur by hand open | the face blur finishes | blurred, pen open | Send stays off until the pen is closed (Done or Discard) |
 
 ```mermaid
 stateDiagram-v2
@@ -1646,6 +1647,7 @@ fix was small, and a test failed before it and passes after it.
 | F182 | The way back from a chat to a profile outlived the session. After Leave Drift and a new sign-in on the same page, Back from a chat opened from the list jumped to the profile the last session had open (found by the click audit, F178). | The session's end drops the way back (`forgetWayBack` with no peer, called from `endSession`), which also puts `BROWSE` back to list. | `20-profile.mjs` "profile: the way back to a profile ends with the session...". `PERSON-27`. |
 | F183 | The Chats pane was built again from nothing whenever someone knocked, wrote in another chat or left: every row, the header buttons, Send and the message box were new nodes. A press that began on one and ended after the redraw was lost, as with the tabs (F179). Measured: all six watched parts were replaced. Tonight's cards were checked too and stay in place. | A pane drawn again keeps every part that draws the same, and keeps the pane, the list, a row and the open chat as they are while their insides change (`settled` in `web/core/dom.js`, used by `renderSide` and `showNewMessage`). A row reads who it is for when pressed, not when drawn. | `02-room.mjs` "taps: cards on Tonight and the rows and buttons of Chats stay in place...". `PHONE-20`. |
 | F184 | A reconnect that waited for the device signals stopped for good if the login changed during the wait: no socket and no retry. Changing the password does exactly that, since the server closes every socket and gives this tab a new login. The wait happens only while the signals are still being made, so in real use the window was the first moment after a page load (found by the click audit, F178). | The wait no longer looks at the login: it stops only if the session ended or a socket is already open, and opens with the login and handlers as they are now (`connect` in `web/core/socket.js`). | `07-card.mjs` "account: a password changed while the page still makes its device signals...". `CONN-20`. |
+| F185 | On the send sheet, four places set the Send button and the last one won. A face blur that finished while Blur by hand was open turned Send back on, so a press sent the photo without the painted blur (found by the click audit, F178). | Send is decided in one place from three facts: something to send, no face blur on its way, the pen closed (`updateSend` in `web/media/media.js`). | `14-share.mjs` "pen: a face blur that finishes while Blur by hand is open keeps Send off...". `UPLOAD-26`. |
 
 Severity: 1 cosmetic or doc, 2 minor, 3 major, 4 blocker.
 

@@ -3,7 +3,7 @@
 // chat with no Share button: each case checks the button is drawn, inside
 // the window, and the top thing where a person would click.
 
-import { assert, seen, unseen } from '../lib/check.mjs';
+import { assert, seen, unseen, until } from '../lib/check.mjs';
 import {
   enterWithToken, formErrorSeen, getCloser, openChatFromList, openDoor, openShare, waitLive, waitPhase, writeInChat,
 } from '../lib/drift.mjs';
@@ -156,6 +156,36 @@ export default [
     await a.page.locator(`${sheet} button`, { hasText: 'Send photo' }).click();
     await seen(b.page, `.convo[data-peer="${a.user.id}"] .once-bubble`);
   }),
+
+  test('pen: a face blur that finishes while Blur by hand is open keeps Send off until painting ends', ['UPLOAD-26'], async (t) => {
+    const a = await t.person({ label: 'Pfa' });
+    const b = await t.person({ label: 'Pfb' });
+    await openDoor(a, b, a.user, b.user);
+    await getCloser(a, b, a.user, b.user);
+    const sheet = 'dialog[open] .send-sheet';
+    const send = a.page.locator(`${sheet} button`, { hasText: 'Send photo' });
+    const share = await openShare(a.page);
+    const chooser = a.page.waitForEvent('filechooser');
+    await share.locator('[data-key="attach-photo"]').click();
+    await (await chooser).setFiles(photoFile(57));
+    await seen(a.page, `${sheet} button:not([disabled])`, { text: 'Send photo', timeout: 20000 });
+    t.step('the face detector is slow to load, so the face blur is still on its way when painting starts');
+    await a.page.route('**/vendor/mediapipe/**', async (route) => {
+      await new Promise((done) => { setTimeout(done, 3000); });
+      await route.continue();
+    });
+    await a.page.locator(`${sheet} .switch-row`, { hasText: 'Blur faces' }).locator('input').check();
+    await seen(a.page, `${sheet} .send-status.working`);
+    await a.page.locator(`${sheet} [data-key="pen"]`).click();
+    await seen(a.page, `${sheet} .pen-bar`);
+    t.step('the face blur finishes: Send stays off while the pen is open');
+    await until(async () => !(await a.page.locator(`${sheet} .send-status.working`).count()), 'the face blur to finish', 30000);
+    await a.page.waitForTimeout(200);
+    assert(await send.isDisabled(), 'Send came back on while Blur by hand was open');
+    t.step('closing the pen turns Send on');
+    await a.page.locator(`${sheet} .pen-bar button`, { hasText: 'Discard' }).click();
+    await seen(a.page, `${sheet} button:not([disabled])`, { text: 'Send photo' });
+  }, { timeout: 60000 }),
 
   test('swipe: on a phone, a swipe right leaves the chat; a short one springs back; up-down still scrolls', ['CHATS-15'], async (t) => {
     const a = await t.person({ label: 'Swa', phone: true });
