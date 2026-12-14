@@ -639,3 +639,65 @@ can be turned back with `SOCKET_SEND_BUFFER=0`, `SOCKET_RECV_BUFFER=0`,
 are the ones to turn back first if big frames or slow phones misbehave;
 neither was tested with slow clients.
 
+
+### Reruns on two cores (2026-12-14)
+
+The two two-core questions left open above, run again on today's build:
+36,000 people, two cores, 2.8 GB, three rounds, the builds taking turns,
+the laptop kept quiet. CPU seconds, lower is better.
+
+| Round | Normal | Sender pinned | Huge pages off (`madvise`) | Huge pages on (`always`) |
+|---|---|---|---|---|
+| 1 | 289.8 | 295.4 | 291.1 | 294.2 |
+| 2 | 289.5 | 294.3 | 315.5 | 303.5 |
+| 3 | 290.3 | 290.5 | 311.4 | 297.5 |
+| Mean | 289.9 | 293.4 | 306.0 | 298.4 |
+
+The first two columns are one trial and the last two another, so compare
+within a pair only.
+
+- **Sender pinned: 1.2% more CPU**, and it lost all three rounds (1.9%,
+  1.7%, 0.1%). Round trips were the same (p99 584 to 609 ms against 570
+  to 599). **Stays off**, as decided on 2026-12-12.
+- **Huge pages: 2.5% less CPU.** They lost round 1 by 1.1% and won
+  rounds 2 and 3 by 3.8% and 4.5%. The slowest round trips were shorter
+  too (p99 655 to 717 ms against 592 to 872). They stay on, as set in
+  `deploy/drift.service`.
+- **Nobody dropped in any of the twelve runs.** The 70 people dropped in
+  one huge-page round on 2026-12-12 did not happen again. Three people
+  could not connect once, in a run without huge pages.
+
+### io_uring under overload: not settled (2026-12-14)
+
+The overload run that should decide whether `SEND_MODE=ring` becomes the
+default did not give a fair answer:
+
+- 44,000 people on one core (it holds 24,000 cleanly) ran the 8 GB test
+  machine out of memory: the server took about 3 GB and the load
+  generator 2.7 GB, and the kernel killed the load generator in four of
+  the six runs.
+- The two runs that finished both fell over: plain writes lost 40% of
+  the crowd (17,593 dropped), io_uring 63% (28,534 dropped, slowest round
+  trip 52 s). One run each is not a comparison, but it is the second
+  time io_uring did worse under overload (the first was 2026-12-03).
+- A second run overloaded by how fast people join: 30,000 people at 800
+  a second, against 100 normally. It also ran out of memory, in three of
+  six runs, this time from the load generator alone: under overload it
+  grows to 3.7 GB, holding retries for everyone waiting.
+
+| Run (30,000 joining fast, one core) | CPU s | Could not connect | Dropped | Failed | Slowest round trip |
+|---|---|---|---|---|---|
+| Plain writes, round 1 | 109.4 | 428 | 989 | 6% | 21 s |
+| io_uring, round 1 | 135.7 | 2,107 | 22,759 | 78% | 33 s |
+| io_uring, round 2 | 124.5 | 868 | 9,336 | 34% | 30 s |
+
+The CPU column counts different work in each run (a dropped person costs
+nothing more), so the failure columns are the ones to read.
+
+**Decision: `SEND_MODE=ring` stays off.** In every overload run that
+finished, on 2026-12-03 and today, io_uring lost far more people than
+plain writes. Its 8% CPU gain is in steady load only, and a server is
+judged by how it fails. Before it is tried again, two things must
+change: the load generator must stop swelling under overload (the open
+item "the load test should retry the way the app does",
+docs/todo.md section 9), and the test machine needs more than 8 GB.

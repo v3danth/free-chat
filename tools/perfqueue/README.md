@@ -3,7 +3,7 @@
 The scripts behind the server measurements of 2026-12-12
 (docs/perf/os-concepts-2026-12-12.md). They are kept so a run can be done
 again the same way. The raw output of those runs is in
-docs/perf/raw-2026-12-12/.
+docs/perf/raw-2026-12-12/ and docs/perf/raw-2026-12-14/.
 
 They were written for one machine: a Linux VM on a Mac. Read a script
 before you run it.
@@ -18,6 +18,11 @@ before you run it.
 - `ab.sh` compares two or more settings on the same build, in turns, so
   the machine's mood does not favour one.
 - `trialn.sh` and `trial-orig.sh` run one load trial.
+- `abr.sh` and `trialr.sh` are the same two with the join rate taken
+  from `RATE` (100 a second if unset), for overload by joining fast.
+- Each trial gives the server a random `JWT_SECRET` of its own, so a
+  copy of the source needs no `.env` (the 2026-12-14 runs failed at
+  start-up without it).
 - `run-cores.sh`, `run-thp.sh`, `knobs.sh`, `diag.sh` and `pg.sh` are the
   one-off runs: cores, huge pages, kernel settings, a diagnosis run, and
   a profile.

@@ -10,7 +10,7 @@ go build -o ~/drift/bin/server ./cmd/server
 go build -o ~/drift/bin/loadtest ./cmd/loadtest
 ulimit -n 200000
 rm -f ~/drift/drift.db*
-env "$@" DATABASE_PATH=$HOME/drift/drift.db MEDIA_STORAGE_PATH=$HOME/drift/uploads \
+env JWT_SECRET="$(head -c 32 /dev/urandom | base64)" "$@" DATABASE_PATH=$HOME/drift/drift.db MEDIA_STORAGE_PATH=$HOME/drift/uploads \
   SERVER_PORT=18080 BEHIND_PROXY=true METRICS_ADDR= PPROF_ADDR=localhost:16060 CAPACITY_USERS=0 BLUR_URL= \
   POW_DIFFICULTY=0 GOMAXPROCS=1 taskset -c 0 ~/drift/bin/server > "$out/server.log" 2>&1 &
 srv=$!

@@ -1,0 +1,7 @@
+writes c=1 n=44000 r1 cpu_s=165.3 hold_cpu%=61.8 peak_rss=3090MB :: connects 42924 (+1076 failed, 11775 busy waits)  dropped 17593  lines 4716 lost 618 slow 100  failed 39.80%  trip p50 337.9ms p99 5972.2ms  frames/s 4673518 :: server sockets 35204: r 0.0 MB, t 0.0 MB, f 0.0 MB, w 0.0 MB TCP: inuse 6994 orphan 0 tw 1 alloc 70488 mem 485 
+ring c=1 n=44000 r1 cpu_s=167.6 hold_cpu%=95.2 peak_rss=2836MB ::  :: server sockets 36000: r 0.7 MB, t 0.0 MB, f 1.8 MB, w 0.0 MB TCP: inuse 7770 orphan 0 tw 1 alloc 72039 mem 9663 
+writes c=1 n=44000 r2 cpu_s=171.4 hold_cpu%=95.0 peak_rss=3336MB ::  :: server sockets 36000: r 0.0 MB, t 0.0 MB, f 0.0 MB, w 0.0 MB TCP: inuse 7770 orphan 0 tw 0 alloc 72039 mem 447 
+ring c=1 n=44000 r2 cpu_s=163.1 hold_cpu%=44.4 peak_rss=2840MB :: connects 43233 (+767 failed, 9601 busy waits)  dropped 28534  lines 6558 lost 897 slow 1764  failed 63.22%  trip p50 722.2ms p99 52353.6ms  frames/s 4034171 :: server sockets 36000: r 0.0 MB, t 0.0 MB, f 0.0 MB, w 0.0 MB TCP: inuse 7770 orphan 0 tw 0 alloc 72039 mem 447 
+writes c=1 n=44000 r3 cpu_s=178.7 hold_cpu%=94.6 peak_rss=2841MB ::  :: server sockets 36000: r 0.0 MB, t 0.0 MB, f 0.0 MB, w 0.0 MB TCP: inuse 7770 orphan 0 tw 0 alloc 72039 mem 447 
+ring c=1 n=44000 r3 cpu_s=160.8 hold_cpu%=91.4 peak_rss=2838MB ::  :: server sockets 36000: r 0.0 MB, t 0.0 MB, f 0.0 MB, w 0.0 MB TCP: inuse 7770 orphan 0 tw 0 alloc 72039 mem 191 
+EXIT 0

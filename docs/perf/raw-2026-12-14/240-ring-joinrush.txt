@@ -1,0 +1,7 @@
+writes c=1 n=30000 r1 cpu_s=109.4 hold_cpu%=70.7 peak_rss=2038MB :: connects 29572 (+428 failed, 1987 busy waits)  dropped 989  lines 5046 lost 101 slow 660  failed 6.21%  trip p50 759.5ms p99 20913.2ms  frames/s 4459023 :: 
+ring c=1 n=30000 r1 cpu_s=135.7 hold_cpu%=21.5 peak_rss=2040MB :: connects 27893 (+2107 failed, 8524 busy waits)  dropped 22759  lines 4735 lost 1061 slow 1036  failed 77.62%  trip p50 1359.1ms p99 33372.1ms  frames/s 2927440 :: 
+writes c=1 n=30000 r2 cpu_s=110.0 hold_cpu%=91.7 peak_rss=2039MB ::  :: 
+ring c=1 n=30000 r2 cpu_s=124.5 hold_cpu%=51.8 peak_rss=2037MB :: connects 29132 (+868 failed, 12313 busy waits)  dropped 9336  lines 4746 lost 247 slow 1274  failed 33.74%  trip p50 1574.8ms p99 30179.0ms  frames/s 4143002 :: 
+writes c=1 n=30000 r3 cpu_s=137.7 hold_cpu%=96.2 peak_rss=2040MB ::  :: 
+ring c=1 n=30000 r3 cpu_s=146.6 hold_cpu%=93.6 peak_rss=3861MB ::  :: 
+EXIT 0

@@ -172,6 +172,9 @@ Before turning them on for real users:
 3. **The load test should retry the way the app does.** Then run the
    14,000 and 16,000 results again, because they depend on it
    (perf/google-search-designs.md, item 2).
+   Under overload it also swells to 3.7 GB and was killed for memory in
+   seven of twelve runs on 2026-12-14
+   (perf/os-concepts-2026-12-12.md, "io_uring under overload").
 4. **Measure join time** (p50 and p99), and export the sender's lag and
    the count of refused joins (perf/google-search-designs.md, item 4).
 5. **A restart brings everyone back at once.** Test it; think about a
