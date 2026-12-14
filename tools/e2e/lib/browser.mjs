@@ -29,12 +29,19 @@ function chromiumPath() {
 // A test browser never plays through the machine's speakers: rings, the
 // fake microphone's beep and call audio took over the sound of whoever
 // was working on the machine during a run (owner, 2026-12-13). Tests read
-// the audio track's state, never the sound, so nothing is lost.
-const MUTED = '--mute-audio';
+// the audio track's state, never the sound, so nothing is lost. QUIET is
+// each engine's launch settings for that: Chromium and Firefox get no
+// sound device at all. WebKit has no such setting, so silenceSound below
+// keeps its pages quiet. The benchmark tools launch with these too.
+export const QUIET = {
+  chromium: { args: ['--mute-audio', '--disable-audio-output'] },
+  firefox: { firefoxUserPrefs: { 'media.volume_scale': '0.0', 'media.cubeb.force_null_context': true } },
+  webkit: {},
+};
 
 export async function launchBrowser({ headed = false } = {}) {
   const executablePath = headed ? undefined : chromiumPath() ?? undefined;
-  return chromium.launch({ headless: !headed, executablePath, args: ['--disable-features=LocalNetworkAccessChecks', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', MUTED] });
+  return chromium.launch({ headless: !headed, executablePath, args: ['--disable-features=LocalNetworkAccessChecks', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...QUIET.chromium.args] });
 }
 
 // launchEngine starts Firefox or WebKit (Safari's engine) for the tests
@@ -43,7 +50,7 @@ export async function launchBrowser({ headed = false } = {}) {
 export async function launchEngine(name) {
   if (name === 'firefox') {
     return firefox.launch({
-      firefoxUserPrefs: { 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true, 'media.autoplay.default': 0, 'media.volume_scale': '0.0' },
+      firefoxUserPrefs: { 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true, 'media.autoplay.default': 0, ...QUIET.firefox.firefoxUserPrefs },
     });
   }
   return webkit.launch();
@@ -55,7 +62,7 @@ export async function launchEngine(name) {
 // itself goes quiet: tones are wired to a node that leads nowhere, and
 // every audio element plays muted. The app's own nodes, tracks and timings
 // are untouched, which is all the tests read.
-function silenceSound() {
+export function silenceSound() {
   const Context = window.AudioContext || window.webkitAudioContext;
   if (Context) {
     const sinks = new WeakMap();
@@ -71,6 +78,11 @@ function silenceSound() {
     this.muted = true;
     return play.call(this);
   };
+  // An element with autoplay starts by itself and never calls play(): the
+  // call audio and the desk's voice-note player. Its load starts first.
+  for (const type of ['loadstart', 'play']) {
+    document.addEventListener(type, (e) => { if (e.target instanceof HTMLMediaElement) e.target.muted = true; }, true);
+  }
 }
 
 // watchSockets runs in every page before the app. It keeps each WebSocket

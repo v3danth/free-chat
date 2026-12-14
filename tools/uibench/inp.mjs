@@ -17,6 +17,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ME, ORIGIN, VIEWPORT, createFileReader, installFakeServer, routePage } from './uibench.mjs';
+import { QUIET, silenceSound } from '../e2e/lib/browser.mjs';
 
 const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../web');
 const ENGINES = { chromium, firefox, webkit };
@@ -88,9 +89,10 @@ async function label(page, text) {
 // runEngine opens the room with online people, does every action rounds
 // times, then the same while the room gets 40 lines a second.
 async function runEngine(name, opts, webFile) {
-  const browser = await ENGINES[name].launch();
+  const browser = await ENGINES[name].launch(QUIET[name]);
   try {
     const context = await browser.newContext({ viewport: VIEWPORT });
+    await context.addInitScript(silenceSound);
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
@@ -101,7 +103,8 @@ async function runEngine(name, opts, webFile) {
     await page.waitForFunction(() => window.__bench?.isReady());
     if (!await page.evaluate(() => window.__inp.supported)) return { name, supported: false, errors };
     await page.evaluate((n) => window.__bench.hello(n), opts.online);
-    await page.waitForSelector('.pcard .photo');
+    // The app opens on the Lounge; Tonight is drawn under it, out of sight.
+    await page.waitForSelector('.pcard .photo', { state: 'attached' });
     await page.waitForTimeout(500);
 
     for (let round = 0; round < opts.rounds; round++) {

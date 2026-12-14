@@ -2,7 +2,7 @@
 // engine), Firefox and Chromium each talk to the others. The owner saw
 // calls from iPhone Safari to Firefox fail on the first try.
 
-import { never, seen, until } from '../lib/check.mjs';
+import { assert, never, seen, until } from '../lib/check.mjs';
 import { getCloser, openDoor, writeInChat } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
 
@@ -93,4 +93,43 @@ export default [
     await writeInChat(b.page, 'from firefox');
     await until(async () => (await b.page.locator('.seen-line').evaluate((el) => el.previousElementSibling?.textContent).catch(() => '')).includes('from firefox'), 'Seen in firefox');
   }),
+
+  // The test browsers must never be heard on the machine running them
+  // (owner, 2026-12-13 and 2026-12-14). Chromium and Firefox have no
+  // sound device at all; WebKit has no such switch, so the page silencer
+  // (lib/browser.mjs) is what keeps it quiet. This proves the silencer
+  // holds in each engine for the two ways a page makes sound.
+  ...['chromium', 'firefox', 'webkit'].map((engine) => test(`browsers: ${engine} test pages make no sound`, [], async (t) => {
+    const p = await t.person({ label: 'Hush', kind: 'visitor', engine });
+    await p.page.goto('/robots.txt');
+    const heard = await p.page.evaluate(async () => {
+      const out = [];
+      const ctx = new AudioContext();
+      if (ctx.destination instanceof AudioDestinationNode) out.push('Web Audio reaches the speaker');
+      // One second of a quiet 440 Hz tone, as a WAV, so every engine can play it.
+      const rate = 8000;
+      const data = new Uint8Array(44 + rate);
+      const view = new DataView(data.buffer);
+      [...'RIFF'].forEach((c, i) => view.setUint8(i, c.charCodeAt(0)));
+      view.setUint32(4, 36 + rate, true);
+      [...'WAVEfmt '].forEach((c, i) => view.setUint8(8 + i, c.charCodeAt(0)));
+      view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+      view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+      [...'data'].forEach((c, i) => view.setUint8(36 + i, c.charCodeAt(0)));
+      view.setUint32(40, rate, true);
+      for (let i = 0; i < rate; i++) data[44 + i] = 128 + Math.round(20 * Math.sin((2 * Math.PI * 440 * i) / rate));
+      const url = URL.createObjectURL(new Blob([data], { type: 'audio/wav' }));
+      // An element that starts by itself, as the call audio does.
+      const auto = Object.assign(document.createElement('audio'), { autoplay: true, src: url });
+      document.body.append(auto);
+      // An element the page plays, as a voice note does.
+      const played = new Audio(url);
+      await played.play().catch(() => {});
+      await new Promise((done) => { setTimeout(done, 600); });
+      if (!auto.muted) out.push('an autoplay element plays out loud');
+      if (!played.muted) out.push('a played element plays out loud');
+      return out;
+    });
+    assert(heard.length === 0, `${engine}: ${heard.join('; ')}`);
+  })),
 ];

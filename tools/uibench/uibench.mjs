@@ -14,6 +14,7 @@ import { homedir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { QUIET } from '../e2e/lib/browser.mjs';
 
 const DEFAULT_WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../web');
 const ORIGIN = 'http://drift.bench';
@@ -385,8 +386,8 @@ async function launchBrowser() {
   const cache = join(homedir(), 'Library/Caches/ms-playwright');
   const shell = existsSync(cache) && readdirSync(cache).filter((d) => d.startsWith('chromium_headless_shell')).sort().pop();
   const exe = shell && join(cache, shell, 'chrome-headless-shell-mac-arm64/chrome-headless-shell');
-  // Muted: a benchmark must never play through the machine's speakers.
-  const args = ['--mute-audio'];
+  // A benchmark must never play through the machine's speakers.
+  const { args } = QUIET.chromium;
   return chromium.launch(exe && existsSync(exe) ? { executablePath: exe, args } : { args });
 }
 
