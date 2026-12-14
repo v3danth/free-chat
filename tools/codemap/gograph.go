@@ -40,12 +40,17 @@ func goGraph(root string) (graph, error) {
 	all := ssautil.AllFunctions(prog)
 	cg := vta.CallGraph(all, cha.CallGraph(prog))
 
+	// ./... also matches Go code that npm put under node_modules (a
+	// JavaScript package that ships a Go port); it is not ours to map.
+	isOwnPath := func(path string) bool {
+		return strings.HasPrefix(path, modPath) && !strings.Contains(path, "/node_modules/")
+	}
 	ownPkg := func(fn *ssa.Function) bool {
-		return fn.Pkg != nil && strings.HasPrefix(fn.Pkg.Pkg.Path(), modPath)
+		return fn.Pkg != nil && isOwnPath(fn.Pkg.Pkg.Path())
 	}
 	var g graph
 	for i, p := range pkgs {
-		if ssaPkgs[i] == nil {
+		if ssaPkgs[i] == nil || !isOwnPath(p.PkgPath) {
 			continue
 		}
 		g.pkgs = append(g.pkgs, pkgInfo{

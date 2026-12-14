@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit b65e231 (plus uncommitted changes). If the code changed since, run the
+Generated at commit a39fcd5 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -100,7 +100,6 @@ The output is sorted, so the same code gives the same files.
 | [internal/uievents](go/internal-uievents.md) | 4 | Package uievents counts what people tap on the page, by event name only, so the team can see which ways in and which buttons get used (which entry tab people pick, how many open a sheet and then send)... |
 | [internal/user](go/internal-user.md) | 54 | (no doc comment) |
 | [internal/user/usertest](go/internal-user-usertest.md) | 23 | Package usertest provides an in-memory user.Repository that enforces the same constraints as the database schema, for use in other packages' tests. |
-| [tools/lint/node_modules/flatted/golang/pkg/flatted](go/tools-lint-node_modules-flatted-golang-pkg-flatted.md) | 11 | (no doc comment) |
 | [web/app](web/app.md) | 1 | Drift: browser client. |
 | [web/blur-worker](web/blur-worker.md) | 0 | Drift: photo blur off the main thread (web/media/blur.js). |
 | [web/core/api](web/core-api.md) | 2 | Drift: the HTTP boundary. |

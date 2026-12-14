@@ -440,4 +440,35 @@ export default [
     await a.page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await unseen(a.page, 'body[data-away]');
   }),
+
+  test('account: a password changed while the page still makes its device signals reconnects with the new login', ['CONN-20'], async (t) => {
+    const m = await t.person({ label: 'Sig', kind: 'member' });
+    m.expectHttpError('/ws');
+    // The device signals take half a minute, so every connect waits its
+    // full time for them, as on a slow phone just after the page loads.
+    await m.ctx.addInitScript(() => {
+      const digest = crypto.subtle.digest.bind(crypto.subtle);
+      crypto.subtle.digest = (...args) => new Promise((done) => { setTimeout(() => done(digest(...args)), 30000); });
+    });
+    await m.page.reload();
+    await waitLive(m.page);
+    // The server closes every socket as it changes the password; its answer,
+    // with the new login, is held back a little, as on a slow network, so it
+    // lands while the page's reconnect is waiting for the signals.
+    await m.page.route('**/me/password', async (route) => {
+      const answer = await route.fetch();
+      await new Promise((done) => { setTimeout(done, 1200); });
+      await route.fulfill({ response: answer });
+    });
+    const hellos = await helloCount(m.page);
+    await openMe(m.page, 'Account');
+    await m.page.locator('dialog[open] .sheet-item', { hasText: 'Change password' }).click();
+    await m.page.fill(`${sheet} input[autocomplete="current-password"]`, m.password);
+    await m.page.fill(`${sheet} input[autocomplete="new-password"]`, 'a new pw for the wait');
+    await m.page.locator(`${sheet} button[type=submit]`).click();
+    await toastSeen(m.page, 'Password changed.');
+    await waitLive(m.page, hellos);
+    const tokenInUse = await m.page.evaluate(() => new URL(window.__e2e.sockets.at(-1).url).searchParams.get('token'));
+    assert(tokenInUse === await m.page.evaluate(() => localStorage.getItem('drift.token')), 'the socket did not use the new login');
+  }),
 ];

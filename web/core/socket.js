@@ -48,11 +48,15 @@ export function connect(onFrame, onRefused) {
     openSocket(onFrame, onRefused);
     return;
   }
-  const token = state.token;
   waiting.then(() => {
-    // Left, or another session began, while it waited: that one decides.
-    if (state.token !== token || state.ws || !conn.is('connecting', 'reconnecting')) return;
-    openSocket(onFrame, onRefused);
+    // Left while it waited (the machine is closed), or a later connect
+    // already opened the socket: nothing to do. A new login while it
+    // waited is not a reason to stop: a changed password hands this tab a
+    // new one mid-reconnect, and stopping here left the page with no
+    // socket and no retry for good (finding F184). The socket opens with
+    // the login as it is now, for the session as it is now.
+    if (!state.token || state.ws || !conn.is('connecting', 'reconnecting')) return;
+    openSocket(handlers.onFrame, handlers.onRefused);
   });
 }
 
