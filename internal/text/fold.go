@@ -9,10 +9,9 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Fold is the form in which two names count as the same name: case and
-// accents ignored, so "René" and "rene" are one name. The users table
-// stores it (name_key), and anything that decides whether a name is free
-// must fold the same way, or a look-alike name could slip past one check
+// Fold is s with case and accents ignored, so "René" and "rene" are one
+// name. NameLook builds on it; anything that decides whether a name is
+// free must use NameLook, or a look-alike name could slip past one check
 // and take over the other.
 //
 // Fold drops every non-spacing mark, so it may treat a few more names as
@@ -186,4 +185,58 @@ func AppendSqueezed(dst, skel []byte) []byte {
 		i += size
 	}
 	return dst
+}
+
+// NameLook is the form in which two names look like the same name, so one
+// person cannot pass as another: "Bill" and "BiII" (a capital I and a
+// lower-case l are one upright stroke in Drift's font), "Nova" and "N0va",
+// "maya.rose" and "maya_rose". On top of Fold it reads i, l, 1 and | as one
+// stroke, turns digits people swap for letters into those letters (0 o,
+// 2 z, 3 e, 4 a, 5 s, 7 t, 8 b), reads "rn" as "m" and "vv" as "w", and
+// drops dots, dashes and underscores. The users table stores it
+// (name_key), and every check of whether a name is free compares it.
+//
+// It only ever refuses more names, never lets a different one through.
+func NameLook(s string) string {
+	folded := Fold(s)
+	b := make([]byte, 0, len(folded))
+	for _, r := range folded {
+		var c byte
+		switch r {
+		case '.', '-', '_':
+			continue
+		case 'i', 'l', '1', '|':
+			c = 'l'
+		case '2':
+			c = 'z'
+		case '8':
+			c = 'b'
+		default:
+			l, ok := LookalikeLetter(r)
+			if !ok {
+				b = utf8.AppendRune(b, r)
+				continue
+			}
+			c = l
+		}
+		b = appendNameLookByte(b, c)
+	}
+	return string(b)
+}
+
+// appendNameLookByte appends c, reading "rn" as "m" and "vv" as "w". The
+// sign-up check runs NameLook once for each name online, so it makes one
+// pass and one allocation.
+func appendNameLookByte(b []byte, c byte) []byte {
+	if n := len(b); n > 0 {
+		switch {
+		case b[n-1] == 'r' && c == 'n':
+			b[n-1] = 'm'
+			return b
+		case b[n-1] == 'v' && c == 'v':
+			b[n-1] = 'w'
+			return b
+		}
+	}
+	return append(b, c)
 }

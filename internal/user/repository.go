@@ -175,8 +175,8 @@ func (r *SQLiteRepository) SetBan(ctx context.Context, id uint64, until *time.Ti
 
 // RevokeGuestsNamed hands a guest name to whoever claims it after its owner
 // left: the old owner's token stops working, so two people never answer to
-// one name. Names match by NameKey (case and accents ignored), the rule
-// the hub applies in memory.
+// one name. Names match by NameKey (case, accents and look-alikes
+// ignored), the rule the hub applies in memory.
 func (r *SQLiteRepository) RevokeGuestsNamed(ctx context.Context, name string, keep uint64) ([]uint64, error) {
 	return database.Collect[uint64](ctx, r.db, `
 		UPDATE users SET token_version = token_version + 1

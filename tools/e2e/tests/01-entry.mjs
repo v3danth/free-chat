@@ -106,6 +106,24 @@ export default [
     assert(await meName(p.page) === p.name, 'Me does not show the new card');
   }),
 
+  test('entry: a name that only looks like the name of someone online is refused', ['ENTRY-48'], async (t) => {
+    // Lumi4521 is online. Lum14521 reads the same in Drift's font (1 for i),
+    // so a second person could pass as the first.
+    const tail = String(Date.now()).slice(-4);
+    await t.person({ label: 'Lumi', card: { name: `Lumi${tail}` } });
+    const p = await t.person({ label: 'Copy', kind: 'visitor' });
+    p.expectHttpError('/auth/guest');
+    await p.page.goto('/');
+    await seen(p.page, form);
+    await fillCard(p.page, { name: `Lum1${tail}` });
+    await p.page.click(submit);
+    await expectFieldError(p.page, 'name', 'Someone here is using that name');
+    t.step('a name that looks different goes in');
+    await fillCard(p.page, { name: `Pela${tail}` });
+    await p.page.click(submit);
+    await waitLive(p.page);
+  }),
+
   test('entry: the form\'s own checks', ['ENTRY-2', 'ENTRY-3', 'ENTRY-25', 'ENTRY-27', 'ENTRY-43'], async (t) => {
     const p = await t.person({ label: 'Hana', kind: 'visitor' });
     await p.page.goto('/');

@@ -173,6 +173,26 @@ func TestGuestCannotTakeAnAwayMembersName(t *testing.T) {
 	}
 }
 
+// A member's name also keeps away names that only look like it, so nobody
+// can pass as the member: "BiII" (capital I's) and "Bi11" for "Bill".
+func TestGuestCannotTakeALookAlikeOfAMembersName(t *testing.T) {
+	svc, _, _ := newService()
+	ctx := context.Background()
+	reg := auth.Registration{Profile: profile("Bill"), Email: "b@example.com", Password: "hunter22!", Origin: home, Entry: agreed}
+	if _, err := svc.Register(ctx, reg); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	for _, name := range []string{"BiII", "Bi11"} {
+		_, err := svc.CreateGuest(ctx, auth.GuestSignup{Profile: profile(name), Origin: home, Entry: agreed})
+		if !errors.Is(err, user.ErrNameTaken) {
+			t.Errorf("a guest called %q beside the member Bill: %v, want ErrNameTaken", name, err)
+		}
+	}
+	if _, err := svc.CreateGuest(ctx, auth.GuestSignup{Profile: profile("Will"), Origin: home, Entry: agreed}); err != nil {
+		t.Errorf("Will looks nothing like Bill, yet: %v", err)
+	}
+}
+
 // guestBehindTheServicesBack makes a guest called name straight in the
 // store, with a working token, as one who joined before members' names
 // were kept for them: the service no longer lets such a guest in.

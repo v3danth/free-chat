@@ -21,7 +21,7 @@ func TestSchemaAndSettings(t *testing.T) {
 	ctx := context.Background()
 	for pragma, want := range map[string]string{
 		"journal_mode": "wal", "synchronous": "1", "foreign_keys": "1", "temp_store": "2",
-		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "24", "cache_size": "-65536",
+		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "25", "cache_size": "-65536",
 	} {
 		var got string
 		if err := db.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
@@ -124,7 +124,7 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	}
 	defer db.Close()
 	var version, users, durations int
-	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 24 {
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 25 {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil || users != 1 {
@@ -650,6 +650,47 @@ func TestInTakesAListOfAnyLength(t *testing.T) {
 		}
 		if matched != size {
 			t.Errorf("%d names: matched %d", size, matched)
+		}
+	}
+}
+
+// TestUpgradeRekeysLookAlikeNames checks upgrade 24 stores the look-alike
+// name key, and that two members whose names now match both keep their
+// accounts, the older one with the name.
+func TestUpgradeRekeysLookAlikeNames(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "drift.db")
+	db, err := database.Open(ctx, database.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO users (id, kind, name, name_key, gender, age, email, password_hash) VALUES (1, 'member', 'Bill', 'bill', 'male', 30, 'a@x.test', 'h')`,
+		`INSERT INTO users (id, kind, name, name_key, gender, age, email, password_hash) VALUES (2, 'member', 'BiII', 'biii', 'male', 30, 'b@x.test', 'h')`,
+		`INSERT INTO users (id, kind, name, name_key, gender, age, email, password_hash) VALUES (3, 'member', 'Nova', 'nova', 'female', 25, 'c@x.test', 'h')`,
+		`INSERT INTO users (id, kind, name, name_key, gender, age) VALUES (4, 'guest', 'N0va', 'n0va', 'female', 25)`,
+		`INSERT INTO users (id, kind, name, name_key, gender, age) VALUES (5, 'guest', 'maya.rose', 'maya.rose', 'female', 25)`,
+		`PRAGMA user_version = 24`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+
+	db, err = database.Open(ctx, database.Config{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	want := map[uint64]string{1: "blll", 2: "blll#2", 3: "nova", 4: "nova", 5: "mayarose"}
+	for id, key := range want {
+		var got string
+		if err := db.QueryRowContext(ctx, `SELECT name_key FROM users WHERE id = ?`, id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != key {
+			t.Errorf("user %d: name_key %q, want %q", id, got, key)
 		}
 	}
 }

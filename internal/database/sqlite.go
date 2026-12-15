@@ -13,18 +13,21 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/mattn/go-sqlite3"
+
+	"github.com/v3danth/free-chat/internal/text"
 )
 
 //go:embed schema.sql
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 24
+const schemaVersion = 25
 
 // upgrades bring a database from the version it is keyed by to the next,
 // so a dev database keeps its accounts across a small schema change.
@@ -245,6 +248,71 @@ var upgrades = map[int]string{
 	ALTER TABLE users ADD COLUMN picked_city_country TEXT NOT NULL DEFAULT ''`,
 }
 
+// codeUpgrades are the upgrades SQL cannot do on its own, by the version
+// they upgrade from.
+var codeUpgrades = map[int]func(context.Context, *sql.Tx) error{
+	24: rekeyNames,
+}
+
+// rekeyNames rewrites name_key with today's user.NameKey (text.NameLook,
+// 2026-12-15), so names that only look alike count as one: "Bill" and
+// "BiII". Two members whose names now match both keep their accounts: the
+// older keeps the name, and the newer one's key gets "#" and its id, which
+// no name can contain, so it blocks nobody and its sign-in still works.
+func rekeyNames(ctx context.Context, tx *sql.Tx) error {
+	type row struct {
+		id     uint64
+		member bool
+		name   string
+	}
+	var users []row
+	rows, err := tx.QueryContext(ctx, `SELECT id, kind = 'member', name FROM users ORDER BY id`)
+	if err != nil {
+		return fmt.Errorf("read names: %w", err)
+	}
+	for rows.Next() {
+		var u row
+		if err := rows.Scan(&u.id, &u.member, &u.name); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("read name: %w", err)
+		}
+		users = append(users, u)
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("read names: %w", err)
+	}
+	// A new key may equal another row's old key before that row's turn, and
+	// member keys are unique, so every key is cleared first.
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET name_key = '#' || id`); err != nil {
+		return fmt.Errorf("clear name keys: %w", err)
+	}
+	stmt, err := tx.PrepareContext(ctx, `UPDATE users SET name_key = ? WHERE id = ?`)
+	if err != nil {
+		return fmt.Errorf("prepare name key: %w", err)
+	}
+	defer func() { _ = stmt.Close() }() // the transaction ends it anyway
+	memberKeys := make(map[string]bool)
+	clashes := 0
+	for _, u := range users {
+		key := text.NameLook(u.name)
+		if u.member {
+			if memberKeys[key] {
+				key += "#" + strconv.FormatUint(u.id, 10)
+				clashes++
+			} else {
+				memberKeys[key] = true
+			}
+		}
+		if _, err := stmt.ExecContext(ctx, key, u.id); err != nil {
+			return fmt.Errorf("set name key of user %d: %w", u.id, err)
+		}
+	}
+	if clashes > 0 {
+		slog.Warn("members whose names now look alike keep their accounts, the newer without the name", "count", clashes)
+	}
+	return nil
+}
+
 // DefaultMaxConns sizes the pool. WAL lets readers run beside the one
 // writer; more connections than this only queue on SQLite's write lock.
 const DefaultMaxConns = 8
@@ -364,6 +432,12 @@ func upgrade(ctx context.Context, db *sql.DB, version int) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	for v := version; v < schemaVersion; v++ {
+		if step, ok := codeUpgrades[v]; ok {
+			if err := step(ctx, tx); err != nil {
+				return fmt.Errorf("upgrade schema from %d: %w", v, err)
+			}
+			continue
+		}
 		if _, err := tx.ExecContext(ctx, upgrades[v]); err != nil {
 			return fmt.Errorf("upgrade schema from %d: %w", v, err)
 		}

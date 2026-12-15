@@ -250,8 +250,10 @@ func readsAs(letters, word string) bool {
 }
 
 // NameKey is the form in which two names are the same name: case and
-// accents ignored, as the users table compares them (see text.Fold).
-func NameKey(name string) string { return text.Fold(name) }
+// accents ignored, and names that look alike count as one, so nobody can
+// pass as someone else ("Bill" and "BiII", "Nova" and "N0va"; see
+// text.NameLook). The users table stores it in name_key.
+func NameKey(name string) string { return text.NameLook(name) }
 
 func ParseGender(s string) (Gender, error) {
 	switch g := Gender(s); g {

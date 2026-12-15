@@ -75,9 +75,9 @@ func (h *Hub) selfOf(u user.User) user.Self {
 // dropped off after a real visit (NameHoldAfter) less than RejoinGrace ago
 // and may still come back. Sign-up
 // asks before handing out a name, and then takes the name over in the
-// users table, so both must agree on when two names are the same: case
-// and accents ignored (user.NameKey). Otherwise "séc" could sign up
-// while "sec" is online and end their session.
+// users table, so both must agree on when two names are the same
+// (user.NameKey: case, accents and look-alike letters ignored). Otherwise
+// "BiII" could sign up while "Bill" is online and pass as them.
 func (h *Hub) IsNameInUse(name string) bool {
 	key := user.NameKey(name)
 	for _, taken := range h.namesInUse() {

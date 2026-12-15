@@ -4,9 +4,10 @@
 --
 -- Notes
 --   * Guests come for one visit. Only member names must be unique.
---   * Names compare ignoring case and accents. SQLite cannot do that for
---     non-ASCII text, so the app stores user.NameKey(name) in name_key and
---     every lookup by name uses it. The hub uses the same function in memory.
+--   * Names compare ignoring case, accents and look-alike letters ("Bill"
+--     and "BiII", "Nova" and "N0va"). SQLite cannot do that, so the app
+--     stores user.NameKey(name) in name_key and every lookup by name uses
+--     it. The hub uses the same function in memory.
 --   * Messages and letters get time-ordered ids from the app (internal/id).
 --     So the server can send a message before its row is saved, and old
 --     rows are deleted by id range.

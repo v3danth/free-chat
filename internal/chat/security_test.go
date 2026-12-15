@@ -52,12 +52,14 @@ func TestAccentVariantOfANameInUseIsTaken(t *testing.T) {
 	}
 }
 
-// Names count as the same when they match ignoring case and accents, the
-// rule the users table applies, and as different otherwise.
+// Names count as the same when they match ignoring case, accents and
+// look-alike letters, the rule the users table applies, and as different
+// otherwise.
 func TestIsNameInUseMatchesLikeTheUsersTable(t *testing.T) {
 	h := newHarness(t)
 	h.join("sec2oju86")
 	h.join("Zo\u00eb")
+	h.join("Bill")
 	tests := []struct {
 		name   string
 		online bool
@@ -73,6 +75,10 @@ func TestIsNameInUseMatchesLikeTheUsersTable(t *testing.T) {
 		{"sec2oju8", false},
 		{"\u0455ec2oju86", false}, // Cyrillic s: the users table keeps it apart too
 		{"zoey", false},
+		{"BiII", true}, // capital I's: the same strokes as "Bill"
+		{"Bi11", true},
+		{"b.ill", true},
+		{"Will", false},
 	}
 	for _, tt := range tests {
 		if got := h.hub.IsNameInUse(tt.name); got != tt.online {
