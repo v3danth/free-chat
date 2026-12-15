@@ -80,18 +80,25 @@ func (w *writes) Submit(_ uint32, _ func(uint64, int32)) error {
 func write(fd int, buf []byte) int32 {
 	for {
 		n, err := unix.Write(fd, buf)
-		var errno syscall.Errno
-		switch {
-		case err == nil:
+		if err == nil {
 			return int32(n)
-		case errors.As(err, &errno) && errno == syscall.EINTR:
-			continue
-		case errors.As(err, &errno):
-			return -int32(errno)
-		default:
-			return -int32(syscall.EIO)
+		}
+		res := errnoResult(err)
+		if res != -int32(syscall.EINTR) {
+			return res
 		}
 	}
+}
+
+// errnoResult is a failed write as a ring result. It is apart from write
+// so the errno that errors.As fills, which lives on the heap, is only
+// made when a write fails: made up front, it was an allocation per send.
+func errnoResult(err error) int32 {
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		return -int32(errno)
+	}
+	return -int32(syscall.EIO)
 }
 
 func (w *writes) Reap(done func(uint64, int32)) int {

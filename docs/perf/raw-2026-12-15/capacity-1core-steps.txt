@@ -1,0 +1,6 @@
+new c=1 n=20000 r1 cpu_s=67.8 hold_cpu%=26.4 peak_rss=638MB :: connects 20000 (+0 failed, 0 busy waits)  dropped 0  lines 7583 lost 100 slow 0  failed 0.36%  trip p50 97.0ms p99 364.6ms  frames/s 1628377 :: 
+new c=1 n=24000 r1 cpu_s=86.3 hold_cpu%=32.4 peak_rss=837MB :: connects 24000 (+0 failed, 0 busy waits)  dropped 0  lines 8383 lost 100 slow 0  failed 0.31%  trip p50 103.0ms p99 418.7ms  frames/s 2038961 :: 
+new c=1 n=28000 r1 cpu_s=102.9 hold_cpu%=33.9 peak_rss=989MB :: connects 28000 (+0 failed, 0 busy waits)  dropped 0  lines 9182 lost 100 slow 0  failed 0.27%  trip p50 112.4ms p99 487.9ms  frames/s 2463193 :: 
+new c=1 n=32000 r1 cpu_s=125.5 hold_cpu%=38.4 peak_rss=1786MB :: connects 32000 (+0 failed, 34 busy waits)  dropped 0  lines 9982 lost 100 slow 0  failed 0.24%  trip p50 125.8ms p99 1313.3ms  frames/s 2892309 :: 
+new c=1 n=36000 r1 cpu_s=151.3 hold_cpu%=43.2 peak_rss=1516MB :: connects 36000 (+0 failed, 0 busy waits)  dropped 0  lines 10783 lost 100 slow 0  failed 0.21%  trip p50 143.6ms p99 1596.0ms  frames/s 3330174 :: 
+new c=1 n=40000 r1 cpu_s=206.8 hold_cpu%=92.5 peak_rss=2033MB ::  :: 

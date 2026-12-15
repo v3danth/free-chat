@@ -1,6 +1,9 @@
 package fanout
 
-import "unsafe"
+import (
+	"slices"
+	"unsafe"
+)
 
 // Most listeners in a pass get the same batch: the room's new lines and
 // presence changes, each built once by the caller and handed to everyone
@@ -34,6 +37,19 @@ type batchMemo struct {
 	// (BenchmarkRoomFanout).
 	last    memoEntry
 	hasLast bool
+
+	// joins are runs of frames copied end to end this pass, for sends of
+	// more than one frame (joinedFrames): by hash of the frames' places.
+	joins    map[uint64]joinEntry
+	joinKeys []int // start, end, start, end...
+	lastJoin joinEntry
+	hasJoin  bool
+}
+
+// joinEntry is one run of frames joined this pass.
+type joinEntry struct {
+	keyStart, keyEnd int // the frames' places, in batchMemo.joinKeys
+	start, end       int // the run, in Sender.arena
 }
 
 // startPass empties the memo: arena offsets are only good for one pass.
@@ -44,6 +60,9 @@ func (s *Sender) startPass() {
 	clear(s.memo.byHash)
 	s.memo.keys = s.memo.keys[:0]
 	s.memo.hasLast = false
+	clear(s.memo.joins)
+	s.memo.joinKeys = s.memo.joinKeys[:0]
+	s.memo.hasJoin = false
 }
 
 // batchHash mixes each message's address and length (FNV-1a over words),
@@ -117,4 +136,43 @@ func (s *Sender) appendBatch(items []item, size int, deflated bool) {
 	if start < at {
 		s.arena = append(s.arena, s.arena[start:end]...)
 	}
+}
+
+// joinedFrames is where in the arena the frames at spans (start, end,
+// start, end...) lie end to end: copied once per pass, the first time a
+// listener needs that run. Like batchFrame, the last run is tried first.
+func (s *Sender) joinedFrames(spans []int) (start, end int) {
+	if s.memo.hasJoin && s.isJoinOf(s.memo.lastJoin, spans) {
+		return s.memo.lastJoin.start, s.memo.lastJoin.end
+	}
+	h := uint64(14695981039346656037)
+	for _, at := range spans {
+		h = (h ^ uint64(at)) * 1099511628211
+	}
+	e, seen := s.memo.joins[h]
+	if seen && s.isJoinOf(e, spans) {
+		s.memo.lastJoin, s.memo.hasJoin = e, true
+		return e.start, e.end
+	}
+	start = len(s.arena)
+	for i := 0; i < len(spans); i += 2 {
+		s.arena = append(s.arena, s.arena[spans[i]:spans[i+1]]...)
+	}
+	if seen {
+		return start, len(s.arena) // a different run with the same hash: keep the first
+	}
+	keyStart := len(s.memo.joinKeys)
+	s.memo.joinKeys = append(s.memo.joinKeys, spans...)
+	s.memo.lastJoin = joinEntry{keyStart: keyStart, keyEnd: len(s.memo.joinKeys), start: start, end: len(s.arena)}
+	s.memo.hasJoin = true
+	if s.memo.joins == nil {
+		s.memo.joins = make(map[uint64]joinEntry)
+	}
+	s.memo.joins[h] = s.memo.lastJoin
+	return start, len(s.arena)
+}
+
+// isJoinOf reports whether e is the run of exactly the frames at spans.
+func (s *Sender) isJoinOf(e joinEntry, spans []int) bool {
+	return slices.Equal(s.memo.joinKeys[e.keyStart:e.keyEnd], spans)
 }

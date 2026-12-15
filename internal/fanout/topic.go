@@ -18,10 +18,14 @@ import (
 type Topic struct {
 	s *Sender
 
-	mu    sync.Mutex
-	log   []topicItem // entries base, base+1, ...
-	base  uint64
-	subs  map[*Conn]struct{}
+	mu   sync.Mutex
+	log  []topicItem // entries base, base+1, ...
+	base uint64
+	// subs are the subscribers, and at where each one is in subs. A
+	// slice because every pass walks them all, and walking a map cost
+	// several times more; the map is for leaving in O(1).
+	subs  []*Conn
+	at    map[*Conn]int
 	dirty bool // queued for the sender's next pass
 
 	// head is base+len(log), readable without the lock, so a backlogged
@@ -46,7 +50,7 @@ type topicItem struct {
 
 // NewTopic makes an empty topic on s.
 func (s *Sender) NewTopic() *Topic {
-	return &Topic{s: s, subs: make(map[*Conn]struct{})}
+	return &Topic{s: s, at: make(map[*Conn]int)}
 }
 
 // Subscribe makes c read every message published from now on. Anything
@@ -61,14 +65,24 @@ func (t *Topic) Subscribe(c *Conn) {
 	}
 	c.subs = slices.DeleteFunc(c.subs, func(r topicRead) bool { return r.t == t })
 	c.subs = append(c.subs, topicRead{t: t, cursor: t.base + uint64(len(t.log))})
-	t.subs[c] = struct{}{}
+	if _, in := t.at[c]; !in {
+		t.at[c] = len(t.subs)
+		t.subs = append(t.subs, c)
+	}
 }
 
 // Unsubscribe stops c reading t; what it has not read yet is not sent.
 func (t *Topic) Unsubscribe(c *Conn) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	delete(t.subs, c)
+	if i, in := t.at[c]; in {
+		last := len(t.subs) - 1
+		t.subs[i] = t.subs[last]
+		t.at[t.subs[i]] = i
+		t.subs[last] = nil
+		t.subs = t.subs[:last]
+		delete(t.at, c)
+	}
 	if len(t.subs) == 0 {
 		t.dropLogLocked()
 	}
@@ -119,7 +133,7 @@ func (t *Topic) snapshot(add func(*Conn)) {
 		}
 	}
 	t.passMin = t.base + uint64(len(t.log))
-	for c := range t.subs {
+	for _, c := range t.subs {
 		add(c)
 	}
 	t.mu.Unlock()

@@ -92,6 +92,25 @@ func BenchmarkRoomFanout(b *testing.B) {
 		}
 		b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*conns), "ns/listener")
 	})
+	// Everyone reads two rooms that both have news (the Lounge and their
+	// own room): the send is two frames, so it cannot point at one shared
+	// frame.
+	b.Run("two-topics", func(b *testing.B) {
+		s, cs := setup(conns)
+		lounge, room := s.NewTopic(), s.NewTopic()
+		for _, c := range cs {
+			lounge.Subscribe(c)
+			room.Subscribe(c)
+		}
+		for b.Loop() {
+			for _, l := range lines {
+				lounge.Publish(l, nil)
+				room.Publish(l[:len(l)-1], nil)
+			}
+			fanoutPass(s)
+		}
+		b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*conns), "ns/listener")
+	})
 	// A full server: the listeners no longer fit in the CPU's nearest
 	// caches, so this one shows what a connection's layout in memory costs.
 	b.Run("topic-16000", func(b *testing.B) {

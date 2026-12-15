@@ -154,6 +154,8 @@ type Sender struct {
 	passNo  uint64    // counts passes, to list a connection once per pass
 	inPass  []*Conn   // the connections this pass encodes
 	segBuf  []item    // a subscriber's filtered log segment (topic.go)
+	lagBuf  []*Topic  // laggingTopics' list, reused
+	spans   []int     // framesJob's frames: start, end, start, end...
 	joinBuf []byte    // a batch joined for deflate (joined)
 	reads   []topicRead
 }
@@ -335,7 +337,7 @@ func (c *Conn) SetBackground(on bool) {
 		return
 	}
 	c.mu.Lock()
-	lagging := c.s.lagging(c)
+	lagging := laggingTopics(c, nil)
 	if !c.closed {
 		c.markDirtyLocked()
 	}
@@ -491,7 +493,8 @@ func (s *Sender) wakeResting() {
 	s.resting = nil
 	for _, c := range resting {
 		c.mu.Lock()
-		lagging := s.lagging(c)
+		s.lagBuf = laggingTopics(c, s.lagBuf)
+		lagging := s.lagBuf
 		if !c.closed {
 			c.markDirtyLocked()
 		}
@@ -648,6 +651,18 @@ func (s *Sender) encode(c *Conn) (job, bool) {
 		c.lastSend = s.passAt
 		return j, true
 	}
+	// Before anything is appended: frames made for c are remembered for
+	// the listeners after it (batchFrame), so they cannot be taken back.
+	if s.isTooFarBehind() {
+		clear(items)
+		c.spare = items
+		s.drop(c, ErrTooSlow)
+		return job{}, false
+	}
+	if j, ok := s.framesJob(c, items, ping, pong, closing); ok {
+		c.lastSend = s.passAt
+		return j, true
+	}
 	start := len(s.arena)
 	s.appendItems(c, items)
 	clear(items)
@@ -656,11 +671,6 @@ func (s *Sender) encode(c *Conn) (job, bool) {
 	// on joining always comes before the lines after it.
 	for i, r := range s.reads {
 		end := r.t.snapBase + uint64(len(r.t.snap))
-		if end-r.cursor > uint64(s.opts.MaxQueue) {
-			s.arena = s.arena[:start]
-			s.drop(c, ErrTooSlow)
-			return job{}, false
-		}
 		seg := r.t.segment(c, r.cursor, s.segBuf)
 		s.appendItems(c, seg)
 		s.reads[i].cursor = end
@@ -686,6 +696,73 @@ func (s *Sender) encode(c *Conn) (job, bool) {
 	}
 	c.lastSend = s.passAt
 	return job{c: c, start: start, end: len(s.arena), closing: closing}, true
+}
+
+// isTooFarBehind reports whether a topic in s.reads has more unread
+// entries than MaxQueue: its reader is dropped.
+func (s *Sender) isTooFarBehind() bool {
+	for _, r := range s.reads {
+		if r.t.snapBase+uint64(len(r.t.snap))-r.cursor > uint64(s.opts.MaxQueue) {
+			return true
+		}
+	}
+	return false
+}
+
+// framesJob points c's send at frames already in the arena when all c
+// gets this pass is plain messages: its own queue, then its topics. One
+// frame is sent where it lies. Several are joined once per pass for
+// everyone who gets the same ones (joinedFrames): two rooms with news,
+// the Lounge and one's own, are the usual case, and copying both frames
+// for every listener was 1.4% of the CPU at 16,000 people. It reports
+// false, having sent nothing, for anything else; encode then builds the
+// send the long way.
+func (s *Sender) framesJob(c *Conn, items []item, ping bool, pong []byte, closing bool) (job, bool) {
+	if ping || pong != nil || closing {
+		return job{}, false
+	}
+	s.spans = s.spans[:0]
+	if !s.addFrames(c, items) {
+		return job{}, false
+	}
+	for _, r := range s.reads {
+		if !s.addFrames(c, r.t.segment(c, r.cursor, s.segBuf)) {
+			return job{}, false
+		}
+	}
+	if len(s.spans) == 0 {
+		return job{}, false
+	}
+	start, end := s.spans[0], s.spans[1]
+	if len(s.spans) > 2 {
+		start, end = s.joinedFrames(s.spans)
+	}
+	clear(items)
+	c.spare = items
+	if len(s.reads) > 0 {
+		c.mu.Lock()
+		for _, r := range s.reads {
+			c.setCursorLocked(r.t, r.t.snapBase+uint64(len(r.t.snap)))
+		}
+		c.mu.Unlock()
+	}
+	return job{c: c, start: start, end: end}, true
+}
+
+// addFrames adds to s.spans where the batch frames of items are in the
+// arena (start, end, start, end...). It reports false at a Prepared
+// message, whose frame is not in the arena.
+func (s *Sender) addFrames(c *Conn, items []item) bool {
+	for i := 0; i < len(items); {
+		if items[i].prep != nil {
+			return false
+		}
+		n, size := s.span(items[i:])
+		start, end := s.batchFrame(items[i:i+n], size, s.deflates(c, size))
+		s.spans = append(s.spans, start, end)
+		i += n
+	}
+	return true
 }
 
 // deflates reports whether a size-byte batch to c is compressed.
@@ -820,9 +897,9 @@ func (s *Sender) settle(j job, res int32) {
 	c.mu.Lock()
 	closing := c.closed
 	more := len(c.out) > 0 || c.pingDue || c.pong != nil // waited behind a backlog
-	lagging := s.lagging(c)
+	s.lagBuf = laggingTopics(c, s.lagBuf)
 	c.mu.Unlock()
-	for _, t := range lagging {
+	for _, t := range s.lagBuf {
 		t.requeue() // its log waited behind the backlog too
 	}
 	switch {
@@ -895,10 +972,13 @@ func (s *Sender) retire(why error) {
 	_ = s.ring.Close()
 }
 
-// lagging lists c's topics with entries c has not read. The caller holds
-// c.mu; requeue them after letting it go (lock order).
-func (s *Sender) lagging(c *Conn) []*Topic {
-	var out []*Topic
+// laggingTopics lists c's topics with entries c has not read, in buf from its
+// start. The caller holds c.mu; requeue them after letting it go (lock
+// order). The sender asks after every send, and on a busy server a room
+// has nearly always moved on by then, so a fresh list each time was 1.7%
+// of the CPU at 16,000 people: the sender passes its own buffer.
+func laggingTopics(c *Conn, buf []*Topic) []*Topic {
+	out := buf[:0]
 	for _, r := range c.subs {
 		if r.t.head.Load() > r.cursor {
 			out = append(out, r.t)
