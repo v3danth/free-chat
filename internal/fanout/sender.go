@@ -166,34 +166,41 @@ type topicRead struct {
 
 // Conn is one attached WebSocket connection.
 type Conn struct {
-	s  *Sender
-	ws *websocket.Conn
-
+	// The order is for the sender's pass, which visits every listener:
+	// what it reads for each one comes first, so it sits in the first two
+	// cache lines of a connection, not spread over four
+	// (BenchmarkRoomFanout/topic-16000). Keep rarely read fields at the end.
 	mu      sync.Mutex
 	closed  bool
-	out     []item
 	queued  bool // on the sender's next pass
 	pingDue bool
-	pong    []byte
+	gone    bool // owned by the sender goroutine
+	deflate bool // owned by the sender goroutine
 
 	// subs are c's topics and how far it has read each; guarded by mu.
 	// A slice, not a map: a person reads one or two rooms, and starting to
 	// range over even a tiny map cost 100 ns, twice per listener per pass
 	// (10% of the CPU at 12,000 people).
 	subs []topicRead
+	out  []item
+
+	// Owned by the sender goroutine.
+	pending  []byte
+	spare    []item
+	lastSend time.Time
+
+	pong []byte // guarded by mu
 
 	// Owned by the sender goroutine.
 	fd      int
-	deflate bool
-	pending []byte
-	spare   []item
-	gone    bool
 	closeBy time.Time
 	passNo  uint64  // the last pass that listed c
 	reader  *Reader // reads c from an epoll loop (Reader.Add), or nil; guarded by mu
 
 	background atomic.Bool // see SetBackground
-	lastSend   time.Time   // owned by the sender goroutine
+
+	s  *Sender
+	ws *websocket.Conn
 }
 
 type job struct {

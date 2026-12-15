@@ -38,6 +38,35 @@ func TestBuiltinRules(t *testing.T) {
 	}
 }
 
+// Words about sex with children are refused everywhere, however they are
+// spelled; cuss words, sex words and ordinary words near them are not.
+func TestMinorWordsAreRefusedEverywhere(t *testing.T) {
+	f := New(1000, nil)
+	refused := []string{
+		"any jailbait here", "PEDO", "p3do", "p e d o", "looking for loli", "lolicon pics",
+		"underage girls", "under age is fine", "under-age", "preteens", "child porn", "CHILD   PORN",
+		"kiddie porn", "childporn", "paedophile", "you towelhead", "beaners",
+	}
+	for _, line := range refused {
+		if !f.Apply(line).Blocked {
+			t.Errorf("Apply(%q) went through, want it refused", line)
+		}
+		if !f.ApplyClose(line).Blocked {
+			t.Errorf("ApplyClose(%q) went through, want it refused", line)
+		}
+	}
+	allowed := []string{
+		"fuck yes, send nudes", "my child is asleep", "porn is fine", "the pedometer says 9000",
+		"lol i know", "lolita is a novel", "a lollipop", "under the age of 30", "shot a video",
+		"I am over age 21", "a raccoon", "kids these days",
+	}
+	for _, line := range allowed {
+		if r := f.Apply(line); r.Blocked {
+			t.Errorf("Apply(%q) was refused, want it through", line)
+		}
+	}
+}
+
 // Close chats may swap app names; everything else still applies.
 func TestApplyCloseKeepsAppNames(t *testing.T) {
 	f := New(1000, nil)

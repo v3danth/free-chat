@@ -855,6 +855,7 @@ Every message, card and letter goes through the word filter:
 |---|---|
 | Moderators' words (`banned_words`) | `mask` replaces the word with stars and asks the sender to confirm. `block` refuses the message |
 | Built-in slurs | Refuse the message |
+| Built-in words and phrases about sex with children (`pedo`, `jailbait`, `loli`, `underage`, `child porn`, ...) | Refuse the message everywhere, also in close chats. Cuss words and sex words are not in any list |
 | Built-in insults (bitch, slut, ...) | Replaced with a silly word ("biscuit", "sweet pea"), with the same upper or lower case. No confirmation is asked |
 | Other apps' names (Instagram, Snapchat, Discord, Telegram, WhatsApp, ...) | Replaced with `[hidden]`. This includes look-alike spellings (`sn@p`, `1nsta`, `s n a p`). Allowed only in a private chat where both people chose to get closer |
 | Phone numbers (9 digits or more, also spaced out, with `+` or brackets, or written as words), UPI IDs (`name@okaxis`) and email addresses | Replaced with `[hidden]`, the same as app names |

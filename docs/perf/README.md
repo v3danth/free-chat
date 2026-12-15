@@ -612,6 +612,7 @@ The levers listed here on 2026-11-19 are done or tried:
 - [ui-tonight.md](ui-tonight.md): the Tonight screens measured; a chat burst 137 ms -> 32 ms.
 - [audit-2026-12-07.md](audit-2026-12-07.md): the 2026-12-06 work checked; private message spam checks 2,856 ns -> 1,243 ns, photo decodes sized to the box, INP unchanged in all three engines.
 - [size-constants-2026-12-12.md](size-constants-2026-12-12.md): sizes checked against Go's memory sizes; all fit; a join's memory 8,532 -> 1,776 bytes.
+- [cpu-techniques-2026-12-15.md](cpu-techniques-2026-12-15.md): twelve low-level CPU techniques checked against a profile; two sender changes kept (4.3% less CPU at 16,000), and why SIMD and the rest were not worth it.
 - [os-concepts-2026-12-12.md](os-concepts-2026-12-12.md): every OS and kernel idea looked at, what was measured, and the list still to test.
 - [protobuf-2026-12-12.md](protobuf-2026-12-12.md): protobuf against JSON on the server and in three browsers; JSON stays; a room message 1,035 ns -> 162 ns by hand.
 - [http-version-and-headers-2026-12-12.md](http-version-and-headers-2026-12-12.md): which HTTP version for pages and for the chat socket, HTTP/3 weighed, TLS handshake size, and header bytes; research, not load tested.

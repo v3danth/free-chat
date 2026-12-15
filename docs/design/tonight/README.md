@@ -139,6 +139,7 @@ rows.
 | Country on a card (added 2026-12-12) | [country](country.html) | Read where someone is | The owner chose words on the card sheet: "Lagos, Nigeria" for someone abroad. Cards on Tonight are unchanged |
 | My city (added 2026-12-12) | [my-city](my-city.html) | Pick my city | City row on My card: Change, a search box, up to 6 cities of my own country, Use the guess, Cancel |
 | Call sound (added 2026-12-12) | [call-sound](call-sound.html) | Pick a microphone or speaker | The arrow beside Mute opens two lists; Safari and iPhones list microphones only. Hanging up is white, black and white only |
+| Voice calls (redrawn 2026-12-15) | [calls](calls.html) | Call someone I am close with, from the button to the line in the chat | Six steps as built: the button, ringing in the island, a ring for me, connecting, on a call, the lines afterwards. The first drawing had a full-screen ring and red buttons |
 | Call ring (added 2026-12-12) | [call-ring](call-ring.html) | Answer or decline a ring; pick a ringtone | A ring shows in the island in the top bar, not a full screen; three ringtones in Me, Sounds |
 | Front page errors (added 2026-12-12) | [enter-errors](enter-errors.html) | See what is wrong with the entry form | The island in the top bar says the first problem and counts the rest; the line under each field stays |
 

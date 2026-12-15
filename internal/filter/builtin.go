@@ -32,11 +32,37 @@ var playful = map[string]string{
 
 // slurs attack who someone is, not what they said; a silly swap would still
 // carry them, so the message is refused instead.
+//
+// Only words with no ordinary meaning are here: a refused message cannot be
+// argued with, so "coon" (a cat), "fag" (a cigarette), "chinaman" (a
+// ball in cricket), "paki" and words a
+// group uses for itself are left to moderators' own rules.
 var slurs = []string{
 	"nigger", "niggers", "faggot", "faggots", "tranny", "trannies",
 	"retard", "retards", "retarded", "chink", "chinks", "kike", "kikes",
 	"spic", "spics", "wetback", "wetbacks", "gook", "gooks",
+	"sandnigger", "sandniggers", "porchmonkey", "porchmonkeys",
+	"jigaboo", "jigaboos", "towelhead", "towelheads", "raghead", "ragheads",
+	"beaner", "beaners", "zipperhead", "zipperheads", "darkie", "darkies",
+	"golliwog", "golliwogs", "chinki", "chinkies",
+	"kyke", "kykes", "heeb", "heebs",
+	"mongoloid", "mongoloids", "troon", "troons",
 }
+
+// minorWords name sex with children. Drift is for adults only, so no line
+// with one of them is ever right here, in a room or a close chat: the
+// message is refused. Cuss words and sex words are not in any list; adults
+// may use them.
+var minorWords = []string{
+	"pedo", "pedos", "paedo", "paedos", "pedophile", "pedophiles",
+	"paedophile", "paedophiles", "pedophilia", "paedophilia",
+	"jailbait", "loli", "lolis", "lolicon", "shota", "shotacon",
+	"underage", "underaged", "preteen", "preteens", "prepubescent",
+	"childporn", "kiddieporn", "kidporn",
+}
+
+// minorPhrases are the same, written as more than one word.
+var minorPhrases = []string{"child porn", "kiddie porn", "kid porn", "under age"}
 
 // contactApps are other apps people use to take a chat elsewhere. Drift
 // hides them until two people choose to get closer (ApplyClose), so the

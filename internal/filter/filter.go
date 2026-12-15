@@ -42,10 +42,14 @@ type Result struct {
 
 type Filter struct {
 	maxLen int
-	// words holds single-word rules (moderators' and slurs) by squeezed
+	// words holds single-word rules (moderators' and built-in) by squeezed
 	// skeleton; the rules under one key differ only in repeated letters.
 	words   map[string][]wordRule
 	phrases [][][]byte // multi-word rules, always Block: each word's skeleton
+	// phraseStarts has a bit for the first byte of every phrase (bit
+	// b&63), so a word that starts none is turned away without walking
+	// the phrases: every word of every message asks (BenchmarkApply).
+	phraseStarts uint64
 }
 
 // wordRule is a rule's word in matching form (text.AppendSkeleton).
@@ -64,9 +68,15 @@ func Normalize(s string) string {
 // New builds a filter from the moderators' rules plus the built-in ones
 // (builtin.go); a moderator's rule for a word replaces the built-in one.
 func New(maxLen int, rules []Rule) Filter {
-	f := Filter{maxLen: maxLen, words: make(map[string][]wordRule, len(rules)+len(slurs))}
+	f := Filter{maxLen: maxLen, words: make(map[string][]wordRule, len(rules)+len(slurs)+len(minorWords))}
 	for _, w := range slurs {
 		f.addWord(w, Block)
+	}
+	for _, w := range minorWords {
+		f.addWord(w, Block)
+	}
+	for _, p := range minorPhrases {
+		f.phrases = append(f.phrases, skeletons(strings.Fields(p)))
 	}
 	for _, r := range rules {
 		switch words := strings.Fields(Normalize(r.Word)); len(words) {
@@ -76,6 +86,9 @@ func New(maxLen int, rules []Rule) Filter {
 		default:
 			f.phrases = append(f.phrases, skeletons(words))
 		}
+	}
+	for _, phrase := range f.phrases {
+		f.phraseStarts |= 1 << (phrase[0][0] & 63)
 	}
 	return f
 }
@@ -288,7 +301,7 @@ func firstRun(b []byte) (r rune, count, size int) {
 // skeleton is skel and goes on in the words after end. Any separators may
 // sit between the words, as in "telegram.me" or "Telegram Me".
 func (f Filter) startsPhrase(s string, end int, skel []byte) bool {
-	if len(skel) == 0 {
+	if len(skel) == 0 || f.phraseStarts&(1<<(skel[0]&63)) == 0 {
 		return false
 	}
 	for _, phrase := range f.phrases {

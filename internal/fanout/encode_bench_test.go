@@ -58,7 +58,7 @@ func fanoutPass(s *Sender) {
 func BenchmarkRoomFanout(b *testing.B) {
 	const conns = 2000
 	lines := roomLines(10)
-	setup := func() (*Sender, []*Conn) {
+	setup := func(conns int) (*Sender, []*Conn) {
 		s := &Sender{opts: Options{Separator: []byte("\n"), MaxBatch: 64 << 10, CompressFrom: 2 << 10, MaxQueue: 1 << 20}, fw: newFrameWriter()}
 		cs := make([]*Conn, conns)
 		for i := range cs {
@@ -67,7 +67,7 @@ func BenchmarkRoomFanout(b *testing.B) {
 		return s, cs
 	}
 	b.Run("queue-each", func(b *testing.B) {
-		s, cs := setup()
+		s, cs := setup(conns)
 		for b.Loop() {
 			for _, l := range lines {
 				for _, c := range cs {
@@ -79,7 +79,7 @@ func BenchmarkRoomFanout(b *testing.B) {
 		b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*conns), "ns/listener")
 	})
 	b.Run("topic", func(b *testing.B) {
-		s, cs := setup()
+		s, cs := setup(conns)
 		room := s.NewTopic()
 		for _, c := range cs {
 			room.Subscribe(c)
@@ -91,5 +91,22 @@ func BenchmarkRoomFanout(b *testing.B) {
 			fanoutPass(s)
 		}
 		b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*conns), "ns/listener")
+	})
+	// A full server: the listeners no longer fit in the CPU's nearest
+	// caches, so this one shows what a connection's layout in memory costs.
+	b.Run("topic-16000", func(b *testing.B) {
+		const crowd = 16000
+		s, cs := setup(crowd)
+		room := s.NewTopic()
+		for _, c := range cs {
+			room.Subscribe(c)
+		}
+		for b.Loop() {
+			for _, l := range lines {
+				room.Publish(l, nil)
+			}
+			fanoutPass(s)
+		}
+		b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*crowd), "ns/listener")
 	})
 }

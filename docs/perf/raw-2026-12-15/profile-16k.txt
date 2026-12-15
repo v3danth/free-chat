@@ -1,0 +1,157 @@
+time=2026-12-15T23:06:30.175+05:30 level=INFO msg="crowd signed up" people=16000
+pass  16000 people  ramp 2m42s   connects 16000 (+0 failed, 0 busy waits)  dropped 0  lines 9970 lost 100 slow 0  failed 0.39%  trip p50 114.9ms p99 387.3ms  frames/s 941577
+
+Capacity: 16000 people held for 1m30s with under 1.0% of requests failing
+pass  16000 people  ramp 2m42s   connects 16000 (+0 failed, 0 busy waits)  dropped 0  lines 9970 lost 100 slow 0  failed 0.39%  trip p50 114.9ms p99 387.3ms  frames/s 941577
+
+Capacity: 16000 people held for 1m30s with under 1.0% of requests failing
+File: server
+Build ID: ca57179a3308a9e0f537ee5981ada6479ac18c4f
+Type: cpu
+Time: 2026-12-15 23:07:55 IST
+Duration: 30s, Total samples = 10.05s (33.50%)
+Showing nodes accounting for 8.67s, 86.27% of 10.05s total
+Dropped 370 nodes (cum <= 0.05s)
+Showing top 45 nodes out of 128
+      flat  flat%   sum%        cum   cum%
+     6.99s 69.55% 69.55%      6.99s 69.55%  internal/runtime/syscall/linux.Syscall6
+     0.51s  5.07% 74.63%      0.51s  5.07%  runtime.cgocall
+     0.21s  2.09% 76.72%      0.21s  2.09%  runtime.memmove
+     0.10s     1% 77.71%      0.49s  4.88%  github.com/v3danth/free-chat/internal/fanout.(*Sender).batchFrame (partial-inline)
+     0.10s     1% 78.71%      0.94s  9.35%  github.com/v3danth/free-chat/internal/fanout.(*Sender).encode
+     0.09s   0.9% 79.60%      0.11s  1.09%  internal/runtime/maps.(*Iter).Next (inline)
+     0.07s   0.7% 80.30%      0.07s   0.7%  compress/flate.(*huffmanEncoder).bitCounts (inline)
+     0.07s   0.7% 81.00%      0.07s   0.7%  github.com/v3danth/free-chat/internal/fanout.(*Sender).sameBatch (inline)
+     0.07s   0.7% 81.69%      6.98s 69.45%  golang.org/x/sys/unix.write
+     0.06s   0.6% 82.29%      0.06s   0.6%  compress/flate.(*huffmanBitWriter).writeTokens (inline)
+     0.06s   0.6% 82.89%      0.06s   0.6%  runtime.memclrNoHeapPointers
+     0.05s   0.5% 83.38%      0.30s  2.99%  github.com/v3danth/free-chat/internal/fanout.(*Sender).sharedJob (inline)
+     0.05s   0.5% 83.88%      0.33s  3.28%  runtime.mallocgc
+     0.03s   0.3% 84.18%      0.09s   0.9%  encoding/json/v2.makeStructArshaler.func2
+     0.03s   0.3% 84.48%      0.07s   0.7%  github.com/v3danth/free-chat/internal/chat.(*Client).deliver
+     0.02s   0.2% 84.68%      0.06s   0.6%  encoding/json/v2.makeSliceArshaler.func2
+     0.02s   0.2% 84.88%      0.16s  1.59%  github.com/v3danth/free-chat/internal/chat.(*Hub).join
+     0.01s   0.1% 84.98%      0.08s   0.8%  compress/flate.(*fastEncL1).encode (inline)
+     0.01s   0.1% 85.07%      0.14s  1.39%  compress/flate.(*huffmanEncoder).generate
+     0.01s   0.1% 85.17%      0.11s  1.09%  database/sql.(*Row).Scan
+     0.01s   0.1% 85.27%      0.12s  1.19%  github.com/v3danth/free-chat/internal/chat.(*Hub).flushPresence
+     0.01s   0.1% 85.37%      1.07s 10.65%  github.com/v3danth/free-chat/internal/fanout.(*Sender).encodePass
+     0.01s   0.1% 85.47%      0.10s     1%  github.com/v3danth/free-chat/internal/fanout.(*Sender).lagging
+     0.01s   0.1% 85.57%      7.03s 69.95%  github.com/v3danth/free-chat/internal/fanout.write
+     0.01s   0.1% 85.67%      0.07s   0.7%  net.(*netFD).Write
+     0.01s   0.1% 85.77%      0.08s   0.8%  net/http.(*Server).Serve
+     0.01s   0.1% 85.87%      0.07s   0.7%  runtime.mallocgcSmallScanNoHeaderSC1 (inline)
+     0.01s   0.1% 85.97%      0.12s  1.19%  runtime.mapIterNext
+     0.01s   0.1% 86.07%      0.08s   0.8%  runtime.newobject
+     0.01s   0.1% 86.17%      6.97s 69.35%  syscall.RawSyscall6
+     0.01s   0.1% 86.27%      6.98s 69.45%  syscall.Syscall
+         0     0% 86.27%      0.24s  2.39%  compress/flate.(*Writer).Flush (inline)
+         0     0% 86.27%      0.29s  2.89%  compress/flate.(*compressor).deflateFast
+         0     0% 86.27%      0.24s  2.39%  compress/flate.(*compressor).syncFlush
+         0     0% 86.27%      0.12s  1.19%  compress/flate.(*huffmanBitWriter).generate
+         0     0% 86.27%      0.21s  2.09%  compress/flate.(*huffmanBitWriter).writeBlockDynamic
+         0     0% 86.27%      0.10s     1%  database/sql.(*DB).QueryContext
+         0     0% 86.27%      0.10s     1%  database/sql.(*DB).QueryContext.func1
+         0     0% 86.27%      0.09s   0.9%  database/sql.(*DB).QueryRowContext
+         0     0% 86.27%      0.10s     1%  database/sql.(*DB).query
+         0     0% 86.27%      0.10s     1%  database/sql.(*DB).queryDC (inline)
+         0     0% 86.27%      0.10s     1%  database/sql.(*DB).queryDC.func1
+         0     0% 86.27%      0.49s  4.88%  database/sql.(*DB).retry
+         0     0% 86.27%      0.07s   0.7%  database/sql.(*Rows).Close
+         0     0% 86.27%      0.08s   0.8%  database/sql.(*Rows).Next
+File: server
+Build ID: ca57179a3308a9e0f537ee5981ada6479ac18c4f
+Type: cpu
+Time: 2026-12-15 23:08:35 IST
+Duration: 30.02s, Total samples = 13.39s (44.61%)
+Showing nodes accounting for 11.85s, 88.50% of 13.39s total
+Dropped 394 nodes (cum <= 0.07s)
+Showing top 45 nodes out of 140
+      flat  flat%   sum%        cum   cum%
+     9.42s 70.35% 70.35%      9.42s 70.35%  internal/runtime/syscall/linux.Syscall6
+     0.54s  4.03% 74.38%      0.54s  4.03%  runtime.cgocall
+     0.35s  2.61% 77.00%      0.35s  2.61%  runtime.memmove
+     0.13s  0.97% 77.97%      9.54s 71.25%  golang.org/x/sys/unix.write
+     0.11s  0.82% 78.79%      0.11s  0.82%  github.com/v3danth/free-chat/internal/fanout.(*Sender).sameBatch (inline)
+     0.10s  0.75% 79.54%      0.10s  0.75%  runtime.(*mspan).base (inline)
+     0.10s  0.75% 80.28%      0.13s  0.97%  runtime.mapaccess2_fast64
+     0.09s  0.67% 80.96%      0.09s  0.67%  github.com/v3danth/free-chat/internal/fanout.(*Sender).span (inline)
+     0.08s   0.6% 81.55%      0.08s   0.6%  compress/flate.(*huffmanBitWriter).writeTokens (inline)
+     0.08s   0.6% 82.15%      0.08s   0.6%  github.com/v3danth/free-chat/internal/fanout.batchHash (inline)
+     0.08s   0.6% 82.75%      0.11s  0.82%  internal/runtime/maps.(*Iter).Next (inline)
+     0.08s   0.6% 83.35%      0.08s   0.6%  runtime.acquirem (inline)
+     0.07s  0.52% 83.87%      0.38s  2.84%  github.com/v3danth/free-chat/internal/fanout.(*Sender).settle (inline)
+     0.05s  0.37% 84.24%      0.12s   0.9%  encoding/json/v2.makeStructArshaler.func2
+     0.05s  0.37% 84.62%      0.47s  3.51%  github.com/v3danth/free-chat/internal/fanout.(*Sender).batchFrame (partial-inline)
+     0.05s  0.37% 84.99%     10.07s 75.21%  github.com/v3danth/free-chat/internal/fanout.(*Sender).submit
+     0.05s  0.37% 85.36%      0.21s  1.57%  runtime.mallocgcSmallScanNoHeaderSC1 (inline)
+     0.04s   0.3% 85.66%      0.08s   0.6%  compress/flate.(*fastEncL1).encode (inline)
+     0.04s   0.3% 85.96%      1.07s  7.99%  github.com/v3danth/free-chat/internal/fanout.(*Sender).encode
+     0.04s   0.3% 86.26%      0.46s  3.44%  runtime.mallocgc
+     0.03s  0.22% 86.48%      0.08s   0.6%  runtime.pcvalue
+     0.02s  0.15% 86.63%      0.52s  3.88%  github.com/v3danth/free-chat/internal/fanout.(*Sender).appendBatch
+     0.02s  0.15% 86.78%     11.26s 84.09%  github.com/v3danth/free-chat/internal/fanout.(*Sender).pass
+     0.02s  0.15% 86.93%      0.09s  0.67%  runtime.(*unwinder).resolveInternal (inline)
+     0.01s 0.075% 87.01%      0.08s   0.6%  database/sql.(*Rows).nextLocked
+     0.01s 0.075% 87.08%      0.35s  2.61%  database/sql.(*Stmt).QueryContext.func1
+     0.01s 0.075% 87.15%      0.12s   0.9%  github.com/mattn/go-sqlite3.(*SQLiteConn).query (inline)
+     0.01s 0.075% 87.23%      0.17s  1.27%  github.com/v3danth/free-chat/internal/chat.(*Hub).flushPresence
+     0.01s 0.075% 87.30%      0.19s  1.42%  github.com/v3danth/free-chat/internal/chat.(*Hub).join (inline)
+     0.01s 0.075% 87.38%      0.14s  1.05%  github.com/v3danth/free-chat/internal/chat.(*Hub).register
+     0.01s 0.075% 87.45%      0.18s  1.34%  github.com/v3danth/free-chat/internal/chat.encode
+     0.01s 0.075% 87.53%      1.25s  9.34%  github.com/v3danth/free-chat/internal/chat.handler.serveWS
+     0.01s 0.075% 87.60%      0.11s  0.82%  github.com/v3danth/free-chat/internal/chat.historyFrame
+     0.01s 0.075% 87.68%      1.17s  8.74%  github.com/v3danth/free-chat/internal/fanout.(*Sender).encodePass (inline)
+     0.01s 0.075% 87.75%      9.61s 71.77%  github.com/v3danth/free-chat/internal/fanout.(*writes).Submit (inline)
+     0.01s 0.075% 87.83%      0.10s  0.75%  github.com/v3danth/free-chat/internal/message.(*Writer).Run
+     0.01s 0.075% 87.90%      0.08s   0.6%  github.com/v3danth/free-chat/internal/moderation.(*NetworkWatch).IsWatched
+     0.01s 0.075% 87.98%      0.47s  3.51%  github.com/v3danth/free-chat/internal/user.(*SQLiteRepository).one (inline)
+     0.01s 0.075% 88.05%      9.55s 71.32%  golang.org/x/sys/unix.Write (inline)
+     0.01s 0.075% 88.13%      1.40s 10.46%  net/http.(*conn).serve
+     0.01s 0.075% 88.20%      0.08s   0.6%  runtime.(*mcache).nextFree
+     0.01s 0.075% 88.27%      0.07s  0.52%  runtime.(*unwinder).next
+     0.01s 0.075% 88.35%      0.12s   0.9%  runtime.newobject
+     0.01s 0.075% 88.42%      9.42s 70.35%  syscall.RawSyscall6
+     0.01s 0.075% 88.50%      9.44s 70.50%  syscall.Syscall
+File: server
+Build ID: ca57179a3308a9e0f537ee5981ada6479ac18c4f
+Type: cpu
+Time: 2026-12-15 23:09:15 IST
+Duration: 30.01s, Total samples = 11.78s (39.25%)
+Showing nodes accounting for 11.43s, 97.03% of 11.78s total
+Dropped 119 nodes (cum <= 0.06s)
+      flat  flat%   sum%        cum   cum%
+    10.10s 85.74% 85.74%     10.10s 85.74%  internal/runtime/syscall/linux.Syscall6
+     0.20s  1.70% 87.44%      0.20s  1.70%  github.com/v3danth/free-chat/internal/fanout.batchHash (inline)
+     0.17s  1.44% 88.88%      0.56s  4.75%  github.com/v3danth/free-chat/internal/fanout.(*Sender).batchFrame
+     0.12s  1.02% 89.90%      0.12s  1.02%  github.com/v3danth/free-chat/internal/fanout.(*Sender).span (inline)
+     0.12s  1.02% 90.92%     10.24s 86.93%  golang.org/x/sys/unix.write
+     0.11s  0.93% 91.85%      0.11s  0.93%  runtime.cgocall
+     0.10s  0.85% 92.70%      0.10s  0.85%  github.com/v3danth/free-chat/internal/fanout.(*Sender).sameBatch (inline)
+     0.09s  0.76% 93.46%      0.09s  0.76%  runtime.(*mspan).base (inline)
+     0.09s  0.76% 94.23%      0.09s  0.76%  runtime.mapaccess2_fast64
+     0.07s  0.59% 94.82%      0.83s  7.05%  github.com/v3danth/free-chat/internal/fanout.(*Sender).encode
+     0.05s  0.42% 95.25%      0.22s  1.87%  runtime.mallocgc
+     0.04s  0.34% 95.59%      0.97s  8.23%  github.com/v3danth/free-chat/internal/fanout.(*Sender).encodePass (inline)
+     0.03s  0.25% 95.84%     11.55s 98.05%  github.com/v3danth/free-chat/internal/fanout.(*Sender).pass
+     0.03s  0.25% 96.10%      0.14s  1.19%  runtime.mallocgcSmallScanNoHeaderSC1 (inline)
+     0.02s  0.17% 96.26%      0.21s  1.78%  github.com/v3danth/free-chat/internal/fanout.(*Sender).settle (inline)
+     0.02s  0.17% 96.43%      0.07s  0.59%  runtime.mapIterNext
+     0.02s  0.17% 96.60%     10.11s 85.82%  syscall.RawSyscall6
+     0.01s 0.085% 96.69%      0.75s  6.37%  github.com/v3danth/free-chat/internal/fanout.(*Sender).sharedJob (inline)
+     0.01s 0.085% 96.77%     10.55s 89.56%  github.com/v3danth/free-chat/internal/fanout.(*Sender).submit
+     0.01s 0.085% 96.86%      0.09s  0.76%  github.com/v3danth/free-chat/internal/fanout.(*Topic).snapshot
+     0.01s 0.085% 96.94%     10.32s 87.61%  github.com/v3danth/free-chat/internal/fanout.write
+     0.01s 0.085% 97.03%      0.07s  0.59%  runtime.newobject
+         0     0% 97.03%      0.07s  0.59%  github.com/mattn/go-sqlite3.(*SQLiteStmt).exec.func1
+         0     0% 97.03%      0.07s  0.59%  github.com/mattn/go-sqlite3.(*SQLiteStmt).execSync
+         0     0% 97.03%      0.07s  0.59%  github.com/mattn/go-sqlite3.(*SQLiteStmt).execSync.func2 (inline)
+         0     0% 97.03%      0.07s  0.59%  github.com/mattn/go-sqlite3._Cfunc__sqlite3_step_row_internal
+         0     0% 97.03%      0.07s  0.59%  github.com/v3danth/free-chat/internal/chat.(*Client).readPump
+         0     0% 97.03%      0.16s  1.36%  github.com/v3danth/free-chat/internal/fanout.(*Sender).lagging (inline)
+         0     0% 97.03%     11.55s 98.05%  github.com/v3danth/free-chat/internal/fanout.(*Sender).run
+         0     0% 97.03%     10.32s 87.61%  github.com/v3danth/free-chat/internal/fanout.(*writes).Submit (inline)
+         0     0% 97.03%     10.24s 86.93%  golang.org/x/sys/unix.Write (inline)
+         0     0% 97.03%      0.16s  1.36%  runtime.growslice
+         0     0% 97.03%     10.13s 85.99%  syscall.Syscall
+EXIT 0
