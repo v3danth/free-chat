@@ -46,6 +46,7 @@ func TestMinorWordsAreRefusedEverywhere(t *testing.T) {
 		"any jailbait here", "PEDO", "p3do", "p e d o", "looking for loli", "lolicon pics",
 		"underage girls", "under age is fine", "under-age", "preteens", "child porn", "CHILD   PORN",
 		"kiddie porn", "childporn", "paedophile", "you towelhead", "beaners",
+		"jungle bunny", "Jungle-Bunnies", "ching chong", "a camel jockey", "towel head", "wiggers", "jewboy",
 	}
 	for _, line := range refused {
 		if !f.Apply(line).Blocked {
@@ -59,6 +60,8 @@ func TestMinorWordsAreRefusedEverywhere(t *testing.T) {
 		"fuck yes, send nudes", "my child is asleep", "porn is fine", "the pedometer says 9000",
 		"lol i know", "lolita is a novel", "a lollipop", "under the age of 30", "shot a video",
 		"I am over age 21", "a raccoon", "kids these days",
+		"a camel ride", "the jungle book", "my porch is nice", "a bunny", "spick and span", "doo-wop music",
+		"sambo wrestling", "a towel on my head", "ching ching", "dune buggy",
 	}
 	for _, line := range allowed {
 		if r := f.Apply(line); r.Blocked {

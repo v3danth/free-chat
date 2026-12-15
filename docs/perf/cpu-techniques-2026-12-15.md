@@ -32,7 +32,7 @@ three rounds, taking turns.
 |---|---|---|---|
 | Look at the last batch first. In a room, one listener after another gets the same lines, so the sender compares with the batch it has just made before it hashes and looks in the map | short-circuiting | `BenchmarkRoomFanout/topic`: 129.7 to 96.5 microseconds for 2,000 listeners, 26% less. `BenchmarkEncodeSharedBatch`: 30% less | yes |
 | Put what the sender reads for every listener at the front of a connection, in two cache lines, not four | cache | `BenchmarkRoomFanout/topic-16000`: a further 5% less. No change at 2,000, where everything fits in the cache anyway | yes |
-| A first-letter check before walking the blocked phrases | branch reduction | `BenchmarkApply`: the filter with 52 more built-in words and 4 more phrases is 1.3% faster than before them | yes |
+| A two-letter check before walking the blocked phrases | branch reduction | `BenchmarkApply`: with 85 more built-in words and 18 phrases the filter costs the same as before them (1.6% more, inside the noise). Without the check, 18 phrases cost 9.5% more on a plain line | yes |
 
 The real run, both sender changes together
 (`raw-2026-12-15/memo-layout-ab.txt`):

@@ -5,6 +5,7 @@ package filter
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"unicode"
@@ -46,10 +47,24 @@ type Filter struct {
 	// skeleton; the rules under one key differ only in repeated letters.
 	words   map[string][]wordRule
 	phrases [][][]byte // multi-word rules, always Block: each word's skeleton
-	// phraseStarts has a bit for the first byte of every phrase (bit
-	// b&63), so a word that starts none is turned away without walking
-	// the phrases: every word of every message asks (BenchmarkApply).
-	phraseStarts uint64
+	// phraseStarts has a bit for how every phrase starts (phraseStart), so
+	// a word that starts none is turned away without walking the phrases:
+	// every word of every message asks (BenchmarkApply).
+	phraseStarts [4]uint64
+}
+
+// phraseStart is a number from 0 to 255 made of a skeleton's first letter
+// and the first letter after it that differs. Repeats are skipped because
+// a word matches a rule with its letters repeated ("caamel jockey").
+func phraseStart(skel []byte) uint8 {
+	first, next := skel[0], byte(0)
+	for _, b := range skel[1:] {
+		if b != first {
+			next = b
+			break
+		}
+	}
+	return first<<3 ^ next
 }
 
 // wordRule is a rule's word in matching form (text.AppendSkeleton).
@@ -75,7 +90,7 @@ func New(maxLen int, rules []Rule) Filter {
 	for _, w := range minorWords {
 		f.addWord(w, Block)
 	}
-	for _, p := range minorPhrases {
+	for _, p := range slices.Concat(slurPhrases, minorPhrases) {
 		f.phrases = append(f.phrases, skeletons(strings.Fields(p)))
 	}
 	for _, r := range rules {
@@ -88,7 +103,8 @@ func New(maxLen int, rules []Rule) Filter {
 		}
 	}
 	for _, phrase := range f.phrases {
-		f.phraseStarts |= 1 << (phrase[0][0] & 63)
+		at := phraseStart(phrase[0])
+		f.phraseStarts[at>>6] |= 1 << (at & 63)
 	}
 	return f
 }
@@ -301,7 +317,10 @@ func firstRun(b []byte) (r rune, count, size int) {
 // skeleton is skel and goes on in the words after end. Any separators may
 // sit between the words, as in "telegram.me" or "Telegram Me".
 func (f Filter) startsPhrase(s string, end int, skel []byte) bool {
-	if len(skel) == 0 || f.phraseStarts&(1<<(skel[0]&63)) == 0 {
+	if len(skel) == 0 {
+		return false
+	}
+	if at := phraseStart(skel); f.phraseStarts[at>>6]&(1<<(at&63)) == 0 {
 		return false
 	}
 	for _, phrase := range f.phrases {

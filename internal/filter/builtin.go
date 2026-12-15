@@ -47,6 +47,24 @@ var slurs = []string{
 	"golliwog", "golliwogs", "chinki", "chinkies",
 	"kyke", "kykes", "heeb", "heebs",
 	"mongoloid", "mongoloids", "troon", "troons",
+	// From Wikipedia's "List of ethnic slurs", keeping only the terms that
+	// the words/cuss list also rates as surely offensive (2 of 2) and that
+	// have no other use. Left out on purpose: "sambo" (a sport), "wop"
+	// (doo-wop), "spick" (spick and span), "redskin", "squaw" and "kaffir"
+	// (names of teams, places and a lime), "yid" (football fans' own word).
+	"burrhead", "burrheads", "chinky", "darkey", "darkeys", "darky",
+	"dothead", "dotheads", "jewboy", "jewboys", "niglet", "niglets",
+	"pickaninny", "pickaninnies", "slopehead", "slopeheads",
+	"spearchucker", "spearchuckers", "wigger", "wiggers", "whigger",
+	"whiggers", "wigga", "wiggas", "injun", "injuns", "groid", "groids",
+	"bootlip", "bootlips", "thicklips", "spik", "spiks",
+}
+
+// slurPhrases are slurs written as two words, from the same two lists.
+var slurPhrases = []string{
+	"camel jockey", "camel jockeys", "ching chong", "dune coon", "dune coons",
+	"jungle bunny", "jungle bunnies", "porch monkey", "porch monkeys",
+	"towel head", "towel heads", "rag head", "rag heads", "burr head",
 }
 
 // minorWords name sex with children. Drift is for adults only, so no line
