@@ -65,4 +65,49 @@ export default [
       }
     }
   }),
+
+  test('notes: a note closes the way it opened, as a copy nothing can find or tap; motion off closes at once', ['NOTE-2', 'NOTE-3', 'NOTE-4'], async (t) => {
+    const a = await t.person({ label: 'Cy' });
+    // closeAndWatch shows a note, closes it, and says what the page held
+    // right after and once the closing animation is over.
+    const closeAndWatch = (again) => a.page.evaluate(async (again) => {
+      const dom = await import('/core/dom.js');
+      dom.clearToasts();
+      dom.toast('Saved', false, 'k', null, 60000);
+      await new Promise((done) => { requestAnimationFrame(done); });
+      const was = document.querySelector('#toasts .toast').getBoundingClientRect();
+      dom.closeToast('k');
+      if (again) dom.toast('Saved again', false, 'k', null, 60000);
+      const look = () => ({
+        notes: [...document.querySelectorAll('#toasts .toast')].map((el) => el.textContent),
+        copies: [...document.querySelectorAll('.toasts-out .toast')].map((el) => {
+          const box = el.getBoundingClientRect();
+          return { words: el.textContent, taps: getComputedStyle(el).pointerEvents, hidden: el.closest('[aria-hidden="true"]') !== null, key: el.dataset.key ?? null, moved: Math.abs(box.left + box.width / 2 - (was.left + was.width / 2)) + Math.abs(box.top - was.top) };
+        }),
+        marked: document.body.classList.contains('has-note'),
+      });
+      const atOnce = look();
+      await new Promise((done) => { setTimeout(done, 400); });
+      return { atOnce, after: look() };
+    }, again);
+
+    t.step('closed: the note is gone at once; a copy shrinks away where it was, takes no taps and is not read out (NOTE-2)');
+    let seenNow = await closeAndWatch(false);
+    assert(seenNow.atOnce.notes.length === 0 && !seenNow.atOnce.marked, `the note itself stayed: ${JSON.stringify(seenNow.atOnce)}`);
+    const [copy] = seenNow.atOnce.copies;
+    assert(copy && copy.words === 'Saved', `no closing copy: ${JSON.stringify(seenNow.atOnce)}`);
+    assert(copy.taps === 'none' && copy.hidden && copy.key === null, `the copy can be tapped, read out or found by its key: ${JSON.stringify(copy)}`);
+    assert(copy.moved < 12, `the copy is not where the note was: off by ${copy.moved}px`);
+    assert(seenNow.after.copies.length === 0, 'the closing copy stayed on screen');
+
+    t.step('a new note under the same key while the old one closes is a new note, and it stays (NOTE-3)');
+    seenNow = await closeAndWatch(true);
+    assert(seenNow.atOnce.notes.length === 1 && seenNow.atOnce.notes[0].includes('Saved again'), `want only the new note: ${JSON.stringify(seenNow.atOnce)}`);
+    assert(seenNow.after.notes.length === 1 && seenNow.after.copies.length === 0, `the new note did not stay alone: ${JSON.stringify(seenNow.after)}`);
+
+    t.step('with motion turned off there is no copy (NOTE-4)');
+    await a.page.emulateMedia({ reducedMotion: 'reduce' });
+    seenNow = await closeAndWatch(false);
+    assert(seenNow.atOnce.notes.length === 0 && seenNow.atOnce.copies.length === 0, `with motion off something lingered: ${JSON.stringify(seenNow.atOnce)}`);
+  }),
 ];

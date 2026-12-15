@@ -260,6 +260,7 @@ func (c *Client) handle(h *Hub, raw []byte) {
 	if c.closed.Load() {
 		return
 	}
+	defer h.surviveCrash(c)
 	cmd, err := parseCommand(raw)
 	if err == nil {
 		err = h.dispatch(c, cmd)

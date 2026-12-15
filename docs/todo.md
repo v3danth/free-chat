@@ -161,10 +161,10 @@ Before turning them on for real users:
 
 ### Ready to build, nothing needed from the owner
 
-1. **One bad command must not stop the server.** Nothing catches a crash
-   inside command handling, so one bug would drop everyone and lose the
-   memory-only chats. Do this first
-   ([perf/google-search-designs.md](perf/google-search-designs.md), item 1).
+1. **One bad command must not stop the server.** Done on 2026-12-15
+   (F187): a crash in a command closes only that connection. If it left
+   a lock held, the server still stops, so it restarts and never
+   freezes.
 2. **Looser rate limits.** Suggested: messages 30 a minute, bursts of 5
    in 5 seconds, uploads 20 per 10 minutes, reports 10 per 10 minutes,
    sign-ups 20 and sign-ins 30 per network per 10 minutes. The owner has
@@ -180,8 +180,9 @@ Before turning them on for real users:
 5. **A restart brings everyone back at once.** Test it; think about a
    "restarting" message and a cap on new connections per second
    (perf/google-search-designs.md, item 3).
-6. **`/faces`** has no canonical link and its description is short.
-7. **A closing animation for notes**, to match the opening one.
+6. **`/faces`** canonical link and description. Done on 2026-12-15 (F188).
+7. **A closing animation for notes.** Done on 2026-12-15 (NOTE-2 to
+   NOTE-4): a note shrinks back into the bar in 0.2 s.
 8. **Trim the `css-perf` skill** (552 lines) to the size of the others.
 9. **SPEC.md section 7** still lists four landing pages; there are six.
 

@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit a81bedc (plus uncommitted changes). If the code changed since, run the
+Generated at commit 8dc5243 (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -65,7 +65,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/botclient](go/internal-botclient.md) | 16 | Package botclient is the client side of Drift's API for programs that act as people: the simulator and the load tester. |
 | [internal/busy](go/internal-busy.md) | 14 | Package busy learns when each place is busy. |
 | [internal/capacity](go/internal-capacity.md) | 7 | Package capacity watches how close Drift is to the most people it was measured to hold. |
-| [internal/chat](go/internal-chat.md) | 285 | (no doc comment) |
+| [internal/chat](go/internal-chat.md) | 288 | (no doc comment) |
 | [internal/cities](go/internal-cities.md) | 2 | Package cities is the list of cities a person may say they are in: every city of more than 15,000 people, by country. |
 | [internal/clienterrors](go/internal-clienterrors.md) | 7 | Package clienterrors counts the JavaScript errors browsers report, so a bug that breaks the page for some people shows on the control panel before anyone writes in. |
 | [internal/config](go/internal-config.md) | 11 | (no doc comment) |
@@ -91,7 +91,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/pow](go/internal-pow.md) | 6 | Package pow is a proof-of-work check for sign-ups. |
 | [internal/ratelimit](go/internal-ratelimit.md) | 9 | Package ratelimit is a fixed-window limiter. |
 | [internal/rooms](go/internal-rooms.md) | 14 | Package rooms is the list of public chat rooms: the main room, which always exists, the rooms admins open and close from the desk, and the place rooms (a country, a city) that open by themselves when ... |
-| [internal/site](go/internal-site.md) | 18 | Package site serves Drift's public pages for people and search engines: landing pages for what people actually search for, the terms of use, the privacy policy, robots.txt and sitemap.xml. |
+| [internal/site](go/internal-site.md) | 19 | Package site serves Drift's public pages for people and search engines: landing pages for what people actually search for, the terms of use, the privacy policy, robots.txt and sitemap.xml. |
 | [internal/sizebench](go/internal-sizebench.md) | 0 | Package sizebench holds the benchmarks behind docs/perf/size-constants-2026-12-12.md: where a power of 2 changes what a size costs, and where it changes nothing. |
 | [internal/static](go/internal-static.md) | 36 | Package static serves the web client. |
 | [internal/switches](go/internal-switches.md) | 6 | Package switches lets staff turn a way in off during an attack, in seconds and without a deploy: new accounts, guest cards, photo uploads. |
@@ -106,7 +106,7 @@ The output is sorted, so the same code gives the same files.
 | [web/core/back](web/core-back.md) | 3 | Drift: the phone back button. |
 | [web/core/cards](web/core-cards.md) | 3 | Drift: cards in their short form (internal/chat/protocol.go, compactCard), as the people list and presence notices carry them: each card is an array in a fixed order, which made a newcomer's hello les... |
 | [web/core/device](web/core-device.md) | 17 | Drift: the device signals a socket carries (internal/device on the server). |
-| [web/core/dom](web/core-dom.md) | 21 | Drift: building blocks for the DOM. |
+| [web/core/dom](web/core-dom.md) | 23 | Drift: building blocks for the DOM. |
 | [web/core/errors](web/core-errors.md) | 2 | Drift: reports this page's JavaScript errors to the server, so a bug that breaks the page for some people shows on the control panel (internal/clienterrors). |
 | [web/core/events](web/core-events.md) | 2 | Drift: counts taps by name (internal/uievents), so the team can see which ways in and which buttons people use. |
 | [web/core/face](web/core-face.md) | 2 | Drift: the masked face everyone has, drawn by the server from a name. |

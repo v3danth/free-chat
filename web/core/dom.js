@@ -151,7 +151,7 @@ export function toast(text, bad = false, key = null, action = null, ms = 0) {
     $('#toasts').append(el);
   }
   const note = el;
-  const close = () => { note.remove(); markNoteShowing(); };
+  const close = () => leaveNote(note);
   note.className = `toast${bad ? ' bad' : ''}${action?.run ? ' with-act' : ''}${action?.go ? ' go' : ''}`;
   note.setAttribute('role', bad ? 'alert' : 'status');
   note.replaceChildren(...toastBody(text, action, close));
@@ -169,8 +169,33 @@ export function closeToast(key) {
   const note = $(`#toasts [data-key="${CSS.escape(key)}"]`);
   if (!note) return;
   clearTimeout(note.timer);
-  note.remove();
+  leaveNote(note);
+}
+
+// NOTE_CLOSE_MS is the length of the closing animation (note-close in
+// style.css), which mirrors the opening one.
+const NOTE_CLOSE_MS = 200;
+const wantsNoMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// leaveNote takes a note away the way it came: it shrinks back into the
+// bar. The note itself is removed at once, so code and tests that look
+// for a note never find one on its way out. What shrinks is a copy, put
+// exactly where the note was, that takes no taps and is not read out. A
+// timer removes the copy, so it can never stay stuck on screen. With
+// motion turned off there is no copy.
+function leaveNote(el) {
+  const home = $('#toasts')?.parentNode;
+  const box = el.isConnected && home && !wantsNoMotion() ? el.getBoundingClientRect() : null;
+  el.remove();
   markNoteShowing();
+  if (!box?.width) return;
+  const copy = el.cloneNode(true);
+  copy.removeAttribute('data-key');
+  copy.removeAttribute('role');
+  Object.assign(copy.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+  const out = h('div', { class: 'toasts-out', 'aria-hidden': 'true' }, copy);
+  home.append(out);
+  setTimeout(() => out.remove(), NOTE_CLOSE_MS);
 }
 
 // holdNote shows el in the same place as the notes and keeps it there

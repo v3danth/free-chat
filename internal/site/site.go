@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -254,10 +255,39 @@ func Sitemap(base string, pages []Page) string {
 
 // FacesPage serves the face maker, faces.html in the web client at
 // webRoot. It lives beside the sitemap that lists /faces, so the server
-// and the test of every listed page run the same handler.
-func FacesPage(webRoot string) http.HandlerFunc {
+// and the test of every listed page run the same handler. The file cannot
+// know the site's address (the repo is public), so the canonical link is
+// added here when publicURL is set. The file is read on each request, as
+// the rest of the web client is in development, so an edit shows at once;
+// the page is cached like the other public pages.
+func FacesPage(webRoot, publicURL string) http.HandlerFunc {
 	page := filepath.Join(webRoot, "faces.html")
-	return func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, page) }
+	base := strings.TrimRight(publicURL, "/")
+	return func(w http.ResponseWriter, r *http.Request) {
+		body, err := os.ReadFile(page)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", pageCache)
+		_, _ = w.Write(withCanonical(body, base, "/faces"))
+	}
+}
+
+// withCanonical is page with a canonical link to base+path at the end of
+// its head, or page itself when base is empty or it has no head.
+func withCanonical(page []byte, base, path string) []byte {
+	const headEnd = "</head>"
+	at := bytes.Index(page, []byte(headEnd))
+	if base == "" || at < 0 {
+		return page
+	}
+	link := `<link rel="canonical" href="` + template.HTMLEscapeString(base+path) + `">` + "\n"
+	out := make([]byte, 0, len(page)+len(link))
+	out = append(out, page[:at]...)
+	out = append(out, link...)
+	return append(out, page[at:]...)
 }
 
 // newestUpdate is the latest Updated date in pages. Dates are YYYY-MM-DD,

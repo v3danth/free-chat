@@ -227,6 +227,9 @@ type Hub struct {
 	// senderLag is the shared sender's Lag, which busy reads; nil without a
 	// sender. Tests replace it to look busy.
 	senderLag func() time.Duration
+	// stopAfterCrash ends the server when a crashed command left a lock
+	// held (surviveCrash). It panics with the crash again; tests replace it.
+	stopAfterCrash func(crash any)
 	// callMu makes an @any's two limits one decision (spendAny).
 	callMu sync.Mutex
 
@@ -326,18 +329,19 @@ func NewHub(d Deps, live []rooms.Room, recent map[uint64][]message.Entry) *Hub {
 		d.RoomCallLimiter = ratelimit.New(roomCallRate)
 	}
 	h := &Hub{
-		Deps:       d,
-		clients:    make(map[uint64]*Client),
-		rooms:      make(map[uint64]*room),
-		placeRooms: make(map[string]uint64),
-		choices:    make(map[uint64]roomChoice),
-		doors:      make(map[pair]*door),
-		declined:   make(map[pair]uint64),
-		absent:     make(map[uint64]*absence),
-		held:       make(map[pair]*heldDoor),
-		heldNames:  make(map[uint64]*nameHold),
-		spamMuted:  make(map[uint64]spamStrikes),
-		ended:      make(map[uint64][]endedChat),
+		Deps:           d,
+		stopAfterCrash: func(crash any) { panic(crash) },
+		clients:        make(map[uint64]*Client),
+		rooms:          make(map[uint64]*room),
+		placeRooms:     make(map[string]uint64),
+		choices:        make(map[uint64]roomChoice),
+		doors:          make(map[pair]*door),
+		declined:       make(map[pair]uint64),
+		absent:         make(map[uint64]*absence),
+		held:           make(map[pair]*heldDoor),
+		heldNames:      make(map[uint64]*nameHold),
+		spamMuted:      make(map[uint64]spamStrikes),
+		ended:          make(map[uint64][]endedChat),
 	}
 	if h.RejoinGrace <= 0 {
 		h.RejoinGrace = defaultRejoinGrace

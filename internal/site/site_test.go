@@ -274,7 +274,7 @@ func publicMux(t *testing.T) *http.ServeMux {
 		t.Fatal(err)
 	}
 	mux.Handle("GET /", static.New(webRoot, static.WithPublicURL(publicBase)))
-	mux.HandleFunc("GET /faces", FacesPage(webRoot))
+	mux.HandleFunc("GET /faces", FacesPage(webRoot, publicBase))
 	return mux
 }
 

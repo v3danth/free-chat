@@ -145,13 +145,10 @@ var (
 )
 
 // knownSnippetGaps are checks a page fails today for a reason outside this
-// package: /faces is web/faces.html, sent from disk as it is, so it has no
-// canonical link (the file cannot know PUBLIC_URL) and its description is
-// short. An entry that starts passing fails the test, so the list cannot
-// outlive the gap.
-var knownSnippetGaps = map[string][]string{
-	"/faces": {"canonical", "description length"},
-}
+// package. An entry that starts passing fails the test, so the list cannot
+// outlive the gap. It is empty since /faces got its canonical link and a
+// full description (2026-12-15).
+var knownSnippetGaps = map[string][]string{}
 
 // Search engines show a title up to about 60 characters and a description
 // of about 120 to 160; two pages with the same one look like copies. Each
