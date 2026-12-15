@@ -24,6 +24,7 @@ import { saveArchive } from './room/convos.js';
 import { isRoomVisible, isViewing, renderTabs } from './room/layout.js';
 import { hasStalePeople, refreshHereCount, refreshPerson } from './room/people.js';
 import { renderSide } from './room/shell.js';
+import { keepOfflinePage } from './core/offlinepage.js';
 
 registerDrawers({ renderEnter, renderSignedIn, renderSide, redrawChatsSoon, refreshPerson, refreshHereCount, resumeSession: boot });
 
@@ -100,5 +101,10 @@ async function boot() {
 // (internal/site, Speculation-Rules), so the modules are already loaded
 // when they click. Booting waits until the page is really shown: a saved
 // login must never connect, or show its owner online, on a hover.
-if (document.prerendering) document.addEventListener('prerenderingchange', boot, { once: true });
-else boot();
+function start() {
+  boot();
+  keepOfflinePage();
+}
+
+if (document.prerendering) document.addEventListener('prerenderingchange', start, { once: true });
+else start();

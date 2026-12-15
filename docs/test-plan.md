@@ -1397,6 +1397,22 @@ receipts on, and drops the rest silently.
 | RECEIPT-2 | close chat, both on | they read my message with the chat on screen and the tab in front | seen | "Seen HH:MM" under that message |
 | RECEIPT-3 | either side has Read receipts off (My card) | they read my message | none | neither side sends or sees Seen |
 
+## 33. OFFLINE
+
+The offline page (web/sw.js, web/offline.html, web/offline.js). The
+service worker keeps one page and the files it needs, and shows it when
+Drift is opened with no signal. Losing the signal while Drift is open is
+CONN (the "Offline. Trying to reconnect..." bar), not this table.
+Playwright cannot cut a Firefox service worker off the network, so
+Firefox checks OFFLINE-1 and OFFLINE-3 only.
+
+| id | state | event | next | notes |
+| --- | --- | --- | --- | --- |
+| OFFLINE-1 | first visit | the app has loaded | kept | sw.js installs and keeps exactly the offline page, its script, the two stylesheets and the two fonts; nothing personal |
+| OFFLINE-2 | kept, no signal | Drift is opened | offline page | "You are offline", the Drift name with its dot, Try again |
+| OFFLINE-3 | offline page, no signal | Try again | offline page | "Trying...", then "Still no internet." |
+| OFFLINE-4 | offline page | the signal comes back | Drift | the page reloads the address that was asked for, by itself, within about 5 seconds |
+
 ---
 
 ## Coverage list

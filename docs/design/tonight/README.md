@@ -538,6 +538,14 @@ These came after the build on 2026-12-05:
   Signing in with the email and password, then Keep my account, brings it
   back ([flows.md](flows.md), flow 8;
   [../../account-deletion.md](../../account-deletion.md)).
+- **The offline page** (2026-12-15): opening Drift with no signal shows
+  Drift's own page, with the name and its dot and Try again, instead of
+  the browser's error page. A small service worker keeps only that page,
+  its script, the two stylesheets and the two fonts; never chats, photos
+  or names. Drift opens by itself when the signal is back
+  ([offline](offline.html), `web/sw.js`, `web/offline.html`). The first
+  of three steps towards an installable app; push notifications and the
+  "Add to Home Screen" hint come next, each shown as a mockup first.
 - **The boards match the app** (2026-12-08): every board was checked
   against `web/` and the server's words, and redrawn where it differed.
   The biggest changes: a knock is written in the chat itself, not in a

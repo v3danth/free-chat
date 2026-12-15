@@ -62,14 +62,15 @@ export function createTestContext({ browser, base: sharedBase, startOwn }) {
     // so that is where they start, and it is where the app opens.
     // engine 'firefox' or 'webkit' opens the person in that browser, for
     // the tests that cross browsers; each engine starts once per test.
-    async person({ label, kind = 'guest', phone = false, card = {}, enter = true, tab = 'Lounge', engine = 'chromium' } = {}) {
+    // serviceWorkers 'allow' lets the page install sw.js (off otherwise).
+    async person({ label, kind = 'guest', phone = false, card = {}, enter = true, tab = 'Lounge', engine = 'chromium', serviceWorkers = 'block' } = {}) {
       const name = card.name ?? uniqueName(label.toLowerCase().replace(/[^a-z]/g, '').slice(0, 10) || 'p');
       let host = browser;
       if (engine !== 'chromium') {
         engines[engine] ??= await launchEngine(engine);
         host = engines[engine];
       }
-      const p = await createPerson(host, { base, ip: nextIP(), label: `${label}(${name})`, phone, engine });
+      const p = await createPerson(host, { base, ip: nextIP(), label: `${label}(${name})`, phone, engine, serviceWorkers });
       people.push(p);
       p.name = name;
       p.api = apiFor(base, p.ip);

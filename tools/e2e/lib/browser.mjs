@@ -167,8 +167,12 @@ const redact = (text) => text.replace(/token=[^&\s'"]+/g, 'token=[hidden]');
 
 // createPerson opens a context for one test user. ip is their made-up
 // address; label names them in errors.
-export async function createPerson(browser, { base, ip, label, phone = false, engine = 'chromium' }) {
+// serviceWorkers is 'block' unless a test is about the service worker:
+// requests a worker makes slip past page.route in Chromium, and many tests
+// fake the network that way.
+export async function createPerson(browser, { base, ip, label, phone = false, engine = 'chromium', serviceWorkers = 'block' }) {
   const ctx = await browser.newContext({
+    serviceWorkers,
     baseURL: base,
     viewport: phone ? PHONE : DESKTOP,
     isMobile: false,

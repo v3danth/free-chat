@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Shown by the service worker (sw.js) when Drift is opened with no
+     signal. It is kept on the phone, so it holds nothing personal. -->
+<title>Drift - offline</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/v2.css">
+<script type="module" src="/offline.js"></script>
+</head>
+<body class="offline-page">
+<header class="topbar"><span class="brand">Drift<b>.</b></span></header>
+<main class="offline">
+  <div class="offline-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M12 19h.01M3 3l18 18"/></svg></div>
+  <h1>You are offline</h1>
+  <p>Drift needs the internet. Nothing is kept on this phone, so there is nothing to lose. It opens again as soon as you are back.</p>
+  <button class="btn primary" type="button" id="try">Try again</button>
+  <p class="offline-status" role="status" id="status"></p>
+</main>
+</body>
+</html>

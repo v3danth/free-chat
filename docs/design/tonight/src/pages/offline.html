@@ -1,0 +1,47 @@
+<!-- Opened with no internet (proposal) -->
+<style>
+.off { min-height: 640px; display: flex; flex-direction: column; }
+.off .bar { height: 56px; display: flex; align-items: center; padding: 0 16px; border-bottom: var(--line-1) solid var(--color-line-hairline); font-family: var(--font-display); font-weight: 700; font-size: 22px; }
+.off__body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-16); padding: var(--space-32) var(--space-24); text-align: center; }
+.off__mark { width: 56px; height: 56px; border-radius: 50%; border: var(--line-1) solid var(--color-line-edge); display: grid; place-items: center; }
+.off__mark .icon { width: 24px; height: 24px; }
+.off__body p { margin: 0; max-width: 300px; color: var(--color-text-secondary); line-height: 1.5; }
+.off__status { font-size: var(--type-14); color: var(--color-text-muted); }
+.frame > .note { padding-top: var(--space-4); max-width: 375px; }
+</style>
+<body>
+<main class="board">
+  <header class="board__title"><h1 class="text-heading-l">Opened with no internet</h1>
+  <p class="note">Today, opening Drift from the home screen with no signal shows the browser's own error page (a dinosaur in Chrome, a grey page in Safari), which looks like Drift is broken. A small service worker keeps one plain page on the phone and shows it instead. It keeps nothing else: no chats, no photos, no names, because chats live only in memory. Black and white, the same top bar, one button. When the signal comes back the page opens Drift by itself.</p></header>
+  <div class="board__frames">
+
+    <section class="frame"><p class="frame__name">No internet</p>
+      <div class="frame__body off"><div class="bar"><span class="brand">Drift<b>.</b></span></div>
+        <div class="off__body">
+          <div class="off__mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M12 19h.01M3 3l18 18"/></svg></div>
+          <h2 class="text-heading-l">You are offline</h2>
+          <p>Drift needs the internet. Nothing is kept on this phone, so there is nothing to lose. It opens again as soon as you are back.</p>
+          <button class="button button--primary" type="button">Try again</button>
+        </div></div><p class="note">The page a phone shows when Drift is opened with no signal. The words say why there is nothing to show and that nothing was lost.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">Trying</p>
+      <div class="frame__body off"><div class="bar"><span class="brand">Drift<b>.</b></span></div>
+        <div class="off__body">
+          <div class="off__mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M12 19h.01M3 3l18 18"/></svg></div>
+          <h2 class="text-heading-l">You are offline</h2>
+          <p>Drift needs the internet. Nothing is kept on this phone, so there is nothing to lose. It opens again as soon as you are back.</p>
+          <button class="button button--primary" type="button" disabled aria-busy="true">Trying...</button>
+          <span class="off__status" role="status">Still no internet.</span>
+        </div></div><p class="note">After a tap the button waits a moment. If there is still no signal, one quiet line says so; the page does not flash or shake.</p>
+    </section>
+
+    <section class="frame"><p class="frame__name">Lost signal inside Drift (no change)</p>
+      <div class="frame__body off"><div class="bar"><span class="brand">Drift<b>.</b></span></div>
+        <div class="off__body">
+          <p class="note">Losing the signal while Drift is already open keeps today's behaviour: the bar at the top says "Offline. Trying to reconnect..." with Try now, and the chats stay on screen. The offline page above is only for opening Drift with no signal.</p>
+        </div></div>
+    </section>
+  </div>
+</main>
+</body>
