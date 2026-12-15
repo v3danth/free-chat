@@ -174,7 +174,8 @@ func TestGuestCannotTakeAnAwayMembersName(t *testing.T) {
 }
 
 // A member's name also keeps away names that only look like it, so nobody
-// can pass as the member: "BiII" (capital I's) and "Bi11" for "Bill".
+// can pass as the member: "BiII" (capital I's) and "Bill_" for "Bill".
+// Digits stay digits, so "Bi11" is a name of its own.
 func TestGuestCannotTakeALookAlikeOfAMembersName(t *testing.T) {
 	svc, _, _ := newService()
 	ctx := context.Background()
@@ -182,14 +183,14 @@ func TestGuestCannotTakeALookAlikeOfAMembersName(t *testing.T) {
 	if _, err := svc.Register(ctx, reg); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	for _, name := range []string{"BiII", "Bi11"} {
+	for _, name := range []string{"BiII", "Bill_"} {
 		_, err := svc.CreateGuest(ctx, auth.GuestSignup{Profile: profile(name), Origin: home, Entry: agreed})
 		if !errors.Is(err, user.ErrNameTaken) {
 			t.Errorf("a guest called %q beside the member Bill: %v, want ErrNameTaken", name, err)
 		}
 	}
-	if _, err := svc.CreateGuest(ctx, auth.GuestSignup{Profile: profile("Will"), Origin: home, Entry: agreed}); err != nil {
-		t.Errorf("Will looks nothing like Bill, yet: %v", err)
+	if _, err := svc.CreateGuest(ctx, auth.GuestSignup{Profile: profile("Bi11"), Origin: home, Entry: agreed}); err != nil {
+		t.Errorf("Bi11 has digits, so it is a name of its own, yet: %v", err)
 	}
 }
 

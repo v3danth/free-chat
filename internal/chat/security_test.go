@@ -76,8 +76,8 @@ func TestIsNameInUseMatchesLikeTheUsersTable(t *testing.T) {
 		{"\u0455ec2oju86", false}, // Cyrillic s: the users table keeps it apart too
 		{"zoey", false},
 		{"BiII", true}, // capital I's: the same strokes as "Bill"
-		{"Bi11", true},
 		{"b.ill", true},
+		{"Bi11", false}, // digits stay digits
 		{"Will", false},
 	}
 	for _, tt := range tests {

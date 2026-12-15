@@ -4,7 +4,7 @@ A map of every function in Drift: where it is, what it is for, what it
 calls and what calls it. Made for LLMs and people who want to read one
 package at a time.
 
-Generated at commit a07b5a5 (plus uncommitted changes). If the code changed since, run the
+Generated at commit a81bedc (plus uncommitted changes). If the code changed since, run the
 commands below again.
 
 ## How to use it
@@ -95,7 +95,7 @@ The output is sorted, so the same code gives the same files.
 | [internal/sizebench](go/internal-sizebench.md) | 0 | Package sizebench holds the benchmarks behind docs/perf/size-constants-2026-12-12.md: where a power of 2 changes what a size costs, and where it changes nothing. |
 | [internal/static](go/internal-static.md) | 36 | Package static serves the web client. |
 | [internal/switches](go/internal-switches.md) | 6 | Package switches lets staff turn a way in off during an attack, in seconds and without a deploy: new accounts, guest cards, photo uploads. |
-| [internal/text](go/internal-text.md) | 18 | Package text holds small pure string helpers shared across packages. |
+| [internal/text](go/internal-text.md) | 17 | Package text holds small pure string helpers shared across packages. |
 | [internal/twostep](go/internal-twostep.md) | 20 | Package twostep is the second sign-in step for staff: a 6-digit code from an authenticator app (RFC 6238, the TOTP standard every app supports). |
 | [internal/uievents](go/internal-uievents.md) | 4 | Package uievents counts what people tap on the page, by event name only, so the team can see which ways in and which buttons get used (which entry tab people pick, how many open a sheet and then send)... |
 | [internal/user](go/internal-user.md) | 54 | (no doc comment) |

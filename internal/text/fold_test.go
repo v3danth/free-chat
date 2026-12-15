@@ -90,17 +90,17 @@ func TestMayBeFormatKeepsEveryFormatCharacter(t *testing.T) {
 
 func TestNameLook(t *testing.T) {
 	same := [][2]string{
-		{"Bill", "BiII"}, {"Bill", "Bi11"}, {"Nova", "N0va"}, {"Nova", "NOVA"},
-		{"maya.rose", "maya_rose"}, {"maya.rose", "mayarose"}, {"Maya", "Maya_"},
-		{"Sam", "5am"}, {"emma", "ernma"}, {"wes", "vves"}, {"Zoe", "2oe"},
-		{"Bob", "8ob"}, {"Rene", "René"}, {"ali", "all"},
+		{"Bill", "BiII"}, {"Nova", "NOVA"}, {"maya.rose", "maya_rose"}, {"maya.rose", "mayarose"},
+		{"Maya", "Maya_"}, {"Rene", "Ren\u00e9"},
+		{"ravi", "RAVI"}, {"ali", "all"},
 	}
 	for _, p := range same {
 		if NameLook(p[0]) != NameLook(p[1]) {
 			t.Errorf("%q and %q look alike, so must be one name: %q against %q", p[0], p[1], NameLook(p[0]), NameLook(p[1]))
 		}
 	}
-	different := [][2]string{{"ravi", "ravl2"}, {"Nova", "Novak"}, {"Sam", "Pam"}, {"asha", "аsha"}}
+	// Digits stay digits, and letter pairs stay pairs.
+	different := [][2]string{{"Emma", "Ernma"}, {"wes", "vves"}, {"Nova", "N0va"}, {"Bill", "Bi11"}, {"Sam", "5am"}, {"Nova", "Novak"}, {"asha", "\u0430sha"}}
 	for _, p := range different {
 		if NameLook(p[0]) == NameLook(p[1]) {
 			t.Errorf("%q and %q must stay different names", p[0], p[1])

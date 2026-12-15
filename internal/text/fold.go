@@ -189,54 +189,26 @@ func AppendSqueezed(dst, skel []byte) []byte {
 
 // NameLook is the form in which two names look like the same name, so one
 // person cannot pass as another: "Bill" and "BiII" (a capital I and a
-// lower-case l are one upright stroke in Drift's font), "Nova" and "N0va",
-// "maya.rose" and "maya_rose". On top of Fold it reads i, l, 1 and | as one
-// stroke, turns digits people swap for letters into those letters (0 o,
-// 2 z, 3 e, 4 a, 5 s, 7 t, 8 b), reads "rn" as "m" and "vv" as "w", and
-// drops dots, dashes and underscores. The users table stores it
-// (name_key), and every check of whether a name is free compares it.
+// lower-case l are one upright stroke in Drift's font), "Maya" and
+// "Maya_", "maya.rose" and "mayarose". On top of Fold it reads i and l as
+// one stroke (case does not count, so an I is an i, and its shape is an
+// l's) and drops dots, dashes and underscores. Nothing else counts: the
+// owner wants "N0va" and "nova", and "Ernma" and "Emma", to be different
+// names (2026-12-15). The users table stores it (name_key), and every
+// check of whether a name is free compares it.
 //
 // It only ever refuses more names, never lets a different one through.
 func NameLook(s string) string {
 	folded := Fold(s)
 	b := make([]byte, 0, len(folded))
 	for _, r := range folded {
-		var c byte
 		switch r {
 		case '.', '-', '_':
-			continue
-		case 'i', 'l', '1', '|':
-			c = 'l'
-		case '2':
-			c = 'z'
-		case '8':
-			c = 'b'
+		case 'i':
+			b = append(b, 'l')
 		default:
-			l, ok := LookalikeLetter(r)
-			if !ok {
-				b = utf8.AppendRune(b, r)
-				continue
-			}
-			c = l
+			b = utf8.AppendRune(b, r)
 		}
-		b = appendNameLookByte(b, c)
 	}
 	return string(b)
-}
-
-// appendNameLookByte appends c, reading "rn" as "m" and "vv" as "w". The
-// sign-up check runs NameLook once for each name online, so it makes one
-// pass and one allocation.
-func appendNameLookByte(b []byte, c byte) []byte {
-	if n := len(b); n > 0 {
-		switch {
-		case b[n-1] == 'r' && c == 'n':
-			b[n-1] = 'm'
-			return b
-		case b[n-1] == 'v' && c == 'v':
-			b[n-1] = 'w'
-			return b
-		}
-	}
-	return append(b, c)
 }

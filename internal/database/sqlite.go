@@ -27,7 +27,7 @@ import (
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 25
+const schemaVersion = 26
 
 // upgrades bring a database from the version it is keyed by to the next,
 // so a dev database keeps its accounts across a small schema change.
@@ -252,11 +252,14 @@ var upgrades = map[int]string{
 // they upgrade from.
 var codeUpgrades = map[int]func(context.Context, *sql.Tx) error{
 	24: rekeyNames,
+	// The owner wants digits to stay digits ("N0va" and "nova" are two
+	// names), so the keys upgrade 24 wrote are written again.
+	25: rekeyNames,
 }
 
 // rekeyNames rewrites name_key with today's user.NameKey (text.NameLook,
 // 2026-12-15), so names that only look alike count as one: "Bill" and
-// "BiII". Two members whose names now match both keep their accounts: the
+// "BiII". It runs again whenever that rule changes. Two members whose names now match both keep their accounts: the
 // older keeps the name, and the newer one's key gets "#" and its id, which
 // no name can contain, so it blocks nobody and its sign-in still works.
 func rekeyNames(ctx context.Context, tx *sql.Tx) error {
