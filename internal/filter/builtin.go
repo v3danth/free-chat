@@ -33,10 +33,11 @@ var playful = map[string]string{
 // slurs attack who someone is, not what they said; a silly swap would still
 // carry them, so the message is refused instead.
 //
-// Only words with no ordinary meaning are here: a refused message cannot be
-// argued with, so "coon" (a cat), "fag" (a cigarette), "chinaman" (a
-// ball in cricket), "paki" and words a
-// group uses for itself are left to moderators' own rules.
+// Mostly words with no ordinary meaning are here: a refused message cannot
+// be argued with, so "coon" (a cat), "chinaman" (a ball in cricket) and
+// "dyke" (a word a group uses for itself) are left to moderators' own
+// rules. The owner chose to refuse "nigga", "fag" and "paki" all the same
+// (2026-12-16): on Drift they are far more often an attack.
 var slurs = []string{
 	"nigger", "niggers", "faggot", "faggots", "tranny", "trannies",
 	"retard", "retards", "retarded", "chink", "chinks", "kike", "kikes",
@@ -58,6 +59,7 @@ var slurs = []string{
 	"spearchucker", "spearchuckers", "wigger", "wiggers", "whigger",
 	"whiggers", "wigga", "wiggas", "injun", "injuns", "groid", "groids",
 	"bootlip", "bootlips", "thicklips", "spik", "spiks",
+	"nigga", "niggas", "fag", "fags", "paki", "pakis",
 }
 
 // slurPhrases are slurs written as two words, from the same two lists.
@@ -65,6 +67,14 @@ var slurPhrases = []string{
 	"camel jockey", "camel jockeys", "ching chong", "dune coon", "dune coons",
 	"jungle bunny", "jungle bunnies", "porch monkey", "porch monkeys",
 	"towel head", "towel heads", "rag head", "rag heads", "burr head",
+}
+
+// forcedSexWords name rape and incest. The owner chose to refuse them
+// everywhere (2026-12-16): as a threat they wound, and as play they are
+// not what Drift is for.
+var forcedSexWords = []string{
+	"rape", "rapes", "raped", "raping", "rapist", "rapists",
+	"incest", "incestuous",
 }
 
 // minorWords name sex with children. Drift is for adults only, so no line

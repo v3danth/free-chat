@@ -70,6 +70,34 @@ func TestMinorWordsAreRefusedEverywhere(t *testing.T) {
 	}
 }
 
+// The owner chose to refuse these too (2026-12-16), knowing that "fag" and
+// "paki" have other uses: on Drift they are far more often an attack.
+func TestOwnerChosenWordsAreRefusedEverywhere(t *testing.T) {
+	f := New(1000, nil)
+	refused := []string{
+		"my nigga", "NIGGAS", "n1gga", "you fag", "fags", "f a g", "a paki", "pakis",
+		"rape", "i will rape you", "raped", "raping", "rapist", "rapists", "r4pe",
+		"incest", "INCEST roleplay", "incestuous",
+	}
+	for _, line := range refused {
+		if !f.Apply(line).Blocked {
+			t.Errorf("Apply(%q) went through, want it refused", line)
+		}
+		if !f.ApplyClose(line).Blocked {
+			t.Errorf("ApplyClose(%q) went through, want it refused", line)
+		}
+	}
+	allowed := []string{
+		"a grape", "the drapes", "rapeseed oil", "a rapper", "from pakistan", "pakistani food",
+		"so fagged out", "nice flag", "insects", "a dyke", "niggle",
+	}
+	for _, line := range allowed {
+		if r := f.Apply(line); r.Blocked {
+			t.Errorf("Apply(%q) was refused, want it through", line)
+		}
+	}
+}
+
 // Close chats may swap app names; everything else still applies.
 func TestApplyCloseKeepsAppNames(t *testing.T) {
 	f := New(1000, nil)

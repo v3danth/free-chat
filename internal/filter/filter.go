@@ -83,11 +83,11 @@ func Normalize(s string) string {
 // New builds a filter from the moderators' rules plus the built-in ones
 // (builtin.go); a moderator's rule for a word replaces the built-in one.
 func New(maxLen int, rules []Rule) Filter {
-	f := Filter{maxLen: maxLen, words: make(map[string][]wordRule, len(rules)+len(slurs)+len(minorWords))}
+	f := Filter{maxLen: maxLen, words: make(map[string][]wordRule, len(rules)+len(slurs)+len(forcedSexWords)+len(minorWords))}
 	for _, w := range slurs {
 		f.addWord(w, Block)
 	}
-	for _, w := range minorWords {
+	for _, w := range slices.Concat(forcedSexWords, minorWords) {
 		f.addWord(w, Block)
 	}
 	for _, p := range slices.Concat(slurPhrases, minorPhrases) {
