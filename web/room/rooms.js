@@ -13,6 +13,7 @@ import { FEED_KEEP, MAIN_ROOM, screen, state } from '../core/state.js';
 import { t } from '../core/words.js';
 import { redrawFeed, showLine } from './feed.js';
 import { showView } from './layout.js';
+import { ROOM_REPLY, cancelReply } from './reply.js';
 import { countTap } from '../core/events.js';
 import { forgetAllRoomPeople, forgetRoomPeople } from '../core/roompeople.js';
 
@@ -90,6 +91,7 @@ function join(id) {
 function showRoom(id) {
   if (id === state.roomId) return;
   countTap('room_switch');
+  cancelReply(ROOM_REPLY); // the line being answered is in the room I am leaving
   if (isOpen(state.roomId)) feeds.set(state.roomId, state.feed);
   state.roomId = id;
   state.feed = feeds.get(id) || [];

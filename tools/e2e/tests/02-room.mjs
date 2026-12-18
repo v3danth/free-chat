@@ -82,9 +82,9 @@ export default [
     await a.page.press('#room-input', 'Enter');
     t.step('the mention is marked for the one mentioned');
     await seen(b.page, '#feed .line.at-me .mention.me', { text: `@${b.name}` });
-    t.step('the Lounge is the main room, words only');
+    t.step('the Lounge is the main room: words and the GIF search, no photo and no voice note');
     await seen(a.page, '#room-head', { text: 'Lounge' });
-    for (const sel of ['.pane.main .attach-btn', '.pane.main input[type=file]', '.pane.main .voice-btn']) {
+    for (const sel of ['.pane.main .attach-btn:not(.attach-gif)', '.pane.main input[type=file]', '.pane.main .voice-btn']) {
       assert(!(await a.page.locator(sel).count()), `the Lounge composer has ${sel}`);
     }
     t.step('a person sheet opens from their card and closes on Escape');

@@ -20,8 +20,10 @@ import (
 
 type config struct {
 	server string
-	target string
-	pace   time.Duration
+	// ownAddresses signs each guest up from its own made-up address.
+	ownAddresses bool
+	target       string
+	pace         time.Duration
 	// good and bad split the image corpus; every bot shares them read-only.
 	good, bad []sample
 	// runTag makes member emails unique to this run, so a second run never
@@ -33,7 +35,12 @@ type config struct {
 // socket, the timers and the dice. One goroutine runs it, so its world
 // needs no lock.
 type bot struct {
-	cfg    config
+	cfg  config
+	mind mind
+	// voice is the model that writes this bot's private lines, nil for a
+	// bot with fixed lines; lead is what it reads before each talk.
+	voice  *voice
+	lead   []turn
 	name   string
 	token  string
 	tally  *tally
@@ -42,7 +49,10 @@ type bot struct {
 	stop   chan struct{} // closed to retire the current connection's reader
 	frames chan frame
 	due    chan move
-	w      world
+	// composed carries the model's lines back to the loop; nil for a
+	// scripted bot, which never asks for one.
+	composed chan composed
+	w        world
 	// uploaded maps a sample's name to its media id: a person resends a
 	// photo they already uploaded, and uploads are limited to 20 per 10
 	// minutes.
@@ -50,17 +60,38 @@ type bot struct {
 	nextGood, nextBad int
 }
 
-// newBot signs p up and connects. A member (photo >= 0) also sets the
-// corpus's profile photo number photo, so it shows after "get closer".
-func newBot(ctx context.Context, cfg config, p persona, t *tally, seed uint64, photo int) (*bot, error) {
-	b := &bot{cfg: cfg, name: p.Name, tally: t, due: make(chan move, 16), uploaded: map[string]uint64{},
+// mind is how a bot chooses: its answer to a server frame and its own move
+// when nothing asks for one. Scripted bots and the voiced one share the
+// runner and differ only here.
+type mind struct {
+	react      func(w world, f frame, roll int, now time.Time) (world, []move)
+	initiative func(w world, target string, roll int, now time.Time) (world, []move)
+}
+
+var scripted = mind{react: react, initiative: initiative}
+
+// part is one bot's place in a run: who it is, how it chooses, the model
+// that writes its private lines (nil for fixed lines), and its profile
+// photo's number in the corpus (below zero for a guest).
+type part struct {
+	persona persona
+	mind    mind
+	voice   *voice
+	photo   int
+}
+
+// newBot signs pt's persona up and connects. A member (photo >= 0) also
+// sets its profile photo, so it shows after "get closer".
+func newBot(ctx context.Context, cfg config, pt part, t *tally, seed uint64) (*bot, error) {
+	p, photo := pt.persona, pt.photo
+	b := &bot{cfg: cfg, mind: pt.mind, voice: pt.voice, lead: modelLead(p), name: p.Name, tally: t, due: make(chan move, 16), composed: make(chan composed, 4), uploaded: map[string]uint64{},
 		rng: rand.New(rand.NewPCG(seed, uint64(time.Now().UnixNano()))),
 		// Each bot starts its cycles somewhere else, so a short run with
 		// a few bots still covers every sample.
 		nextGood: int(seed) * 5, nextBad: int(seed)}
 	var err error
 	if photo < 0 {
-		b.token, err = botclient.SignUp(ctx, cfg.server, p.Guest)
+		b.token, err = botclient.SignUpFrom(ctx, cfg.server, guestAddress(cfg, seed), p.Guest)
 	} else {
 		b.token, err = signUpMember(ctx, cfg.server, memberEmail(p.Name, cfg.runTag), p.Guest)
 	}
@@ -73,8 +104,17 @@ func newBot(ctx context.Context, cfg config, p persona, t *tally, seed uint64, p
 	if err := b.connectWithRetry(ctx); err != nil {
 		return nil, err
 	}
-	slog.Info("bot joined", "bot", b.name, "member", photo >= 0)
+	slog.Info("bot joined", "bot", b.name, "member", photo >= 0, "model", pt.voice.name())
 	return b, nil
+}
+
+// guestAddress is the address guest number seed signs up from: a made-up
+// private one of its own, or none, which leaves the real one.
+func guestAddress(cfg config, seed uint64) string {
+	if !cfg.ownAddresses {
+		return ""
+	}
+	return "10.77." + strconv.FormatUint(seed%250+1, 10) + ".7"
 }
 
 // signUpMember joins as a member, then signs in as the web app does after
@@ -205,13 +245,17 @@ func (b *bot) run(ctx context.Context) {
 				continue
 			}
 			var moves []move
-			b.w, moves = react(b.w, f, b.rng.IntN(100), time.Now())
+			b.w, moves = b.mind.react(b.w, f, b.rng.IntN(100), time.Now())
 			b.schedule(ctx, moves)
 		case m := <-b.due:
 			b.apply(ctx, m)
+		case c := <-b.composed:
+			var moves []move
+			b.w, moves = sendComposed(b.w, c, time.Now())
+			b.schedule(ctx, moves)
 		case <-next.C:
 			var moves []move
-			b.w, moves = initiative(b.w, b.cfg.target, b.rng.IntN(100), time.Now())
+			b.w, moves = b.mind.initiative(b.w, b.cfg.target, b.rng.IntN(100), time.Now())
 			b.schedule(ctx, moves)
 			next.Reset(b.gap())
 		}
@@ -248,6 +292,10 @@ func (b *bot) apply(ctx context.Context, m move) {
 		}
 	}
 	switch {
+	case m.Compose != 0:
+		b.compose(ctx, composed{to: m.Compose}, b.w.Chats[m.Compose].Talk)
+	case m.Draft != nil:
+		b.compose(ctx, composed{draft: m.Draft}, m.Draft.talk())
 	case m.Report != nil:
 		if err := botclient.SendReport(ctx, b.cfg.server, b.token, *m.Report); err != nil {
 			b.tally.add("report refused")
@@ -266,6 +314,28 @@ func (b *bot) apply(ctx context.Context, m move) {
 	case m.Frame != nil:
 		b.write(m.Frame)
 	}
+}
+
+// compose asks the model for the line that follows talk and hands it, in
+// answer, back to the bot's own loop. The model takes seconds, so it runs
+// beside the loop; a failure comes back as no line, and the bot stays
+// quiet.
+func (b *bot) compose(ctx context.Context, answer composed, talk []turn) {
+	if len(talk) == 0 { // the chat ended while the bot read
+		return
+	}
+	go func() {
+		line, err := b.voice.reply(ctx, b.lead, talk)
+		answer.line = line
+		if err != nil && ctx.Err() == nil {
+			b.tally.add("model failed")
+			slog.Warn("model wrote no line", "bot", b.name, "err", err)
+		}
+		select {
+		case b.composed <- answer:
+		case <-ctx.Done():
+		}
+	}()
 }
 
 func (b *bot) write(frame map[string]any) {

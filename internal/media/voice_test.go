@@ -68,8 +68,11 @@ func TestVoiceStoresServesAndPlaysOnce(t *testing.T) {
 	}
 	token := testTickets.ForPair(m.ID, 91, owner, friend, true, testNow)
 	got, err := s.Open(context.Background(), Viewer{ID: friend, Name: "f"}, token, mediapath.Full, testNow)
-	if err != nil || !bytes.Equal(got.Body, raw) || got.ContentType != "audio/webm" {
-		t.Fatalf("open: %v, %s, same bytes %v", err, got.ContentType, bytes.Equal(got.Body, raw))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if sent := sentBytes(t, got.Served); !bytes.Equal(sent, raw) || got.ContentType != "audio/webm" {
+		t.Fatalf("open: %s, same bytes %v", got.ContentType, bytes.Equal(sent, raw))
 	}
 	if _, err := s.Open(context.Background(), Viewer{ID: friend, Name: "f"}, token, mediapath.Full, testNow); !errors.Is(err, ErrAlreadyViewed) {
 		t.Fatalf("second play: %v", err)

@@ -85,16 +85,22 @@ func (s *Service) AdmitGIF(owner uint64) error {
 
 // Upload processes and stores an image; the caller has called Admit.
 func (s *Service) Upload(ctx context.Context, owner uint64, raw []byte) (Media, error) {
-	return s.upload(ctx, owner, raw, false)
+	return s.upload(ctx, owner, raw, mediapath.AnimatedPrefix)
 }
 
 // ImportGIF stores a GIF fetched from the GIF library; the caller has
-// called AdmitGIF. A moving one is keyed as library art (mediapath).
-func (s *Service) ImportGIF(ctx context.Context, owner uint64, raw []byte) (Media, error) {
-	return s.upload(ctx, owner, raw, true)
+// called AdmitGIF. A moving one is keyed as library art (mediapath), and
+// as fit for a room when forRoom says the library rated it so.
+func (s *Service) ImportGIF(ctx context.Context, owner uint64, raw []byte, forRoom bool) (Media, error) {
+	if forRoom {
+		return s.upload(ctx, owner, raw, mediapath.RoomGIFPrefix)
+	}
+	return s.upload(ctx, owner, raw, mediapath.LibraryGIFPrefix)
 }
 
-func (s *Service) upload(ctx context.Context, owner uint64, raw []byte, library bool) (Media, error) {
+// upload stores raw for owner. movingPrefix is the kind its key names if
+// it turns out to move (mediapath); a still image is keyed as a still.
+func (s *Service) upload(ctx context.Context, owner uint64, raw []byte, movingPrefix string) (Media, error) {
 	p, err := s.process(ctx, raw)
 	if err != nil {
 		return Media{}, err
@@ -106,7 +112,7 @@ func (s *Service) upload(ctx context.Context, owner uint64, raw []byte, library 
 	if banned {
 		return Media{}, ErrBannedImage
 	}
-	return s.save(ctx, Media{OwnerID: owner, SHA256: p.SHA256[:]}, p, library)
+	return s.save(ctx, Media{OwnerID: owner, SHA256: p.SHA256[:]}, p, movingPrefix)
 }
 
 // UploadVoice stores a voice note: re-encoded and measured when the
@@ -169,7 +175,7 @@ func (s *Service) AttachBlurred(ctx context.Context, owner, id uint64, raw []byt
 	if p.Width != src.Width || p.Height != src.Height {
 		return Media{}, ErrBlurredSize
 	}
-	return s.save(ctx, Media{OwnerID: owner, SourceID: src.ID, SHA256: src.SHA256}, p, false)
+	return s.save(ctx, Media{OwnerID: owner, SourceID: src.ID, SHA256: src.SHA256}, p, mediapath.AnimatedPrefix)
 }
 
 // process decodes and re-encodes raw once the memory it needs is free.
@@ -216,13 +222,10 @@ func withMemory[T any](ctx context.Context, s *Service, cost int64, fn func() (T
 }
 
 // save stores a processed image's files and records m for them.
-func (s *Service) save(ctx context.Context, m Media, p Processed, library bool) (Media, error) {
+func (s *Service) save(ctx context.Context, m Media, p Processed, movingPrefix string) (Media, error) {
 	prefix := ""
-	switch {
-	case p.Animated && library:
-		prefix = mediapath.LibraryGIFPrefix
-	case p.Animated:
-		prefix = mediapath.AnimatedPrefix
+	if p.Animated {
+		prefix = movingPrefix
 	}
 	m.Width, m.Height, m.Bytes = p.Width, p.Height, len(p.Full)
 	return s.store(ctx, m, prefix, map[mediapath.Variant][]byte{mediapath.Full: p.Full, mediapath.Thumb: p.Thumb})
@@ -303,11 +306,7 @@ func (s *Service) Open(ctx context.Context, v Viewer, token string, variant medi
 			return Opened{}, ErrAlreadyViewed
 		}
 	}
-	raw, err := s.storage.Read(variant, m.Key)
-	if err != nil {
-		return Opened{}, err
-	}
-	out.Served, err = s.serve(ctx, m, raw, v, now)
+	out.Served, err = s.serve(ctx, m, variant, v, now)
 	return out, err
 }
 
@@ -357,28 +356,32 @@ func (s *Service) OpenOwn(ctx context.Context, v Viewer, id uint64, variant medi
 	default:
 		return Served{}, Media{}, ErrBadVariant
 	}
+	served, err := s.serve(ctx, file, variant, v, now)
+	return served, m, err
+}
+
+// goesAsStored says whether v gets m's file exactly as it is on disk.
+// Owners do, so resending one of their own photos never burns a name
+// into it. Animated GIFs and voice notes do: redrawing every frame would
+// mean re-quantising each palette, and a sound has nowhere to draw.
+func goesAsStored(m Media, v Viewer) bool {
+	return m.Animated() || m.Voice() || v.ID == m.OwnerID
+}
+
+// serve readies variant of m for v: the stored file itself where it goes
+// out as it is, else a copy marked with the viewer's name. Staff also
+// reach hidden files, for reports under review.
+func (s *Service) serve(ctx context.Context, m Media, variant mediapath.Variant, v Viewer, now time.Time) (Served, error) {
+	if goesAsStored(m, v) {
+		return s.stored(m, variant, v.Staff)
+	}
 	read := s.storage.Read
 	if v.Staff {
 		read = s.storage.ReadAny
 	}
-	raw, err := read(variant, file.Key)
+	raw, err := read(variant, m.Key)
 	if err != nil {
-		return Served{}, Media{}, err
-	}
-	served, err := s.serve(ctx, file, raw, v, now)
-	return served, m, err
-}
-
-// serve marks raw for anyone but its owner. Owners get their file as is,
-// so resending one of their own photos never burns a name into it.
-// Animated GIFs are not marked: redrawing every frame would mean
-// re-quantising each palette.
-func (s *Service) serve(ctx context.Context, m Media, raw []byte, v Viewer, now time.Time) (Served, error) {
-	if m.Animated() || m.Voice() {
-		return Served{Body: raw, ContentType: mediapath.ContentType(m.Key)}, nil
-	}
-	if v.ID == m.OwnerID {
-		return Served{Body: raw, ContentType: "image/jpeg"}, nil
+		return Served{}, err
 	}
 	marked, err := withMemory(ctx, s, markCost, func() ([]byte, error) {
 		return markForViewer(raw, viewerLabel(v.Name, v.ID, now))
@@ -387,6 +390,31 @@ func (s *Service) serve(ctx context.Context, m Media, raw []byte, v Viewer, now 
 		return Served{}, fmt.Errorf("mark image %d: %w", m.ID, err)
 	}
 	return Served{Body: marked, ContentType: "image/jpeg"}, nil
+}
+
+// stored opens m's file to be sent as it is. It is not read here: a GIF
+// or voice note is 100 KB and up, and handing the open file to the kernel
+// costs 10 to 48% less CPU than reading it into memory and writing it
+// out, and no memory the size of the file (BenchmarkServeUnmarkedFile).
+func (s *Service) stored(m Media, variant mediapath.Variant, hiddenToo bool) (Served, error) {
+	open := s.storage.Open
+	if hiddenToo {
+		open = s.storage.OpenAny
+	}
+	f, err := open(variant, m.Key)
+	if err != nil {
+		return Served{}, err
+	}
+	st, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return Served{}, fmt.Errorf("size of image %d: %w", m.ID, err)
+	}
+	contentType := "image/jpeg"
+	if m.Animated() || m.Voice() {
+		contentType = mediapath.ContentType(m.Key)
+	}
+	return Served{File: f, Size: st.Size(), ContentType: contentType}, nil
 }
 
 // Attach clears an image for sharing by its owner.

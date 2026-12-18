@@ -1,10 +1,12 @@
-// Drift: read receipts, one "Seen" line under the newest message of mine
-// the other person has read. Only in close chats and only while both have
-// receipts on; the server checks both (internal/chat/receipts.go) and
-// drops the rest. Nothing is kept: after a reload the line comes back once
-// they look again.
+// Drift: read receipts. Each message of mine has one tick once the server
+// took it, and two once the other person read it; one "Seen" line under
+// the newest read one says when. Two ticks and Seen only in close chats
+// and only while both have receipts on; the server checks both
+// (internal/chat/receipts.go) and drops the rest, so anywhere else a
+// message stays at one tick. Nothing is kept: after a reload the second
+// ticks come back once they look again.
 
-import { h } from '../core/dom.js';
+import { h, icon } from '../core/dom.js';
 import { send } from '../core/socket.js';
 import { state } from '../core/state.js';
 import { clock } from '../core/time.js';
@@ -49,8 +51,28 @@ export function onSeen(f) {
   if (bubbles) placeSeenLine(bubbles, f.from);
 }
 
+// tick is the mark beside a message of mine: one tick for sent, two for
+// read. Its words are a label, not text, so a row still reads as the
+// message alone.
+export function tick(isRead = false) {
+  return h('span', { class: 'tick', role: 'img', 'aria-label': t(isRead ? 'tickRead' : 'tickSent') }, icon(isRead ? 'checks' : 'check', 14));
+}
+
+// markReadUpFrom gives two ticks to row and to each message of mine above
+// it. They read in order, so it stops at the first row that has them
+// already: one "seen" touches only the rows it is news for.
+function markReadUpFrom(row) {
+  for (let above = row; above; above = above.previousElementSibling) {
+    if (!above.matches('.msg.mine')) continue;
+    if (above.classList.contains('read')) return;
+    above.classList.add('read');
+    above.querySelector('.tick')?.replaceWith(tick(true));
+  }
+}
+
 // placeSeenLine puts the one "Seen" line under the newest of my messages
-// they have read, in a chat already drawn.
+// they have read, in a chat already drawn, and two ticks on it and on
+// those before it.
 export function placeSeenLine(bubbles, peerId) {
   bubbles.querySelector('.seen-line')?.remove();
   bubbles.querySelector('.msg.seen-here')?.classList.remove('seen-here');
@@ -64,6 +86,7 @@ export function placeSeenLine(bubbles, peerId) {
       // "Seen 21:06" takes the place of the row's own time: the two, one
       // under the other, read as the same thing said twice (F161).
       row.classList.add('seen-here');
+      markReadUpFrom(row);
       row.after(h('p', { class: 'seen-line' }, t('seenAt', { time: clock(seen.ts) })));
       return;
     }
@@ -78,13 +101,17 @@ function isSeenRow(rowId, seenId) {
   return !isDirectId(rowId) && Number(rowId) <= seenId;
 }
 
-// forgetReceipts clears every Seen line once receipts are turned off:
-// both ways means the ones already showing go too.
+// forgetReceipts clears every Seen line and second tick once receipts are
+// turned off: both ways means the ones already showing go too.
 export function forgetReceipts() {
   if (hasReceipts()) return;
   seenByThem.clear();
   document.querySelectorAll('.seen-line').forEach((line) => line.remove());
   document.querySelectorAll('.msg.seen-here').forEach((row) => row.classList.remove('seen-here'));
+  document.querySelectorAll('.msg.read').forEach((row) => {
+    row.classList.remove('read');
+    row.querySelector('.tick')?.replaceWith(tick());
+  });
 }
 
 // A tab coming back to the front is a look at the open chat.

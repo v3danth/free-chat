@@ -361,9 +361,9 @@ in memory. Static files over 2 MB already leave through
 `http.ServeFile`, which uses `sendfile`. `TCP_CORK` for static files
 (item 25) is dropped with it.
 
-One place is left where it could pay 3 to 6%: photos and voice notes,
-which are 100 KB and up and are read into memory and written out
-(`internal/media`). Not built; it is in [todo.md](../todo.md), section 10.
+One place was left where it could pay: photos and voice notes (built on 2026-12-18, see README.md, "Zero copy, asked again"),
+which are 100 KB and up and were read into memory and written out
+(`internal/media`).
 
 ### Socket buffers, unsent limit, keepalive: no gain (2026-12-12)
 

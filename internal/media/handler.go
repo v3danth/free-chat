@@ -171,6 +171,7 @@ func (h handler) open(w http.ResponseWriter, r *http.Request, id auth.Identity) 
 		httpx.Error(w, err)
 		return
 	}
+	defer opened.Close()
 	writePrivate(w, opened.Served)
 	if opened.Claimed && h.cfg.Views != nil {
 		h.cfg.Views.Viewed(opened.Owner, opened.Ticket.Message, id.UserID)
@@ -210,6 +211,7 @@ func (h handler) openOwn(w http.ResponseWriter, r *http.Request, id auth.Identit
 		httpx.Error(w, err)
 		return
 	}
+	defer served.Close()
 	// Audit before sending: staff do not get the image without the record.
 	if m.OwnerID != id.UserID && h.cfg.Audit != nil {
 		if err := h.cfg.Audit(r.Context(), id.UserID, m); err != nil {
@@ -232,13 +234,18 @@ func viewerOf(id auth.Identity) Viewer {
 func writePrivate(w http.ResponseWriter, s Served) {
 	hd := w.Header()
 	hd.Set("Content-Type", s.ContentType)
-	hd.Set("Content-Length", strconv.Itoa(len(s.Body)))
+	hd.Set("Content-Length", strconv.FormatInt(s.length(), 10))
 	hd.Set("Cache-Control", "no-store, private")
 	hd.Set("Pragma", "no-cache")
 	hd.Set("Content-Disposition", "inline")
 	hd.Set("X-Content-Type-Options", "nosniff")
 	hd.Set("Cross-Origin-Resource-Policy", "same-origin")
 	w.WriteHeader(http.StatusOK)
+	if s.File != nil {
+		// The kernel sends the file itself (sendfile); see Served.File.
+		_, _ = io.CopyN(w, s.File, s.Size)
+		return
+	}
 	_, _ = w.Write(s.Body)
 }
 

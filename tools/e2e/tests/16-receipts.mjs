@@ -7,6 +7,9 @@ import { dialogOpen, getCloser, openDoor, openMe, writeInChat } from '../lib/dri
 import { test } from '../lib/suite.mjs';
 
 const seenLine = (p, peer) => `.convo[data-peer="${peer.id}"] .seen-line`;
+// tickOf is the label of the tick beside my message with text: "Sent" for
+// one tick, "Read" for two.
+const tickOf = (page, text) => page.locator('.msg.mine', { hasText: text }).locator('.tick').getAttribute('aria-label');
 
 export default [
   test('receipts: Seen only in close chats, and the switch stops it both ways', ['RECEIPT-1', 'RECEIPT-2', 'RECEIPT-3'], async (t) => {
@@ -17,6 +20,7 @@ export default [
     await writeInChat(a.page, 'are you there');
     await seen(b.page, '.msg', { text: 'are you there' });
     await never(async () => (await a.page.locator(seenLine(a, b.user)).count()) > 0, 'a Seen before getting closer');
+    assert(await tickOf(a.page, 'are you there') === 'Sent', 'a message read before getting closer has more than one tick');
 
     t.step('close: Seen under my message once they read it');
     await getCloser(a, b, a.user, b.user);
@@ -28,6 +32,7 @@ export default [
     // of the row's own time.
     const stampShown = await a.page.locator(seenLine(a, b.user)).evaluate((el) => getComputedStyle(el.previousElementSibling.querySelector('.stamp')).display);
     assert(stampShown === 'none', `the sent time still shows above Seen (display ${stampShown})`);
+    for (const text of ['are you there', 'now we are close']) assert(await tickOf(a.page, text) === 'Read', `"${text}" was read but has one tick`);
 
     t.step('the switch off: neither side sees Seen');
     await openMe(b.page, 'My card');
@@ -41,6 +46,7 @@ export default [
       const text = await a.page.locator(seenLine(a, b.user)).evaluate((el) => el.previousElementSibling?.textContent).catch(() => '');
       return text.includes('one more');
     }, 'a Seen for a message read with receipts off');
+    assert(await tickOf(a.page, 'one more') === 'Sent', 'two ticks for a message read with receipts off');
     await writeInChat(b.page, 'reply from Mo');
     await seen(a.page, '.msg', { text: 'reply from Mo' });
     await never(async () => (await b.page.locator(seenLine(b, a.user)).count()) > 0, 'Mo sees Seen with receipts off');

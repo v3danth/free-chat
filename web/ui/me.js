@@ -18,6 +18,7 @@ import { rememberProfile } from '../session/profile.js';
 import { redrawChatsSoon, renderSignedIn } from '../core/redraw.js';
 import { endSession, setSession } from '../session/session.js';
 import { previewRingtone, ringtone, setSoundSettings, soundSettings } from './sounds.js';
+import { playsRoomGifs, setPlaysRoomGifs } from '../room/roomgifs.js';
 import { RINGTONES } from './tunes.js';
 import { isStaff, photos, state } from '../core/state.js';
 import { asSentence, deleteHelpText, deletedText, genderAge, t } from '../core/words.js';
@@ -173,6 +174,7 @@ function openEditCard() {
     cityRow(),
     settingSwitch('hide_city', t('hideCity'), t('hideCityHelp')),
     settingSwitch('read_receipts', t('readReceipts'), t('readReceiptsHelp')),
+    state.gifsOff ? null : switchRow(t('roomGifsPlay'), t('roomGifsPlayHelp'), playsRoomGifs(), setPlaysRoomGifs),
     state.callIce ? settingSwitch('calls', t('voiceCalls'), t('voiceCallsHelp')) : null,
     h('div', { class: 'actions' },
       closeButton(),

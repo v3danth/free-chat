@@ -45,6 +45,8 @@ type inbound struct {
 	Signal string `json:"signal"`
 	// MessageID is the newest message a "seen" step covers (receipts.go).
 	MessageID uint64 `json:"message_id"`
+	// ReplyTo is the earlier message a chat or dm answers (answeredID).
+	ReplyTo uint64 `json:"reply_to"`
 }
 
 // command is a closed set of validated client intents.
@@ -56,7 +58,9 @@ type (
 	roomSendCmd struct {
 		room    uint64
 		content string
+		mediaID uint64 // a room GIF, on a line with no words
 		confirm bool
+		replyTo uint64
 	}
 	dmCmd struct {
 		to      uint64
@@ -64,6 +68,7 @@ type (
 		mediaID uint64
 		once    bool
 		confirm bool
+		replyTo uint64
 	}
 	blockCmd struct {
 		user uint64
@@ -108,10 +113,15 @@ var (
 	errUnknown = apperr.New(apperr.Invalid, "unknown message type")
 	errNoText  = apperr.New(apperr.Invalid, "a letter needs words")
 	errOnce    = apperr.New(apperr.Invalid, "view once needs a photo")
-	// errRoomText keeps photos, GIFs and voice notes out of the public
+	// errRoomText keeps photos, uploads and voice notes out of the public
 	// rooms: a stranger should never see a picture they did not ask for.
-	// Private chats still take them once both choose to get closer.
-	errRoomText = apperr.New(apperr.Unsupported, "rooms are text only; send photos in a private chat")
+	// Private chats still take them once both choose to get closer. The
+	// one file a room takes is a GIF from the GIF search that the library
+	// rates mild (media.Attachment.RoomGIF), on a line of its own.
+	errRoomText  = apperr.New(apperr.Unsupported, "rooms take words and GIFs from the GIF search; send photos in a private chat")
+	errGIFAlone  = apperr.New(apperr.Invalid, "a GIF goes on a line of its own")
+	errGIFPace   = apperr.New(apperr.RateLimited, "one GIF every 30 seconds in a room; words are fine now")
+	errGIFInARow = apperr.New(apperr.RateLimited, "your last line here was a GIF; say something first")
 )
 
 func parseCommand(raw []byte) (command, error) {
@@ -139,12 +149,14 @@ func parseCommand(raw []byte) (command, error) {
 		switch {
 		case in.RoomID == 0:
 			return nil, errRoom
-		case in.MediaID != 0:
+		case in.ViewOnce:
 			return nil, errRoomText
+		case in.MediaID != 0 && strings.TrimSpace(in.Content) != "":
+			return nil, errGIFAlone
 		case !hasBody:
 			return nil, errEmpty
 		}
-		return roomSendCmd{room: in.RoomID, content: in.Content, confirm: in.Confirm}, nil
+		return roomSendCmd{room: in.RoomID, content: in.Content, mediaID: in.MediaID, confirm: in.Confirm, replyTo: in.ReplyTo}, nil
 	case "dm":
 		switch {
 		case in.To == 0:
@@ -152,7 +164,7 @@ func parseCommand(raw []byte) (command, error) {
 		case !hasBody:
 			return nil, errEmpty
 		}
-		return dmCmd{to: in.To, content: in.Content, mediaID: in.MediaID, once: in.ViewOnce, confirm: in.Confirm}, nil
+		return dmCmd{to: in.To, content: in.Content, mediaID: in.MediaID, once: in.ViewOnce, confirm: in.Confirm, replyTo: in.ReplyTo}, nil
 	case "letter":
 		switch {
 		case in.To == 0:
@@ -240,8 +252,10 @@ type chatEvent struct {
 	Filtered  bool       `json:"filtered,omitempty"`
 	// Call is what the server let the line ask of its room (calls.go):
 	// "any" highlights it, "all" pings everyone. Empty for a plain line.
-	Call    roomCall `json:"call,omitempty"`
-	mediaID uint64   // for moderation lookups; never serialized
+	Call roomCall `json:"call,omitempty"`
+	// ReplyTo is the id of the earlier line this one answers (answeredID).
+	ReplyTo uint64 `json:"reply_to,omitempty"`
+	mediaID uint64 // for moderation lookups; never serialized
 }
 
 type dmEvent struct {
@@ -255,6 +269,9 @@ type dmEvent struct {
 	// Knock marks a first message the recipient has not answered yet.
 	Knock    bool `json:"knock,omitempty"`
 	Filtered bool `json:"filtered,omitempty"`
+	// ReplyTo is the id of the earlier message this one answers
+	// (answeredID). Never set on a knock.
+	ReplyTo uint64 `json:"reply_to,omitempty"`
 }
 
 type roomView struct {
@@ -489,6 +506,20 @@ var codeByKind = map[apperr.Kind]string{
 	apperr.Paused:       "PAUSED",
 }
 
+// answeredID is the message a new one with id may say it answers: replyTo
+// when it is an earlier message, else 0 (no reply). Ids rise with time, so
+// an earlier message has a smaller id. The server passes the number on
+// and never the words: each page shows the quote from the messages it
+// already holds, so a made-up number, a removed message or one from
+// someone the reader blocked shows as a message that is gone, and a reply
+// can bring nothing back that the reader may not see.
+func answeredID(replyTo, id uint64) uint64 {
+	if replyTo >= id {
+		return 0
+	}
+	return replyTo
+}
+
 func roomEvent(m message.Message, img *imageView, filtered bool) chatEvent {
 	return chatEvent{
 		Type:      "chat",
@@ -589,7 +620,7 @@ func isEmptyField(v any) bool {
 
 // roomLineFrame is a room line as it goes to everyone in the room: a JSON
 // array, ["c", id, room_id, sender_id, name, content, image, filtered,
-// call], with empty fields at the end left off. Every member gets every
+// call, reply_to], with empty fields at the end left off. Every member gets every
 // line, so key names were multiplied by the room: as an object a line was
 // 165 bytes for 38 of text, as an array it is about 95. There is no time:
 // the id holds it (id.Time), and the browser reads it from there
@@ -599,7 +630,7 @@ func roomLineFrame(ev chatEvent) []byte {
 	// Written by hand: through json.Marshal this was 16 of the 21
 	// allocations a room message made (finding F157). The bytes are the
 	// same as Marshal's; TestRoomLineFrameMatchesMarshal holds it to that.
-	buf := make([]byte, 0, len(`["c",,,,"","",null,false,"all"]`)+3*20+len(ev.Name)+len(ev.Content)+len(ev.Content)/8)
+	buf := make([]byte, 0, len(`["c",,,,"","",null,false,"all",]`)+4*20+len(ev.Name)+len(ev.Content)+len(ev.Content)/8)
 	buf = append(buf, `["c",`...)
 	buf = strconv.AppendUint(buf, ev.ID, 10)
 	buf = append(buf, ',')
@@ -631,13 +662,19 @@ func roomLineFrame(ev chatEvent) []byte {
 		buf = append(buf, ',')
 		buf = appendJSONString(buf, string(ev.Call))
 	}
+	if fields > 9 {
+		buf = append(buf, ',')
+		buf = strconv.AppendUint(buf, ev.ReplyTo, 10)
+	}
 	return append(buf, ']')
 }
 
-// roomLineFields is how many of a room line's nine fields are sent: up to
+// roomLineFields is how many of a room line's ten fields are sent: up to
 // the last one that is not empty, and never fewer than the first five.
 func roomLineFields(ev chatEvent) int {
 	switch {
+	case ev.ReplyTo != 0:
+		return 10
 	case ev.Call != "":
 		return 9
 	case ev.Filtered:

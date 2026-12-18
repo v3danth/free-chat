@@ -11,8 +11,10 @@ import { avatar, canReport, messageHalo, whoName } from '../ui/person.js';
 import { renderSide } from '../core/redraw.js';
 import { openPhotoReport, openReport } from '../ui/report.js';
 import { attachment } from '../media/attachment.js';
+import { canSendAgain, rememberSent, sendAgainButton } from '../media/resend.js';
 import { callBar, callMarkerText, canCall, isInCallWith, startCall } from './callhooks.js';
-import { markSeen, placeSeenLine } from './receipts.js';
+import { markSeen, placeSeenLine, tick } from './receipts.js';
+import { cancelOnEscape, cancelReply, quoteBlock, replyButton, replyField, replySlot, showQuoted, withReply } from './reply.js';
 import { send } from '../core/socket.js';
 import { isAdmin, movePlace, state } from '../core/state.js';
 import { clock } from '../core/time.js';
@@ -22,7 +24,7 @@ import { GROUP_SECONDS } from './feed.js';
 import { passKnock } from './knocks.js';
 import { forgetWayBack, openChat, returnFromChat, savePlace } from './layout.js';
 import { canLetterAfter, composeLetter } from './letters.js';
-import { blockPerson, leaveAndBlock, openPerson } from './people.js';
+import { blockPerson, forgetChat, leaveAndBlock, openPerson } from './people.js';
 import { guarded } from './sendguard.js';
 import { isDirectId } from './linkflow.js';
 import { sendDirect } from './linkhooks.js';
@@ -111,9 +113,12 @@ export function convoView(peerId, c) {
     drawMessages(c.msgs);
   }
 
+  // A reply is to a message of an open chat; one left half-made when the
+  // chat ended must not come back with the next chat.
+  if (c.phase !== 'open') cancelReply(peerId);
   const footer = c.phase === 'past' ? pastBar(peerId)
     : c.phase === 'declined' ? endedBar(t('declined', { name: peer.name }))
-      : gone ? endedBar(t('ended', { name: peer.name }), letterButton(peerId)) : dmComposer(peerId, c);
+      : gone ? endedBar(t('ended', { name: peer.name }), letterButton(peerId)) : [replySlot(peerId), dmComposer(peerId, c)];
   const view = h('div', { class: 'convo', 'data-phase': c.phase, 'data-peer': peerId },
     head, isInCallWith(peerId) ? callBar() : null, c.phase === 'open' ? closerBar(peerId, c) : null,
     h('div', { class: 'bubbles-wrap', 'data-curtain': t('curtain') }, bubbles), footer);
@@ -150,14 +155,36 @@ function knockPanel(peerId, peer, c) {
       h('button', { class: 'btn sm ghost', type: 'button', onclick: () => blockPerson(peerId) }, t('blockName', { name: peer.name }))) : null);
 }
 
+// quotedIn is message id of the chat with peerId as a quote shows it, or
+// undefined when this page no longer holds it.
+function quotedIn(peerId, id) {
+  const c = state.convos.get(peerId);
+  const m = c?.msgs.find((o) => isMessage(o) && o.id === id);
+  if (!m) return undefined;
+  const mine = m.from === state.me?.id;
+  return { id: m.id, mine, name: mine ? state.me.name : c.peer.name, content: m.content, image: m.image };
+}
+
+// showBubble leads a tap on a quote to the bubble it names, in the chat
+// the quote is drawn in.
+const showBubble = (id) => (e) => showQuoted(e.currentTarget.closest('.bubbles'), `.msg[data-id="${CSS.escape(String(id))}"]`);
+
 export function bubbleRow(m, prev, next, mine) {
   const sameSide = (o) => isMessage(o) && (o.from === state.me?.id) === mine;
   const first = !sameSide(prev);
   const last = !sameSide(next) || next.ts - m.ts > GROUP_SECONDS;
+  const peerId = mine ? m.to : m.from;
   const sender = mine ? state.me : state.convos.get(m.from)?.peer ?? state.online.get(m.from);
+  // Only an open chat can be written in, so only there is Reply offered.
+  const canReply = state.convos.get(peerId)?.phase === 'open';
   return h('div', { class: `msg${mine ? ' mine' : ''}${first ? ' first' : ''}${last ? ' last' : ''}`, 'data-id': m.id, 'data-halo': messageHalo(sender) },
-    h('div', { class: `bubble${m.content ? '' : ' media-only'}` }, m.content ? richText(m.content) : null, m.image ? attachment(m.image, { id: m.id, mine, held: !mine, onReport: mine ? null : () => openPhotoReport(m.image, m.id) }) : null),
+    h('div', { class: `bubble${m.content ? '' : ' media-only'}` },
+      m.reply_to == null ? null : quoteBlock(quotedIn(peerId, m.reply_to), showBubble(m.reply_to)),
+      m.content ? richText(m.content) : null, m.image ? attachment(m.image, { id: m.id, mine, held: !mine, onReport: mine ? null : () => openPhotoReport(m.image, m.id) }) : null),
     mine || !canReport(sender) ? null : h('button', { class: 'icon-btn bare msg-act', type: 'button', 'aria-label': t('report'), title: t('report'), onclick: () => (isDirectId(m.id) ? openReport('user', m.from) : openReport('message', m.id)) }, icon('flag', 14)),
+    mine && canReply && canSendAgain(m.image) ? sendAgainButton(m.image, peerId, 'msg-act') : null,
+    canReply ? replyButton(peerId, { id: m.id, mine, name: sender?.name ?? '', content: m.content, image: m.image }, 'msg-act') : null,
+    mine ? tick() : null,
     last ? h('span', { class: 'stamp' }, clock(m.ts)) : null);
 }
 
@@ -218,10 +245,12 @@ function dmComposer(peerId, c) {
   // A knock must be words; photos, voice notes and GIFs wait until both
   // get closer.
   const attach = phase === 'open' && c.ladder === 'close'
-    ? attachButtons((m, opts = {}) => send({ type: 'dm', to: peerId, media_id: m.id, view_once: !!opts.once }), t('sendTo', { name: c.peer.name }))
+    ? attachButtons((m, opts = {}) => { rememberSent(m, opts); send({ type: 'dm', to: peerId, media_id: m.id, view_once: !!opts.once }); }, t('sendTo', { name: c.peer.name }))
     : null;
   input.addEventListener('focus', () => foldAttach(attach));
-  const form = h('form', { class: 'composer', onsubmit: submitText(input, guarded(`dm${peerId}`, (content) => sendDirect(peerId, content) || send({ type: 'dm', to: peerId, content }))) },
+  input.addEventListener('keydown', cancelOnEscape(peerId));
+  const sendText = (content, replyTo) => sendDirect(peerId, content, replyTo) || send({ type: 'dm', to: peerId, content, ...replyField(replyTo) });
+  const form = h('form', { class: 'composer', onsubmit: submitText(input, guarded(`dm${peerId}`, withReply(peerId, sendText))) },
     attach,
     input,
     h('button', { class: 'icon-btn send', type: 'submit', disabled: !canSend, 'aria-label': t('send') }, icon('send')));
@@ -239,9 +268,11 @@ function leaveChat(peerId) {
 }
 
 // openLeave is the sheet behind Leave: the way out spelled out. Leave
-// chat ends it and blocks nobody. Leave and block also hides the two from
-// each other, and its toast's Undo brings the chat back for a slip
-// (leaveAndBlock). Report sits apart below them.
+// chat ends it and blocks nobody; for a chat that already ended, Remove
+// chat takes it off my list the same way, so the first choice never
+// blocks. Leave and block also hides the two from each other, and its
+// toast's Undo brings the chat back for a slip (leaveAndBlock). Report
+// sits apart below them.
 function openLeave(peerId) {
   const peer = (state.convos.get(peerId) ?? pastConvo(peerId)).peer;
   const item = (label, onPick, cls = '') => h('button', { class: `sheet-item ${cls}`, type: 'button', onclick: () => { d.close(); onPick(); } }, label);
@@ -252,12 +283,15 @@ function openLeave(peerId) {
   const d = sheet(h('div', { class: 'dlg leave-sheet' },
     h('h3', {}, t('leaveChat')),
     // Only a chat or a knock the server still holds can be left; an
-    // ended one is already over, and only the block is left to offer.
+    // ended one is already over, and is removed from this device alone.
     ...(held ? [
       h('button', { class: 'btn primary wide', type: 'button', 'data-key': `leave-only-${peerId}`, onclick: () => { d.close(); leaveChat(peerId); } }, t('leaveOnly')),
       h('p', { class: 'fine' }, t('leaveOnlyHelp')),
-    ] : []),
-    h('button', { class: `btn wide${held ? '' : ' primary'}`, type: 'button', onclick: () => { d.close(); leaveAndBlock(peerId); } }, t('leaveAndBlock', { name: peer.name })),
+    ] : [
+      h('button', { class: 'btn primary wide', type: 'button', 'data-key': `remove-chat-${peerId}`, onclick: () => { d.close(); forgetChat(peerId); } }, t('removeChat')),
+      h('p', { class: 'fine' }, t('removeChatHelp')),
+    ]),
+    h('button', { class: 'btn wide', type: 'button', onclick: () => { d.close(); leaveAndBlock(peerId); } }, t('leaveAndBlock', { name: peer.name })),
     h('p', { class: 'fine' }, t('leaveHelp')),
     h('div', { class: 'sheet-list' },
       letters ? item(t('letter'), () => composeLetter(peerId)) : null,

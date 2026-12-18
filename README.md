@@ -2,7 +2,7 @@
 
 Drift is a web chat for talking to strangers. You make a card, and the app
 opens on Tonight: the people online, your city first. The Lounge tab is the
-public room, text only, and the Chats tab holds your private chats. To start
+public room (words, and mild GIFs from the GIF search), and the Chats tab holds your private chats. To start
 a private chat with someone, you knock on them. Guests do not need to sign
 up or give an email. If a guest stops visiting, their card is deleted 7 days
 after the last visit (set by `DATA_RETENTION`). Every name gets its own
@@ -179,6 +179,12 @@ inside works only with those values. Views decide what data goes out.
   test fails. `golden.json` and `golden_v2.json` do the same for the two
   older styles.
 - **By hand:** `cmd/simulate` fills a local server with scripted guests, so
-  you meet every chat state; `cmd/loadtest` measures many people at once;
-  `cmd/spambot` attacks your own server like a spammer would;
+  you meet every chat state. With `-sneha-model` one more guest joins,
+  Sneha, and a language model on your Mac writes her private replies (how
+  to start the model is at the top of `cmd/simulate/main.go`). With
+  `-model` a model writes what every guest says. What the models are told
+  is in `cmd/simulate/prompts.yaml`, in plain English: change the words
+  there and run again. Bots are for your own test server, never the live
+  site; a test server can raise `SIGNUPS_PER_NETWORK` so they all get in. `cmd/loadtest` measures
+  many people at once; `cmd/spambot` attacks your own server like a spammer would;
   `tools/uibench` times the web app.

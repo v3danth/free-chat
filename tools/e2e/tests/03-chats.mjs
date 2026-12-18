@@ -4,7 +4,7 @@
 
 import { assert, clearToasts, never, readable, seen, toastSeen, unseen, until } from '../lib/check.mjs';
 import {
-  cardOf, dropSocket, enterWithToken, helloCount, knock, leaveDrift, openChatFromList, openChatWith, openDoor, openMe, phaseOf, sendRaw, showSide, waitLive,
+  cardOf, dropSocket, enterWithToken, helloCount, knock, leaveDrift, openChatFromList, openChatWith, openDoor, openLeave, openMe, phaseOf, sendRaw, showSide, waitLive,
   waitPhase, writeInChat,
 } from '../lib/drift.mjs';
 import { test } from '../lib/suite.mjs';
@@ -101,7 +101,7 @@ export default [
     await waitPhase(b.page, a.user.id, 'gone');
   }, { timeout: 150000 }), // two passes wait out the 30 s undo time
 
-  test('chats: two knocks head the list; a knocker who leaves', ['KNOCK-3', 'KNOCK-5', 'CHAT-11', 'CHATS-10'], async (t) => {
+  test('chats: two knocks head the list; a knocker who leaves', ['KNOCK-3', 'KNOCK-5', 'CHAT-11', 'CHATS-10', 'LEAVE-8'], async (t) => {
     const a = await t.person({ label: 'Eli' });
     const knocker = async (label, text) => {
       const bot = await t.bot(label);
@@ -121,6 +121,13 @@ export default [
     gil.close();
     await seen(a.page, `.convo-item.gone[data-peer="${gil.user.id}"]`, { text: `${gil.name} left` });
     await readable(a.page, `.convo-item.gone[data-peer="${gil.user.id}"]`);
+    t.step('the ended chat is removed without a block (LEAVE-8)');
+    await a.page.click(`.convo-item[data-peer="${gil.user.id}"]`);
+    await openLeave(a.page);
+    await a.page.click(`dialog[open] [data-key="remove-chat-${gil.user.id}"]`);
+    await until(async () => !(await a.page.locator(`.convo[data-peer="${gil.user.id}"], .convo-item[data-peer="${gil.user.id}"]`).count()), 'the removed chat to go');
+    assert(!(await a.page.evaluate((id) => JSON.parse(localStorage.getItem(`drift.blocked.${id}`) || '[]').length, a.user.id)), 'Remove chat blocked someone');
+    await seen(a.page, `.convo-item.knock-in[data-peer="${fin.user.id}"]`);
   }),
 
   test('chats: knocks refused by the other person\'s settings and by the knock limit', ['CHATS-3', 'CHATS-4', 'CHAT-3', 'CHAT-7'], async (t) => {

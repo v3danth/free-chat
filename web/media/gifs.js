@@ -15,8 +15,11 @@ import { t } from '../core/words.js';
 const SEARCH_DELAY_MS = 300;
 
 // openGifPicker is the GIF sheet for the chat title names. onSend gets the
-// copied GIF, as it gets an uploaded photo.
-export function openGifPicker(onSend, title) {
+// copied GIF, as it gets an uploaded photo. forRoom asks the server for
+// the milder GIFs a public room may show; the server checks it again when
+// the GIF is copied and when it is sent.
+export function openGifPicker(onSend, title, { forRoom = false } = {}) {
+  const room = forRoom ? '&room=1' : '';
   const grid = h('div', { class: 'gif-grid' });
   const status = h('div', { class: 'gif-status', role: 'status' });
   const credit = h('span', { class: 'gif-credit' });
@@ -40,7 +43,7 @@ export function openGifPicker(onSend, title) {
     busy = true;
     tile.classList.add('loading');
     try {
-      onSend(await api('POST', '/gifs/import', { id }));
+      onSend(await api('POST', '/gifs/import', forRoom ? { id, room: true } : { id }));
       d.close();
     } catch (ex) {
       toast(ex.message, true);
@@ -73,7 +76,7 @@ export function openGifPicker(onSend, title) {
       showStatus('');
     }
     try {
-      const page = await api('GET', `/gifs?q=${encodeURIComponent(query)}&next=${encodeURIComponent(next)}`);
+      const page = await api('GET', `/gifs?q=${encodeURIComponent(query)}&next=${encodeURIComponent(next)}${room}`);
       if (mine !== seq) return;
       credit.textContent = page.provider === 'giphy' ? t('gifCredit') : '';
       next = page.next || '';

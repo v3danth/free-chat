@@ -75,6 +75,9 @@ type Client struct {
 	// choice and not the guess. Both are set once, before registering.
 	cityCountry string
 	cityPicked  bool
+	// lastRoomGIF is when this socket last posted a GIF to a room
+	// (gifPaceIn). Read and set only under Hub.mu.
+	lastRoomGIF time.Time
 	// tagRooms are the rooms for the tags on this person's card when the
 	// socket connected, less those of tags taken off it since
 	// (leaveDroppedTagRoomsLocked). Set before the client is registered;

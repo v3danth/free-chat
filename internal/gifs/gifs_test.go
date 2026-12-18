@@ -4,21 +4,32 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"testing"
 )
 
-type fakeProvider struct{ file string }
+// fakeProvider answers with file, and records the audience of each search
+// so a test can see what the library was asked.
+type fakeProvider struct {
+	file     string
+	searched *[]Audience
+}
 
-func (fakeProvider) search(context.Context, string, string) (Page, error) { return Page{}, nil }
-func (f fakeProvider) fileURL(context.Context, string) (string, error)    { return f.file, nil }
-func (fakeProvider) mediaHost(host string) bool                           { return host == "media.example.com" }
+func (f fakeProvider) search(_ context.Context, q, _ string, aud Audience) (Page, error) {
+	if f.searched != nil {
+		*f.searched = append(*f.searched, aud)
+	}
+	return Page{Results: []Result{{ID: q + map[Audience]string{Private: "-adult", Room: "-mild"}[aud]}}}, nil
+}
+func (f fakeProvider) fileURL(context.Context, string, Audience) (string, error) { return f.file, nil }
+func (fakeProvider) mediaHost(host string) bool                                  { return host == "media.example.com" }
 
 func TestDisabledLibrary(t *testing.T) {
 	lib, err := New("", "")
 	if err != nil || lib != nil {
 		t.Fatalf("empty config must disable, got %v %v", lib, err)
 	}
-	if _, err := lib.Search(context.Background(), "x", ""); !errors.Is(err, ErrDisabled) {
+	if _, err := lib.Search(context.Background(), "x", "", Private); !errors.Is(err, ErrDisabled) {
 		t.Errorf("search on a disabled library: %v", err)
 	}
 	if _, err := New("bogus", "k"); err == nil {
@@ -34,12 +45,12 @@ func TestFetchOnlyFromMediaHosts(t *testing.T) {
 		"https://media.example.com.evil/", // look-alike
 	} {
 		lib := &Library{p: fakeProvider{file: file}}
-		if _, err := lib.Fetch(context.Background(), "abc", 1<<20); !errors.Is(err, ErrLibrary) {
+		if _, err := lib.Fetch(context.Background(), "abc", 1<<20, Private); !errors.Is(err, ErrLibrary) {
 			t.Errorf("%s: fetched (%v)", file, err)
 		}
 	}
 	lib := &Library{p: fakeProvider{}}
-	if _, err := lib.Fetch(context.Background(), "../etc", 1<<20); !errors.Is(err, ErrBadID) {
+	if _, err := lib.Fetch(context.Background(), "../etc", 1<<20, Private); !errors.Is(err, ErrBadID) {
 		t.Errorf("bad id: %v", err)
 	}
 	u, _ := url.Parse("https://MEDIA.example.com/x.gif")
@@ -67,5 +78,40 @@ func TestPreviewPrefersWebP(t *testing.T) {
 	gifOnly := giphyRendition{URL: "https://media0.giphy.com/b/200w.gif"}
 	if got := previewURL(gifOnly); got != gifOnly.URL {
 		t.Errorf("previewURL = %q, want the GIF", got)
+	}
+}
+
+// A page found for a private chat may hold adult GIFs, so it must never
+// be served from the cache to a room that asks for the same words.
+func TestARoomNeverGetsAPrivateChatsPage(t *testing.T) {
+	var searched []Audience
+	lib := &Library{p: fakeProvider{searched: &searched}, cache: map[string]cached{}}
+	ctx := context.Background()
+	for _, aud := range []Audience{Private, Room, Private, Room} {
+		page, err := lib.Search(ctx, "wink", "", aud)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[Audience]string{Private: "wink-adult", Room: "wink-mild"}[aud]
+		if len(page.Results) != 1 || page.Results[0].ID != want {
+			t.Fatalf("audience %d got %+v, want %s", aud, page.Results, want)
+		}
+	}
+	if len(searched) != 2 {
+		t.Fatalf("the library was asked %d times, want once per audience", len(searched))
+	}
+}
+
+func TestGiphyRatings(t *testing.T) {
+	if got := giphyRating(Private); got != "r" {
+		t.Errorf("private chats ask for %q, want r", got)
+	}
+	if got := giphyRating(Room); got != "pg-13" {
+		t.Errorf("rooms ask for %q, want pg-13", got)
+	}
+	for _, adult := range []string{"r", "", "nc-17"} {
+		if slices.Contains(giphyRoomRatings, adult) {
+			t.Errorf("rating %q is let into rooms", adult)
+		}
 	}
 }

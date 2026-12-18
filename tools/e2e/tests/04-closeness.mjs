@@ -62,7 +62,7 @@ export default [
     await b.page.locator(`${closerBar(a.user.id)} button`, { hasText: 'Get closer' }).click();
     for (const [page, peer] of [[a.page, b.user.id], [b.page, a.user.id]]) {
       await seen(page, closerBar(peer), { text: 'You are close. Photos and voice notes are open.' });
-      await seen(page, '.door-banner', { text: 'You both chose to get closer. Photos are open.' });
+      await seen(page, '.door-banner', { text: 'You both chose to get closer. Photos and voice notes are open.' });
     }
     t.step('after: the photo shows on the card, and photos can be sent');
     await showSide(a.page, 'Tonight');

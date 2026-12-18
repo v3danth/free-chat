@@ -17,6 +17,7 @@ import { readJSON, writeJSON } from '../core/store.js';
 import { onceHelpText, t } from '../core/words.js';
 import { canRecord, recordVoice } from './voice.js';
 import { openGifPicker } from './gifs.js';
+import { hasSentPhotos, openPhotoChoice } from './resend.js';
 import { countTap } from '../core/events.js';
 
 const PREVIEW_MAX_SIDE = 1280;
@@ -31,7 +32,8 @@ const UPLOAD_MAX_SIDE = 1280;
 // for them beside a line being typed, so they fold behind one plus button
 // there: a tap on it shows them, and a tap in the message box folds them
 // again (foldAttach). onSend gets an uploaded image ({ id, url }) or a
-// voice note to post, and the send options ({ once }).
+// voice note to post, and the send options ({ once, blob }): blob is the
+// photo's bytes as sent, when the page still holds them.
 // Their class is attach-btn, never share-btn: ad blockers' social lists
 // hide "share" buttons by class, and a laptop with one showed close chats
 // with no way to send a photo (tools/e2e/unit/blockers.test.mjs).
@@ -48,7 +50,9 @@ export function attachButtons(onSend, title) {
   const wrap = h('span', { class: 'attach', 'data-open': 'false' },
     more,
     h('span', { class: 'attach-set' },
-      button('photo', t('sharePhoto'), { onclick: () => file.click() }, icon('photo')),
+      // Once a photo was sent, the photos I sent come before the phone's
+      // picker (resend.js).
+      button('photo', t('sharePhoto'), { onclick: () => (hasSentPhotos() ? openPhotoChoice(title, onSend, () => file.click()) : file.click()) }, icon('photo')),
       file,
       button('voice', t('shareVoice'), { disabled: Boolean(noVoice), title: noVoice || t('shareVoice'), onclick: () => recordVoice(onSend, title) }, icon('mic')),
       state.gifsOff ? null : button('gif', t('shareGif'), { class: 'icon-btn attach-btn attach-gif', onclick: () => openGifPicker(onSend, title) }, t('shareGif'))));
@@ -110,7 +114,7 @@ function openSendSheet(file, title, deliver) {
   const wholeBtn = h('button', { class: 'btn sm', type: 'button', hidden: true, onclick: () => blur(true) }, t('blurWhole'));
   const pen = penTool(canvas, () => current, (v, words) => show(v, words, false), (on) => { painting = on; updateSend(); }, () => upload,
     (ex) => showFormFailure(ex));
-  const sendBtn = h('button', { class: 'btn primary', type: 'button', disabled: true, onclick: () => { d.close(); deliver(current, { once: onceBox.checked }); } }, t('sendPhotoBtn'));
+  const sendBtn = h('button', { class: 'btn primary', type: 'button', disabled: true, onclick: () => { d.close(); deliver(current, { once: onceBox.checked, blob: blobs.get(current.url) }); } }, t('sendPhotoBtn'));
   const savePrefs = () => writeJSON(SEND_PREFS_KEY, { blur: blurBox.checked, once: onceBox.checked });
   const blurBox = h('input', {
     type: 'checkbox', role: 'switch', class: 'switch', checked: prefs.blur && !gif, disabled: true,
@@ -186,10 +190,13 @@ function openSendSheet(file, title, deliver) {
   paintBlob(canvas, file, PREVIEW_MAX_SIDE).catch(() => {}); // at once, from the phone
   if (!gif) warmBlur(); // the detector loads while it uploads
   working(t('uploading'));
-  shrinkPhoto(file).then(uploadPhoto).then((m) => {
+  // The shrunk copy is what the server got, so it is what the gallery
+  // keeps (resend.js): the camera's own file can be ten times the size.
+  let shrunk = file;
+  shrinkPhoto(file).then((small) => { shrunk = small; return uploadPhoto(small); }).then((m) => {
     if (!d.open) return; // closed while uploading
     upload = m;
-    blobs.set(m.url, file);
+    blobs.set(m.url, shrunk);
     moving = Boolean(m.animated);
     sayOnce();
     blurBox.disabled = moving;

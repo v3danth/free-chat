@@ -26,6 +26,7 @@ import (
 	"github.com/v3danth/free-chat/internal/id"
 	"github.com/v3danth/free-chat/internal/letters"
 	"github.com/v3danth/free-chat/internal/media"
+	"github.com/v3danth/free-chat/internal/mediapath"
 	"github.com/v3danth/free-chat/internal/mediaticket"
 	"github.com/v3danth/free-chat/internal/message"
 	"github.com/v3danth/free-chat/internal/ratelimit"
@@ -54,11 +55,22 @@ type ownImages struct{}
 
 // Every image id is owned by the user with the same id.
 func (ownImages) Attach(_ context.Context, mediaID, owner uint64) (media.Attachment, error) {
-	if mediaID != owner {
-		return media.Attachment{}, media.ErrNotOwner
+	switch mediaID {
+	case owner:
+		return media.AttachmentOf(mediaID, "key", 0), nil
+	case roomGIFOf(owner):
+		return media.AttachmentOf(mediaID, mediapath.RoomGIFPrefix+"key", 0), nil
+	case adultGIFOf(owner):
+		return media.AttachmentOf(mediaID, mediapath.LibraryGIFPrefix+"key", 0), nil
 	}
-	return media.AttachmentOf(mediaID, "key", 0), nil
+	return media.Attachment{}, media.ErrNotOwner
 }
+
+// In tests a person owns three files, named by their own id: a photo
+// (the id itself), a GIF the library rates fit for a room, and a library
+// GIF it does not.
+func roomGIFOf(owner uint64) uint64  { return owner + 1<<40 }
+func adultGIFOf(owner uint64) uint64 { return owner + 2<<40 }
 
 type memBlocks struct {
 	mu    sync.Mutex
@@ -599,6 +611,78 @@ func getCloser(a, b *peer) {
 	b.expect("closer")
 }
 
+// One photo may go to several close people, one message each (the page's
+// "Send to someone else"): it is the sender's own file each time, so it is
+// neither a repeat nor a pitch, and nobody is muted for it.
+func TestOnePhotoGoesToSeveralClosePeople(t *testing.T) {
+	h := newHarness(t)
+	asha := h.join("asha")
+	for _, name := range []string{"ravi", "maya", "kenji", "ines", "leo"} {
+		friend := h.join(name)
+		openDoor(friend, asha) // they knock: a person's own knocks are limited per minute
+		getCloser(asha, friend)
+		asha.send(map[string]any{"type": "dm", "to": friend.id, "media_id": asha.id, "view_once": true})
+		got := friend.expect("dm")
+		image, _ := got["image"].(map[string]any)
+		if image == nil || image["once"] != true {
+			t.Fatalf("%s got %v, want asha's photo, view once", name, got)
+		}
+		asha.expect("dm")
+	}
+	// Someone else's file is never theirs to send, whoever they send it to.
+	maya := h.join("maya2")
+	openDoor(maya, asha)
+	getCloser(asha, maya)
+	maya.send(map[string]any{"type": "dm", "to": asha.id, "media_id": asha.id})
+	if e := maya.expect("error"); e["error"] != media.ErrNotOwner.Msg {
+		t.Fatalf("sending a photo that is not mine: %v", e)
+	}
+}
+
+// A reply carries the number of the message it answers, in a room, in its
+// history, and in a private chat. A knock is never a reply, and a number
+// that is not an earlier message is dropped.
+func TestARepliedMessageCarriesItsNumber(t *testing.T) {
+	h := newHarness(t)
+	asha := h.join("asha")
+	ravi := h.join("ravi")
+	joinRoom(asha, ravi)
+
+	asha.send(map[string]any{"type": "chat", "room_id": 1, "content": "anyone up"})
+	first := ravi.expect("chat")
+	asha.expect("chat")
+	ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": "me", "reply_to": first["id"]})
+	if got := asha.expect("chat"); got["reply_to"] != first["id"] {
+		t.Fatalf("the room reply: %v, want reply_to %v", got, first["id"])
+	}
+	ravi.expect("chat")
+	ravi.send(map[string]any{"type": "chat", "room_id": 1, "content": "from the future", "reply_to": float64(1 << 62)})
+	if got := asha.expect("chat"); got["reply_to"] != nil {
+		t.Fatalf("a number that is no earlier message was passed on: %v", got)
+	}
+	ravi.expect("chat")
+
+	late := h.join("late")
+	late.send(map[string]any{"type": "join", "room_id": 1})
+	lines := late.expect("history")["messages"].([]any)
+	if got := lines[1].(map[string]any); got["content"] != "me" || got["reply_to"] != first["id"] {
+		t.Fatalf("history lost the reply: %v", got)
+	}
+
+	ravi.send(map[string]any{"type": "dm", "to": asha.id, "content": "hello", "reply_to": first["id"]})
+	if knock := asha.expect("dm"); knock["knock"] != true || knock["reply_to"] != nil {
+		t.Fatalf("a knock went out as a reply: %v", knock)
+	}
+	ravi.expect("dm")
+	asha.send(map[string]any{"type": "dm", "to": ravi.id, "content": "hey"})
+	answer := ravi.expect("dm")
+	ravi.send(map[string]any{"type": "dm", "to": asha.id, "content": "you answered", "reply_to": answer["id"]})
+	asha.expect("dm") // her own "hey", echoed
+	if got := asha.expect("dm"); got["content"] != "you answered" || got["reply_to"] != answer["id"] {
+		t.Fatalf("the private reply: %v, want reply_to %v", got, answer["id"])
+	}
+}
+
 func TestKnockPolicyIsTheRecipientsChoice(t *testing.T) {
 	h := newHarness(t)
 	quiet := h.joinMember("quiet", user.Settings{KnocksFrom: user.KnocksNobody})
@@ -668,21 +752,62 @@ func TestGenderKnockPolicies(t *testing.T) {
 	}
 }
 
-// The public rooms are text only: a photo, GIF or voice note sent to one is
-// refused before it is stored or seen.
-func TestRoomsAreTextOnly(t *testing.T) {
+// A room takes words, and one kind of file: a GIF from the GIF search
+// that the library rates mild. A photo, or a library GIF rated for
+// private chats, is refused before it is stored or seen.
+func TestARoomTakesOnlyARoomGIF(t *testing.T) {
 	h := newHarness(t)
 	ravi := h.join("ravi")
-	ravi.send(map[string]any{"type": "chat", "room_id": rooms.Main, "content": "look", "media_id": ravi.id})
-	if e := ravi.expect("error"); e["code"] != "UNSUPPORTED" || e["error"] != errRoomText.Msg {
-		t.Fatalf("an image in a room: %v", e)
+	maya := h.join("maya")
+	for name, mediaID := range map[string]uint64{"a photo": ravi.id, "an adult library GIF": adultGIFOf(ravi.id)} {
+		ravi.send(map[string]any{"type": "chat", "room_id": rooms.Main, "media_id": mediaID})
+		if e := ravi.expect("error"); e["code"] != "UNSUPPORTED" || e["error"] != errRoomText.Msg {
+			t.Fatalf("%s in a room: %v", name, e)
+		}
+	}
+	ravi.send(map[string]any{"type": "chat", "room_id": rooms.Main, "media_id": roomGIFOf(ravi.id)})
+	for _, c := range []*peer{ravi, maya} {
+		line := c.expect("chat")
+		image, _ := line["image"].(map[string]any)
+		if image == nil || image["library"] != true || image["animated"] != true || line["content"] != "" {
+			t.Fatalf("%d got the GIF line as %v", c.id, line)
+		}
 	}
 	h.writer.mu.Lock()
 	defer h.writer.mu.Unlock()
 	for _, m := range h.writer.msgs {
-		if m.MediaID != 0 {
-			t.Fatalf("a room image was stored: %+v", m)
+		if m.MediaID != 0 && m.MediaID != roomGIFOf(ravi.id) {
+			t.Fatalf("a refused file was stored: %+v", m)
 		}
+	}
+}
+
+// One GIF, then a wait, and never two GIF lines in a row from one person:
+// a room is for talk.
+func TestRoomGIFsArePaced(t *testing.T) {
+	h := newHarness(t)
+	ravi := h.join("ravi")
+	gif := map[string]any{"type": "chat", "room_id": rooms.Main, "media_id": roomGIFOf(ravi.id)}
+	ravi.send(gif)
+	ravi.expect("chat")
+	ravi.send(gif)
+	if e := ravi.expect("error"); e["code"] != "RATE_LIMITED" || e["error"] != errGIFPace.Msg {
+		t.Fatalf("a second GIF at once: %v", e)
+	}
+	ravi.send(map[string]any{"type": "chat", "room_id": rooms.Main, "content": "words are fine"})
+	ravi.expect("chat")
+
+	h.hub.mu.Lock()
+	h.hub.clients[ravi.id].lastRoomGIF = time.Now().Add(-roomGIFEvery)
+	h.hub.mu.Unlock()
+	ravi.send(gif)
+	ravi.expect("chat")
+	h.hub.mu.Lock()
+	h.hub.clients[ravi.id].lastRoomGIF = time.Now().Add(-roomGIFEvery)
+	h.hub.mu.Unlock()
+	ravi.send(gif)
+	if e := ravi.expect("error"); e["error"] != errGIFInARow.Msg {
+		t.Fatalf("a GIF straight after my own GIF: %v", e)
 	}
 }
 

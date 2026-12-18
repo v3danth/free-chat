@@ -68,6 +68,30 @@ func (s *Storage) ReadAny(v mediapath.Variant, key string) ([]byte, error) {
 	return data, err
 }
 
+// Open opens a variant of an image that is not hidden, for a file that
+// goes out exactly as stored: the kernel can then send it without the
+// server reading it (sendfile). The caller closes it.
+func (s *Storage) Open(v mediapath.Variant, key string) (*os.File, error) {
+	return openExisting(s.path(s.root, v, key))
+}
+
+// OpenAny also finds hidden images, for staff reviewing a report.
+func (s *Storage) OpenAny(v mediapath.Variant, key string) (*os.File, error) {
+	f, err := s.Open(v, key)
+	if errors.Is(err, ErrNotFound) {
+		return openExisting(s.path(s.hidden, v, key))
+	}
+	return f, err
+}
+
+func openExisting(path string) (*os.File, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrNotFound
+	}
+	return f, err
+}
+
 func readExisting(path string) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {

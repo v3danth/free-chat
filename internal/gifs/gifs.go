@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,10 +43,23 @@ type Page struct {
 	Provider string `json:"provider"`
 }
 
-// provider is one library's API. fileURL returns the rendition to import.
+// Audience is who will see a GIF, which decides how adult it may be.
+type Audience uint8
+
+const (
+	// Private is a chat two people chose to have: the library's most
+	// permissive rating.
+	Private Audience = iota
+	// Room is a public room. Everyone in it sees the GIF without asking,
+	// so only the library's milder ratings are served and imported.
+	Room
+)
+
+// provider is one library's API. fileURL returns the rendition to import,
+// and refuses a GIF rated too adult for the audience with ErrNotForRooms.
 type provider interface {
-	search(ctx context.Context, q, next string) (Page, error)
-	fileURL(ctx context.Context, id string) (string, error)
+	search(ctx context.Context, q, next string, aud Audience) (Page, error)
+	fileURL(ctx context.Context, id string, aud Audience) (string, error)
 	mediaHost(host string) bool
 }
 
@@ -53,6 +67,9 @@ var (
 	ErrDisabled = apperr.New(apperr.NotFound, "GIF search is not set up on this server")
 	ErrBadID    = apperr.New(apperr.Invalid, "unknown GIF")
 	ErrLibrary  = apperr.New(apperr.Unsupported, "the GIF library did not answer, try again")
+	// ErrNotForRooms refuses a GIF the library rates above what a room
+	// takes. The picker never offers one; this answers a made-up request.
+	ErrNotForRooms = apperr.New(apperr.Forbidden, "that GIF is not for rooms; send it in a private chat")
 )
 
 const pageSize = 24
@@ -113,7 +130,7 @@ func (l *Library) allowed(u *url.URL) bool {
 
 // Search returns trending GIFs for an empty query. Pages are cached, which
 // also keeps a busy room inside the library's rate limits.
-func (l *Library) Search(ctx context.Context, q, next string) (Page, error) {
+func (l *Library) Search(ctx context.Context, q, next string, aud Audience) (Page, error) {
 	if l == nil {
 		return Page{}, ErrDisabled
 	}
@@ -121,7 +138,9 @@ func (l *Library) Search(ctx context.Context, q, next string) (Page, error) {
 	if len(q) > 50 || len(next) > 64 {
 		return Page{}, apperr.New(apperr.Invalid, "search is too long")
 	}
-	key := strings.ToLower(q) + "\x00" + next
+	// The audience is part of the key: a page for a private chat must
+	// never be served to a room.
+	key := string(rune('0'+aud)) + strings.ToLower(q) + "\x00" + next
 	l.mu.Lock()
 	if c, ok := l.cache[key]; ok && time.Since(c.at) < cacheTTL {
 		l.mu.Unlock()
@@ -129,7 +148,7 @@ func (l *Library) Search(ctx context.Context, q, next string) (Page, error) {
 	}
 	l.mu.Unlock()
 
-	page, err := l.p.search(ctx, q, next)
+	page, err := l.p.search(ctx, q, next, aud)
 	if err != nil {
 		return Page{}, err
 	}
@@ -143,15 +162,17 @@ func (l *Library) Search(ctx context.Context, q, next string) (Page, error) {
 	return page, nil
 }
 
-// Fetch downloads GIF id from the library, at most limit bytes.
-func (l *Library) Fetch(ctx context.Context, id string, limit int64) ([]byte, error) {
+// Fetch downloads GIF id from the library, at most limit bytes. The
+// rating is checked again here, by id, because the browser names the GIF:
+// a search for a private chat must not be a way to bring a GIF into a room.
+func (l *Library) Fetch(ctx context.Context, id string, limit int64, aud Audience) ([]byte, error) {
 	if l == nil {
 		return nil, ErrDisabled
 	}
 	if !validID.MatchString(id) {
 		return nil, ErrBadID
 	}
-	raw, err := l.p.fileURL(ctx, id)
+	raw, err := l.p.fileURL(ctx, id, aud)
 	if err != nil {
 		return nil, err
 	}
@@ -220,6 +241,7 @@ type giphyRendition struct {
 type giphyGIF struct {
 	ID     string `json:"id"`
 	Title  string `json:"title"`
+	Rating string `json:"rating"`
 	Images struct {
 		FixedWidth giphyRendition `json:"fixed_width"`
 		Downsized  giphyRendition `json:"downsized"`
@@ -227,9 +249,22 @@ type giphyGIF struct {
 	} `json:"images"`
 }
 
-func (g giphy) search(ctx context.Context, q, next string) (Page, error) {
+// giphyRating is the most adult rating asked of GIPHY for an audience.
+// GIPHY serves that rating and every milder one (g, pg, pg-13, r).
+func giphyRating(aud Audience) string {
+	if aud == Room {
+		return "pg-13"
+	}
+	return "r"
+}
+
+// giphyRoomRatings are the ratings a room takes. A GIF with no rating,
+// or one GIPHY adds later, is not in it and stays out of rooms.
+var giphyRoomRatings = []string{"g", "pg", "pg-13"}
+
+func (g giphy) search(ctx context.Context, q, next string, aud Audience) (Page, error) {
 	offset, _ := strconv.Atoi(next)
-	vals := url.Values{"api_key": {g.key}, "limit": {strconv.Itoa(pageSize)}, "offset": {strconv.Itoa(offset)}, "rating": {"r"}}
+	vals := url.Values{"api_key": {g.key}, "limit": {strconv.Itoa(pageSize)}, "offset": {strconv.Itoa(offset)}, "rating": {giphyRating(aud)}}
 	endpoint := "https://api.giphy.com/v1/gifs/trending"
 	if q != "" {
 		endpoint = "https://api.giphy.com/v1/gifs/search"
@@ -253,12 +288,15 @@ func (g giphy) search(ctx context.Context, q, next string) (Page, error) {
 	return page, nil
 }
 
-func (g giphy) fileURL(ctx context.Context, id string) (string, error) {
+func (g giphy) fileURL(ctx context.Context, id string, aud Audience) (string, error) {
 	var body struct {
 		Data giphyGIF `json:"data"`
 	}
 	if err := getJSON(ctx, g.client, "https://api.giphy.com/v1/gifs/"+id, url.Values{"api_key": {g.key}}, &body); err != nil {
 		return "", err
+	}
+	if aud == Room && !slices.Contains(giphyRoomRatings, strings.ToLower(body.Data.Rating)) {
+		return "", ErrNotForRooms
 	}
 	if u := body.Data.Images.Downsized.URL; u != "" {
 		return u, nil

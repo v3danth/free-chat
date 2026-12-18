@@ -125,7 +125,8 @@ not check it, so older accounts still work. `EXTRA_EMAIL_DOMAINS` adds
 domains for a test server.
 
 Register, guest sign-up and upgrade share one limit: 5 new profiles per network per
-10 minutes. After that, the server returns `429`. A new account (register
+10 minutes (`SIGNUPS_PER_NETWORK`, 1 to 10000; raise it only on a test
+server). After that, the server returns `429`. A new account (register
 or upgrade) also has a tighter limit: 3 per network per day ("too many new
 accounts from your network today, try again tomorrow"). Guests come and go,
 but an account is kept, so a bot farm on one clean network stops at 3.
@@ -448,7 +449,7 @@ refused. Without ffmpeg it is stored as recorded and `duration_ms` must be
 { "id": 9, "url": "/media/own/9/full", "voice": true, "duration_ms": 4200 }
 ```
 
-It is sent like a photo: `media_id` in a `dm` (rooms are text only), with `view_once`
+It is sent like a photo: `media_id` in a `dm` (a room takes no voice notes), with `view_once`
 to make it play once. A message's `image` then has `voice: true` and
 `duration_ms`, and no `thumb_url`. Voice notes follow the photo rules:
 only after both people choose to get closer in a private chat, and
@@ -474,7 +475,7 @@ the moderation log as `view_media`. Anyone else gets `404`.
 An image someone shared. Message events and revealed profile photos include
 these URLs. The ticket is signed. It names who can open it:
 
-- a room image (from before rooms became text only): everyone who is signed in;
+- a room image (a room GIF, or a photo from before rooms stopped taking photos): everyone who is signed in;
 - a private chat image: the two people in the chat;
 - a profile photo: the one viewer.
 
@@ -500,11 +501,15 @@ tickets, and only from the other person in that chat (otherwise `404`). The
 sender gets a `captured` event
 (`{ "type": "captured", "id": message id, "by": viewer }`).
 
-### GET /gifs?q=&next= → 200
+### GET /gifs?q=&next=&room= → 200
 Searches a GIF library. When `q` is empty, it returns trending GIFs. It
-works only when the server sets `GIF_PROVIDER` (giphy, rating r; Tenor
+works only when the server sets `GIF_PROVIDER` (giphy; Tenor
 shut its API down on 2026-06-30) and `GIF_API_KEY`. Otherwise it returns `404`. Each
 person can search 60 times a minute.
+
+`room=1` asks for GIFs a public room may show. A private chat gets the
+library's rating r and milder. A room gets pg-13 and milder, because
+everyone in a room sees the GIF without asking for it.
 ```json
 { "results": [{ "id": "abc", "title": "...", "preview_url": "https://media.giphy.com/...", "width": 200, "height": 150 }],
   "next": "24", "provider": "giphy" }
@@ -514,7 +519,12 @@ opens the picker from GIF, the third button beside a close chat's message
 box (docs/design/tonight/gifs.html); after a `404` the GIF button goes.
 
 ### POST /gifs/import → 201
-`{ "id": "abc" }`
+`{ "id": "abc", "room": false }`
+
+With `"room": true` the server asks the library for the GIF's rating and
+refuses one rated above pg-13, or with no rating, with `403` "that GIF
+is not for rooms; send it in a private chat". A GIF imported this way is
+the only kind of file a room takes (see the `chat` command).
 
 The server downloads that GIF from the library's own media servers. It
 stores it as your upload, with the same size limits and response as
@@ -523,6 +533,19 @@ from the 6 photo uploads. Send it with its `media_id` like any image. A
 moving library GIF is public art, so its chat `image` has
 `"library": true` and the page plays it openly; a GIF from someone's own
 gallery stays a private photo.
+
+### Sending a photo again
+No new endpoint. A person may send a `media_id` they own in as many `dm`
+commands as they like; the server checks the owner each time
+(`NOT_OWNER` otherwise). The page uses this for "Send to someone else",
+which sends one photo to up to 5 other close chats, each a `dm` of its
+own.
+
+The page also keeps the photos a person sent in the browser (IndexedDB
+database `drift-gallery`, store `photos`, newest 24 for each account).
+The server never sees this gallery. A photo picked from it goes through
+`POST /media/upload` again, like a new photo. Leave Drift empties it. See
+docs/private-images.md, "My gallery, on the device".
 
 ### How long images are kept
 The retention job deletes a photo, voice note or GIF, rows and files, once
@@ -689,12 +712,12 @@ sends that `join` first.
 | `history` | after `join` | `room_id`, `messages`: up to 20 chat events, **newest first**. A line that called the room keeps its `call`, but history plays no sound and counts no badge |
 | `room_people` | when you join a room, just before its `history`; then in a batch each second, right after `presence` | Who is in a room you are in, so the @ list and the mention marks name only them. `room_id`, then either `ids` (the whole list, sent when you join: who was in the room when the list was built; it may leave out you and others who joined in the same second, who then come in the next batch's `in`) or `in` and `out` (user ids that came in and went out since the last batch; an empty side is left off). Only the people in the room get it, and never for the main room, which everyone online is in. People on either side of a block never see each other in it; lifting the block sends each an `in` for the rooms they share. A `presence` `leave` means out of every room |
 | `places` | your own rooms changed during the visit: you turned on `hide_city`, or took a tag off your card | `places` and `tag_rooms` (`[{id, name}]`, as in `hello`), each the whole list (`[]` when empty). Each list also has your rooms that are closed for now, because nobody was in them for 10 minutes: they are still yours, and open again with the same id. The server has already taken you out of the rooms that are gone; if one was on screen, show another (the main room) |
-| `chat` | a room message | Sent as an array to save bytes, since everyone in the room gets it: `["c", id, room_id, sender_id, name, content, image?, filtered?, call?]`, empty fields at the end left off; `image` is `{media_id, url, thumb_url?, once?, animated?}`; `call` is `any` or `all` when the line called the room (see Calling the room). There is no time: it is in the id, `(id >> 12)` milliseconds after 2026-01-01 UTC. `history` still lists messages as objects with `ts` |
-| `dm` | a private message (the sender gets a copy too) | `id, from, to, content, image?, ts, knock?, filtered?` (`image` as in `chat`) |
+| `chat` | a room message | Sent as an array to save bytes, since everyone in the room gets it: `["c", id, room_id, sender_id, name, content, image?, filtered?, call?, reply_to?]`, empty fields at the end left off; `reply_to` is the id of the earlier line this one answers (see Replies); `image` is `{media_id, url, thumb_url?, once?, animated?}`; `call` is `any` or `all` when the line called the room (see Calling the room). There is no time: it is in the id, `(id >> 12)` milliseconds after 2026-01-01 UTC. `history` still lists messages as objects with `ts` |
+| `dm` | a private message (the sender gets a copy too) | `id, from, to, content, image?, ts, knock?, filtered?, reply_to?` (`image` as in `chat`; `reply_to` is the id of the earlier message this one answers, never on a knock; see Replies) |
 | `door` | someone answered a knock | `with`: the other person's Card, gender included |
 | `door_closed` | someone declined a knock, or a chat ended: they did not come back in time, or, at once, they pressed Leave, were kicked, were banned or deleted their account (the last two with no `letter_until`) | `with`, `reason` (`declined` or `left`), `by_me?` (true for the person who declined), `letter_until?` (Unix seconds; only when an open chat between two members ended because they did not come back, pressed Leave or were kicked: you may still send them one `letter` until then, even while they are offline) |
 | `closer` | either side asks to get closer | `with`, `asked_by_me?`, `asked_by_them?`, `close?`; once `close`, `peer` is the other's Card plus `photo_url` and `photo_id` |
-| `seen` | the other side of a close chat read up to a message, and both have read receipts on | `from`, `message_id`, `ts` (Unix seconds). Show "Seen" under your newest message with an id up to `message_id`. Never stored |
+| `seen` | the other side of a close chat read up to a message, and both have read receipts on | `from`, `message_id`, `ts` (Unix seconds). Show "Seen" under your newest message with an id up to `message_id`. Each message of yours shows one tick once the server sent you its copy, and two ticks once it is read (an id up to `message_id`). Never stored |
 | `call` | the other side of a voice call took a step | `from`, `call` (ring, answer, ice, decline, end, connected, failed, retry, restart, reanswer), `signal?` (the browser's offer, answer or ICE candidate, as JSON text) |
 | `direct` | the server went over, or back under, `DIRECT_CHATS_OVER` people online | `on`. While on, two close people's pages may link to each other and send their private chat over the link, not through the server (docs/design-direct-chats.md). `hello` carries the same as `direct: true` |
 | `link` | the other page took a step in setting up a direct link | `from`, `call` (offer, answer, ice, end), `signal?` |
@@ -710,8 +733,8 @@ sends that `join` first.
 | type | Fields | Notes |
 |---|---|---|
 | `join` / `leave` | `room_id` | Room 1 is the main room, and it cannot be closed. The app is in several rooms at once (`hello`'s `in`) and stays in each until it leaves it. You may join the main room, the rooms an admin opened, and your own place and tag rooms (`hello`'s `places` and `tag_rooms`, or the last `places` frame's); any other room, or one that is not open, answers NOT_FOUND. A room you hid your city from, or whose tag you took off your card, is no longer yours, even after it closes and opens again. A `leave` for a room you are not in changes nothing, and is not remembered |
-| `chat` | `room_id`, `content`, `confirm?` | You must join the room first. Rooms are text only: a `chat` with `media_id` (a photo, GIF or voice note) is refused with `UNSUPPORTED` "rooms are text only; send photos in a private chat". Old room images in `history` still show. A line may call the room with `@any` or `@all` (see Calling the room) |
-| `dm` | `to`, `content` and/or `media_id`, `view_once?`, `confirm?` | See Knocking |
+| `chat` | `room_id`, `content` or `media_id`, `confirm?`, `reply_to?` | You must join the room first. `reply_to` makes the line an answer to an earlier one (see Replies). A room takes words, and one kind of file: a GIF imported for a room (`POST /gifs/import` with `room`). Send it as a `chat` with `media_id` and no `content` (words with it: `INVALID` "a GIF goes on a line of its own"). Any other file (a photo, a voice note, a GIF of your own, a library GIF imported for a private chat) is refused with `UNSUPPORTED` "rooms take words and GIFs from the GIF search; send photos in a private chat". A person may send one room GIF every 30 seconds (`RATE_LIMITED` "one GIF every 30 seconds in a room; words are fine now") and never one straight after their own GIF in that room (`RATE_LIMITED` "your last line here was a GIF; say something first"); staff with no limits are held to neither. Old room images in `history` still show. A line may call the room with `@any` or `@all` (see Calling the room) |
+| `dm` | `to`, `content` and/or `media_id`, `view_once?`, `confirm?`, `reply_to?` | See Knocking. `reply_to` makes the message an answer to an earlier one (see Replies) |
 | `closer` | `user_id` | Ask to go one step up the reveal ladder. Needs an open chat |
 | `decline` | `user_id` | Say no to their knock. Only the person who was knocked on can do this, and only before the door opens (`NOT_FOUND`) |
 | `leave_chat` | `user_id` | End the chat or the knock with them, without a block. Both receive `door_closed` with reason `left` (the sender's has `by_me`), both stay online for each other, and either may knock again. With no chat between them only the sender hears back |
@@ -721,6 +744,29 @@ sends that `join` first.
 | `letter` | `to`, `content`, `confirm?` | Members only, to a member you have an open chat with, or had one with (the door opened) that ended less than 24 hours ago, even if they are offline now (they are in your `letter_to`). It arrives `LETTER_DELAY` later (default 6 hours). One waiting letter per person (`CONFLICT`). Otherwise `FORBIDDEN`: no open or recent chat, a guest on either side, a block between you (a block also ends the 24 hours), they stepped away from an open chat for a moment, or either of you was banned or deleted the account (that ends the 24 hours too) |
 | `block` / `unblock` | `user_id`, `undo?` | Works both ways. The other person is not told. `undo` is for Leave and block: the block works at once, but an open chat or a waiting knock is kept for 15 seconds instead of ending. An `unblock` with `undo` from the same connection in that time brings the chat back as it was. If it cannot (a page on either side reconnected, the other person left or blocked back, or the time ran out), you get `door_closed` (`left`), then their `join` only if they are online and neither of you blocks the other. A kept chat that does not come back ends for the other person with `door_closed` (`left`): when the 15 seconds run out, or at once on any other `unblock` or block between the two |
 | `hidden` | `hidden` (bool) | The tab is hidden (true) or back (false). Send it on every connect. `hidden: false` is answered at once with `{"type": "awake"}`: a page coming back into view that gets no `awake` within 5 seconds treats the socket as dead (it can die without closing while a phone sleeps), closes it and reconnects. While hidden, the server writes to this socket at most once a second, so frames wait and arrive together; coming back sends what waited at once. Nobody is reading a hidden tab, and it would otherwise cost one write per write window |
+
+### Replies
+
+A `chat` or a `dm` may carry `reply_to`: the id of the earlier message it
+answers. The server passes the id on and never the words. Each page draws
+the quote from the messages it already holds (the room's lines, or the
+chat's messages), so:
+
+- a removed message, a message from someone the reader blocked, or one
+  older than what the page holds shows as "A message that is no longer
+  here";
+- a made-up id shows the same and brings nothing back;
+- a photo or a voice note is named in the quote ("Photo", "Voice note")
+  and not shown again.
+
+The server only checks that `reply_to` is smaller than the new message's
+id (ids rise with time); any other value is dropped and the message goes
+out plain. A knock never carries `reply_to`. In a room, a reply to your
+own line is marked and counted like a mention of you; the page works that
+out, the server sends no extra frame. `history` carries `reply_to` for
+the lines the server still holds in memory. It is not stored in the
+database, so after a server restart the lines of `history` come back
+without it.
 
 If a message has a masked word, the server refuses it once with
 `RECONSIDER`. This gives the sender a chance to change it. If they send it

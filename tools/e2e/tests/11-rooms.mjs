@@ -393,7 +393,7 @@ export default [
   }),
 
   test('rooms: @ offers and marks only the people in the room on screen', [
-    'MENTION-9', 'MENTION-10', 'MENTION-11', 'MENTION-12', 'ROOM-21',
+    'MENTION-9', 'MENTION-10', 'MENTION-11', 'MENTION-12', 'REPLY-9', 'ROOM-21',
   ], async (t) => {
     // A tag of this run's own, so its room holds only these people.
     const tag = `stars ${RUN}`;
@@ -415,8 +415,12 @@ export default [
     assert(!(await rua.page.locator('#feed .line .mention', { hasText: `@${tia.name}` }).count()), 'Tia was marked in a room she is not in');
     await toastSeen(sid.page, `${rua.name} mentioned you in ${tagRoom}`);
     await never(() => tia.page.locator('#toasts .toast', { hasText: 'mentioned you' }).count(), 'Tia was told of a line in a room she is not in');
+    t.step('a reply half-made in this room does not follow me to another (REPLY-9)');
+    await rua.page.locator('#feed .line .mention', { hasText: `@${sid.name}` }).locator('xpath=ancestor::div[contains(concat(" ", @class, " "), " line ")][1]').locator('[aria-label="Reply"]').click();
+    await seen(rua.page, '.reply-slot .reply-bar');
     t.step('in the Lounge, everyone online is offered');
     await showRoom(rua.page, 'Lounge');
+    await unseen(rua.page, '.reply-slot .reply-bar');
     await until(() => isMainOnScreen(rua.page), 'the main room on screen');
     await offeredOnceTyped(rua.page, tia.name);
     t.step('Sid leaves the tag room: there, @ offers him no more');

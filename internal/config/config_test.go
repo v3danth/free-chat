@@ -87,6 +87,37 @@ func TestDeletedAccountDays(t *testing.T) {
 	}
 }
 
+func TestSignupsPerNetwork(t *testing.T) {
+	for _, tc := range []struct {
+		name, raw string
+		want      int
+		ok        bool
+	}{
+		{"unset is the live site's five", "", 5, true},
+		{"a test server raises it", "200", 200, true},
+		{"zero would lock everyone out", "0", 0, false},
+		{"too many to be a limit", "10001", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setRequired(t)
+			t.Setenv("SIGNUPS_PER_NETWORK", tc.raw)
+			cfg, err := Load()
+			if !tc.ok {
+				if err == nil || !strings.Contains(err.Error(), "SIGNUPS_PER_NETWORK must be 1-10000") {
+					t.Fatalf("SIGNUPS_PER_NETWORK=%s: err = %v, want the 1-10000 refusal", tc.raw, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("SIGNUPS_PER_NETWORK=%s: %v", tc.raw, err)
+			}
+			if cfg.NetworkSignups != tc.want {
+				t.Fatalf("SIGNUPS_PER_NETWORK=%s gave %d, want %d", tc.raw, cfg.NetworkSignups, tc.want)
+			}
+		})
+	}
+}
+
 // CALL_ICE_SERVERS lists several URLs in one variable; empty falls back to
 // Cloudflare's STUN server.
 func TestICEServers(t *testing.T) {

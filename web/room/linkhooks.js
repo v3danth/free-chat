@@ -48,7 +48,7 @@ export function setDirectMode(on) {
 
 // sendDirect sends content to peerId over their link and reports whether
 // it did; false means the caller sends it through the server.
-export const sendDirect = (peerId, content) => !!loaded?.sendDirect(peerId, content);
+export const sendDirect = (peerId, content, replyTo) => !!loaded?.sendDirect(peerId, content, replyTo);
 
 // sendSeenDirect is sendDirect for a read mark.
 export const sendSeenDirect = (peerId, id) => !!loaded?.sendSeen(peerId, id);

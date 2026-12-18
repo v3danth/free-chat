@@ -17,7 +17,7 @@ func TestOnlyLibraryGIFsAreLibraryArt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lib, err := s.ImportGIF(ctx, owner, moving)
+	lib, err := s.ImportGIF(ctx, owner, moving, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,10 +27,22 @@ func TestOnlyLibraryGIFsAreLibraryArt(t *testing.T) {
 	if !lib.Library() || !lib.Animated() {
 		t.Fatalf("a library GIF: library %v, animated %v; want moving library art", lib.Library(), lib.Animated())
 	}
-	if a := AttachmentOf(lib.ID, lib.Key, 0); !a.Library || !a.Animated {
-		t.Fatalf("the library GIF's attachment = %+v, want Library and Animated", a)
+	if a := AttachmentOf(lib.ID, lib.Key, 0); !a.Library || !a.Animated || a.RoomGIF {
+		t.Fatalf("the library GIF's attachment = %+v, want Library and Animated, not RoomGIF", a)
 	}
-	still, err := s.ImportGIF(ctx, owner, encodeGIF(t, 8, 8, 1))
+	// Only a GIF imported for a room may be shown in one; it is library
+	// art like any other.
+	forRoom, err := s.ImportGIF(ctx, owner, moving, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := AttachmentOf(forRoom.ID, forRoom.Key, 0); !a.RoomGIF || !a.Library || !a.Animated {
+		t.Fatalf("the room GIF's attachment = %+v, want RoomGIF, Library and Animated", a)
+	}
+	if a := AttachmentOf(own.ID, own.Key, 0); a.RoomGIF {
+		t.Fatal("a gallery GIF is marked fit for a room")
+	}
+	still, err := s.ImportGIF(ctx, owner, encodeGIF(t, 8, 8, 1), true)
 	if err != nil {
 		t.Fatal(err)
 	}

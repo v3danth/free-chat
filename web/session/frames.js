@@ -13,6 +13,7 @@ import { changeRoomPeople, forgetPersonInRooms, setRoomPeople } from '../core/ro
 import { rememberProfile } from './profile.js';
 import { refreshDeskPeople, renderSignedIn } from '../core/redraw.js';
 import { endSession } from './session.js';
+import { openGalleryOf } from '../media/gallery.js';
 import { markSpent, redrawOnce } from '../media/shots.js';
 import { notify } from '../ui/sounds.js';
 import { FEED_KEEP, LADDER, LADDER_START, conn, movePlace, screen, state } from '../core/state.js';
@@ -23,7 +24,7 @@ import { redrawChatsSoon, showNewMessage } from '../room/chats.js';
 import {
   addMarker, adoptReturned, convo, hasDoor, keepMessage, ladderOf, markRestart, moveChat, revealedPhoto, saveArchive, saveArchiveSoon, syncChat,
 } from '../room/convos.js';
-import { addFeed, redrawFeed } from '../room/feed.js';
+import { addFeed, answersMe, redrawFeed } from '../room/feed.js';
 import { announceKnock } from '../room/knocks.js';
 import { forgetWayBack, isRoomVisible, isViewing, openChat, refreshCounts, renderTabs, restorePlace } from '../room/layout.js';
 import { callRefused, endCallWith, onCallFrame } from '../room/callhooks.js';
@@ -104,6 +105,7 @@ const HANDLERS = {
     state.callIce = f.call_ice || null;
     state.spent = new Set(readJSON(spentKey(f.you.id)) || []);
     rememberProfile(f.you);
+    openGalleryOf(f.you.id);
     // The people list came just before (the people frame); older servers
     // put it in hello itself, as people or online.
     if (f.people || f.online) state.online = cardsById(f.people ? f.people.map(cardFromCompact) : f.online);
@@ -170,7 +172,7 @@ const HANDLERS = {
   },
 
   chat(f) {
-    const atMe = isAtMe(f);
+    const atMe = isAtMe(f) || answersMe(f);
     if (f.room_id !== state.roomId) {
       keepLine(f);
       if (atMe && f.sender_id !== state.me?.id) {

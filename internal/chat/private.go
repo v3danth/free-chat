@@ -120,6 +120,10 @@ func (h *Hub) sendDM(c *Client, cmd dmCmd) error {
 		return err
 	}
 	ev := directEvent(m, h.pairImage(m, out.att), knock, out.filtered)
+	if !knock {
+		// A knock starts a chat: there is nothing in it to answer yet.
+		ev.ReplyTo = answeredID(cmd.replyTo, m.ID)
+	}
 	if knock {
 		h.doors[pairOf(c.id(), cmd.to)].knock = &knockView{ID: ev.ID, From: ev.From, Content: ev.Content, Timestamp: ev.Timestamp}
 	}

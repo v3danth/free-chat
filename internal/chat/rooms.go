@@ -111,13 +111,22 @@ func (h *Hub) sendRoom(c *Client, cmd roomSendCmd) error {
 	if !member {
 		return errNotInRoom
 	}
+	if cmd.mediaID != 0 {
+		if err := h.gifPaceIn(c, cmd.room, time.Now()); err != nil {
+			return err
+		}
+	}
 
-	out, err := h.prepare(c, cmd.content, 0, cmd.confirm, destination{room: cmd.room})
+	out, err := h.prepare(c, cmd.content, cmd.mediaID, cmd.confirm, destination{room: cmd.room})
 	if err != nil {
 		return err
 	}
-	m := message.NewRoom(h.IDs.Next(), cmd.room, c.id(), out.name, out.body, 0)
-	ev := roomEvent(m, nil, out.filtered)
+	if cmd.mediaID != 0 && !out.att.RoomGIF {
+		return errRoomText
+	}
+	m := message.NewRoom(h.IDs.Next(), cmd.room, c.id(), out.name, out.body, cmd.mediaID)
+	ev := roomEvent(m, h.roomImage(m, out.att), out.filtered)
+	ev.ReplyTo = answeredID(cmd.replyTo, m.ID)
 	var notice []byte
 	if calls := callsIn(out.body); calls != 0 {
 		ev.Call, notice = h.markCall(c, cmd.room, calls)
@@ -126,6 +135,9 @@ func (h *Hub) sendRoom(c *Client, cmd roomSendCmd) error {
 
 	h.mu.Lock()
 	if r, ok := h.rooms[cmd.room]; ok {
+		if cmd.mediaID != 0 {
+			c.lastRoomGIF = time.Now()
+		}
 		r.push(ev, h.HistoryLimit)
 		h.introduceRoomLocked(c, r)
 		h.broadcastRoomLocked(r, frame, c)
@@ -135,6 +147,32 @@ func (h *Hub) sendRoom(c *Client, cmd roomSendCmd) error {
 		c.deliver(notice) // after the line, which went out plain
 	}
 	h.store(m)
+	return nil
+}
+
+// roomGIFEvery is how long a person waits between GIFs in rooms. A room
+// is for talk: GIFs are an aside, and a wall of them pushes the talk off
+// a phone's screen.
+const roomGIFEvery = 30 * time.Second
+
+// gifPaceIn says whether c may post a GIF to room rid at now: one every
+// roomGIFEvery across rooms, and never straight after their own GIF in
+// that room, however long ago, so a quiet room cannot fill with one
+// person's GIFs. Staff with no limits are held to neither.
+func (h *Hub) gifPaceIn(c *Client, rid uint64, now time.Time) error {
+	if c.user.Role.Unlimited() {
+		return nil
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if now.Sub(c.lastRoomGIF) < roomGIFEvery {
+		return errGIFPace
+	}
+	if r, ok := h.rooms[rid]; ok && len(r.recent) != 0 {
+		if last := r.recent[len(r.recent)-1]; last.SenderID == c.id() && last.mediaID != 0 {
+			return errGIFInARow
+		}
+	}
 	return nil
 }
 

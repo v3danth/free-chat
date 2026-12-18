@@ -45,7 +45,10 @@ func FuzzParseCommand(f *testing.F) {
 			nonZero(t, "room", c.room)
 		case roomSendCmd:
 			nonZero(t, "room", c.room)
-			hasBody(t, c.content, 0, false) // rooms are text only
+			hasBody(t, c.content, c.mediaID, false)
+			if c.mediaID != 0 && strings.TrimSpace(c.content) != "" {
+				t.Fatalf("a room line with a GIF and words: %+v", c)
+			}
 		case dmCmd:
 			nonZero(t, "to", c.to)
 			hasBody(t, c.content, c.mediaID, c.once)

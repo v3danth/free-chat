@@ -617,3 +617,78 @@ The levers listed here on 2026-11-19 are done or tried:
 - [protobuf-2026-12-12.md](protobuf-2026-12-12.md): protobuf against JSON on the server and in three browsers; JSON stays; a room message 1,035 ns -> 162 ns by hand.
 - [http-version-and-headers-2026-12-12.md](http-version-and-headers-2026-12-12.md): which HTTP version for pages and for the chat socket, HTTP/3 weighed, TLS handshake size, and header bytes; research, not load tested.
 - [load-run-2026-12-13.md](load-run-2026-12-13.md): live and local load, spam and bot runs after the Leave chat release.
+
+## Replies (2026-12-18, Apple M1)
+
+Every Lounge line now has a Reply button, so the busy room draws one more
+button for each line. Measured with `tools/uibench` (busy room, 40 lines a
+second for 10 seconds, 1000 online, 3 runs, before and after run in
+turns). The number is how busy the main thread is. Lower is better.
+
+| Page | Laptop | Phone (CPU 4 times slower) |
+| --- | --- | --- |
+| Before replies | 18.3% to 18.9% | 27.6% to 28.4% |
+| Replies, button built for each line | 19.1% to 19.3% | 30.4% to 30.6% |
+| Replies, button copied from one made once (kept) | 19.3% to 19.5% on a run where before was 18.8% | 29.5% to 30.0% |
+
+So a Reply button on every line costs about 0.5 points on a laptop and
+about 2 points on a slow phone. No long task, no slow frame, and the
+layout count is the same (250) in every run. Page size: JavaScript 159 KB
+to 163 KB gzip, CSS 23.6 KB to 24.0 KB gzip.
+
+Tried and kept: copying one built button (`cloneNode`) so the icon is
+not parsed again for every line. It took the laptop cost from about 1.2
+points to about 0.5.
+
+Not tried yet: drawing the button only when a line is hovered or tapped.
+It would bring the cost to zero, but on a phone the button must be there
+before the tap.
+
+The benchmark's private chat step (`5 DM chat`) is broken on the
+committed code: it looks for a Knock button on the Tonight list, and that
+button now lives on a person's sheet. These numbers were taken with that
+step skipped. It needs its own fix (docs/todo.md).
+
+## Zero copy, asked again (2026-12-18)
+
+The owner asked whether Drift should use zero copy because it is faster.
+It was measured on 2026-12-12 (os-concepts-2026-12-12.md), and nothing
+new was built:
+
+- **Chat frames: no.** A frame is about 300 bytes. The cost is the trip
+  into the kernel, not the copy. `MSG_ZEROCOPY` was 32 to 46% slower at
+  every size tried, and io_uring `SEND_ZC` lost the same way.
+- **Static files: no.** `sendfile` was 1 to 13% worse up to 39 KB, which
+  is Drift's biggest file. They stay in memory.
+- **Already zero copy where it pays:** one built frame is shared by every
+  reader of a room (no copy for each person), and files over 2 MB leave
+  through `sendfile`.
+- **Built the same day: stored files leave through `sendfile`.** A GIF,
+  a voice note and an owner's own photo go out exactly as stored. The
+  server used to read the whole file into memory and write it out. Now
+  it opens the file and the kernel sends it (`Served.File` in
+  internal/media). A still photo for anyone else cannot use it: the
+  server draws the viewer's name on every copy, so those bytes are made
+  fresh each time.
+
+`BenchmarkServeUnmarkedFile` in internal/media is the whole request
+through `net/http`, one core, Apple M1, Go 1.27.4, mean of three:
+
+| File size | Read then write (before) | `sendfile` (now) | CPU | Memory for each request |
+|---|---|---|---|---|
+| 30 KB | 55,997 ns | 56,324 ns | the same | 36.5 KB to 3.9 KB |
+| 100 KB | 68,800 ns | 61,832 ns | 10% less | 110 KB to 3.9 KB |
+| 500 KB | 142,984 ns | 110,713 ns | 23% less | 520 KB to 3.9 KB |
+| 2 MB | 704,893 ns | 368,699 ns | 48% less | 2.1 MB to 3.9 KB |
+
+The memory matters as much as the CPU: twenty people opening a 2 MB GIF
+at once used to hold 40 MB for a moment, and now hold almost nothing.
+
+Not measured: the same benchmark on Linux, where the server runs
+(Docker was not running on the test machine). The bare call was
+measured on Linux on 2026-12-12 and won 30 to 40% from 16 KB up, so the
+direction is the same. Run it there before quoting these numbers:
+`go test -run xxx -bench ServeUnmarkedFile -cpu 1 ./internal/media`.
+
+The gallery in the browser copies nothing extra either: the page hands
+IndexedDB the same Blob it uploaded.

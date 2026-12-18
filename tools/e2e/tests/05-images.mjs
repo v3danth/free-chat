@@ -103,7 +103,7 @@ export default [
     const up = await uploadAs(t.base, a, photoFile(47));
     await sendRaw(a.page, { type: 'chat', room_id: 1, media_id: up.id });
     // The server's words as a sentence (review note 72).
-    await exactToastSeen(a.page, 'Rooms are text only; send photos in a private chat.');
+    await exactToastSeen(a.page, 'Rooms take words and GIFs from the GIF search; send photos in a private chat.');
     t.step('a photo that cannot be fetched at all says so in plain words (review note 73)');
     b.expectHttpError('/media/t/');
     await b.page.route('**/media/t/**/full', (route) => route.abort('internetdisconnected'));

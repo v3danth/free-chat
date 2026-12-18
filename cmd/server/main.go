@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"log/slog"
 	"maps"
 	"net"
@@ -45,6 +46,7 @@ import (
 	"github.com/v3danth/free-chat/internal/janitor"
 	"github.com/v3danth/free-chat/internal/karma"
 	"github.com/v3danth/free-chat/internal/letters"
+	"github.com/v3danth/free-chat/internal/logbatch"
 	"github.com/v3danth/free-chat/internal/media"
 	"github.com/v3danth/free-chat/internal/mediaticket"
 	"github.com/v3danth/free-chat/internal/message"
@@ -61,8 +63,18 @@ import (
 )
 
 func main() {
-	if err := run(); err != nil {
+	// Log lines wait up to logbatch.FlushEvery and go out in one write
+	// (docs/perf/logging.md). Every way out of main flushes first; only a
+	// crash or kill -9 can lose the last lines.
+	logs := logbatch.New(os.Stderr, logbatch.FlushEvery)
+	log.SetOutput(logs)
+	err := run()
+	if err != nil {
 		slog.Error("server failed", "err", err)
+	}
+	// A log that cannot be written has nowhere to report it.
+	_ = logs.Flush()
+	if err != nil {
 		os.Exit(1)
 	}
 }
@@ -400,7 +412,7 @@ func siteHandler(cfg config.Config, mux http.Handler) http.Handler {
 // anonymizer lists load from disk at once, so a restart blocks from its
 // first request, then refresh in the background.
 func entryGuards(ctx context.Context, cfg config.Config) auth.Guards {
-	g := auth.Guards{EmailDomains: auth.NewEmailDomains(cfg.ExtraEmailDomains), CalmSignups: cfg.CalmSignups}
+	g := auth.Guards{EmailDomains: auth.NewEmailDomains(cfg.ExtraEmailDomains), CalmSignups: cfg.CalmSignups, NetworkSignups: cfg.NetworkSignups}
 	if cfg.PowDifficulty > 0 {
 		key := sha256.Sum256([]byte("pow:" + cfg.JWTSecret))
 		g.Proofs = pow.NewIssuer(key[:], cfg.PowDifficulty, 10*time.Minute)

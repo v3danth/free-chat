@@ -657,14 +657,22 @@ function blockAndForget(peerId, opts = {}, fallbackName = '?') {
   const person = { id: peerId, name };
   if (!sendBlock(person, opts)) return null;
   endCallWith(peerId);
+  state.online.delete(peerId);
+  forgetMentionNames();
+  forgetChat(peerId);
+  return person;
+}
+
+// forgetChat takes their chat off this device, the kept copy too, and
+// closes it if it is on screen. It tells the server nothing, so it is for
+// a chat the server no longer holds: an ended chat must be removable
+// without a block (owner, 2026-12-18), and a block forgets the chat too.
+export function forgetChat(peerId) {
   state.convos.delete(peerId);
   state.archive.delete(peerId);
   saveArchive();
-  state.online.delete(peerId);
   forgetWayBack(peerId);
   movePlace('close', peerId);
-  forgetMentionNames();
   renderSide();
   refreshCounts();
-  return person;
 }

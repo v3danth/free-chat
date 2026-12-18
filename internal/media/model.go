@@ -1,6 +1,7 @@
 package media
 
 import (
+	"os"
 	"time"
 
 	"github.com/v3danth/free-chat/internal/apperr"
@@ -35,13 +36,16 @@ type Attachment struct {
 	Animated bool
 	// Library is a moving GIF from the GIF library: public art, played
 	// openly instead of held like a photo.
-	Library    bool
+	Library bool
+	// RoomGIF is a library GIF rated mild enough for a public room, the
+	// only kind of file a room takes.
+	RoomGIF    bool
 	Voice      bool
 	DurationMS int
 }
 
 func AttachmentOf(id uint64, key string, durationMS int) Attachment {
-	return Attachment{ID: id, Animated: mediapath.Animated(key), Library: mediapath.LibraryGIF(key), Voice: mediapath.Voice(key), DurationMS: durationMS}
+	return Attachment{ID: id, Animated: mediapath.Animated(key), Library: mediapath.LibraryGIF(key), RoomGIF: mediapath.RoomGIF(key), Voice: mediapath.Voice(key), DurationMS: durationMS}
 }
 
 // Viewer is the signed-in person opening an image.
@@ -53,10 +57,33 @@ type Viewer struct {
 	Staff bool
 }
 
-// Served is image bytes ready to send to one viewer.
+// Served is a file ready to send to one viewer: Body, bytes made for
+// this viewer (a photo with their name drawn on it), or File, a stored
+// file that goes out exactly as it is.
 type Served struct {
-	Body        []byte
+	Body []byte
+	// File, when set, is sent in place of Body, Size bytes of it. The
+	// kernel sends it straight from the file (sendfile), so it is never
+	// copied into the server's memory. Whoever holds a Served calls Close.
+	File        *os.File
+	Size        int64
 	ContentType string
+}
+
+// Close releases File. A Served must be closed on every path, sent or
+// not; one that holds only bytes has nothing to release.
+func (s Served) Close() {
+	if s.File != nil {
+		_ = s.File.Close()
+	}
+}
+
+// length is how many bytes the viewer gets.
+func (s Served) length() int64 {
+	if s.File != nil {
+		return s.Size
+	}
+	return int64(len(s.Body))
 }
 
 var (

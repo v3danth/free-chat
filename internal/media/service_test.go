@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -203,10 +205,10 @@ func TestOnlyOwnerGetsUnmarkedCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(mine.Body, raw) {
+	if !bytes.Equal(sentBytes(t, mine.Served), raw) {
 		t.Error("the owner must get their file unchanged")
 	}
-	if bytes.Equal(theirs.Body, raw) {
+	if bytes.Equal(sentBytes(t, theirs.Served), raw) {
 		t.Error("anyone else must get a marked copy")
 	}
 }
@@ -425,4 +427,18 @@ func TestAttachBlurredLinksLikeTheSidecar(t *testing.T) {
 	if _, err := s.AttachBlurred(ctx, friend, m.ID, grayJPEG(t, 400, 300)); !errors.Is(err, ErrNotOwner) {
 		t.Errorf("attaching to someone else's photo = %v, want ErrNotOwner", err)
 	}
+}
+
+// sentBytes is what a viewer receives for s, through the same writer the
+// handlers use, so a test sees a file sent from disk and bytes made in
+// memory alike. It closes s.
+func sentBytes(t *testing.T, s Served) []byte {
+	t.Helper()
+	defer s.Close()
+	rec := httptest.NewRecorder()
+	writePrivate(rec, s)
+	if got := rec.Header().Get("Content-Length"); got != strconv.Itoa(rec.Body.Len()) {
+		t.Fatalf("Content-Length %s for %d bytes", got, rec.Body.Len())
+	}
+	return rec.Body.Bytes()
 }

@@ -12,9 +12,14 @@ import (
 	"github.com/v3danth/free-chat/internal/botclient"
 )
 
-// persona is a bot's card.
+// persona is a bot's card. Prompt is who a model is told to be when it
+// writes this bot's lines; empty means "the person on the card"
+// (modelPrompt). Examples are turns shown to the model before the real
+// talk, for a model that was not tuned on the persona.
 type persona struct {
 	botclient.Guest
+	Prompt   string
+	Examples []turn
 }
 
 func card(name, gender string, age int, tags []string, about, location string) persona {

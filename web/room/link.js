@@ -10,6 +10,7 @@ import { send } from '../core/socket.js';
 import { state } from '../core/state.js';
 import { chatMayLink, linkHooks } from './linkhooks.js';
 import { LINK_MS, directId, goesDirect, isDirectId, nextLinkState, offersLink } from './linkflow.js';
+import { replyField } from './reply.js';
 
 // MAX_TEXT is the longest message taken from a channel: the composer's
 // own limit. The server is not there to cut a longer one.
@@ -197,15 +198,20 @@ function isUp(l) {
 // sendDirect sends content over the link with peerId and draws my own
 // bubble at once: no server echo will come. False means there is no
 // finished link, and the caller sends through the server.
-export function sendDirect(peerId, content) {
+export function sendDirect(peerId, content, replyTo) {
   const l = links.get(peerId);
   if (!isUp(l)) return false;
-  const m = { t: 'dm', id: directId(), content, ts: Date.now() / 1000 };
+  const m = { t: 'dm', id: directId(), content, ts: Date.now() / 1000, ...replyField(replyTo) };
   l.channel.send(JSON.stringify(m));
   l.unacked.set(m.id, content);
-  linkHooks.message?.({ type: 'dm', id: m.id, from: state.me.id, to: peerId, content, ts: m.ts });
+  linkHooks.message?.({ type: 'dm', id: m.id, from: state.me.id, to: peerId, content, ts: m.ts, ...replyField(replyTo) });
   return true;
 }
+
+// answeredOver is the id a message from the other page says it answers,
+// if it has the shape of one: a server id or a direct id. Anything else
+// is dropped, since nothing on the channel was checked by the server.
+const answeredOver = (replyTo) => (isDirectId(replyTo) || (Number.isSafeInteger(replyTo) && replyTo > 0) ? replyTo : undefined);
 
 export function sendSeen(peerId, id) {
   const l = links.get(peerId);
@@ -233,6 +239,6 @@ function receive(peerId, l, raw) {
     const content = m.content.trim();
     if (!content || content.length > MAX_TEXT) return;
     l.channel.send(JSON.stringify({ t: 'ack', id: m.id }));
-    linkHooks.message?.({ type: 'dm', id: m.id, from: peerId, to: state.me.id, content, ts: Date.now() / 1000 });
+    linkHooks.message?.({ type: 'dm', id: m.id, from: peerId, to: state.me.id, content, ts: Date.now() / 1000, ...replyField(answeredOver(m.reply_to)) });
   }
 }

@@ -181,6 +181,10 @@ type Config struct {
 	// CalmSignups is how many sign-ups in 10 minutes pass before the proof
 	// of work gets harder (internal/auth/surge.go).
 	CalmSignups int
+	// NetworkSignups is how many new cards one network may make in 10
+	// minutes (internal/auth/service.go). 5 is the owner's choice for a
+	// live site; a test server raises it.
+	NetworkSignups int
 	// StaffTwoStep makes staff turn on authenticator codes before any
 	// staff tool works (internal/twostep). Off only for a test server.
 	StaffTwoStep bool
@@ -294,6 +298,7 @@ func Load() (Config, error) {
 		AnonymizerDir:     get(e, "ANONYMIZER_DIR", "./data/anonymizer", text),
 		ExtraEmailDomains: get(e, "EXTRA_EMAIL_DOMAINS", []string(nil), commaList),
 		CalmSignups:       get(e, "CALM_SIGNUPS", 50, strconv.Atoi),
+		NetworkSignups:    get(e, "SIGNUPS_PER_NETWORK", 5, strconv.Atoi),
 		StaffTwoStep:      get(e, "STAFF_TWO_STEP", true, strconv.ParseBool),
 		PowDifficulty:     get(e, "POW_DIFFICULTY", 18, strconv.Atoi),
 		PublicURL:         strings.TrimRight(os.Getenv("PUBLIC_URL"), "/"),
@@ -334,6 +339,7 @@ func Load() (Config, error) {
 	e.check(cfg.KeepDeleted >= 0 && cfg.KeepDeleted <= 365*24*time.Hour, "DELETED_ACCOUNT_DAYS must be 0 (never erase) or 1-365")
 	e.check(cfg.ReportAutoHideThreshold > 0, "REPORT_AUTOHIDE_THRESHOLD must be positive")
 	e.check(cfg.PowDifficulty >= 0 && cfg.PowDifficulty <= 24, "POW_DIFFICULTY must be 0-24 (0 turns it off)")
+	e.check(cfg.NetworkSignups >= 1 && cfg.NetworkSignups <= 10000, "SIGNUPS_PER_NETWORK must be 1-10000")
 	e.check(cfg.PublicURL == "" || strings.HasPrefix(cfg.PublicURL, "https://") || strings.HasPrefix(cfg.PublicURL, "http://"), "PUBLIC_URL must start with https:// or http://")
 	e.check(cfg.GIFProvider == "" || cfg.GIFProvider == "giphy", "GIF_PROVIDER must be giphy or empty")
 	if cfg.Calls { // a leftover setting must not stop a server whose calls are off

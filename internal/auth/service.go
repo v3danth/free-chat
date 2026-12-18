@@ -73,6 +73,10 @@ type Guards struct {
 	// CalmSignups is how many sign-ups in 10 minutes need no harder proof
 	// of work (0 means DefaultCalmSignups). A test server sets it high.
 	CalmSignups int
+	// NetworkSignups is how many new cards one network may make in 10
+	// minutes (0 means SignupsPerWindow). A test server raises it, so a
+	// team behind one address, or a run of test bots, is not refused.
+	NetworkSignups int
 	// TwoStep checks staff codes; nil turns the second step off.
 	TwoStep TwoStep
 	// StaffTwoStep makes staff turn the second step on before any staff
@@ -250,7 +254,7 @@ func NewService(users user.Repository, tokens Tokens, ipBans IPBans, presence Pr
 		words:         words,
 		guards:        guards,
 		ipKey:         mac.New([]byte(ipKey)),
-		signups:       ratelimit.New(ratelimit.Config{Rate: SignupsPerWindow, Window: 10 * time.Minute}),
+		signups:       ratelimit.New(ratelimit.Config{Rate: networkSignups(guards), Window: 10 * time.Minute}),
 		loginsByIP:    ratelimit.New(ratelimit.Config{Rate: LoginsPerNetwork, Window: 10 * time.Minute}),
 		membersByIP:   ratelimit.New(ratelimit.Config{Rate: 3, Window: 24 * time.Hour}),
 		loginsByEmail: ratelimit.New(ratelimit.Config{Rate: LoginsPerEmail, Window: 10 * time.Minute}),
@@ -262,10 +266,20 @@ func NewService(users user.Repository, tokens Tokens, ipBans IPBans, presence Pr
 // IPv4 address, so watch for refusals after launch. A right password
 // gives its sign-in try back, so only guesses use these up.
 const (
-	SignupsPerWindow = 5 // new cards from one network
+	SignupsPerWindow = 5 // new cards from one network, unless Guards.NetworkSignups says otherwise
 	LoginsPerNetwork = 6 // sign-in tries from one network
 	LoginsPerEmail   = 3 // sign-in tries on one email
 )
+
+// networkSignups is the sign-up limit g asks for, or the owner's default
+// when it asks for none, so a Guards built without one (tests, tools)
+// keeps the strict limit.
+func networkSignups(g Guards) int {
+	if g.NetworkSignups > 0 {
+		return g.NetworkSignups
+	}
+	return SignupsPerWindow
+}
 
 // HashIP is a keyed hash, so stored values cannot be reversed by
 // brute-forcing the IPv4 space.

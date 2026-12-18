@@ -6,6 +6,7 @@
 import { api } from '../core/api.js';
 import { clearToasts } from '../core/dom.js';
 import { PLACE_KEY, TOKEN_KEY, isAccountKey } from '../core/keys.js';
+import { clearGallery } from '../media/gallery.js';
 import { draftFromProfile, forgetEarlierGuest, rememberProfile, savedProfile } from './profile.js';
 import { renderEnter, resumeSession } from '../core/redraw.js';
 import { closeSocket } from '../core/socket.js';
@@ -102,5 +103,6 @@ function signOut() {
 // The device id and the settings stay (keys.js, isAccountKey).
 function forgetDevice() {
   for (const key of storedKeys()) if (isAccountKey(key)) writeStore(key, null);
+  clearGallery(); // every account's photos, as their chats above
   Object.assign(enterDraft, draftFromProfile(null, null));
 }

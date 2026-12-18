@@ -54,7 +54,7 @@ export default [
     const theirs = b.page.locator(`.convo[data-peer="${a.user.id}"] .msg:not(.mine)`, { hasText: 'over the link' });
     const sent = b.page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/reports'));
     await theirs.hover();
-    await theirs.locator('.msg-act').click();
+    await theirs.locator('.msg-act[aria-label="Report"]').click();
     await b.page.locator('dialog[open] .chip[data-v="spam"]').click();
     await b.page.locator('dialog[open] button[type=submit]').click();
     const report = (await sent).postDataJSON();

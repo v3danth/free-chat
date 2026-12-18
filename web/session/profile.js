@@ -3,6 +3,7 @@
 // the enter screen decides what to do with it.
 
 import { LAST_CARD_KEY, PROFILE_KEY, isKeyOf } from '../core/keys.js';
+import { clearGalleryOf } from '../media/gallery.js';
 import { readJSON, storedKeys, writeJSON, writeStore } from '../core/store.js';
 
 // rememberProfile keeps the card for the next visit on this device. The
@@ -40,6 +41,7 @@ export const isSavedAccount = (id) => savedProfile()?.id === id;
 export function forgetEarlierGuest(earlier, me) {
   if (earlier?.kind !== 'guest' || earlier.id == null || earlier.id === me.id) return;
   for (const key of storedKeys()) if (isKeyOf(key, earlier.id)) writeStore(key, null);
+  clearGalleryOf(earlier.id);
 }
 
 // draftFromProfile prefills the enter card from the last visit on this

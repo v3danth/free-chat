@@ -529,6 +529,44 @@ finger or the mouse, and Done blurs exactly there, on top of any face
 blur. The result is stored like any blurred copy, through `POST
 /media/{id}/blurred`.
 
+## My gallery, on the device (2026-12-18)
+
+The owner asked for a way to send a photo again without finding it on
+the phone a second time. There are two ways (web/media/resend.js).
+
+**Send to someone else.** A button beside a photo of mine in a chat. It
+sends the same stored file to up to 5 other close chats. The server
+checks the file is mine on every send, so nothing is uploaded and no copy
+is made. Each person gets a message of their own, with their own name on
+their copy. Open once is asked each time.
+
+**My gallery.** The photos I sent are kept in this browser, in
+IndexedDB (web/media/gallery.js). The Photo button shows them before the
+phone's picker. A pick is uploaded again from the device, so it still
+works after the server deleted its old copy.
+
+Rules:
+
+- Only photos I sent myself. A photo someone sent me never enters the
+  gallery and has no "Send to someone else".
+- A photo is kept exactly as it was sent. A blurred photo stays blurred;
+  the clear one is not kept.
+- The newest 24 for each account. Photos are shrunk before upload, so
+  this is about 10 MB at most.
+- The gallery never leaves the device. The server does not know it
+  exists.
+- "Remove from this device" takes one photo out. Leave Drift empties the
+  gallery of every account on this device, as it removes their chats. A
+  guest who can never sign in again loses theirs too.
+- A browser that refuses storage (a private window) keeps the gallery
+  only until the tab closes.
+
+**The trade-off.** Before this, Drift kept no photo on the device. Now a
+person who opens this browser can see the photos its owner sent, like
+the phone's own photo gallery. That is why the sheet says "kept on this
+device only" and why Leave removes them. People on a shared computer
+should use Leave.
+
 
 ## How to test the retention
 

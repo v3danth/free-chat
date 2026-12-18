@@ -366,6 +366,24 @@ func TestGuestCardsCountAnIPv6Network(t *testing.T) {
 	}
 }
 
+// A test server raises the limit (SIGNUPS_PER_NETWORK), so a team or a run
+// of test bots behind one address is not refused after five cards.
+func TestTheSignupLimitCanBeRaised(t *testing.T) {
+	const allowed = auth.SignupsPerWindow + 3
+	words := filter.NewLive(filter.New(1000, nil))
+	svc := auth.NewService(usertest.NewMemory(), auth.NewTokens(secret), fakeIPBans{}, fakePresence{}, fakeGeo{}, words, auth.Guards{NetworkSignups: allowed}, secret)
+	var err error
+	for i := range allowed + 1 {
+		_, err = svc.CreateGuest(context.Background(), auth.GuestSignup{Profile: profile("raised" + strconv.Itoa(i)), Origin: home, Entry: agreed})
+		if i < allowed && err != nil {
+			t.Fatalf("card %d of %d allowed: %v", i+1, allowed, err)
+		}
+	}
+	if !errors.Is(err, auth.ErrTooManySignups) {
+		t.Fatalf("one card past the raised limit: %v, want ErrTooManySignups", err)
+	}
+}
+
 // Sign-in tries count an IPv6 /64 too, so one network cannot try
 // passwords across many emails by moving to a new address every time
 // (review note 79).

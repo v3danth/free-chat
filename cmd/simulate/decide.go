@@ -22,10 +22,19 @@ type chat struct {
 	Asked   bool   // it asked to get closer
 	Invited bool   // the other side asked
 	Close   bool   // both asked: photos may be sent
+	// The rest is kept only by a bot whose lines a model writes (voiced.go).
+	Talk      []turn // what was said, oldest first, at most talkKept
+	Composing bool   // the model is writing this bot's next line
+	Pending   bool   // more was heard while it wrote; write again after
 }
 
 type world struct {
-	Me     uint64
+	Me uint64
+	// Name is this bot's own name, so it knows when a room line calls it.
+	Name string
+	// Room is the latest lines of the room, oldest first, at most
+	// roomKept; kept only by a bot whose lines a model writes.
+	Room   []turn
 	Online map[uint64]string // id -> name
 	Chats  map[uint64]chat
 	// Seen is the latest room line from someone else: the thing a bot can
@@ -62,21 +71,30 @@ func unsaid(w world, lines []string, roll int) (world, string) {
 			break
 		}
 	}
+	return remember(w, line), line
+}
+
+// remember returns the world where line is this bot's newest own line.
+func remember(w world, line string) world {
 	w.Recent = append(slices.Clone(w.Recent), line)
 	if len(w.Recent) > recentKept {
 		w.Recent = w.Recent[len(w.Recent)-recentKept:]
 	}
-	return w, line
+	return w
 }
 
 type roomLine struct{ ID, Sender uint64 }
 
 // move is one thing a bot does, after Delay. Frame goes to the server;
-// Picture is uploaded first; Reload and Leave act on the connection itself.
+// Picture is uploaded first; Reload and Leave act on the connection itself;
+// Compose asks the model for the next line to that person, and Draft for
+// the words of a message that answers nobody.
 type move struct {
 	Delay   time.Duration
 	Frame   map[string]any
 	Picture *picture
+	Compose uint64
+	Draft   *draft
 	Report  *botclient.Report
 	Reload  bool
 	Leave   bool
@@ -108,7 +126,7 @@ func withoutChat(w world, peer uint64) world {
 // fromHello is the world a fresh connection starts from: who is here and
 // which doors survived the reconnect.
 func fromHello(f frame) world {
-	w := world{Me: f.obj("you").id("id"), Online: map[uint64]string{}, Chats: map[uint64]chat{}}
+	w := world{Me: f.obj("you").id("id"), Name: f.obj("you").str("name"), Online: map[uint64]string{}, Chats: map[uint64]chat{}}
 	for _, c := range asList(f["online"]) { // older servers
 		w.Online[c.id("id")] = c.str("name")
 	}

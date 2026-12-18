@@ -58,6 +58,12 @@ format.
   only; send photos in a private chat".
 - Private chats did not change.
 - Old room images already in history still show.
+- Changed on 2026-12-18 (owner's choice, docs/design/tonight/lounge-gifs.html):
+  a room now also takes a GIF from the GIF search that the library rates
+  pg-13 or milder, on a line of its own, one per person every 30 seconds.
+  Photos, voice notes and people's own GIFs are still refused, now with
+  "rooms take words and GIFs from the GIF search; send photos in a
+  private chat". See SPEC.md, the `chat` command.
 
 ### 5. Guest to member: `POST /auth/upgrade`
 

@@ -1,7 +1,7 @@
 // Drift: room lines in their short form (internal/chat/protocol.go,
 // roomLineFrame). Every member gets every line, so the server sends an
 // array, ["c", id, room_id, sender_id, name, content, image, filtered,
-// call], and lineFromCompact turns it back into the chat frame the rest of
+// call, reply_to], and lineFromCompact turns it back into the chat frame the rest of
 // the app reads.
 
 // Ids are milliseconds since the start of 2026 above a 12-bit sequence
@@ -15,11 +15,12 @@ export const idTime = (id) => Math.floor((ID_EPOCH_MS + Math.floor(id / SEQ_SPAN
 
 export const isCompactLine = (frame) => Array.isArray(frame) && frame[0] === 'c';
 
-export function lineFromCompact([, id, roomId, senderId, name, content, image, filtered, call]) {
+export function lineFromCompact([, id, roomId, senderId, name, content, image, filtered, call, replyTo]) {
   const line = { type: 'chat', id, room_id: roomId, sender_id: senderId, name, ts: idTime(id) };
   if (content) line.content = content;
   if (image) line.image = image;
   if (filtered) line.filtered = true;
   if (call) line.call = call;
+  if (replyTo) line.reply_to = replyTo;
   return line;
 }

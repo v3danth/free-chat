@@ -42,6 +42,15 @@ func Animated(key string) bool {
 
 func LibraryGIF(key string) bool { return strings.HasPrefix(key, LibraryGIFPrefix) }
 
+// RoomGIFPrefix starts the key of a library GIF that was imported for a
+// room, so the library rated it mild enough for people who did not ask to
+// see it (gifs.Room). It is a library GIF too: it begins with
+// LibraryGIFPrefix, and the "0" after it is a character base32 never
+// uses, so no other library key can begin this way.
+const RoomGIFPrefix = LibraryGIFPrefix + "0"
+
+func RoomGIF(key string) bool { return strings.HasPrefix(key, RoomGIFPrefix) }
+
 // Voice notes are keyed the same way, by a first character base32 never
 // uses: "1" for WebM (Chrome, Firefox, Android), "9" for MP4 (Safari).
 // They have only a Full file, the recording as sent.

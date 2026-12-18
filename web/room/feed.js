@@ -13,6 +13,8 @@ import { FEED_KEEP, isStaff, state } from '../core/state.js';
 import { clock } from '../core/time.js';
 import { genderAge, t } from '../core/words.js';
 import { openPerson } from './people.js';
+import { ROOM_REPLY, quoteBlock, replyButton } from './reply.js';
+import { playsRoomGifs } from './roomgifs.js';
 
 // A line continues the one before when the same person wrote it within a
 // few minutes: it drops the face and name, like a chat app groups bubbles.
@@ -20,11 +22,28 @@ import { openPerson } from './people.js';
 export const GROUP_SECONDS = 180;
 const isContinuation = (ev, prev) => !!prev && prev.sender_id === ev.sender_id && ev.ts - prev.ts < GROUP_SECONDS;
 
-function feedLine(ev, prev, atMe = isAtMe(ev)) {
+// quotedLine is line id of the room on screen as a quote shows it, or
+// undefined when the feed no longer holds it. A reply mostly answers a
+// recent line, so the search starts at the newest.
+function quotedLine(id) {
+  const line = state.feed.findLast((l) => l.id === id);
+  return line && { id: line.id, mine: line.sender_id === state.me?.id, name: line.name, content: line.content, image: line.image };
+}
+
+// answersMe says whether ev, a line of the room on screen, is someone's
+// reply to a line of mine. Such a line is marked and counted like a
+// mention of me (docs/design/tonight/reply.html).
+export function answersMe(ev) {
+  return ev.reply_to != null && ev.sender_id !== state.me?.id && quotedLine(ev.reply_to)?.mine === true;
+}
+
+function feedLine(ev, prev, atMe = isAtMe(ev) || answersMe(ev)) {
   const mine = ev.sender_id === state.me?.id;
   const person = mine ? state.me : state.online.get(ev.sender_id) || { id: ev.sender_id, name: ev.name };
-  const cont = isContinuation(ev, prev);
+  // A reply shows who it answers, so it starts a group of its own.
+  const cont = ev.reply_to == null && isContinuation(ev, prev);
   const acts = h('div', { class: 'acts' });
+  acts.append(replyButton(ROOM_REPLY, { id: ev.id, mine, name: ev.name, content: ev.content, image: ev.image }, ''));
   if (!mine && canReport(person)) acts.append(h('button', { class: 'icon-btn bare', type: 'button', title: t('report'), 'aria-label': t('report'), onclick: () => openReport('message', ev.id) }, icon('flag', 16)));
   if (isStaff()) acts.append(h('button', { class: 'icon-btn bare', type: 'button', title: t('remove'), 'aria-label': t('remove'), onclick: () => removeMessage(ev.id) }, icon('trash', 16)));
 
@@ -41,9 +60,10 @@ function feedLine(ev, prev, atMe = isAtMe(ev)) {
         person.age ? ` · ${genderAge(person)}` : '',
         ` · ${clock(ev.ts)}`,
         ev.filtered ? h('span', { class: 'filtered-tag' }, ` · ${t('filtered')}`) : null),
+      ev.reply_to == null ? null : quoteBlock(quotedLine(ev.reply_to), () => showLine(ev.reply_to)),
       ev.content ? h('span', { class: 'text' }, richText(ev.content, ev.room_id, call)) : null,
-      ev.image ? attachment(ev.image, { id: ev.id, mine, veil: !mine, onReport: mine ? null : () => openPhotoReport(ev.image, ev.id) }) : null),
-    acts.children.length ? acts : null);
+      ev.image ? attachment(ev.image, { id: ev.id, mine, veil: !mine && !(ev.image.library && playsRoomGifs()), onReport: mine ? null : () => openPhotoReport(ev.image, ev.id) }) : null),
+    acts);
 }
 
 // Lines waiting for the next frame. Appending them together costs one

@@ -789,13 +789,14 @@ menu and the one-tap panic button were cut with the Tonight design.)
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| LEAVE-1 | closed | Leave | open | "Leave chat" (only while the server holds a chat or a knock), "Leave and block X", Report X, Cancel; Write a letter for two members in an open chat |
+| LEAVE-1 | closed | Leave | open | "Leave chat" while the server holds a chat or a knock, "Remove chat" once it has ended; then "Leave and block X", Report X, Cancel; Write a letter for two members in an open chat |
 | LEAVE-2 | open | Leave and block X | closed | blocked at once, the chat is gone; toast with Undo, which brings the chat back for 10 seconds (BLOCK-9) |
 | LEAVE-3 | open | Report X | report sheet | target: the person |
 | LEAVE-4 | open | Write a letter | letter sheet | open chat, both members |
 | LEAVE-5 | open | Cancel or outside | closed | nothing changes |
 | LEAVE-6 | open | Leave chat | closed | the chat ends for both and closes here; nobody is blocked; a note says "You left the chat with X." |
 | LEAVE-7 | closed, the other side | they pressed Leave chat | closed | a note says "X left the chat."; their card stays on Tonight; a new knock starts a new chat below the old messages |
+| LEAVE-8 | open, the chat has ended | Remove chat | closed | the chat goes off my list and this device; nobody is blocked |
 
 ```mermaid
 stateDiagram-v2
@@ -1261,7 +1262,7 @@ close rooms on the desk. The Lounge is text only.
 | ROOM-1 | any | hello | lounge | the room the server names first, titled "Lounge" (main) or "Place lounge" |
 | ROOM-5 | in a room that closes | room closes | main | back in the main room, toast "X closed. You are back in Y." |
 | ROOM-10 | any | hello from a place or with tags | lounge | in the main, country, city and tag rooms at once; lines from rooms not shown stay quiet |
-| ROOM-11 | lounge | a photo sent anyway (raw frame) | refused | UNSUPPORTED "rooms are text only; send photos in a private chat" |
+| ROOM-11 | lounge | a photo sent anyway (raw frame) | refused | UNSUPPORTED "rooms take words and GIFs from the GIF search; send photos in a private chat" |
 | ROOM-12 | lounge | look at the composer | lounge | no Share, file input or microphone |
 | ROOM-13 | lounge | tap the room title | rooms sheet | your rooms first (Lounge, places, tags), then rooms you could join; the room on screen says Showing |
 | ROOM-14 | rooms sheet | tap another room | lounge | that room is on screen, titled with its name; its lines show |
@@ -1279,6 +1280,10 @@ close rooms on the desk. The Lounge is text only.
 | ROOM-26 | rooms sheet | the server refuses a Leave or a Join | same | the room goes back to where the server has it (note 71) |
 | ROOM-27 | a note shows | the window is pulled narrow or wide (a phone turned, a laptop window resized) | a note shows | the note keeps to the free space of the top bar at the new size: on screen and wide enough to read (F168) |
 | ROOM-28 | rooms sheet | hold Enter on Leave or Join | rooms sheet | it acts once; it does not flip between Leave and Join |
+| ROOM-29 | lounge | GIF beside the room box | picking | the GIF search opens and asks the server for room GIFs (`room=1`); its foot says "For the room. Milder GIFs only." |
+| ROOM-30 | picking | a GIF the library does not rate mild, or a person's own GIF, is sent | lounge | refused, with the words of ROOM-11; nothing is shown to the room |
+| ROOM-31 | lounge | a GIF line arrives | lounge | it plays at 180 by 120 at most, with Reply and Report beside it; one GIF per person every 30 seconds, never two in a row from one person (the server) |
+| ROOM-32 | lounge, "Play GIFs in rooms" off in My card | a GIF line arrives | lounge | it stays blurred and still until tapped; the setting is kept on the device |
 
 ```mermaid
 stateDiagram-v2
@@ -1397,9 +1402,9 @@ receipts on, and drops the rest silently.
 
 | id | state | event | next | notes |
 | --- | --- | --- | --- | --- |
-| RECEIPT-1 | open chat, not close, or a knock | they read my message | none | no Seen line; the server drops the step |
-| RECEIPT-2 | close chat, both on | they read my message with the chat on screen and the tab in front | seen | "Seen HH:MM" under that message |
-| RECEIPT-3 | either side has Read receipts off (My card) | they read my message | none | neither side sends or sees Seen |
+| RECEIPT-1 | open chat, not close, or a knock | they read my message | none | no Seen line and one tick; the server drops the step |
+| RECEIPT-2 | close chat, both on | they read my message with the chat on screen and the tab in front | seen | "Seen HH:MM" under that message; two ticks on it and on my messages before it |
+| RECEIPT-3 | either side has Read receipts off (My card) | they read my message | none | neither side sends or sees Seen; messages stay at one tick |
 
 ## 33. OFFLINE
 
@@ -1416,6 +1421,54 @@ Firefox checks OFFLINE-1 and OFFLINE-3 only.
 | OFFLINE-2 | kept, no signal | Drift is opened | offline page | "You are offline", the Drift name with its dot, Try again |
 | OFFLINE-3 | offline page, no signal | Try again | offline page | "Trying...", then "Still no internet." |
 | OFFLINE-4 | offline page | the signal comes back | Drift | the page reloads the address that was asked for, by itself, within about 5 seconds |
+
+---
+
+## 34. REPLY
+
+Answering one message (web/room/reply.js, docs/design/tonight/reply.html).
+A reply carries the number of the message it answers, never its words:
+each page draws the quote from the messages it holds. The server only
+checks that the number is an earlier message (internal/chat/protocol.go,
+`answeredID`).
+
+| id | state | event | next | notes |
+| --- | --- | --- | --- | --- |
+| REPLY-1 | open chat | Reply beside a message | replying | "Replying to X" and the message sit over the box; the cursor is in the box |
+| REPLY-2 | replying | the X, or Escape in the box | open chat | the bar goes; the words typed stay |
+| REPLY-3 | replying | send | open chat | the message shows the quote on both pages; the bar goes |
+| REPLY-4 | a reply on screen | the message answered is mine | none | the rule beside the quote is red and the name is "You"; someone else's is grey |
+| REPLY-5 | a reply on screen | tap the quote | none | the chat jumps to the message, which is lit for a moment |
+| REPLY-6 | a reply on screen | this page does not hold the message | none | "A message that is no longer here", and nothing to tap |
+| REPLY-7 | Lounge | Reply beside a line, then send | Lounge | the line shows the quote for everyone in the room |
+| REPLY-8 | Lounge | someone answers my line | Lounge | their line is marked like a mention of me |
+| REPLY-9 | Lounge, replying | switch to another room | that room | the bar goes: a reply never follows me into another room |
+| REPLY-10 | a knock, or a chat that has ended | look at a message | none | no Reply: only an open chat can be written in |
+
+---
+
+## 35. RESEND
+
+Sending a photo of mine again (web/media/resend.js,
+docs/design/tonight/resend-photo.html). Two ways. "Send to someone else"
+sends the same stored file again: the server checks it is mine on every
+send (`media.Service.Attach`), so nothing is uploaded. My gallery
+(web/media/gallery.js) is the photos I sent, kept in this browser
+(IndexedDB), 24 at most for each account; a pick from it is uploaded
+again from the device. Every row runs at laptop size and at phone size.
+
+| id | state | event | next | notes |
+| --- | --- | --- | --- | --- |
+| RESEND-1 | close chat, a photo of mine in it | look at the photo | same | "Send to someone else" sits beside it, on the screen at both sizes; not on a voice note or a GIF from the GIF search |
+| RESEND-2 | close chat | Send to someone else | picking people | my other close chats with a box to tick (5 at most); open chats that are not close are greyed with the reason; Open once starts where the send sheet left it |
+| RESEND-3 | picking people | tick someone, Send | close chat | each person gets a photo message of their own; "Photo sent to X." |
+| RESEND-4 | close chat, a photo in my gallery | Photo, Send this one | close chat | the newest photo is chosen; it is sent to this chat; the gallery does not keep it twice |
+| RESEND-5 | choosing | Choose a new photo | the phone's picker | as Photo did before; with an empty gallery Photo opens the picker at once |
+| RESEND-6 | close chat, a photo they sent me | look at the photo | same | no "Send to someone else", and it never enters my gallery: a photo someone sent me is never passed on |
+| RESEND-7 | close chat | send a photo | close chat | the photo, exactly as sent (blurred stays blurred), is kept in this browser |
+| RESEND-8 | a photo in my gallery | load the page again | same | the gallery is still there; the sheet says photos are kept on this device only |
+| RESEND-9 | choosing | Remove from this device | choosing | the chosen photo leaves the gallery; with none left the picker opens |
+| RESEND-10 | any | Leave Drift | entry | every account's gallery is removed from this device, like their chats |
 
 ---
 
@@ -1653,7 +1706,7 @@ fix was small, and a test failed before it and passes after it.
 | F168 | A fuzz run (`tools/e2e/fuzz.mjs`, seed 2) pulled the window from 1280 to 320 wide while a note showed: the note kept the gaps measured at the old width and was squeezed to a 24px sliver past the right edge. A ringing call's pill is held in the same place, so it would go too. | The island is fitted again when the window changes size, once per frame. | `room: a note stays on screen when the window is pulled narrow` (failed before: the note was never inside the 320 window) |
 | F169 | Every photo, voice note and GIF in a close chat took two taps: Share, then a choice in a sheet (owner, 2026-12-12). | Photo, Voice note and GIF are three buttons beside the message box, one tap each; the Share button and its sheet are gone. A laptop always shows them. A phone folds them behind one plus, and a tap in the message box folds them again, so a line being typed keeps its room. With no GIF library on the server the GIF button goes. | `tools/e2e/tests/14-share.mjs` "share: three buttons on a laptop; a phone folds them behind a plus, and a tap in the box folds them again" (fails when the fold on focus is switched off: "photo still shows while typing"); `05-images.mjs`, `12-voice.mjs` use the buttons. `SHARE-1` to `SHARE-7`. |
 | F170 | The admin had to knock like anyone else, so a line about a report or an account waited behind a knock, was turned away by a knock setting, or could be declined (owner, 2026-12-13: "people have to knock on admin, admin has no knocks"). | An admin's first private line opens the chat at once: the person gets a plain message in an open chat and can answer. It passes a knock setting, a decline and the new-guest wait; a block still holds, and photos still wait for Get closer. No knock points are given for it. Everyone, moderators too, still knocks on the admin, and a moderator still knocks on everyone. The admin's page says so in place of the knock hint. | `TestAnAdminNeedsNoKnock` (fails with the rule off: the line never arrives), `TestAModeratorStillKnocks`; `13-staff.mjs` "staff: an admin's first message opens the chat with no knock; a guest still knocks on the admin". `CHAT-21`, `CHAT-22`. |
-| F171 | The only way out of a chat was "Leave and block": closing a talk hid two people from each other for good (owner, 2026-12-13). | The Leave sheet has "Leave chat" first. It ends the chat or the knock for both and blocks nobody: both stay on Tonight for each other and either can knock again, below the old messages. Each side gets a note. "Leave and block", Report and Cancel stay under it. An ended chat offers only the block. Between members the day for one letter still follows. | `TestLeaveChatEndsItWithoutABlock`, `TestLeaveChatTakesBackAKnock`; `04-closeness.mjs` "closeness: Leave chat ends it for both and blocks nobody; either can knock again". `LEAVE-6`, `LEAVE-7`, `CHAT-23`. |
+| F171 | The only way out of a chat was "Leave and block": closing a talk hid two people from each other for good (owner, 2026-12-13). | The Leave sheet has "Leave chat" first. It ends the chat or the knock for both and blocks nobody: both stay on Tonight for each other and either can knock again, below the old messages. Each side gets a note. "Leave and block", Report and Cancel stay under it. An ended chat offered only the block until F194. Between members the day for one letter still follows. | `TestLeaveChatEndsItWithoutABlock`, `TestLeaveChatTakesBackAKnock`; `04-closeness.mjs` "closeness: Leave chat ends it for both and blocks nobody; either can knock again". `LEAVE-6`, `LEAVE-7`, `CHAT-23`. |
 | F172 | Going through profiles on Tonight stopped as soon as there was a knock: the card of anyone with a knock or a chat opened the chat, not the profile, and Back from there led to the chat list. After sending a knock from a profile, Back also led to the chat list. A profile whose person left had dead Next and Previous (owner, 2026-12-13). | Looking through profiles is a state machine (`BROWSE` in `web/room/browse.js`, drawn in docs/chat-states.md): list, profile, chat. A card always opens the profile; its quiet line says "Knocked on you", "Knock sent" or "Chatting". Back from a chat a profile opened returns to the profile, whatever was sent. A step from someone who left goes to whoever took their place (`stepFrom`). | `tools/e2e/unit/browse.test.mjs` (the table, refused moves, `stepFrom`); `20-profile.mjs` "profile: a knock does not stop going through profiles" and "profile: someone who leaves while their profile is open does not stop Next". `PERSON-18` to `PERSON-21`, `PEOPLE-22`. |
 | F173 | Five simulator bots on the live server were refused 98 times in five minutes: 89 for writing while muted (they repeated the same nine room lines until the repeat check muted them, then kept talking), 7 for knocking again on someone who had passed, and the room got "@ evening all" lines when no tester was named. | The bots act as people do: they never say one of their last 8 lines again (longer lists of lines), stay quiet while muted until the server's time or word, remember a mute across a reload, do not knock again on someone who passed, mention nobody when no tester is named, and half the time leave a chat that has run its course with Leave chat. | `cmd/simulate/decide_test.go`: `TestAMutedBotStaysQuietUntilTheMuteEnds`, `TestAMuteOutlivesAReloadAndARefusalStartsOne`, `TestABotDoesNotRepeatItsRecentLines`, `TestABotDoesNotKnockAgainOnSomeoneWhoPassed`, `TestNoMentionWithoutSomeoneToTestWith`, `TestABotLeavesAChatThatHasRunItsCourse`. Live run before and after in docs/perf. |
 | F174 | The tabs read Tonight, Lounge, Chats and the app opened on Tonight (owner, 2026-12-13: Lounge first, and open on it). | The tabs are Lounge, Tonight, Chats, and the app opens on the Lounge. A reload still returns to the tab the person was on. | `01-entry.mjs` waits for the Lounge after entering; every test that needs Tonight goes there by its tab. |
@@ -1676,6 +1729,13 @@ fix was small, and a test failed before it and passes after it.
 | F191 | A listener more than `MaxQueue` lines behind in one room is dropped. The frame already made for it from its other room was taken back out of the pass's buffer, while the pass still pointed the next listener of that room at it: that listener got nothing, or another room's bytes. Found while reading the sender for F192. | The check runs before any frame is made (`isTooFarBehind` in `Sender.encode`). | `TestADroppedSlowListenerDoesNotSpoilAFrameForOthers`: on the old code the next listener's read times out. |
 | F192 | Performance, second round: five more spots from the profile (a list made after every send, two frames copied for every two-room listener, a map walked every pass, an allocation in every write, a query prepared on every join). | See [perf/cpu-techniques-2026-12-15.md](perf/cpu-techniques-2026-12-15.md): 11.6% less CPU and 100 MB less memory at 16,000 people, three rounds of three. A profile-guided build added nothing. | `BenchmarkRoomFanout` (new case `two-topics`), `TestTwoTopicsWithNewsReachEveryListenerWhole`, the fanout and chat tests with the race detector. |
 | F193 | Six words were left for the owner to decide. The owner chose (2026-12-16) to refuse "nigga", "fag", "paki", "rape" and "incest", and to keep "dyke" allowed. | 6 more slurs and 8 words for rape and incest (`forcedSexWords`) are refused everywhere, also in close chats (`internal/filter/builtin.go`). Whole words only, so "grape", "drapes", "rapeseed", "Pakistan", "flag" and "insects" still go through. | `TestOwnerChosenWordsAreRefusedEverywhere` (failed before the words were added: every line went through) |
+| F194 | A chat that had ended (they left, or did not come back) offered only "Leave and block" in the Leave sheet, so the only way to clear it from the list was to block the person (owner, on a phone, 2026-12-18). | The Leave sheet of an ended chat starts with "Remove chat". It takes the chat off the list and this device and blocks nobody. "Leave and block", Report and Cancel stay under it. | `03-chats.mjs` "chats: two knocks head the list; a knocker who leaves". `LEAVE-8`. |
+| F195 | A message of mine showed nothing until "Seen": no sign it was sent (owner, 2026-12-18). | Each message of mine has one tick once the server took it and two once it is read. Two ticks follow the rule for Seen: close chats only, both with read receipts on. | `16-receipts.mjs`. `RECEIPT-1`, `RECEIPT-2`, `RECEIPT-3`. |
+| F196 | A message could not be answered on its own: in a busy chat or the Lounge nobody could tell which message a line was about (owner, 2026-12-18). | Reply beside every message of an open chat and every Lounge line. The reply carries only the number of the message it answers; each page draws the quote from what it holds, so a removed or blocked message shows as "A message that is no longer here". A reply to my Lounge line is marked like a mention. On a phone Reply is a button, not a swipe: swipe right already closes a chat. Not stored in the database: after a server restart the last Lounge lines come back without their quotes. | REPLY-1 to REPLY-10; `TestAnsweredIDIsAnEarlierMessage`, `TestARepliedMessageCarriesItsNumber`, `TestRoomLineFrame` |
+| F197 | Each log line was its own write system call (owner asked for batched logging, 2026-12-18). | Log lines are collected and written together every 100 ms or 32 KB (`internal/logbatch`), about 5 times cheaper a line. A crash or kill -9 can lose the last 100 ms of lines. The server logs very little, so the real gain is small (docs/perf/logging.md). | `go test ./internal/logbatch`; `BenchmarkLogLine` |
+| F198 | Rooms took words only, so nobody could answer with a GIF (owner, 2026-12-18). | A room takes a GIF from the GIF search, on a line of its own: milder GIFs only (the server asks the library for pg-13 and checks each GIF's rating when it is copied), one per person every 30 seconds, never two in a row from one person, 180 by 120 at most. Photos, voice notes and people's own GIFs are still refused. "Play GIFs in rooms" in My card, on the device, makes a GIF wait blurred for a tap. A removed GIF line goes away like any removed line. The 30 second wait is kept per connection, so reconnecting resets it. | ROOM-11, ROOM-29 to ROOM-32; `TestARoomTakesOnlyARoomGIF`, `TestRoomGIFsArePaced`, `TestARoomNeverGetsAPrivateChatsPage`, `TestGiphyRatings` |
+| F199 | A photo sent to one person had to be picked from the phone again for the next (owner, 2026-12-18). | Two ways to send it again. "Send to someone else" beside a photo of mine sends the same stored file to up to 5 other close chats; nothing is uploaded. "My gallery" keeps the photos I sent in this browser (IndexedDB, newest 24 for each account); Photo offers it before the phone's picker, and a pick is uploaded again from the device. Only my own photos; a blurred photo stays blurred; Open once is asked each time. "Remove from this device" takes one out and Leave Drift empties it. The first version kept the strip only until the tab closed; the owner asked for a gallery on the device. | RESEND-1 to RESEND-10, each at laptop and phone size; `TestOnePhotoGoesToSeveralClosePeople` |
+| F200 | The new screens (replies, room GIFs, sending again) were tested at laptop size only (owner, 2026-12-18). | Their browser tests now run twice, at laptop size and at phone size. A new screen gets both from the start. | `reply laptop`/`reply phone`, `room gifs laptop`/`room gifs phone`, `resend laptop`/`resend phone` |
 
 Severity: 1 cosmetic or doc, 2 minor, 3 major, 4 blocker.
 

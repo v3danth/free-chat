@@ -20,8 +20,11 @@ func TestParseCommand(t *testing.T) {
 		{`{"type":"join","room_id":1}`, joinCmd{room: 1}, nil},
 		{`{"type":"leave","room_id":2}`, leaveCmd{room: 2}, nil},
 		{`{"type":"chat","room_id":1,"content":"hi"}`, roomSendCmd{room: 1, content: "hi"}, nil},
-		{`{"type":"media","room_id":1,"media_id":9}`, nil, errRoomText},
+		{`{"type":"media","room_id":1,"media_id":9}`, roomSendCmd{room: 1, mediaID: 9}, nil},
+		{`{"type":"chat","room_id":1,"media_id":9,"reply_to":7}`, roomSendCmd{room: 1, mediaID: 9, replyTo: 7}, nil},
 		{`{"type":"dm","to":5,"content":"hey"}`, dmCmd{to: 5, content: "hey"}, nil},
+		{`{"type":"chat","room_id":1,"content":"hi","reply_to":77}`, roomSendCmd{room: 1, content: "hi", replyTo: 77}, nil},
+		{`{"type":"dm","to":5,"content":"hey","reply_to":77}`, dmCmd{to: 5, content: "hey", replyTo: 77}, nil},
 		{`{"type":"block","user_id":5}`, blockCmd{user: 5}, nil},
 		{`{"type":"unblock","user_id":5}`, unblockCmd{user: 5}, nil},
 		{`{"type":"block","user_id":5,"undo":true}`, blockCmd{user: 5, undo: true}, nil},
@@ -32,7 +35,7 @@ func TestParseCommand(t *testing.T) {
 		{`{"type":"dm","to":5}`, nil, errEmpty},
 		{`{"type":"dm","to":5,"media_id":9,"view_once":true}`, dmCmd{to: 5, mediaID: 9, once: true}, nil},
 		{`{"type":"chat","room_id":1,"media_id":9,"view_once":true}`, nil, errRoomText},
-		{`{"type":"chat","room_id":1,"content":"look","media_id":9}`, nil, errRoomText},
+		{`{"type":"chat","room_id":1,"content":"look","media_id":9}`, nil, errGIFAlone},
 		{`{"type":"dm","to":5,"content":"hi","view_once":true}`, nil, errOnce},
 		{`{"type":"join"}`, nil, errRoom},
 		{`{"type":"block"}`, nil, errTarget},
@@ -102,6 +105,11 @@ func TestRoomLineFrame(t *testing.T) {
 	if got, want := string(roomLineFrame(call)), `["c",412345678901999,1,41234,"ravi","@any who is up?",null,false,"any"]`; got != want {
 		t.Errorf("a marked line keeps the empty fields before its call\n got %s\nwant %s", got, want)
 	}
+	reply := text
+	reply.ReplyTo = 412345678900001
+	if got, want := string(roomLineFrame(reply)), `["c",412345678901999,1,41234,"ravi","hi there",null,false,"",412345678900001]`; got != want {
+		t.Errorf("a reply keeps the empty fields before its number\n got %s\nwant %s", got, want)
+	}
 	if long, short := len(encode(text)), len(roomLineFrame(text)); short*10 > long*7 {
 		t.Errorf("short line is %d bytes, the object %d; want at least 30%% less", short, long)
 	}
@@ -153,8 +161,11 @@ func TestImageViewFlagsLibraryGIFs(t *testing.T) {
 // json.Marshal: the reference the hand-written one must match byte for byte.
 func marshalledRoomLine(ev chatEvent) []byte {
 	fields := []any{"c", ev.ID, ev.RoomID, ev.SenderID, ev.Name, ev.Content, ev.Image, ev.Filtered}
-	if ev.Call != "" {
+	if ev.Call != "" || ev.ReplyTo != 0 {
 		fields = append(fields, string(ev.Call))
+	}
+	if ev.ReplyTo != 0 {
+		fields = append(fields, ev.ReplyTo)
 	}
 	last := len(fields)
 	for last > 5 && isEmptyField(fields[last-1]) {
@@ -179,11 +190,27 @@ func TestRoomLineFrameMatchesMarshal(t *testing.T) {
 				{ID: 1, RoomID: 2, SenderID: 3, Name: name, Content: content, Image: image},
 				{ID: 1, RoomID: 2, SenderID: 3, Name: name, Content: content, Call: callAll},
 				{ID: 1, RoomID: 2, SenderID: 3, Name: name, Content: content, Image: image, Filtered: true, Call: callAny},
+				{ID: 9, RoomID: 2, SenderID: 3, Name: name, Content: content, ReplyTo: 4},
+				{ID: math.MaxUint64, RoomID: 2, SenderID: 3, Name: name, Content: content, Call: callAny, ReplyTo: math.MaxUint64 - 1},
 			} {
 				if got, want := roomLineFrame(ev), marshalledRoomLine(ev); !bytes.Equal(got, want) {
 					t.Fatalf("room line differs from json.Marshal\n got %s\nwant %s", got, want)
 				}
 			}
+		}
+	}
+}
+
+// A reply names an earlier message; anything else is sent as a plain line.
+func TestAnsweredIDIsAnEarlierMessage(t *testing.T) {
+	for _, tc := range []struct{ replyTo, id, want uint64 }{
+		{0, 100, 0},
+		{99, 100, 99},
+		{100, 100, 0}, // itself
+		{101, 100, 0}, // a message that does not exist yet
+	} {
+		if got := answeredID(tc.replyTo, tc.id); got != tc.want {
+			t.Errorf("answeredID(%d, %d) = %d, want %d", tc.replyTo, tc.id, got, tc.want)
 		}
 	}
 }

@@ -15,6 +15,8 @@ import { chatsPane, isChatShell } from './chats.js';
 import { noteFeedScroll, redrawFeed, scrollFeedToEnd } from './feed.js';
 import { renderTabs } from './layout.js';
 import { fillPeopleTo, peoplePane } from './people.js';
+import { ROOM_REPLY, cancelOnEscape, replyField, replySlot, withReply } from './reply.js';
+import { roomGifButton } from './roomgifs.js';
 import { roomHead } from './rooms.js';
 import { guarded } from './sendguard.js';
 
@@ -29,9 +31,13 @@ export function renderRoom() {
     onscroll: () => noteFeedScroll(feed),
   });
   const input = h('input', { class: 'input', id: 'room-input', maxlength: 1000, value: draft, placeholder: t('sayRoom'), autocomplete: 'off', 'aria-label': t('sayRoom') });
-  // The Lounge is text only: unwanted pictures in public are the fear
-  // women name first (docs/design/tonight/README.md).
-  const composer = h('form', { class: 'composer', onsubmit: submitText(input, guarded(`room${state.roomId}`, (content) => send({ type: 'chat', room_id: state.roomId, content }))) },
+  // A room takes words and mild GIFs from the GIF search, never a photo:
+  // unwanted pictures in public are the fear women name first
+  // (docs/design/tonight/README.md, lounge-gifs.html).
+  input.addEventListener('keydown', cancelOnEscape(ROOM_REPLY));
+  const sendLine = (content, replyTo) => send({ type: 'chat', room_id: state.roomId, content, ...replyField(replyTo) });
+  const composer = h('form', { class: 'composer', onsubmit: submitText(input, guarded(`room${state.roomId}`, withReply(ROOM_REPLY, sendLine))) },
+    roomGifButton(),
     h('div', { class: 'input-wrap' }, input, mentionBox(input)),
     h('button', { class: 'icon-btn send', type: 'submit', 'aria-label': t('send') }, icon('send')));
   trackTyping(composer, input);
@@ -42,7 +48,7 @@ export function renderRoom() {
   });
   const main = h('section', { class: 'pane main' },
     h('div', { class: 'pane-head' }, roomHead(), h('small', {}, t('loungeHelp'))),
-    feed, jump, composer);
+    feed, jump, replySlot(ROOM_REPLY), composer);
 
   const side = h('section', { class: 'pane side', id: 'side' });
   const stage = h('div', { class: 'stage', id: 'stage', 'data-view': state.view }, main, side);
