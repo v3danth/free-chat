@@ -54,6 +54,72 @@ services:
         value: "350"
       - key: CAPACITY_USERS
         value: "2500"
+      # A paid copy keeps its data: search engines may list it.
+      - key: STAGING
+        value: "false"
+      # The Go runtime and the database, at the server's own defaults.
+      - key: GC_PERCENT
+        value: "200"
+      - key: DATABASE_CONNS
+        value: "8"
+      - key: MEDIAPIPE_DIR
+        value: ./data/mediapipe
+      - key: SEND_MODE
+        value: writes
+      - key: EPOLL_READS
+        value: "false"
+      - key: LITESTREAM
+        value: "false"
+      # Render has no ffmpeg: voice notes are kept as recorded and still play.
+      - key: VOICE_FFMPEG
+        value: ffmpeg
+      # Who may sign up: no VPNs, no automated browsers, a puzzle of 20 bits.
+      - key: BLOCK_ANONYMIZERS
+        value: "true"
+      - key: BLOCK_AUTOMATED
+        value: "true"
+      - key: POW_DIFFICULTY
+        value: "20"
+      - key: CALM_SIGNUPS
+        value: "50"
+      - key: SIGNUPS_PER_NETWORK
+        value: "5"
+      # The first admin's name; the email and password are set in the dashboard.
+      - key: ADMIN_NAME
+        value: admin
+      # Limits on chat, written out so the dashboard shows what is in force.
+      - key: DATA_RETENTION
+        value: "604800"
+      - key: JANITOR_INTERVAL
+        value: "600"
+      - key: MESSAGE_HISTORY_LIMIT
+        value: "20"
+      - key: MESSAGE_MAX_LENGTH
+        value: "1000"
+      - key: MESSAGE_RATE_LIMIT
+        value: "60"
+      - key: MESSAGE_RATE_WINDOW
+        value: "60"
+      - key: MESSAGE_BURST_LIMIT
+        value: "8"
+      - key: MESSAGE_BURST_WINDOW
+        value: "5"
+      - key: KNOCK_RATE_LIMIT
+        value: "3"
+      - key: KNOCK_RATE_WINDOW
+        value: "600"
+      - key: LETTER_DELAY
+        value: "21600"
+      - key: REJOIN_GRACE
+        value: "600"
+      - key: NAME_HOLD_AFTER
+        value: "60"
+      - key: KARMA_TIME_UNIT
+        value: "600"
+      - key: MEDIA_MAX_UPLOAD_SIZE
+        value: "10485760"
+      - key: REPORT_AUTOHIDE_THRESHOLD
+        value: "3"
       # Set these in the dashboard; they are not kept in the repo.
       - key: PUBLIC_URL
         sync: false
