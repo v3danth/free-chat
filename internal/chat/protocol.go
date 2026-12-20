@@ -1,11 +1,9 @@
 package chat
 
 import (
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,37 +14,92 @@ import (
 	"github.com/v3danth/free-chat/internal/mediapath"
 	"github.com/v3danth/free-chat/internal/message"
 	"github.com/v3danth/free-chat/internal/user"
+	"github.com/v3danth/free-chat/internal/wire"
 )
 
 // ---------------------------------------------------------------------------
 // Inbound boundary: raw frame → validated command.
 // ---------------------------------------------------------------------------
 
+// inbound is a command as the page sent it (wire.Command), before any
+// rule is checked.
 type inbound struct {
-	Type    string `json:"type"`
-	Hidden  bool   `json:"hidden"`
-	RoomID  uint64 `json:"room_id"`
-	To      uint64 `json:"to"`
-	UserID  uint64 `json:"user_id"`
-	Content string `json:"content"`
-	MediaID uint64 `json:"media_id"`
+	Type    string
+	Hidden  bool
+	RoomID  uint64
+	To      uint64
+	UserID  uint64
+	Content string
+	MediaID uint64
 	// ViewOnce lets each viewer open the image one time.
-	ViewOnce bool `json:"view_once"`
+	ViewOnce bool
 	// Confirm sends a message the word filter flagged, after the sender
 	// was asked whether they meant it.
-	Confirm bool `json:"confirm"`
+	Confirm bool
 	// Undo marks a block its sender may take back for a few seconds
 	// (Leave and block), and the unblock that takes it back.
-	Undo bool `json:"undo"`
+	Undo bool
 	// Call and Signal carry a voice call step (voicecall.go): Call names
 	// the step, Signal is the browser's offer, answer or ICE candidate,
 	// passed on unread.
-	Call   string `json:"call"`
-	Signal string `json:"signal"`
+	Call   string
+	Signal string
 	// MessageID is the newest message a "seen" step covers (receipts.go).
-	MessageID uint64 `json:"message_id"`
+	MessageID uint64
 	// ReplyTo is the earlier message a chat or dm answers (answeredID).
-	ReplyTo uint64 `json:"reply_to"`
+	ReplyTo uint64
+}
+
+// readCommand reads a wire.Command by hand: one pass over the bytes and
+// no reflection (30 ns against 450 for the JSON it replaced,
+// BenchmarkParseCommand). Text must be UTF-8: JSON could not carry
+// anything else, and everything after this trusts it. An unknown field
+// is skipped; an unknown command type leaves Type empty, which
+// parseCommand refuses by name.
+func readCommand(raw []byte) (in inbound, ok bool) {
+	valid := true
+	text := func(body []byte) string {
+		if !utf8.Valid(body) {
+			valid = false
+		}
+		return string(body)
+	}
+	err := wire.Each(raw, func(num int, value uint64, body []byte) error {
+		switch num {
+		case 1:
+			if value >= 1 && value <= uint64(len(wire.CommandTypes)) {
+				in.Type = wire.CommandTypes[value-1]
+			}
+		case 2:
+			in.Hidden = value != 0
+		case 3:
+			in.RoomID = value
+		case 4:
+			in.To = value
+		case 5:
+			in.UserID = value
+		case 6:
+			in.Content = text(body)
+		case 7:
+			in.MediaID = value
+		case 8:
+			in.ViewOnce = value != 0
+		case 9:
+			in.Confirm = value != 0
+		case 10:
+			in.Undo = value != 0
+		case 11:
+			in.Call = text(body)
+		case 12:
+			in.Signal = text(body)
+		case 13:
+			in.MessageID = value
+		case 14:
+			in.ReplyTo = value
+		}
+		return nil
+	})
+	return in, err == nil && valid
 }
 
 // command is a closed set of validated client intents.
@@ -125,8 +178,8 @@ var (
 )
 
 func parseCommand(raw []byte) (command, error) {
-	var in inbound
-	if err := json.Unmarshal(raw, &in); err != nil {
+	in, ok := readCommand(raw)
+	if !ok {
 		return nil, errFrame
 	}
 	hasBody := strings.TrimSpace(in.Content) != "" || in.MediaID != 0
@@ -145,7 +198,7 @@ func parseCommand(raw []byte) (command, error) {
 			return joinCmd{room: in.RoomID}, nil
 		}
 		return leaveCmd{room: in.RoomID}, nil
-	case "chat", "media":
+	case "chat":
 		switch {
 		case in.RoomID == 0:
 			return nil, errRoom
@@ -312,8 +365,15 @@ type paceView struct {
 	Seconds int64 `json:"seconds"`
 }
 
+// WireVersion is the socket format's version (wire.Version). It goes out
+// in hello, and a page that knows a lower number loads itself again
+// (web/core/wire.js): a tab left open across a deploy would otherwise
+// read new frames with old code.
+const WireVersion = wire.Version
+
 type helloEvent struct {
 	Type string    `json:"type"`
+	Wire int       `json:"wire"`
 	You  user.Self `json:"you"`
 	// Online is spliced in by helloFrame, from cards already encoded.
 	Rooms     []roomView    `json:"rooms"`
@@ -380,9 +440,11 @@ type doorView struct {
 	// Peer carries their photo once both are close, as closer does.
 	Peer *user.Revealed `json:"peer,omitempty"`
 	// Away: they dropped off and their chat waits for them (RejoinGrace).
-	// Card is theirs, since they are missing from the online list.
-	Away bool            `json:"away,omitempty"`
-	Card json.RawMessage `json:"card,omitempty"`
+	// Their card comes too, since they are missing from the online list.
+	// Card is theirs as the people list carries it (compactCard), already
+	// encoded.
+	Away bool   `json:"away,omitempty"`
+	Card []byte `json:"card,omitempty"`
 }
 
 type knockView struct {
@@ -425,7 +487,6 @@ type doorClosedEvent struct {
 type letterEvent struct {
 	Type    string `json:"type"`
 	ID      uint64 `json:"id"`
-	From    uint64 `json:"from"`
 	Name    string `json:"name"`
 	Content string `json:"content"`
 	SentAt  int64  `json:"sent_at"`
@@ -433,21 +494,7 @@ type letterEvent struct {
 
 type letterSentEvent struct {
 	Type      string `json:"type"`
-	To        uint64 `json:"to"`
 	DeliverAt int64  `json:"deliver_at"`
-}
-
-type presenceEvent struct {
-	Type   string          `json:"type"`
-	Event  string          `json:"event"` // "join" (also re-join), "update", "leave"
-	UserID uint64          `json:"user_id"`
-	User   json.RawMessage `json:"user,omitempty"` // an encoded user.Card
-}
-
-type historyEvent struct {
-	Type     string      `json:"type"`
-	RoomID   uint64      `json:"room_id"`
-	Messages []chatEvent `json:"messages"` // newest first
 }
 
 type doorEvent struct {
@@ -549,18 +596,34 @@ func directEvent(m message.Message, img *imageView, knock, filtered bool) dmEven
 	}
 }
 
+// historyFrame is a room's last lines for someone who just joined it
+// (wire.History), oldest first, each line written as a live line is
+// (appendChat), so the page reads both with one function.
 func historyFrame(room uint64, oldestFirst []chatEvent) []byte {
-	msgs := make([]chatEvent, len(oldestFirst))
-	for i, ev := range oldestFirst {
-		msgs[len(msgs)-1-i] = ev
+	size := 16
+	for _, ev := range oldestFirst {
+		size += chatSize(ev) + 3
 	}
-	return encode(historyEvent{Type: "history", RoomID: room, Messages: msgs})
+	buf, frame := wire.Open(make([]byte, 0, size), frameHistory)
+	buf = wire.AppendUint(buf, 1, room)
+	for _, ev := range oldestFirst {
+		var line int
+		buf, line = wire.Open(buf, 2)
+		buf = wire.Close(appendChat(buf, ev), line)
+	}
+	return wire.Close(buf, frame)
 }
 
-// helloFrame encodes hello with the online cards spliced in as they are.
-// Each card was encoded when it last changed; json.Marshal would re-validate
-// every byte of them, which was most of an arrival's cost at 1000 online,
-// paid while the hub is locked.
+// The numbers of the frames written by hand (wire.Frames).
+const (
+	frameChat       = 1
+	framePresence   = 2
+	framePeople     = 3
+	frameRoomPeople = 7
+	frameHistory    = 8
+	frameAwake      = 24
+)
+
 // Card flags in compactCard.
 const (
 	cardMember = 1 << iota
@@ -569,18 +632,16 @@ const (
 	cardAdmin
 )
 
-// compactCard is a Card as the people list and presence notices send it:
-// a JSON array in a fixed order, [id, name, gender, age, online_since,
-// flags, tags, about, location, country, knocks_from, city], with empty
-// fields at the end left off and the kind, role and photo packed into
-// flags. An empty field before a set one keeps its place ("" or null). A
-// newcomer gets everyone's card and every notice goes to everyone; at
-// 12,000 people the objects were 1.5 MB per join, and the keys were most
-// of it. There is no face address: the browser draws faces from the name
-// and gender (web/core/face.js). It turns this back into a Card
-// (web/core/cards.js, cardFromCompact).
+// compactCard is a Card as the people list and presence notices send it
+// (wire.Card): the kind, role and photo packed into flags, and no face
+// address, since the browser draws faces from the name and gender
+// (web/core/face.js). It is encoded once when the card changes and
+// spliced into every frame that carries it: a newcomer gets everyone's
+// card and every notice goes to everyone, so encoding it for each reader
+// was most of an arrival's cost. The page turns it back into a Card
+// (web/core/cards.js, cardFromWire).
 func compactCard(c user.Card) []byte {
-	flags := 0
+	flags := uint64(0)
 	if c.Kind == user.KindMember {
 		flags |= cardMember
 	}
@@ -593,155 +654,120 @@ func compactCard(c user.Card) []byte {
 	case user.RoleAdmin:
 		flags |= cardAdmin
 	}
-	fields := []any{c.ID, c.Name, c.Gender, c.Age, c.OnlineSince, flags,
-		c.Tags, c.About, c.Location, c.Country, c.KnocksFrom, c.City}
-	last := len(fields)
-	for last > 6 && isEmptyField(fields[last-1]) {
-		last--
+	size := 48 + len(c.Name) + len(c.About) + len(c.Location) + len(c.City)
+	for _, tag := range c.Tags {
+		size += len(tag) + 2
 	}
-	return encode(fields[:last])
+	buf := make([]byte, 0, size)
+	buf = wire.AppendUint(buf, 1, c.ID)
+	buf = wire.AppendString(buf, 2, c.Name)
+	buf = appendText(buf, 3, string(c.Gender))
+	if c.Age != 0 {
+		buf = wire.AppendUint(buf, 4, uint64(c.Age))
+	}
+	if c.OnlineSince != 0 {
+		buf = wire.AppendInt(buf, 5, c.OnlineSince)
+	}
+	if flags != 0 {
+		buf = wire.AppendUint(buf, 6, flags)
+	}
+	for _, tag := range c.Tags {
+		buf = wire.AppendString(buf, 7, tag)
+	}
+	buf = appendText(buf, 8, c.About)
+	buf = appendText(buf, 9, c.Location)
+	buf = appendText(buf, 10, c.Country)
+	buf = appendText(buf, 11, string(c.KnocksFrom))
+	return appendText(buf, 12, c.City)
 }
 
-func isEmptyField(v any) bool {
-	switch v := v.(type) {
-	case []string:
-		return len(v) == 0
-	case string:
-		return v == ""
-	case user.KnockPolicy:
-		return v == ""
-	case bool:
-		return !v
-	case *imageView:
-		return v == nil
+// appendText appends a text field, or nothing when it is empty.
+func appendText(buf []byte, num int, text string) []byte {
+	if text == "" {
+		return buf
 	}
-	return false
+	return wire.AppendString(buf, num, text)
 }
 
-// roomLineFrame is a room line as it goes to everyone in the room: a JSON
-// array, ["c", id, room_id, sender_id, name, content, image, filtered,
-// call, reply_to], with empty fields at the end left off. Every member gets every
-// line, so key names were multiplied by the room: as an object a line was
-// 165 bytes for 38 of text, as an array it is about 95. There is no time:
-// the id holds it (id.Time), and the browser reads it from there
-// (web/core/lines.js). History still sends whole objects; it goes once,
-// to one person.
+// appendNumber appends a number field, or nothing when it is zero.
+func appendNumber(buf []byte, num int, n uint64) []byte {
+	if n == 0 {
+		return buf
+	}
+	return wire.AppendUint(buf, num, n)
+}
+
+// roomLineFrame is a room line as it goes to everyone in the room
+// (wire.Chat). There is no time: the id holds it (id.Time), and the
+// browser reads it from there (web/core/lines.js). History sends its
+// lines in the same form (historyFrame).
 func roomLineFrame(ev chatEvent) []byte {
-	// Written by hand: through json.Marshal this was 16 of the 21
-	// allocations a room message made (finding F157). The bytes are the
-	// same as Marshal's; TestRoomLineFrameMatchesMarshal holds it to that.
-	buf := make([]byte, 0, len(`["c",,,,"","",null,false,"all",]`)+4*20+len(ev.Name)+len(ev.Content)+len(ev.Content)/8)
-	buf = append(buf, `["c",`...)
-	buf = strconv.AppendUint(buf, ev.ID, 10)
-	buf = append(buf, ',')
-	buf = strconv.AppendUint(buf, ev.RoomID, 10)
-	buf = append(buf, ',')
-	buf = strconv.AppendUint(buf, ev.SenderID, 10)
-	buf = append(buf, ',')
-	buf = appendJSONString(buf, ev.Name)
-	// Empty fields at the end are left off; only a marked line carries the
-	// call, so a plain one costs what it did before calls.
-	fields := roomLineFields(ev)
-	if fields > 5 {
-		buf = append(buf, ',')
-		buf = appendJSONString(buf, ev.Content)
-	}
-	if fields > 6 {
-		buf = append(buf, ',')
-		if ev.Image == nil {
-			buf = append(buf, "null"...)
-		} else {
-			buf = append(buf, encode(ev.Image)...)
-		}
-	}
-	if fields > 7 {
-		buf = append(buf, ',')
-		buf = strconv.AppendBool(buf, ev.Filtered)
-	}
-	if fields > 8 {
-		buf = append(buf, ',')
-		buf = appendJSONString(buf, string(ev.Call))
-	}
-	if fields > 9 {
-		buf = append(buf, ',')
-		buf = strconv.AppendUint(buf, ev.ReplyTo, 10)
-	}
-	return append(buf, ']')
+	// Written by hand, not through the frame's plan: this is the one
+	// frame whose cost is paid for every line said (finding F157).
+	// TestHandWrittenFramesMatchTheirPlans holds it to the plan's bytes.
+	buf, start := wire.Open(make([]byte, 0, chatSize(ev)+3), frameChat)
+	return wire.Close(appendChat(buf, ev), start)
 }
 
-// roomLineFields is how many of a room line's ten fields are sent: up to
-// the last one that is not empty, and never fewer than the first five.
-func roomLineFields(ev chatEvent) int {
-	switch {
-	case ev.ReplyTo != 0:
-		return 10
-	case ev.Call != "":
-		return 9
-	case ev.Filtered:
-		return 8
-	case ev.Image != nil:
-		return 7
-	case ev.Content != "":
-		return 6
-	}
-	return 5
+// chatSize is room for a line without an image; an image makes the
+// buffer grow once.
+func chatSize(ev chatEvent) int {
+	return 4*10 + len(ev.Name) + len(ev.Content) + 12
 }
 
-const hexDigits = "0123456789abcdef"
-
-// appendJSONString appends s as a JSON string the way json.Marshal writes
-// one: quotes, backslashes and control bytes escaped, and also <, > and &,
-// the two Unicode line separators escaped, and bytes that are not UTF-8
-// replaced by U+FFFD.
-func appendJSONString(buf []byte, s string) []byte {
-	buf = append(buf, '"')
-	start := 0
-	for i := 0; i < len(s); {
-		if c := s[i]; c < utf8.RuneSelf {
-			if c >= ' ' && c != '"' && c != '\\' && c != '<' && c != '>' && c != '&' {
-				i++
-				continue
-			}
-			buf = append(buf, s[start:i]...)
-			switch c {
-			case '"', '\\':
-				buf = append(buf, '\\', c)
-			case '\b':
-				buf = append(buf, '\\', 'b')
-			case '\f':
-				buf = append(buf, '\\', 'f')
-			case '\n':
-				buf = append(buf, '\\', 'n')
-			case '\r':
-				buf = append(buf, '\\', 'r')
-			case '\t':
-				buf = append(buf, '\\', 't')
-			default:
-				buf = append(buf, '\\', 'u', '0', '0', hexDigits[c>>4], hexDigits[c&0xf])
-			}
-			i++
-			start = i
-			continue
-		}
-		r, size := utf8.DecodeRuneInString(s[i:])
-		switch {
-		case r == utf8.RuneError && size == 1:
-			buf = append(buf, s[start:i]...)
-			buf = append(buf, "\uFFFD"...) // as bytes, not as an escape
-			start = i + size
-		case r == '\u2028' || r == '\u2029':
-			buf = append(buf, s[start:i]...)
-			buf = append(buf, '\\', 'u', '2', '0', '2', hexDigits[r&0xf])
-			start = i + size
-		}
-		i += size
+// appendChat appends ev's fields (wire.Chat) to buf.
+func appendChat(buf []byte, ev chatEvent) []byte {
+	buf = appendNumber(buf, 1, ev.ID)
+	buf = appendNumber(buf, 2, ev.RoomID)
+	buf = appendNumber(buf, 3, ev.SenderID)
+	buf = appendText(buf, 4, ev.Name)
+	buf = appendText(buf, 5, ev.Content)
+	if ev.Image != nil {
+		var start int
+		buf, start = wire.Open(buf, 6)
+		buf = wire.Close(appendImage(buf, ev.Image), start)
 	}
-	buf = append(buf, s[start:]...)
-	return append(buf, '"')
+	if ev.Filtered {
+		buf = wire.AppendBool(buf, 7)
+	}
+	buf = appendText(buf, 8, string(ev.Call))
+	return appendNumber(buf, 9, ev.ReplyTo)
 }
 
-func presenceFrame(event string, userID uint64, card json.RawMessage) []byte {
-	return encode(presenceEvent{Type: "presence", Event: event, UserID: userID, User: card})
+// appendImage appends v's fields (wire.Image) to buf.
+func appendImage(buf []byte, v *imageView) []byte {
+	buf = appendNumber(buf, 1, v.MediaID)
+	buf = appendText(buf, 2, v.URL)
+	buf = appendText(buf, 3, v.ThumbURL)
+	if v.Once {
+		buf = wire.AppendBool(buf, 4)
+	}
+	if v.Animated {
+		buf = wire.AppendBool(buf, 5)
+	}
+	if v.Library {
+		buf = wire.AppendBool(buf, 6)
+	}
+	if v.Voice {
+		buf = wire.AppendBool(buf, 7)
+	}
+	return appendNumber(buf, 8, uint64(v.DurationMS))
+}
+
+// presenceFrame is a presence notice as everyone online gets it
+// (wire.Presence): the person's card when they join or change it, their
+// id when they leave. A join and a card change read the same: the page
+// stores the card either way. The card is spliced in as it was encoded
+// (compactCard).
+func presenceFrame(event string, userID uint64, card []byte) []byte {
+	if event == "leave" || len(card) == 0 {
+		buf, start := wire.Open(make([]byte, 0, 16), framePresence)
+		return wire.Close(wire.AppendUint(buf, 2, userID), start)
+	}
+	inner := 1 + wire.VarintLen(uint64(len(card))) + len(card)
+	buf := make([]byte, 0, inner+4)
+	buf = wire.AppendVarint(append(buf, framePresence<<3|2), uint64(inner))
+	return wire.AppendBytes(buf, 1, card)
 }
 
 func noticeFrame(code, text string, until time.Time) []byte {
@@ -780,11 +806,4 @@ func ceilSeconds(d time.Duration) int64 { return int64(math.Ceil(d.Seconds())) }
 
 // awakeFrame answers a tab coming back into view (hiddenCmd), proof the
 // socket still works. Built once: it never changes.
-var awakeFrame = []byte(`{"type":"awake"}`)
-
-func encode(v any) []byte {
-	// Every frame type is a plain struct of strings, numbers and slices of
-	// such, which json.Marshal cannot fail on.
-	data, _ := json.Marshal(v)
-	return data
-}
+var awakeFrame = wire.AppendBytes(nil, frameAwake, nil)

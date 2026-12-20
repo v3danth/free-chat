@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 )
@@ -14,21 +15,21 @@ func FuzzParseCommand(f *testing.F) {
 		`{"type":"join","room_id":1}`,
 		`{"type":"leave","room_id":1}`,
 		`{"type":"chat","room_id":1,"content":"hi"}`,
-		`{"type":"media","room_id":1,"media_id":7,"view_once":true}`,
+		`{"type":"chat","room_id":1,"media_id":7,"view_once":true}`,
 		`{"type":"dm","to":2,"content":"hello","confirm":true}`,
 		`{"type":"letter","to":2,"content":"dear you"}`,
 		`{"type":"block","user_id":3}`,
 		`{"type":"closer","user_id":3}`,
-		`{"type":"decline","user_id":0}`,
+		`{"type":"decline"}`,
 		`{"type":"chat","room_id":1,"view_once":true,"content":"x"}`,
 		`{"type":"join","room_id":18446744073709551615}`,
-		`{"type":"chat","room_id":"1"}`,
-		`{"type":"__proto__"}`,
-		`{"type":"chat","room_id":1,"content":"\ud800"}`,
-		`[` + strings.Repeat(`[`, 200) + strings.Repeat(`]`, 201),
-		``, `null`, `{}`, `{"type":null}`,
+		`{"type":"nothing like this"}`,
+		`{}`,
 	} {
-		f.Add([]byte(seed))
+		f.Add(wireCommand(f, seed))
+	}
+	for _, seed := range [][]byte{nil, {0x32, 0x02, 0xff, 0xfe}, {0x08, 0x80}, bytes.Repeat([]byte{0x0a, 0x7f}, 100)} {
+		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		cmd, err := parseCommand(raw)

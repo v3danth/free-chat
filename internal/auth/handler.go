@@ -23,14 +23,14 @@ func Routes(mux *http.ServeMux, svc *Service, ipOf httpx.IPResolver) {
 	mux.Handle("POST /auth/guest", httpx.NoStore(httpx.Endpoint(http.StatusCreated,
 		func(r *http.Request, in guestRequest) (GuestSignup, error) {
 			p, err := in.Parse()
-			return GuestSignup{Profile: p, Origin: origin(r), Entry: in.entry()}, err
+			return GuestSignup{Profile: p, Origin: origin(r), Entry: in.entry(r)}, err
 		},
 		svc.CreateGuest, toSessionView)))
 
 	mux.Handle("POST /auth/register", httpx.NoStore(httpx.Endpoint(http.StatusCreated,
 		func(r *http.Request, in RegisterRequest) (Registration, error) {
 			reg, err := in.Parse()
-			reg.Origin, reg.Entry = origin(r), in.entry()
+			reg.Origin, reg.Entry = origin(r), in.entry(r)
 			return reg, err
 		},
 		svc.Register, user.ToSelf)))
@@ -107,11 +107,12 @@ var errForbidden = apperr.New(apperr.Forbidden, "you do not have permission to d
 type entryRequest struct {
 	AcceptTerms bool   `json:"accept_terms"`
 	Proof       Proof  `json:"proof"`
-	Website     string `json:"website"` // the hidden honeypot field
+	Website     string `json:"website"`   // the hidden honeypot field
+	Automated   bool   `json:"automated"` // the page found signs of a driven browser
 }
 
-func (e entryRequest) entry() Entry {
-	return Entry{AcceptTerms: e.AcceptTerms, Proof: e.Proof, Honeypot: e.Website}
+func (e entryRequest) entry(r *http.Request) Entry {
+	return Entry{AcceptTerms: e.AcceptTerms, Proof: e.Proof, Honeypot: e.Website, Automated: e.Automated, UserAgent: r.UserAgent()}
 }
 
 type guestRequest struct {

@@ -65,7 +65,7 @@ lists are in `internal/anonymizer` and are updated daily. iCloud Private
 Relay is allowed. The server never checks local and private addresses.
 
 ### GET /auth/challenge → 200
-`{ "challenge": "...", "difficulty": 18, "expires": 1800000600 }`
+`{ "challenge": "...", "difficulty": 20, "expires": 1800000600 }`
 
 This is a small puzzle (a signed proof of work) for one sign-up. It makes
 mass sign-ups slow for bots. The browser must find a decimal `nonce` so that
@@ -76,8 +76,9 @@ The server accepts each challenge once, for 10 minutes. With
 
 During a sign-up surge the puzzle gets harder. The server counts sign-up
 attempts across the whole site over the last 10 minutes. Past 50, each
-doubling adds one bit (twice the work), up to 22 bits (16 times the normal
-work). So a thousand bots from many clean addresses still pay more for
+doubling adds one bit (twice the work), up to 22 bits (4 times the normal
+work; the normal work is 20 bits since 2026-12-20, about 2 seconds on a
+phone, and was 18). So a thousand bots from many clean addresses still pay more for
 every card (`internal/auth/surge.go`).
 
 ### POST /auth/guest → 201
@@ -86,7 +87,8 @@ Creates a profile card for one visit. No email, no password.
 ```json
 { "name": "rahul", "gender": "male", "age": 24, "tags": ["night owl", "cricket"],
   "about": "cannot sleep, can talk", "location": "Delhi",
-  "accept_terms": true, "proof": { "challenge": "...", "nonce": "143218" }, "website": "" }
+  "accept_terms": true, "proof": { "challenge": "...", "nonce": "143218" }, "website": "",
+  "automated": false }
 ```
 
 - `accept_terms` must be true. The server stores which terms version the
@@ -94,6 +96,20 @@ Creates a profile card for one visit. No email, no password.
 - `proof` must solve a new, unused challenge.
 - `website` is a hidden field that people never see. Only bots fill it in.
   If it has any text, the sign-up is refused.
+- `automated` is what the page found when it looked for signs that a
+  program drives the browser (`web/session/automation.js`). One sure sign
+  is enough: `navigator.webdriver`, a headless name, what Selenium and the
+  like leave behind, no language at all, a screen of no size. Weak signs,
+  which a few real browsers show too, count only two together: an 800 by
+  600 screen (the headless default), a window with no outer size, a
+  phone's name with no touch screen, a page that is exactly the whole
+  screen on a desktop. With `BLOCK_AUTOMATED` on (the default), a sign-up that says
+  `true`, or whose `User-Agent` names a headless or automation browser, is
+  refused with the same 400 as a bad proof ("the human check failed"), so
+  a bot cannot tell which check caught it. This stops the cheap bots that
+  drive a real browser to solve the puzzle for them. A careful bot hides
+  these signs, so the puzzle and the limits per network still matter. Leave
+  out or `false` otherwise.
 
 Each failure returns `400` with a message to show to the user.
 
@@ -369,7 +385,7 @@ yourself.
 ### GET /cities?q=pu → 200
 
 The cities you may pick, for the City row on My card. Signed in only.
-Answer: `{country, country_name, cities}`: your country (from your
+Answer: `{country_name, cities}`: your country by name (from your
 address, `""` when unknown) and up to 6 of its cities whose name starts
 with `q`, case and accents aside, the biggest first. An empty `q` gives
 the biggest cities. Another country's cities are never listed. The list
@@ -431,7 +447,7 @@ mediapipe`), so the photo never goes to a face service. The copy points
 at the original, which only you and staff can open; blurring a copy again
 starts from the original. It must be the same size as the original's full
 image. It counts as one upload. The response is the same as an upload
-response, with `original_url`.
+response.
 
 Errors: 403 not yours or removed, 415 a GIF, 400 a different size.
 
@@ -620,7 +636,30 @@ knock and send photos after 30 minutes". Text in a chat someone else
 opened still goes. This works whatever way a banned person got around
 the ban, and ends, as networks are shared (finding F123).
 
-## 3. WebSocket: GET /ws?token=...&device=...&print=...&parts=...
+## 3. WebSocket: GET /ws?token=...&wire=3&device=...&print=...&parts=...
+
+### Wire version
+
+The socket's format has a version number (`wire.Version`, now 3). It
+goes up by one whenever a frame the page already reads changes shape.
+A new frame, a new field or a new command needs no new number: readers
+skip what they do not know.
+
+- The page says which version it reads when it connects: `wire=3`.
+- The server says its version in `hello`, as `wire`.
+- The page has the same number in its code (`web/core/wire.js`). A page
+  that reads a lower one in `hello` loads itself again, once for each
+  version. So a tab left open across a deploy gets the new code. A
+  browser that blocks storage cannot remember that it tried, so there
+  the page stays up.
+- A page that connects with no `wire`, or with another number, was
+  loaded before the format changed. It could not read one frame. The
+  server upgrades it, sends one text message it can read,
+  `{"type":"notice","code":"reload","text":"Drift was updated. Reload this page to keep chatting."}`,
+  and closes the socket. That page never joins: nobody sees it online.
+
+History: 2 (2026-12-20) made presence notices and history lines short
+JSON arrays. 3 (2026-12-20) made every frame protobuf.
 
 `device`, `print` and `parts` are optional device signals (internal/device):
 `device` is a random id the browser keeps (16 to 64 letters, digits or
@@ -679,10 +718,55 @@ more behind), it answers the upgrade with `503` and a `Retry-After` of 2 to
 6 seconds, instead of taking you in and slowing everyone down. Try again
 after that, with some randomness, so a crowd does not all come back at once.
 
-Each frame is one JSON object. Sometimes several frames wait for the same
-client. Then the server sends them as one WebSocket message, with one frame
-per line (separated by `\n`). This way a busy room costs one write, not
-hundreds. Clients must split every message on newlines before parsing.
+### The format: protobuf
+
+Everything on the socket is protobuf, in binary WebSocket messages. The
+HTTP API stays JSON. The schema is one Go file, `internal/wire/schema.go`.
+Two files are generated from it with `go generate ./internal/wire`:
+`proto/drift.proto`, for any protobuf tool; `web/core/wire_schema.js`,
+the schema as a table, which the page writes commands with; and
+`web/core/wire_reader.js`, a reader function for each message, which the
+page reads frames with. A test fails when any of them is out of date.
+
+**Server to client.** One WebSocket message is one `Batch` message. Each
+frame in it is one field: the field number says which frame it is, and
+the field's bytes are that frame's message. So frames that wait for the
+same client go out together with nothing between them, and a busy room
+costs one write, not hundreds. A reader walks the fields in order and
+skips a number it does not know.
+
+| No. | type | No. | type | No. | type |
+|---|---|---|---|---|---|
+| 1 | `chat` | 9 | `dm` | 17 | `letter` |
+| 2 | `presence` | 10 | `door` | 18 | `letter_sent` |
+| 3 | `people` | 11 | `door_closed` | 19 | `viewed` |
+| 4 | `hello` | 12 | `closer` | 20 | `captured` |
+| 5 | `rooms` | 13 | `call` | 21 | `removed` |
+| 6 | `places` | 14 | `link` | 22 | `notice` |
+| 7 | `room_people` | 15 | `direct` | 23 | `error` |
+| 8 | `history` | 16 | `seen` | 24 | `awake` |
+
+**Client to server.** One WebSocket message is one `Command` message.
+Its `type` is a number: 1 hidden, 2 join, 3 leave, 4 chat, 5 dm,
+6 letter, 7 call, 8 link, 9 seen, 10 block, 11 unblock, 12 closer,
+13 decline, 14 leave_chat. The other fields are `hidden` 2, `room_id` 3,
+`to` 4, `user_id` 5, `content` 6, `media_id` 7, `view_once` 8,
+`confirm` 9, `undo` 10, `call` 11, `signal` 12, `message_id` 13,
+`reply_to` 14. Text must be UTF-8, or the command is refused.
+
+The tables below name each frame's fields by the names in the schema.
+Ids and counts are `uint64`, times are `sint64` (Unix seconds), lists of
+ids are packed. As in proto3, a field with an empty value (0, "", false)
+is not sent. A reader fills in the empty value for the fields the tables
+do not mark with `?`, so a handler always finds them. An optional field
+that was set on purpose is sent even when empty (a member's blank
+`email`, the `ids` of an empty room).
+
+The page reads frames into plain objects with the same names
+(`web/core/wire_reader.js`), so the handlers read `f.room_id`, `f.you.name`
+and so on. The Go client for bots and tests does the same
+(`internal/botclient`). Both readers are tested against one file of the
+server's real bytes (`internal/chat/testdata/wire_frames.json`).
 
 The server writes to each connection at most once per time window. After a
 quiet time, the first frame goes out at once. If more frames come soon
@@ -705,14 +789,14 @@ sends that `join` first.
 
 | type | When | Payload |
 |---|---|---|
-| `people` | on connect, just before `hello` | `people`: everyone online (you included; leave yourself out), each Card in short form: `[id, name, gender, age, online_since, flags, tags?, about?, location?, country?, knocks_from?, city?]`; `flags` adds 1 member, 2 has a photo, 4 moderator, 8 admin; empty fields at the end are left off, and an empty field before a set one keeps its place (`""`, or `null` for tags), so a card with a city and no limit on knocks ends `..., "", "Mumbai"]`; `gender` is "" when hidden. Every newcomer in the same second gets the same message |
-| `hello` | on connect | `you` (Self), `rooms` (`[{id, name}]`), `rate_limit` (`{limit, window_seconds, remaining, reset_in_seconds}`: the per-minute message limit and where you are in it, so the page warns at 3 or fewer left), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this. `places` (`[{id, name}]`, city first, then country; only the country when `hide_city` is on) and `tag_rooms` (`[{id, name}]`, one per tag on your card) are your own rooms, and `first_room` is the room to show first: the most specific place room with 5 people in it, else the main room. Right after hello the server puts you in the rooms listed in `in` (room ids) and sends a `history` for each: do not send `join` for them. `in` is the main room, your places and tag rooms minus any you left, plus other rooms you joined: the server remembers each `join`, and each `leave` that took you out of a room (in memory, and in the `room_choices` table, so across reconnects and restarts). The main room cannot be left; a `leave` for it is ignored. `letter_to` (`[{id, name, until}]`, left out when empty; members only): people whose open chat with you ended less than 24 hours ago, whom you may still send one `letter`; `until` is the Unix second the chance ends. `busy` (`{place_id, from_utc, to_utc}`, left out when there is no data): the busiest 4 hours of the first of your `places` (city, then country) with a week of samples; `place_id` is that room's id from `places`, and the hours are UTC hours of the day (0 to 23) from `from_utc` up to, not including, `to_utc`, which may wrap past midnight (`22` to `2`). See Busy hours. `staff_ready` (`true`, left out otherwise): this connection may use staff powers, such as `@all` (see Calling the room). You are staff and, while `STAFF_TWO_STEP` is on, your two-step sign-in is on. It is worked out when you connect: a role taken away counts at once, a role given counts from the next connect. `keep_deleted_days` (a number, left out at 0): how many days a deleted account waits before it is erased for good (`DELETED_ACCOUNT_DAYS`), so the delete sheet and the note after a delete say by when signing in still brings it back. `call_ice` (`[{urls, username?, credential?}]`, left out when calls are off): voice calls are on (`CALLS=on`); the page shows the call button in close chats and gives these to `RTCPeerConnection` as its `iceServers`. TURN entries carry `CALL_TURN_USERNAME` and `CALL_TURN_CREDENTIAL` |
+| `people` | on connect, just before `hello` | `people`: everyone online (you included; leave yourself out), each a Card message: `id, name, gender?, age, online_since?, flags, tags?, about?, location?, country?, knocks_from?, city?`; `flags` adds 1 member, 2 has a photo, 4 moderator, 8 admin, and the page turns it back into `kind`, `role` and `has_photo`; `gender` is left out when hidden. Every newcomer in the same second gets the same bytes |
+| `hello` | on connect | `wire` (the version of these frames, see Wire version below), `you` (Self), `rooms` (`[{id, name}]`), `rate_limit` (`{limit, window_seconds, remaining, reset_in_seconds}`: the per-minute message limit and where you are in it, so the page warns at 3 or fewer left), `doors` (`[{with, open, knocked_by_me?, knock?{id, from, content, ts}, asked_by_me?, asked_by_them?, close?, peer?, away?, card?}]`). `doors` lists your private chats that are still open or knocking, the waiting knock, and how far you are on the reveal ladder. Once close, `peer` is the other's Card plus `photo_url` and `photo_id`. `away` means they dropped off and the chat is waiting for them; `card` is their Card, since they are not in `online`. After a reconnect, rebuild the chat state from this. `places` (`[{id, name}]`, city first, then country; only the country when `hide_city` is on) and `tag_rooms` (`[{id, name}]`, one per tag on your card) are your own rooms, and `first_room` is the room to show first: the most specific place room with 5 people in it, else the main room. Right after hello the server puts you in the rooms listed in `in` (room ids) and sends a `history` for each: do not send `join` for them. `in` is the main room, your places and tag rooms minus any you left, plus other rooms you joined: the server remembers each `join`, and each `leave` that took you out of a room (in memory, and in the `room_choices` table, so across reconnects and restarts). The main room cannot be left; a `leave` for it is ignored. `letter_to` (`[{id, name, until}]`, left out when empty; members only): people whose open chat with you ended less than 24 hours ago, whom you may still send one `letter`; `until` is the Unix second the chance ends. `busy` (`{place_id, from_utc, to_utc}`, left out when there is no data): the busiest 4 hours of the first of your `places` (city, then country) with a week of samples; `place_id` is that room's id from `places`, and the hours are UTC hours of the day (0 to 23) from `from_utc` up to, not including, `to_utc`, which may wrap past midnight (`22` to `2`). See Busy hours. `staff_ready` (`true`, left out otherwise): this connection may use staff powers, such as `@all` (see Calling the room). You are staff and, while `STAFF_TWO_STEP` is on, your two-step sign-in is on. It is worked out when you connect: a role taken away counts at once, a role given counts from the next connect. `keep_deleted_days` (a number, left out at 0): how many days a deleted account waits before it is erased for good (`DELETED_ACCOUNT_DAYS`), so the delete sheet and the note after a delete say by when signing in still brings it back. `call_ice` (`[{urls, username?, credential?}]`, left out when calls are off): voice calls are on (`CALLS=on`); the page shows the call button in close chats and gives these to `RTCPeerConnection` as its `iceServers`. TURN entries carry `CALL_TURN_USERNAME` and `CALL_TURN_CREDENTIAL` |
 | `rooms` | an admin opened, renamed or closed a room | `rooms` (`[{id, name}]`): the main room and every room an admin opened, in order. Place and tag rooms are not in it; each person gets their own in `hello`. If your room is gone, the server has already taken you out of it; show another (the main room) |
-| `presence` | someone joins, edits, leaves (sent in a batch each second) | `event`: `join` (also a reconnect), `update`, `leave`; `user_id`; `user` (the Card in the same short form as `people`, not on leave). You get your own `update` too. With `staff_ready` its role is your role, so a role taken away counts at once; without it, a staff card says `user`, so keep the role from `you` |
-| `history` | after `join` | `room_id`, `messages`: up to 20 chat events, **newest first**. A line that called the room keeps its `call`, but history plays no sound and counts no badge |
+| `presence` | someone joins, edits, leaves (sent in a batch each second) | `card` (a Card message, as in `people`) when someone joins (also a reconnect) or changes their card; `left` (their id) when they leave. A join and a card change read the same: store the card. The page hands its handler `{type, event: join or leave, user_id, user}`. You get your own card change too. With `staff_ready` its role is your role, so a role taken away counts at once; without it, a staff card says `user`, so keep the role from `you`. A join is 74 bytes for a usual card (164 as a JSON object, 102 as a JSON array) |
+| `history` | after `join` | `room_id`, `messages`: up to 20 lines, **oldest first**, each a `chat` message as below. A line that called the room keeps its `call`, but history plays no sound and counts no badge |
 | `room_people` | when you join a room, just before its `history`; then in a batch each second, right after `presence` | Who is in a room you are in, so the @ list and the mention marks name only them. `room_id`, then either `ids` (the whole list, sent when you join: who was in the room when the list was built; it may leave out you and others who joined in the same second, who then come in the next batch's `in`) or `in` and `out` (user ids that came in and went out since the last batch; an empty side is left off). Only the people in the room get it, and never for the main room, which everyone online is in. People on either side of a block never see each other in it; lifting the block sends each an `in` for the rooms they share. A `presence` `leave` means out of every room |
 | `places` | your own rooms changed during the visit: you turned on `hide_city`, or took a tag off your card | `places` and `tag_rooms` (`[{id, name}]`, as in `hello`), each the whole list (`[]` when empty). Each list also has your rooms that are closed for now, because nobody was in them for 10 minutes: they are still yours, and open again with the same id. The server has already taken you out of the rooms that are gone; if one was on screen, show another (the main room) |
-| `chat` | a room message | Sent as an array to save bytes, since everyone in the room gets it: `["c", id, room_id, sender_id, name, content, image?, filtered?, call?, reply_to?]`, empty fields at the end left off; `reply_to` is the id of the earlier line this one answers (see Replies); `image` is `{media_id, url, thumb_url?, once?, animated?}`; `call` is `any` or `all` when the line called the room (see Calling the room). There is no time: it is in the id, `(id >> 12)` milliseconds after 2026-01-01 UTC. `history` still lists messages as objects with `ts` |
+| `chat` | a room message | `id, room_id, sender_id, name, content?, image?, filtered?, call?, reply_to?`; `reply_to` is the id of the earlier line this one answers (see Replies); `image` is `{media_id, url, thumb_url?, once?, animated?}`; `call` is `any` or `all` when the line called the room (see Calling the room). There is no time: it is in the id, `(id >> 12)` milliseconds after 2026-01-01 UTC, and the page works out `ts` from it. `history` lists its lines in this same form |
 | `dm` | a private message (the sender gets a copy too) | `id, from, to, content, image?, ts, knock?, filtered?, reply_to?` (`image` as in `chat`; `reply_to` is the id of the earlier message this one answers, never on a knock; see Replies) |
 | `door` | someone answered a knock | `with`: the other person's Card, gender included |
 | `door_closed` | someone declined a knock, or a chat ended: they did not come back in time, or, at once, they pressed Leave, were kicked, were banned or deleted their account (the last two with no `letter_until`) | `with`, `reason` (`declined` or `left`), `by_me?` (true for the person who declined), `letter_until?` (Unix seconds; only when an open chat between two members ended because they did not come back, pressed Leave or were kicked: you may still send them one `letter` until then, even while they are offline) |
@@ -721,8 +805,8 @@ sends that `join` first.
 | `call` | the other side of a voice call took a step | `from`, `call` (ring, answer, ice, decline, end, connected, failed, retry, restart, reanswer), `signal?` (the browser's offer, answer or ICE candidate, as JSON text) |
 | `direct` | the server went over, or back under, `DIRECT_CHATS_OVER` people online | `on`. While on, two close people's pages may link to each other and send their private chat over the link, not through the server (docs/design-direct-chats.md). `hello` carries the same as `direct: true` |
 | `link` | the other page took a step in setting up a direct link | `from`, `call` (offer, answer, ice, end), `signal?` |
-| `letter` | it is time to deliver a letter, and you are online | `id, from, name, content, sent_at` |
-| `letter_sent` | the server saved your letter | `to`, `deliver_at` |
+| `letter` | it is time to deliver a letter, and you are online | `id, name, content, sent_at` |
+| `letter_sent` | the server saved your letter | `deliver_at` |
 | `viewed` | someone opened your view-once image (the viewer's own tabs get it too) | `id` (the message), `by` |
 | `removed` | a moderator removed a message | `message_id` |
 | `notice` | you were muted, kicked or banned, staff acted on a report you sent, or your `@any` went out without its highlight | `code` (`muted`, `kicked`, `banned`, `report_actioned`, `any_plain`), `text, until?` |
@@ -743,7 +827,7 @@ sends that `join` first.
 | `seen` | `to`, `message_id` | I read their messages up to `message_id` with the chat on screen. Passed on as `seen` only in an open chat where both chose to get closer and both have `read_receipts` on; otherwise dropped without an error, so nobody learns the other turned them off |
 | `letter` | `to`, `content`, `confirm?` | Members only, to a member you have an open chat with, or had one with (the door opened) that ended less than 24 hours ago, even if they are offline now (they are in your `letter_to`). It arrives `LETTER_DELAY` later (default 6 hours). One waiting letter per person (`CONFLICT`). Otherwise `FORBIDDEN`: no open or recent chat, a guest on either side, a block between you (a block also ends the 24 hours), they stepped away from an open chat for a moment, or either of you was banned or deleted the account (that ends the 24 hours too) |
 | `block` / `unblock` | `user_id`, `undo?` | Works both ways. The other person is not told. `undo` is for Leave and block: the block works at once, but an open chat or a waiting knock is kept for 15 seconds instead of ending. An `unblock` with `undo` from the same connection in that time brings the chat back as it was. If it cannot (a page on either side reconnected, the other person left or blocked back, or the time ran out), you get `door_closed` (`left`), then their `join` only if they are online and neither of you blocks the other. A kept chat that does not come back ends for the other person with `door_closed` (`left`): when the 15 seconds run out, or at once on any other `unblock` or block between the two |
-| `hidden` | `hidden` (bool) | The tab is hidden (true) or back (false). Send it on every connect. `hidden: false` is answered at once with `{"type": "awake"}`: a page coming back into view that gets no `awake` within 5 seconds treats the socket as dead (it can die without closing while a phone sleeps), closes it and reconnects. While hidden, the server writes to this socket at most once a second, so frames wait and arrive together; coming back sends what waited at once. Nobody is reading a hidden tab, and it would otherwise cost one write per write window |
+| `hidden` | `hidden` (bool) | The tab is hidden (true) or back (false). Send it on every connect. `hidden: false` is answered at once with an `awake` frame (no fields): a page coming back into view that gets no `awake` within 5 seconds treats the socket as dead (it can die without closing while a phone sleeps), closes it and reconnects. While hidden, the server writes to this socket at most once a second, so frames wait and arrive together; coming back sends what waited at once. Nobody is reading a hidden tab, and it would otherwise cost one write per write window |
 
 ### Replies
 
@@ -1052,6 +1136,16 @@ Besides the capacity numbers, `/metrics` (on `METRICS_ADDR` only) has
 `drift_signup_surge_bits` (above 0 is a sign-up surge),
 `drift_open_reports` and `drift_memory_bytes`. `deploy/watch.sh` alerts on
 them.
+
+After them come the garbage collector's numbers (`cmd/server/memory.go`):
+`drift_gc_cycles_total` (collections finished), `drift_gc_cpu_seconds_total`
+(CPU the collector used), `drift_go_cpu_seconds_total` (CPU the Go runtime
+counts for the whole server), `drift_alloc_bytes_total` and
+`drift_alloc_objects_total` (memory and objects handed out since the
+start) and `drift_heap_live_bytes`. The collector's share of the CPU over
+a period is the rise in the second divided by the rise in the third. While
+people only talk and listen the allocation counts should hardly move; they
+climb when people join.
 
 ### Two-step sign-in for staff (internal/twostep)
 

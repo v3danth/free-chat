@@ -84,6 +84,9 @@ type Guards struct {
 	StaffTwoStep bool
 	// Switches can pause new accounts and guest cards; nil never pauses.
 	Switches *switches.Board
+	// BlockAutomated refuses a sign-up from a browser driven by a program
+	// (isAutomated). Off for the browser tests, which are such browsers.
+	BlockAutomated bool
 	// Watched says whether a ban came from a network lately
 	// (moderation WatchNetwork); nil watches none. A new card from there
 	// gets a harder proof of work (finding F123).
@@ -117,6 +120,11 @@ type Entry struct {
 	Proof       Proof
 	// Honeypot is a field people never see; only a bot fills it in.
 	Honeypot string
+	// Automated is the page's own finding that a program drives the
+	// browser (web/session/automation.js), and UserAgent the name the
+	// browser gave; see isAutomated.
+	Automated bool
+	UserAgent string
 }
 
 // Proof is a solved pow challenge.
@@ -315,12 +323,13 @@ func (s *Service) SurgeBits(now time.Time) int {
 }
 
 // checkEntry is the gate shared by both sign-ups: the terms box, the
-// hidden field, and the proof of work.
+// hidden field, the automated-browser check and the proof of work. A bot
+// gets the same answer for each, so it cannot tell which one caught it.
 func (s *Service) checkEntry(e Entry) error {
 	if !e.AcceptTerms {
 		return ErrTerms
 	}
-	if e.Honeypot != "" {
+	if e.Honeypot != "" || s.guards.BlockAutomated && isAutomated(e) {
 		return pow.ErrInvalid
 	}
 	if s.guards.Proofs == nil {

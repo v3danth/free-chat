@@ -146,15 +146,15 @@ func fromHello(f frame) world {
 	return w
 }
 
-// peopleOf reads a short-form people list ([id, name, ...] per person,
-// chat.compactCard), from a people frame or an older hello.
+// peopleOf reads a people frame's list: a card for each person, of which
+// a bot needs the id and the name.
 func peopleOf(f frame) map[uint64]string {
 	list, _ := f["people"].([]any)
 	out := make(map[uint64]string, len(list))
 	for _, p := range list {
-		if a, ok := p.([]any); ok && len(a) > 1 {
-			id, _ := a[0].(float64)
-			name, _ := a[1].(string)
+		if card, ok := p.(map[string]any); ok {
+			id, _ := card["id"].(float64)
+			name, _ := card["name"].(string)
 			out[uint64(id)] = name
 		}
 	}
@@ -254,7 +254,9 @@ func onPresence(w world, f frame) world {
 		delete(w.Online, who)
 		return withoutChat(w, who)
 	}
-	w.Online[who] = f.obj("user").str("name")
+	if card, ok := f["user"].(map[string]any); ok {
+		w.Online[who], _ = card["name"].(string)
+	}
 	return w
 }
 

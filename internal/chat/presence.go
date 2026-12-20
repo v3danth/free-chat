@@ -2,7 +2,6 @@ package chat
 
 import (
 	"context"
-	"encoding/json"
 	"sync"
 	"time"
 
@@ -21,7 +20,7 @@ import (
 type presenceChange struct {
 	about *Client
 	event string // "join", "update" or "leave"
-	card  json.RawMessage
+	card  []byte
 }
 
 // merged is the change that replaces c when next follows within one
@@ -86,7 +85,7 @@ func (q *presenceQueue) pendingJoin(uid uint64) ([]byte, bool) {
 
 // announce tells everyone else about a change to c, at once when batching
 // is off, otherwise with the next batch.
-func (h *Hub) announce(c *Client, event string, card json.RawMessage) {
+func (h *Hub) announce(c *Client, event string, card []byte) {
 	if h.PresenceEvery <= 0 {
 		h.broadcastPresence(c, presenceFrame(event, c.id(), card))
 		return
@@ -154,9 +153,6 @@ func (h *Hub) flushPresence() {
 	shared := make([]byte, 0, len(changes)*256)
 	for i, ch := range changes {
 		frames[i] = presenceFrame(ch.event, ch.about.id(), ch.card)
-		if i > 0 {
-			shared = append(shared, '\n')
-		}
 		shared = append(shared, frames[i]...)
 	}
 
@@ -213,9 +209,6 @@ func presenceFor(c *Client, changes []presenceChange, frames [][]byte) []byte {
 	for i, ch := range changes {
 		if blockedLocked(c, ch.about) {
 			continue
-		}
-		if out != nil {
-			out = append(out, '\n')
 		}
 		out = append(out, frames[i]...)
 	}

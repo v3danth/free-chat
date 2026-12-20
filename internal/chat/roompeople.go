@@ -1,10 +1,9 @@
 package chat
 
 import (
-	"strconv"
-
 	"github.com/v3danth/free-chat/internal/fanout"
 	"github.com/v3danth/free-chat/internal/rooms"
+	"github.com/v3danth/free-chat/internal/wire"
 )
 
 // Who is in each room. The @ list and the mention highlight must offer
@@ -25,69 +24,29 @@ type roomChange struct {
 	in  bool
 }
 
-// roomPeopleHead is the start of every "room_people" message, before the
-// room id.
-const roomPeopleHead = `{"type":"room_people","room_id":`
-
-// roomPeopleFrame is the full list of who is in room rid: ids.
+// roomPeopleFrame is the full list of who is in room rid
+// (wire.RoomPeople). The list is written even when it is empty: the page
+// tells "nobody is here" from a change by whether it is there.
 func roomPeopleFrame(rid uint64, ids []uint64) []byte {
-	buf := make([]byte, 0, len(roomPeopleHead)+decimalLen(rid)+idListLen(`,"ids":`, ids)+1)
-	buf = strconv.AppendUint(append(buf, roomPeopleHead...), rid, 10)
-	buf = appendIDList(buf, `,"ids":`, ids)
-	return append(buf, '}')
+	// Seven bytes hold any id made before 2095 (internal/id), so this is
+	// room enough at once: the country room's list is tens of kilobytes.
+	buf, start := wire.Open(make([]byte, 0, 24+7*len(ids)), frameRoomPeople)
+	buf = wire.AppendUint(buf, 1, rid)
+	return wire.Close(wire.AppendPacked(buf, 2, ids), start)
 }
 
 // roomChangesFrame says who came into room rid and who went out; an empty
 // side is left off.
 func roomChangesFrame(rid uint64, in, out []uint64) []byte {
-	size := len(roomPeopleHead) + decimalLen(rid) + 1
+	buf, start := wire.Open(make([]byte, 0, 24+7*(len(in)+len(out))), frameRoomPeople)
+	buf = wire.AppendUint(buf, 1, rid)
 	if len(in) > 0 {
-		size += idListLen(`,"in":`, in)
+		buf = wire.AppendPacked(buf, 3, in)
 	}
 	if len(out) > 0 {
-		size += idListLen(`,"out":`, out)
+		buf = wire.AppendPacked(buf, 4, out)
 	}
-	buf := strconv.AppendUint(append(make([]byte, 0, size), roomPeopleHead...), rid, 10)
-	if len(in) > 0 {
-		buf = appendIDList(buf, `,"in":`, in)
-	}
-	if len(out) > 0 {
-		buf = appendIDList(buf, `,"out":`, out)
-	}
-	return append(buf, '}')
-}
-
-// appendIDList appends key and ids as a JSON array.
-func appendIDList(buf []byte, key string, ids []uint64) []byte {
-	buf = append(append(buf, key...), '[')
-	for i, id := range ids {
-		if i > 0 {
-			buf = append(buf, ',')
-		}
-		buf = strconv.AppendUint(buf, id, 10)
-	}
-	return append(buf, ']')
-}
-
-// idListLen is how many bytes appendIDList writes, so a message is
-// allocated once at its final size: the country room's list is tens of
-// kilobytes.
-func idListLen(key string, ids []uint64) int {
-	n := len(key) + 2 + max(len(ids)-1, 0)
-	for _, id := range ids {
-		n += decimalLen(id)
-	}
-	return n
-}
-
-// decimalLen is how many digits id has in base 10.
-func decimalLen(id uint64) int {
-	n := 1
-	for id >= 10 {
-		id /= 10
-		n++
-	}
-	return n
+	return wire.Close(buf, start)
 }
 
 // roomPeopleFrameLocked lists everyone in r, less anyone on either side of

@@ -38,13 +38,14 @@ func newFrameWriter() *frameWriter {
 	return fw
 }
 
-// appendFrame appends one complete, unfragmented frame to dst. A text
-// payload of compressFrom bytes or more is deflated when deflate is set;
+// appendFrame appends one complete, unfragmented frame to dst. A text or
+// binary payload of compressFrom bytes or more is deflated when deflate
+// is set;
 // control frames never are (RFC 7692 section 6.1). Server frames are not
 // masked.
 func (fw *frameWriter) appendFrame(dst []byte, op byte, payload []byte, deflate bool, compressFrom int) []byte {
 	rsv1 := byte(0)
-	if deflate && op == opText && compressFrom >= 0 && len(payload) >= compressFrom {
+	if deflate && (op == opText || op == opBinary) && compressFrom >= 0 && len(payload) >= compressFrom {
 		payload, rsv1 = fw.deflate(payload), 0x40
 	}
 	dst = appendHeader(dst, 0x80|rsv1|op, len(payload)) // FIN: one frame per message
@@ -66,11 +67,11 @@ func appendHeader(dst []byte, b byte, n int) []byte {
 	return binary.BigEndian.AppendUint64(dst, uint64(n))
 }
 
-// appendJoinedText appends one uncompressed text frame of msgs joined with
-// sep, size bytes in all, written straight into dst: no joined copy is
-// made first.
-func appendJoinedText(dst []byte, msgs []item, sep []byte, size int) []byte {
-	dst = appendHeader(dst, 0x80|opText, size)
+// appendJoined appends one uncompressed data frame (op is text or binary)
+// of msgs joined with sep, size bytes in all, written straight into dst:
+// no joined copy is made first.
+func appendJoined(dst []byte, op byte, msgs []item, sep []byte, size int) []byte {
+	dst = appendHeader(dst, 0x80|op, size)
 	for i, it := range msgs {
 		if i > 0 {
 			dst = append(dst, sep...)

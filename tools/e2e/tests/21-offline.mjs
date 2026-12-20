@@ -51,7 +51,10 @@ export default ['chromium', 'firefox', 'webkit'].map((engine) => test(`offline: 
   }
   t.step('no signal: opening Drift shows the offline page, with the brand and Try again');
   // With no signal the socket and the reachability check fail, as they should.
-  for (const part of ['/ws', '/robots.txt']) a.expectHttpError(part);
+  // So does a face: WebKit leaves the open socket alive for a moment after
+  // the cut, a line from a test running beside this one still arrives, and
+  // its face cannot load. Made to happen on purpose, it failed every time.
+  for (const part of ['/ws', '/robots.txt', '/avatar/']) a.expectHttpError(part);
   await a.page.context().setOffline(true);
   await a.page.goto('/');
   await seen(a.page, '.offline h1', { text: 'You are offline' });

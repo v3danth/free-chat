@@ -32,9 +32,12 @@ const hiddenTabEvery = time.Second
 
 func newFanout(stats *hubStats, mode fanout.Mode, cores []int) *fanout.Sender {
 	s, err := fanout.New(fanout.Options{
-		Mode:         mode,
-		Window:       func() time.Duration { return coalesceWindow(stats.online.Load()) },
-		Separator:    []byte("\n"),
+		Mode:   mode,
+		Window: func() time.Duration { return coalesceWindow(stats.online.Load()) },
+		// Frames join with nothing between them: each carries its own
+		// length (internal/wire).
+		Separator:    []byte{},
+		Binary:       true,
 		MaxBatch:     maxBatch,
 		MaxQueue:     fanoutQueue,
 		CompressFrom: compressFrom,

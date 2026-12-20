@@ -111,9 +111,9 @@ func (s *Sender) batchFrame(items []item, size int, deflated bool) (start, end i
 	}
 	start = len(s.arena)
 	if deflated {
-		s.arena = s.fw.appendFrame(s.arena, opText, s.joined(items, size), true, s.opts.CompressFrom)
+		s.arena = s.fw.appendFrame(s.arena, s.opts.dataOp(), s.joined(items, size), true, s.opts.CompressFrom)
 	} else {
-		s.arena = appendJoinedText(s.arena, items, s.opts.Separator, size)
+		s.arena = appendJoined(s.arena, s.opts.dataOp(), items, s.opts.Separator, size)
 	}
 	if seen {
 		return start, len(s.arena) // a different batch with the same hash: keep the first

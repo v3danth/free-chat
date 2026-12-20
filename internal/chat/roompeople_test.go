@@ -2,7 +2,6 @@ package chat
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -433,18 +432,15 @@ func TestRoomPeopleFramesAreExact(t *testing.T) {
 		roomChangesFrame(7, []uint64{1}, []uint64{2, 18446744073709551615}), oneChangeFrame(9, 4, false),
 	}
 	for _, f := range frames {
-		var v map[string]any
-		if err := json.Unmarshal(f, &v); err != nil || v["type"] != "room_people" {
-			t.Errorf("%s: %v", f, err)
-		}
-		if len(f) != cap(f) {
-			t.Errorf("%s: %d bytes in a buffer of %d", f, len(f), cap(f))
+		if v := decodeBatchOfOne(t, f); v["type"] != "room_people" {
+			t.Errorf("%x reads as %v", f, v)
 		}
 	}
-	if got := string(roomPeopleFrame(7, nil)); got != `{"type":"room_people","room_id":7,"ids":[]}` {
-		t.Errorf("an empty list = %s", got)
+	// The country room's list is tens of kilobytes: it must be built in
+	// one buffer, not grown.
+	if allocs := testing.AllocsPerRun(20, func() { roomPeopleFrame(7, big) }); allocs != 1 {
+		t.Errorf("a list of %d takes %v allocations, want 1", len(big), allocs)
 	}
-	if got := string(roomChangesFrame(7, []uint64{1, 22}, []uint64{3})); got != `{"type":"room_people","room_id":7,"in":[1,22],"out":[3]}` {
-		t.Errorf("changes = %s", got)
-	}
+	wantFrame(t, roomPeopleFrame(7, nil), `{"type":"room_people","room_id":7,"ids":[]}`)
+	wantFrame(t, roomChangesFrame(7, []uint64{1, 22}, []uint64{3}), `{"type":"room_people","room_id":7,"in":[1,22],"out":[3]}`)
 }

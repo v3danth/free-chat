@@ -228,7 +228,7 @@ func chatter(ctx context.Context, server, run string, n int, d time.Duration) (t
 		return 0, nil, fmt.Errorf("no hello: %v", err)
 	}
 	connect := time.Since(began)
-	if err := conn.WriteJSON(map[string]any{"type": "join", "room_id": 1}); err != nil {
+	if err := botclient.Send(conn, map[string]any{"type": "join", "room_id": 1}); err != nil {
 		return 0, nil, err
 	}
 
@@ -265,7 +265,7 @@ func chatter(ctx context.Context, server, run string, n int, d time.Duration) (t
 	for seq := 0; time.Now().Before(deadline); seq++ {
 		content := fmt.Sprintf("load test %d %s", n, seqWord(seq))
 		sentAt.Store(content, time.Now())
-		if err := conn.WriteJSON(map[string]any{"type": "chat", "room_id": 1, "content": content}); err != nil {
+		if err := botclient.Send(conn, map[string]any{"type": "chat", "room_id": 1, "content": content}); err != nil {
 			return connect, nil, err
 		}
 		<-tick.C

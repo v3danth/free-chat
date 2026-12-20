@@ -193,7 +193,7 @@ export default [
     await seen(p.page, '#room-head', { text: 'Mumbai lounge' });
     assert((await sent(p.page)).length === 0, 'the page joined rooms the server already put it in');
     t.step('a line in another room stays out of the Lounge');
-    const line = (room, text) => deliverFakeFrame(p.page, ['c', 6000 + room, room, 11, 'ravi', text]);
+    const line = (room, text) => deliverFakeFrame(p.page, { type: 'chat', id: 6000 + room, room_id: room, sender_id: 11, name: 'ravi', content: text });
     await line(1, 'over in the main room');
     await never(async () => (await p.page.locator('#feed .line', { hasText: 'over in the main room' }).count()) > 0, 'a line from another room showed in the Lounge');
     t.step('a mention in a room not on screen still reaches them, and names the room');
@@ -223,7 +223,7 @@ export default [
     await never(() => offered(p.page, 'maya').count(), 'maya, who went out, was offered');
     t.step('a line naming maya, now out of the room, does not mark her');
     await p.page.fill('#room-input', '');
-    await deliver(['c', 6100, 7, 11, 'rahul', 'ask @maya or @staffer']);
+    await deliver({ type: 'chat', id: 6100, room_id: 7, sender_id: 11, name: 'rahul', content: 'ask @maya or @staffer' });
     await seen(p.page, '#feed .line .mention.me', { text: '@staffer' });
     assert(!(await p.page.locator('#feed .line .mention', { hasText: '@maya' }).count()), 'maya was marked in a room she is not in');
     t.step('someone who goes offline leaves the list, and coming back online alone does not bring them back');
@@ -368,7 +368,7 @@ export default [
     await p.page.evaluate(() => {
       const ws = window.__e2e.sockets.at(-1);
       const send = ws.send.bind(ws);
-      ws.send = (data) => { if (!/"type":"(leave|join)"/.test(data)) send(data); };
+      ws.send = (data) => { if (!['leave', 'join'].includes(window.__wire.command(data).type)) send(data); };
     });
     const roomId = Number(await row().getAttribute('data-room'));
     const slowDown = { type: 'error', code: 'RATE_LIMITED', error: 'slow down, you are sending too fast' };
@@ -582,7 +582,7 @@ export default [
       const send = ws.send.bind(ws);
       window.__turns = [];
       ws.send = (frame) => {
-        const type = JSON.parse(frame).type;
+        const { type } = window.__wire.command(frame);
         if (type === 'leave' || type === 'join') window.__turns.push(type);
         return send(frame);
       };

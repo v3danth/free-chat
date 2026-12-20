@@ -255,3 +255,70 @@ Questions for that pass:
 Show mockups before any of it is built.
 
 - `tools/uibench` step `5 DM chat` fails: it clicks a Knock button on the Tonight list, which is now on the person's sheet. Fix `openBenchChat` (found 2026-12-18).
+
+## Left from the wire and collector pass (2026-12-20)
+
+Measured and written up in docs/perf/README.md ("Signal's small things,
+garbage collection, and smaller frames"). None of these is started.
+
+- **Staff desk answers carry fields nothing reads.** A search of
+  `web/desk` found these unread; check each again before removing it:
+  `capacity.online`, `people.guests_7d` and `page_errors[].last` in the
+  overview; `reporter_id`, `status`, `handled_by`, `handled_at` in
+  reports, and `id`, `room_id`, `sender_id`, `media_id`, `view_once` in
+  their evidence messages, `id` and `owner_id` in the evidence image,
+  `id`, `kind`, `country` in the evidence user; `slug` and `place` in
+  rooms; `created_at` in words; `reasons[].event` in karma;
+  `banned_user_id` in evasion; and most of the card in the staff list.
+  Staff only, so the bytes do not matter; it is tidiness.
+- **`thumb_url` in an image** repeats the ticket in `url` (about 108 of
+  270 bytes on a GIF line). Before removing it: check that the server
+  itself refuses a thumbnail of a view-once photo, and make the page
+  read kept chats that still have the old shape.
+- **Private messages as an array**: done another way. Every frame is
+  protobuf since 2026-12-20, so a private message is small too.
+- **Hello carries each open chat's card twice** (`doors[].peer` and
+  `doors[].card`, both whole objects), and for that one use every
+  client encodes its card twice at each change
+  (`internal/chat/client.go`, `c.card` and `c.compact`). Send the short
+  card and read only the photo from `peer`.
+- **`location` on a card** is set only by test bots and costs most
+  cards a 3-byte placeholder. Removing it removes the feature; the
+  owner decides.
+- **GIF search results** carry `width` and `height` that the page does
+  not use. Use them to reserve each tile's space (less layout shift),
+  or remove them.
+- **The register answer** is a whole profile that the page throws away
+  (it signs in straight after). Small, once per account.
+- **The load test always reports 100 lost lines** (one for each of its
+  100 talkers, in every run since at least 2026-12-14). With a small
+  crowd that alone is over 1% and the run says FAIL. Find out whether
+  it is the last line before the test stops or a line the server
+  refuses.
+- **Old fallbacks**: the page (`web/session/frames.js`) and the
+  simulator still read `people` or `online` from `hello`, which no
+  server has sent since the people frame.
+- **Run the new benchmarks on Linux**: `BrotliWindow`, `ParseRanges`,
+  `PresenceFrame`, `HistoryFrame`.
+
+## Left from the protobuf change (2026-12-20)
+
+Every socket frame is protobuf now (docs/design/protobuf-frames.md,
+results in docs/perf/README.md, "Protobuf on the socket").
+
+- **Prove 32,000 people again on Linux.** The change was measured on a
+  Mac with 3,000 people. The 32,000 figure
+  (docs/perf/README.md) was taken with JSON frames on a Linux box and
+  has not been run again.
+- **Firefox and Safari still read a frame slower than JSON** (1.4 and
+  2.3 times for a room line), after the reader was rewritten as one
+  function for each message. Chrome is level. It is under half a
+  microsecond a line, and the whole page measures the same as before in
+  Chrome. Not measured: the whole page in Firefox and Safari
+  (`tools/uibench` drives Chromium only).
+- **Deploy note.** Tabs open during the deploy get "Drift was updated.
+  Reload this page to keep chatting." and must reload. Nothing else
+  breaks, but pick a quiet hour.
+- **Bots written by others.** Anything outside this repo that talks to
+  the socket in JSON stops working. `internal/botclient` is the Go
+  client; `proto/drift.proto` is the schema for any other language.

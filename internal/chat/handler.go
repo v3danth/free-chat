@@ -58,6 +58,10 @@ type handler struct {
 
 // serveWS authenticates before upgrading, so a bad token gets a normal HTTP
 // error. Browsers cannot set headers on a WebSocket, hence ?token=.
+//
+// The page says which socket format it reads (wire=3). A page that does
+// not say, or names another, is one loaded before the format changed: it
+// could not read a single frame, so it is told to reload and let go.
 func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPResolver) {
 	if h.hub.busy() {
 		// Before any work: a crowd retrying must cost as little as possible.
@@ -70,6 +74,10 @@ func (h handler) serveWS(w http.ResponseWriter, r *http.Request, ipOf httpx.IPRe
 	u, err := h.auth.Resume(r.Context(), r.URL.Query().Get("token"), auth.Origin{IP: ipOf(r)})
 	if err != nil {
 		httpx.Error(w, err)
+		return
+	}
+	if r.URL.Query().Get("wire") != wireVersionParam {
+		h.tellToReload(w, r)
 		return
 	}
 	blocked, err := h.hub.Blocks.Between(r.Context(), u.ID)
@@ -185,11 +193,10 @@ func (req cardUpdate) changesSettings() bool {
 	return req.KnocksFrom != nil || req.HideGender != nil || req.HideCity != nil || req.ReadReceipts != nil || req.Calls != nil || req.City != nil
 }
 
-// citySearch is the answer to GET /cities: the caller's country and its
-// cities that match. Country is "" when the server cannot place the
-// caller, and then there is nothing to pick.
+// citySearch is the answer to GET /cities: the caller's country, by
+// name, and its cities that match. CountryName is "" when the server
+// cannot place the caller, and then there is nothing to pick.
 type citySearch struct {
-	Country     string   `json:"country"`
 	CountryName string   `json:"country_name"`
 	Cities      []string `json:"cities"`
 }
@@ -211,7 +218,6 @@ func (h handler) searchCities(w http.ResponseWriter, r *http.Request, _ auth.Ide
 		found = cities.Search(place.Country, query, citiesShown)
 	}
 	httpx.JSON(w, http.StatusOK, citySearch{
-		Country:     place.Country,
 		CountryName: cmp.Or(place.CountryName, place.Country),
 		Cities:      found,
 	})
@@ -373,4 +379,30 @@ func (h handler) updateMe(w http.ResponseWriter, r *http.Request, id auth.Identi
 		return
 	}
 	httpx.JSON(w, http.StatusOK, h.hub.selfOf(fresh))
+}
+
+// wireVersionParam is the wire value a page of this build sends.
+var wireVersionParam = strconv.Itoa(WireVersion)
+
+// reloadNotice is what a page from before the socket format changed is
+// sent, as JSON text: the one frame every such page can read. It shows
+// the words as a notice.
+const reloadNotice = `{"type":"notice","code":"reload","text":"Drift was updated. Reload this page to keep chatting."}`
+
+// tellToReload answers a page that reads an older socket format: one
+// notice it can read, then the socket closes. Nothing of the hub is
+// touched, so an old tab trying again costs one handshake.
+func (handler) tellToReload(w http.ResponseWriter, r *http.Request) {
+	conn, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return // Upgrade has already answered
+	}
+	defer func() { _ = conn.Close() }() // the page is gone either way
+	if err := conn.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
+		return
+	}
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(reloadNotice)); err != nil {
+		return
+	}
+	_ = conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "reload"))
 }

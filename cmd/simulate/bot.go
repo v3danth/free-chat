@@ -345,7 +345,7 @@ func (b *bot) write(frame map[string]any) {
 	if err := b.conn.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		return
 	}
-	if err := b.conn.WriteJSON(frame); err != nil {
+	if err := botclient.Send(b.conn, frame); err != nil {
 		slog.Warn("bot write failed", "bot", b.name, "err", err)
 	}
 }

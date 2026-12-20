@@ -43,9 +43,12 @@ type Options struct {
 	// means 40 ms.
 	Window func() time.Duration
 	// Separator joins messages waiting for one connection into a single
-	// WebSocket message (Drift uses "\n" between JSON frames). Nil sends
-	// each as its own WebSocket message.
+	// WebSocket message. Nil sends each as its own WebSocket message. An
+	// empty one that is not nil joins them with nothing between, which is
+	// what Drift's frames need: each carries its own length (internal/wire).
 	Separator []byte
+	// Binary sends data as binary WebSocket messages, not text.
+	Binary bool
 	// MaxBatch caps one joined message in bytes. Zero means 64 KiB.
 	MaxBatch int
 	// MaxQueue is how many messages may wait for one connection before it
@@ -217,6 +220,14 @@ type result struct {
 	done bool
 }
 
+// dataOp is the opcode data messages go out with.
+func (o Options) dataOp() byte {
+	if o.Binary {
+		return opBinary
+	}
+	return opText
+}
+
 // New starts a sender. Auto and Writes work on every Unix; Ring fails
 // where io_uring is missing or too old.
 func New(opts Options) (*Sender, error) {
@@ -309,7 +320,7 @@ type Prepared struct {
 func NewPrepared(msg []byte) *Prepared { return &Prepared{msg: msg} }
 
 // frame is p's frame in the form deflate asks for, built once.
-func (p *Prepared) frame(fw *frameWriter, deflate bool, compressFrom int) []byte {
+func (p *Prepared) frame(fw *frameWriter, op byte, deflate bool, compressFrom int) []byte {
 	f := &p.plain
 	if deflate && compressFrom >= 0 && len(p.msg) >= compressFrom {
 		f = &p.deflate
@@ -317,7 +328,7 @@ func (p *Prepared) frame(fw *frameWriter, deflate bool, compressFrom int) []byte
 		deflate = false
 	}
 	if *f == nil {
-		*f = fw.appendFrame(nil, opText, p.msg, deflate, compressFrom)
+		*f = fw.appendFrame(nil, op, p.msg, deflate, compressFrom)
 	}
 	return *f
 }
@@ -775,7 +786,7 @@ func (s *Sender) deflates(c *Conn, size int) bool {
 func (s *Sender) appendItems(c *Conn, items []item) {
 	for i := 0; i < len(items); {
 		if p := items[i].prep; p != nil {
-			s.arena = append(s.arena, p.frame(s.fw, c.deflate, s.opts.CompressFrom)...)
+			s.arena = append(s.arena, p.frame(s.fw, s.opts.dataOp(), c.deflate, s.opts.CompressFrom)...)
 			i++
 			continue
 		}

@@ -17,7 +17,7 @@ export const deskMain = '.desk main';
 // deliverFakeFrame hands the page one frame as the server would send it,
 // through the fake socket (window.__desk.deliver). drift.mjs's deliverFrame
 // is the same for a page on the real server's socket.
-export const deliverFakeFrame = (page, frame) => page.evaluate((f) => window.__desk.deliver(JSON.stringify(f)), frame);
+export const deliverFakeFrame = (page, frame) => page.evaluate((f) => window.__desk.deliver(f), frame);
 
 const NOW = Math.floor(Date.now() / 1000);
 const iso = (s) => new Date(s * 1000).toISOString();
@@ -206,7 +206,9 @@ function answerRooms(d, route, method, path, body, deliver) {
 function fakeSocket({ me, online, rooms, own }) {
   let live = null;
   const sent = [];
-  const reply = (frame) => setTimeout(() => live?.readyState === 1 && live.onmessage?.(new MessageEvent('message', { data: JSON.stringify(frame) })), 0);
+  const reply = (frame) => setTimeout(() => live?.readyState === 1 && live.onmessage?.(new MessageEvent('message', { data: window.__wire.serverMessage(frame) })), 0);
+  // Like the hub, it puts the page in the main room and its own rooms.
+  const inRooms = [1, ...(own?.places || []), ...(own?.tag_rooms || [])].map((r) => r.id ?? r);
   const history = (roomId) => ({ type: 'history', room_id: roomId, messages: [{ id: 5000 + roomId, room_id: roomId, sender_id: 10, name: 'maya', content: `hello from room ${roomId}`, ts: Math.floor(Date.now() / 1000) }] });
   class FakeSocket {
     static OPEN = 1;
@@ -221,10 +223,14 @@ function fakeSocket({ me, online, rooms, own }) {
         // hello (internal/chat/places.go), sending that room's history.
         setTimeout(() => {
           if (this.readyState !== 1) return;
-          this.onmessage?.(new MessageEvent('message', { data: JSON.stringify({
-            type: 'hello', you: me, online: [me, ...online], rooms: rooms.map(({ id, name }) => ({ id, name })),
-            rate_limit: { remaining: 20, reset_in_seconds: 10 }, doors: [], first_room: 1, ...own,
-          }) }));
+          // As the hub does: everyone online first, then hello.
+          this.onmessage?.(new MessageEvent('message', { data: window.__wire.serverMessage([
+            { type: 'people', people: [me, ...online] },
+            {
+              type: 'hello', you: me, rooms: rooms.map(({ id, name }) => ({ id, name })),
+              rate_limit: { remaining: 20, reset_in_seconds: 10 }, doors: [], first_room: 1, in: inRooms, ...own,
+            },
+          ]) }));
           reply(history(1));
           for (const r of [...(own?.places || []), ...(own?.tag_rooms || [])]) reply(history(r.id));
         }, 100);
@@ -235,8 +241,8 @@ function fakeSocket({ me, online, rooms, own }) {
     // see which it is in), and a tab in view with awake. Without awake the
     // page took the socket for dead 5 seconds after it opened and closed
     // it, so frames a longer test handed the page were dropped.
-    send(text) {
-      const f = JSON.parse(text);
+    send(bytes) {
+      const f = window.__wire.command(bytes);
       sent.push(f);
       if (f.type === 'join') reply(history(f.room_id));
       if (f.type === 'hidden' && !f.hidden) reply({ type: 'awake' });
@@ -244,7 +250,7 @@ function fakeSocket({ me, online, rooms, own }) {
     close() { this.readyState = 3; }
   }
   window.WebSocket = FakeSocket;
-  window.__desk = { sent, deliver: (text) => live?.readyState === 1 && live.onmessage?.(new MessageEvent('message', { data: text })) };
+  window.__desk = { sent, deliver: (frame) => live?.readyState === 1 && live.onmessage?.(new MessageEvent('message', { data: window.__wire.serverMessage(frame) })) };
 }
 
 // installFakeDesk makes person p staff (role 'admin' or 'moderator') for
@@ -254,7 +260,7 @@ export async function installFakeDesk(p, role, { rooms, own } = {}) {
   const d = freshDesk(role);
   if (rooms) d.rooms = rooms;
   const deliver = (frame) => {
-    for (const page of p.ctx.pages()) page.evaluate((f) => window.__desk?.deliver(f), JSON.stringify(frame)).catch(() => {});
+    for (const page of p.ctx.pages()) page.evaluate((f) => window.__desk?.deliver(f), frame).catch(() => {});
   };
   await p.ctx.route('**/*', (route) => {
     const req = route.request();

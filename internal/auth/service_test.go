@@ -606,7 +606,7 @@ func (f fakeAnonymizers) IsAnonymous(ip string) bool { return f[ip] }
 func guardedService() (*auth.Service, *usertest.Memory) {
 	repo := usertest.NewMemory()
 	words := filter.NewLive(filter.New(1000, nil))
-	guards := auth.Guards{Anonymizers: fakeAnonymizers{"198.51.100.7": true}, Proofs: pow.NewIssuer([]byte("k"), 8, time.Minute)}
+	guards := auth.Guards{Anonymizers: fakeAnonymizers{"198.51.100.7": true}, Proofs: pow.NewIssuer([]byte("k"), 8, time.Minute), BlockAutomated: true}
 	return auth.NewService(repo, auth.NewTokens(secret), fakeIPBans{}, fakePresence{}, fakeGeo{}, words, guards, secret), repo
 }
 
@@ -635,6 +635,10 @@ func TestEntryChecks(t *testing.T) {
 		{"terms not ticked", func() auth.Entry { return auth.Entry{Proof: solved(t, svc)} }, home, auth.ErrTerms},
 		{"no proof", func() auth.Entry { return auth.Entry{AcceptTerms: true} }, home, pow.ErrMissing},
 		{"honeypot filled", func() auth.Entry { return auth.Entry{AcceptTerms: true, Proof: solved(t, svc), Honeypot: "x"} }, home, pow.ErrInvalid},
+		{"the page saw a driven browser", func() auth.Entry { return auth.Entry{AcceptTerms: true, Proof: solved(t, svc), Automated: true} }, home, pow.ErrInvalid},
+		{"headless Chrome by name", func() auth.Entry {
+			return auth.Entry{AcceptTerms: true, Proof: solved(t, svc), UserAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36"}
+		}, home, pow.ErrInvalid},
 		{"VPN", func() auth.Entry { return auth.Entry{AcceptTerms: true, Proof: solved(t, svc)} }, auth.Origin{IP: "198.51.100.7"}, auth.ErrAnonymous},
 	}
 	for i, tt := range tests {

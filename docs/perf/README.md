@@ -692,3 +692,275 @@ direction is the same. Run it there before quoting these numbers:
 
 The gallery in the browser copies nothing extra either: the page hands
 IndexedDB the same Blob it uploaded.
+
+## Signal's small things, garbage collection, and smaller frames (2026-12-20, Apple M1)
+
+The owner asked for four things in one go: build the small ideas from
+Signal's server, find more like them, show how Drift avoids garbage
+collection, and take unused or repeated data off the wire. Everything
+below was measured on an Apple M1 with Go 1.27.4. Nothing here was
+measured on Linux.
+
+### Signal's small things, one by one
+
+| Idea from Signal | In Drift |
+|---|---|
+| No compression window kept for each connection | Already so (`internal/fanout/frame.go`). Nothing to do. |
+| A test mode that needs no outside service | Already so: `POW_DIFFICULTY=0`, `GIF_PROVIDER=`, `BLUR_URL=`, `BLOCK_AUTOMATED=false`. |
+| Uploads go straight to storage, not through the app | Does not fit. Drift must see each photo to watermark and blur it. |
+| Count unique things with an estimate, not a set | Nothing to use it on. The only map of counted names (`internal/clienterrors`) already stops at a fixed number of kinds. |
+| Refuse old clients by version | Built, in the form a web page needs: `hello` carries `wire`, and a page that knows a lower number loads itself again (SPEC.md, Wire version). |
+| The server never pings; clients send a keep-alive | Looked at, not changed. Drift pings each socket every 54 seconds. At 32,000 people that is about 600 pings a second, against well over 100,000 writes a second, and a ping rides in a write that was going out anyway when there is one. Under 1% of the writes. |
+| Last-seen time written at most once a day | Drift already groups these writes (`internal/user/lastseen.go`), and the database is about 2% of the CPU. Not changed. |
+
+### How Drift avoids garbage collection
+
+Measured with a 3,000-person crowd on one Go thread
+(`GODEBUG=gctrace=1`, an allocation profile, 100 people talking, 147,000
+frames a second going out):
+
+| Part of the run | Collections | Memory allocated |
+|---|---|---|
+| Start-up (first 2 seconds) | 13 | 520 MB, almost all of it two things (below) |
+| 3,000 people joining (30 seconds) | 7 | about 70 KB for each person |
+| Everyone talking and listening (60 seconds) | **0** | too little for the profile to catch a single sample |
+
+So while people only talk and listen, the collector does not run at all.
+The reasons, all already in the code:
+
+- The sender builds every frame into one buffer it keeps and reuses
+  (`internal/fanout`, the arena), and each connection reuses its queue.
+- A room line is written by hand into one buffer, once for the whole
+  room (`roomLineFrame`), not once for each listener.
+- Compressors, read buffers and hash states come from pools
+  (`sync.Pool` in `internal/fanout`, `internal/mac`, `internal/httpx`).
+- `GC_PERCENT=200` and a memory limit of 70% of the box
+  (`cmd/server/memory.go`): the collector waits for more garbage before
+  it runs.
+
+The 3 to 6% of CPU that earlier profiles gave the collector is the cost
+of people joining, not of chat.
+
+Now it can be watched: `/metrics` has `drift_gc_cycles_total`,
+`drift_gc_cpu_seconds_total`, `drift_go_cpu_seconds_total`,
+`drift_alloc_bytes_total`, `drift_alloc_objects_total` and
+`drift_heap_live_bytes` (SPEC.md, Metrics for alerts).
+
+Two start-up costs the profile showed, both fixed:
+
+| What | Before | After | How |
+|---|---|---|---|
+| Compressing a web file with brotli (`BenchmarkBrotliWindow`, style.css, 78 KB) | 41.7 MB allocated | 9.3 MB | The window is sized to the file. The default window is 4 MB whatever the file, and at the best quality the encoder allocates tables as big as the window. Same time (about 100 ms); the output is the same size or one byte more. |
+| The same, a 16 KB file | 36.2 MB | 2.9 MB | |
+| The same, a 7 KB file | 35.3 MB | 1.8 MB | |
+| Loading a 285,000-line address list (`BenchmarkParseRanges`) | 83 MB, 76 ms | 6.6 MB, 30 ms | Ranges are merged as the lines are read, not all kept until the end. Apple's list merges into about 7,000 ranges. |
+
+Before, a start allocated 288 MB for brotli and about 180 MB for the
+lists (loaded once at start and once more after the first download).
+On a 512 MB box that is the difference between a calm start and the
+collector running flat out.
+
+### Smaller frames
+
+| Frame | Before | After | Notes |
+|---|---|---|---|
+| Presence, a join (`BenchmarkPresenceFrame`) | 164 bytes, 455 ns, 3 allocations | 102 bytes, 25 ns, 1 | `["p", card]`. It went through `json.Marshal`, which checked the card's bytes again. |
+| Presence, a leave | 61 bytes, 256 ns, 3 allocations | 21 bytes, 22 ns, 1 | `["p", id]` |
+| A batch of 50 joins to 1,000 listeners (`BenchmarkFlushPresence`) | 70.6 µs, 156 allocations, 6.2 MB sent | 46.3 µs, 56 allocations, 3.6 MB sent | 41% fewer bytes before compression |
+| History, 20 lines (`BenchmarkHistoryFrame`) | 3,570 bytes, 8.1 µs, 4 allocations | 2,173 bytes, 2.6 µs, 1 | Lines in the short form live lines have, oldest first; the page no longer turns the list round. |
+
+Removed because nothing read them: `to` on `letter_sent`, `from` on
+`letter`, `country` in the cities answer, `faces` and `original_url` in
+the upload answer (`faces` was never even set), and the frame type
+`media` (an old name for `chat` that no client sent).
+
+### Measured and not done
+
+- **Private messages as arrays.** One message is 129 bytes as it is
+  and 78 as an array with no time (the id holds it); compressed, 97 and
+  55. It saves about 50 bytes for each private message, sent to two
+  sockets, and no CPU: the cost of a send is the system call, not the
+  bytes. It would change the page, the direct (WebRTC) messages, the
+  simulator and the tests. Worth doing only together with another
+  change to that frame.
+- **One-letter field names.** For the same message: 99 bytes against 78
+  for the array. Where bytes matter, an array beats short names, and
+  where they do not, long names are easier to read. So no renaming.
+- **Protobuf.** Measured on 2026-12-12
+  ([protobuf-2026-12-12.md](protobuf-2026-12-12.md)): slower in Safari,
+  the same in Firefox, faster only in Chrome. Arrays won in every
+  browser. Later the same day the owner chose protobuf anyway; see
+  "Protobuf on the socket" below.
+- **`thumb_url` in an image.** It repeats the ticket that `url` already
+  has (about 108 of 270 bytes on a GIF line). Not removed yet: kept
+  chats on the device hold the old shape, and the rule that a view-once
+  photo has no thumbnail must be checked on the server first.
+- **GIF search `width` and `height`.** Not read by the page today.
+  Kept: the better fix is to use them to reserve the tile's space.
+- **`location` on a card.** Only test bots set it, and it costs a
+  3-byte placeholder in most cards. Removing it means removing the
+  feature (the column, the profile field); left for the owner.
+- **The staff desk's answers.** About 25 fields nothing reads
+  (`reporter_id`, `handled_by`, `slug` and others). Staff only, a few
+  requests an hour. Listed in docs/todo.md.
+
+### The sign-up puzzle
+
+`POW_DIFFICULTY` is 20 by default (was 18). The page's solver does 2.1
+million tries a second on an M1 (`web/pow-worker.js`, timed in Node), so
+on average: 18 bits 0.12 s, 20 bits 0.5 s, 22 bits 2 s. A phone is about
+four times slower: 20 bits is about 2 seconds, in the background while
+the form is filled in. The surge limit stays at 22 bits (about 8 seconds
+on a phone), so a surge now adds at most 2 bits, not 4.
+
+## Protobuf on the socket (2026-12-20, Apple M1)
+
+The owner asked for protobuf on every socket frame, after seeing the
+numbers from 2026-12-12 again: the server wins, the browser loses, and
+neither by enough to change how many people one box holds. This is what
+it did. The design is in
+[../design/protobuf-frames.md](../design/protobuf-frames.md). Nothing
+here was measured on Linux.
+
+**In short:** the server writes a room line 3 times faster and reads a
+command 5 to 10 times faster. Frames are 20 to 50% smaller before
+compression and about the same after it. The page reads a frame as fast as JSON in
+Chrome and 1.4 to 2.3 times slower in Firefox and Safari; the page as a
+whole is level. A 3,000-person trial shows no change a person would
+notice.
+
+### The server (`go test -bench`, one core)
+
+| What | JSON | Protobuf |
+|---|---|---|
+| Write a room line | 178 ns, 197 B | 58 ns, 133 B |
+| Write a presence join | 29.9 ns, 102 bytes sent | 25.6 ns, 74 bytes sent |
+| Write a presence leave | 25.8 ns, 21 bytes sent | 17.0 ns, 10 bytes sent |
+| Write a room's history (20 lines) | 2,825 ns, 2,173 bytes sent | 800 ns, 1,673 bytes sent |
+| Read a `block` command | 333 ns, 2 allocations | 35 ns, 1 allocation |
+| Read a `chat` command | 502 ns | 78 ns |
+| Read a `dm` command | 416 ns | 79 ns |
+| Presence batch to 1,000 people | 58.8 µs, 3.65 MB sent | 52.7 µs, 1.70 MB sent |
+| People list for 1,000 online | 115 KB, 5 KB compressed | 94 KB, 4 KB compressed |
+
+The frames that go to many people are written by hand
+(`internal/chat/protocol.go`). The rest are written from the schema by a
+plan made once at start-up (`wire.Bind`): 192 ns for a room line, which
+is why the room line is not written that way. A test holds each
+hand-written frame to the schema.
+
+### The page (three browsers, `tools/protobench/browser/codec.mjs`)
+
+Nanoseconds to turn one thing from the socket into the object the
+handlers read. JSON here is the short-array form the page read until
+today. The page has had two protobuf readers: the first looks each field
+up in the schema's table (`web/core/proto.js`); the second is a function
+for each message, written from the schema by `go generate`
+(`web/core/wire_reader.js`). The page uses the second.
+
+| | Room line: JSON | table reader | written reader | Card: JSON | table reader | written reader |
+|---|---|---|---|---|---|---|
+| Chromium | 269 | 338 | **259** | 388 | 586 | **400** |
+| Firefox | 290 | 505 | **410** | 325 | 775 | **595** |
+| WebKit (Safari) | 170 | 440 | **395** | 275 | 550 | **435** |
+
+The written reader is 10 to 30% faster than the table reader. In Chrome
+it reads a room line faster than JSON and a card about as fast. In
+Firefox and Safari protobuf is still slower: 1.4 times for a line in
+Firefox, 2.3 times in Safari. `JSON.parse` is built into the browser and
+Safari's is very fast; the protobuf reader is script. It is still under
+a microsecond: a room with 50 lines a second costs the page about 20
+millionths of a second each second, and the people list for 1,000
+online takes under half a millisecond to read, once, on connect.
+
+Why the written reader wins: the table reader sets `out[field.name]`,
+so the browser cannot tell what an object will look like. The written
+one says `out.room_id = ...` and starts each object with its usual
+fields, so every object of one message has one shape.
+
+The whole page in Chrome (`tools/uibench`, three runs, best of each;
+JSON from the code before this change):
+
+| | JSON | Protobuf |
+|---|---|---|
+| Enter with 1,000 online, handler | 4.1 ms | 4.2 ms |
+| Enter with 5,000 online, handler | 7.5 ms | 7.6 ms |
+| Enter with 5,000 online, handler, slow phone | 32.6 ms | 33.9 ms |
+| A presence batch of 50, main thread | 2.2 ms | 1.7 ms |
+| Busy room, 40 lines a second, main thread | 20.8% | 19.7% |
+| The same on a slow phone | 34.9% | 30.2% |
+| 200 private messages one by one, each | 0.6 ms | 0.5 ms |
+| Tasks over 50 ms | none | none |
+
+Reading frames is a small part of what the page does with them, so the
+whole page is level. Firefox and Safari were not run through this
+benchmark; it drives Chromium only.
+
+Bytes for the same lines and cards:
+
+| | JSON | Protobuf | JSON compressed | Protobuf compressed |
+|---|---|---|---|---|
+| A room line | 94.1 | 78.1 | 32.7 | 33.5 |
+| A card | 103.3 | 73.2 | 20.1 | 17.9 |
+
+Small frames go out uncompressed, so a busy room sends about 17% fewer
+bytes. Big ones (the people list, history) are compressed, and there the
+two are about equal.
+
+Ideas for the reader, with what each did:
+
+- **A reader function for each message, written at build time**: 10 to
+  30% faster in every browser (the table above). Kept. It costs 26 KB of
+  generated source that nobody edits, and a test fails when it is stale.
+- **Finish a card in place** (set `kind` and `role` on the object that
+  was read, not on a new one): a card is 5 to 9% faster in every browser
+  (Chromium 440 to 400 ns, Firefox 640 to 595, WebKit 455 to 435). Kept.
+  The card keeps its `flags` number, which nothing reads.
+- **Build short text with one `String.fromCharCode.apply` call** in
+  place of adding one letter at a time: much slower everywhere (a card
+  in Firefox 775 ns to 1,930 ns). Reverted.
+- **Hand text over 16 bytes to `TextDecoder`** (the limit is 48): 0 to
+  3% either way, inside the noise. Left at 48.
+
+The table reader stays for the tests and tools, which read frames
+without the page's finishing steps, and for writing commands.
+
+### The whole server (3,000 people, one Go thread, this Mac)
+
+Two runs each, taken in turn (`scratchpad/gc/trial.sh`): 100 people
+talking, 147,000 frames a second going out.
+
+| | JSON, run 1 | JSON, run 2 | Protobuf, run 1 | Protobuf, run 2 |
+|---|---|---|---|---|
+| Server CPU for the run | 27.2 s | 27.5 s | 25.8 s | 25.6 s |
+| CPU samples in 30 s | 8.92 s | 8.85 s | 8.77 s | 8.67 s |
+| Memory at the end | 125 MB | 133 MB | 136 MB | 126 MB |
+| Round trip, half of lines | 28.6 ms | 28.7 ms | 29.1 ms | 29.7 ms |
+| Round trip, 99 in 100 | 62.0 ms | 62.1 ms | 62.1 ms | 61.6 ms |
+| Collector runs | 16 | 15 | 15 | 15 |
+
+Protobuf used 2 to 6% less CPU. Do not read much into it: the same
+trial on the same code, run earlier in the day, differed by more than
+that (24.7 s to 27.5 s). The honest reading is "no worse, maybe a
+little better". The write call is 87 to 92% of the server's CPU in every
+run, before and after; no frame format changes that.
+
+The trial itself reports 100 of 3,571 lines lost in every run, JSON and
+protobuf alike, and in the runs from before either change. That is how
+this trial counts at this size, not something the change did.
+
+**Not proven:** that one core still holds 32,000 people. That number
+was taken on Linux with JSON frames. Nothing measured here suggests it
+dropped, but it has not been run again (docs/todo.md).
+
+### What else changed with it
+
+- A tab from before the change is told to reload (SPEC.md, Wire
+  version). It could not read one frame.
+- One schema file (`internal/wire/schema.go`) writes `proto/drift.proto`
+  and the page's schema. A test fails if either is stale.
+- Both readers, Go's and the page's, are tested against one file of the
+  server's real bytes (`internal/chat/testdata/wire_frames.json`), and
+  both are fed cut-off and random bytes.
+- A bug this found in the new reader (F210): `at += varint()` in
+  JavaScript adds to the old value of `at`, so every skip landed short.

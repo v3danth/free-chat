@@ -54,7 +54,7 @@ export function enterRooms(f) {
   feeds.clear();
   unseen.clear();
   forgetAllRoomPeople();
-  for (const id of f.in || [MAIN_ROOM, ...own.map((r) => r.id)]) joined.add(id);
+  for (const id of f.in) joined.add(id);
   state.roomId = isOpen(f.first_room) ? f.first_room : MAIN_ROOM;
   state.feed = [];
   if (!joined.has(state.roomId)) join(state.roomId);

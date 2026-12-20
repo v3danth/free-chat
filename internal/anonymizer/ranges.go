@@ -8,6 +8,7 @@ package anonymizer
 
 import (
 	"bufio"
+	"bytes"
 	"cmp"
 	"encoding/binary"
 	"io"
@@ -80,25 +81,45 @@ func packed(spans []span) Ranges {
 // Lines that do not parse are skipped: one bad entry upstream must not
 // switch a whole list off.
 func ParseRanges(r io.Reader) (Ranges, error) {
-	var spans []span
+	spans := make([]span, 0, mergeEvery)
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
 	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" || line[0] == '#' {
+		line := bytes.TrimSpace(sc.Bytes())
+		if len(line) == 0 || line[0] == '#' {
 			continue
 		}
-		if i := strings.IndexAny(line, ", \t"); i >= 0 {
+		if i := bytes.IndexAny(line, ", \t"); i >= 0 {
 			line = line[:i]
 		}
-		if s, ok := spanOf(line); ok {
-			spans = append(spans, s)
+		s, ok := spanOf(string(line))
+		if !ok {
+			continue
 		}
+		if len(spans) == cap(spans) {
+			spans = withRoom(merged(spans))
+		}
+		spans = append(spans, s)
 	}
 	if err := sc.Err(); err != nil {
 		return Ranges{}, err
 	}
 	return packed(merged(spans)), nil
+}
+
+// mergeEvery is how many parsed spans are held before they are merged.
+const mergeEvery = 4096
+
+// withRoom returns spans with space for more, in a slice twice the size
+// when merging freed less than half of it. Apple's list is 285,000 lines
+// that merge into about 7,000 ranges: merging as the lines are read
+// keeps a few hundred KB in hand, where keeping every line until the end
+// took 83 MB (BenchmarkParseRanges).
+func withRoom(spans []span) []span {
+	if len(spans) <= cap(spans)/2 {
+		return spans
+	}
+	return slices.Grow(spans, cap(spans))
 }
 
 func spanOf(field string) (span, bool) {

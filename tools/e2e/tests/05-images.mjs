@@ -404,8 +404,8 @@ export default [
     await b.page.evaluate(() => {
       const ws = window.__e2e.sockets.at(-1);
       const deliver = ws.onmessage;
-      ws.onmessage = (e) => deliver.call(ws, typeof e.data === 'string'
-        ? new MessageEvent('message', { data: e.data.replace('"animated":true', '"animated":true,"library":true') }) : e);
+      const markLibrary = (f) => { if (f.image?.animated) f.image.library = true; };
+      ws.onmessage = (e) => deliver.call(ws, new MessageEvent('message', { data: window.__wire.rewrite(e.data, markLibrary) }));
     });
     await sendPlainPhoto(t.base, a, b.user.id, animatedGif());
     await (await seen(b.page, `${theirs}.gif:not(.veiled)`)).click();

@@ -6,6 +6,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { assert, seen, toastSeen, until } from './check.mjs';
 import { photoFile } from './images.mjs';
 import { NAME_HOLD_AFTER_MS } from './server.mjs';
+import { WIRE, commandBytes, framesFrom } from '../../../web/core/wire.js';
 
 // solveProof finds the sign-up proof of work the way web/pow-worker.js
 // does: SHA-256(challenge + ":" + nonce) starting with difficulty zero bits.
@@ -139,11 +140,11 @@ export async function signIn(page, email, password) {
 // frames only a staff action sends (kick, ban, report actioned).
 export const deliverFrame = (page, frame) => page.evaluate((f) => {
   const ws = window.__e2e.sockets.at(-1);
-  ws.onmessage(new MessageEvent('message', { data: JSON.stringify(f) }));
+  ws.onmessage(new MessageEvent('message', { data: window.__wire.serverMessage(f) }));
 }, frame);
 
 // sendRaw sends a frame on the page's socket, for commands no screen sends.
-export const sendRaw = (page, frame) => page.evaluate((f) => window.__e2e.sockets.at(-1).send(JSON.stringify(f)), frame);
+export const sendRaw = (page, frame) => page.evaluate((f) => window.__e2e.sockets.at(-1).send(window.__wire.commandBytes(f)), frame);
 
 // dropSocket closes the page's socket from the page side, as a network
 // drop would.
@@ -322,7 +323,7 @@ const withoutFullStop = (text) => text.replace(/\.$/, '');
 
 // createBot is a guest with a socket and no browser: a cheap other person
 // for a test that needs someone to knock, or to be knocked on. It keeps
-// every frame it gets.
+// every frame it gets, read as the page reads them (short frames opened).
 export async function createBot(base, ip, name) {
   const made = await signUpGuest(base, ip, { name, gender: 'male', age: 30 });
   const frames = [];
@@ -330,11 +331,11 @@ export async function createBot(base, ip, name) {
   // connect opens a socket with the bot's login and waits for its hello.
   const connect = async () => {
     const before = hellos();
-    const socket = new WebSocket(`${base.replace(/^http/, 'ws')}/ws?token=${encodeURIComponent(made.token)}`);
+    const socket = new WebSocket(`${base.replace(/^http/, 'ws')}/ws?token=${encodeURIComponent(made.token)}&wire=${WIRE}`);
+    socket.binaryType = 'arraybuffer';
     socket.addEventListener('message', (e) => {
-      for (const line of String(e.data).split('\n')) {
-        try { frames.push(JSON.parse(line)); } catch { /* not a frame */ }
-      }
+      if (typeof e.data === 'string') return;
+      frames.push(...framesFrom(new Uint8Array(e.data)));
     });
     await until(() => hellos() > before, `${name}'s hello`);
     return socket;
@@ -345,7 +346,7 @@ export async function createBot(base, ip, name) {
     token: made.token,
     name,
     frames,
-    send: (frame) => ws.send(JSON.stringify(frame)),
+    send: (frame) => ws.send(commandBytes(frame)),
     // waitFrame resolves with the first frame of type that matches.
     waitFrame: (type, match = () => true) => until(() => frames.find((f) => f.type === type && match(f)), `a ${type} frame for ${name}`),
     close: () => ws.close(),

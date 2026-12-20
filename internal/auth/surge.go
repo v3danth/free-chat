@@ -14,8 +14,8 @@ const DefaultCalmSignups = 50
 
 // surgeBits is how many bits harder the proof of work gets after recent
 // sign-ups in the last window: one more bit (twice the work) each time the
-// count doubles past calm. A thousand bots pay up to 16 times the work
-// for every account; pow.MaxDifficulty caps it.
+// count doubles past calm. A bot run pays up to 4 times the work for
+// every account; pow.MaxDifficulty caps it.
 func surgeBits(recent, calm int) int {
 	if calm <= 0 {
 		calm = DefaultCalmSignups

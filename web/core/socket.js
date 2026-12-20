@@ -7,7 +7,7 @@ import { toast } from './dom.js';
 import { conn, state } from './state.js';
 import { t } from './words.js';
 import { deviceQuery, whenSignalsReady } from './device.js';
-import { isCompactLine, lineFromCompact } from './lines.js';
+import { WIRE, commandBytes, framesFrom } from './wire.js';
 
 const RETRY_FIRST_MS = 500;
 const RETRY_MAX_MS = 15000;
@@ -67,17 +67,19 @@ const DEVICE_WAIT_MS = 1500;
 // openSocket opens the socket connect asked for.
 function openSocket(onFrame, onRefused) {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(state.token)}${deviceQuery()}`);
+  // wire tells the server this page reads its format; a page from before
+  // the format changed does not say so, and is told to reload.
+  const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(state.token)}&wire=${WIRE}${deviceQuery()}`);
+  ws.binaryType = 'arraybuffer';
   state.ws = ws;
   let opened = false;
 
   ws.onopen = () => { opened = true; state.retry = 0; tellVisibility(); };
-  // Frames that queued up for us arrive together, one per line.
+  // Frames that queued up for us arrive together, in one message.
   ws.onmessage = (e) => {
-    for (const line of e.data.split('\n')) {
-      let frame;
-      try { frame = JSON.parse(line); } catch { continue; }
-      if (isCompactLine(frame)) frame = lineFromCompact(frame);
+    let frames;
+    try { frames = framesFrom(new Uint8Array(e.data)); } catch { return; }
+    for (const frame of frames) {
       if (!isAnswerShown(frame)) onFrame(frame);
     }
   };
@@ -110,7 +112,7 @@ function openSocket(onFrame, onRefused) {
 function tellVisibility() {
   if (state.ws?.readyState !== WebSocket.OPEN) return;
   if (document.hidden) {
-    state.ws.send(JSON.stringify({ type: 'hidden', hidden: true }));
+    state.ws.send(commandBytes({ type: 'hidden', hidden: true }));
     return;
   }
   // Back in view, the server answers awake. A phone that slept for hours
@@ -171,7 +173,7 @@ export function send(frame) {
     return false;
   }
   if (frame.content) state.lastText = frame;
-  state.ws.send(JSON.stringify(frame));
+  state.ws.send(commandBytes(frame));
   return true;
 }
 

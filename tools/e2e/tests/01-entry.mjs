@@ -618,4 +618,20 @@ export default [
     await p.page.locator(`${form} .chips .chip`, { hasText: /^Woman$/ }).click();
     await unseen(p.page, `${form} [data-error="gender"]`);
   }),
+  // The suite's own browser is headless Chrome driven by Playwright, so
+  // it is exactly what the check refuses: a server with the check on (the
+  // suite's own has it off) must turn this browser away.
+  test('entry: a browser driven by a program cannot make a card', ['ENTRY-52'], async (t) => {
+    await t.server({ BLOCK_AUTOMATED: 'true' });
+    const p = await t.person({ label: 'Robo', kind: 'visitor' });
+    p.expectHttpError('/auth/guest');
+    await p.page.goto('/');
+    t.step('the page itself sees the signs');
+    assert(await p.page.evaluate(() => navigator.webdriver === true), 'this browser does not say it is driven; the test proves nothing');
+    t.step('the card is filled in like a person would, and the server refuses it');
+    await fillCard(p.page, { name: p.name });
+    await p.page.click(submit);
+    await seen(p.page, `${errorText}, #toasts .toast.bad`, { text: /human check failed/i, timeout: 15000 });
+    assert(!(await p.page.evaluate(() => localStorage.getItem('drift.token'))), 'a driven browser got a login');
+  }),
 ];

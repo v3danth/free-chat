@@ -2,13 +2,20 @@ package chat
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"math"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	gws "github.com/gorilla/websocket"
+
 	"github.com/v3danth/free-chat/internal/media"
 	"github.com/v3danth/free-chat/internal/user"
+	"github.com/v3danth/free-chat/internal/wire"
 )
 
 func TestParseCommand(t *testing.T) {
@@ -20,7 +27,7 @@ func TestParseCommand(t *testing.T) {
 		{`{"type":"join","room_id":1}`, joinCmd{room: 1}, nil},
 		{`{"type":"leave","room_id":2}`, leaveCmd{room: 2}, nil},
 		{`{"type":"chat","room_id":1,"content":"hi"}`, roomSendCmd{room: 1, content: "hi"}, nil},
-		{`{"type":"media","room_id":1,"media_id":9}`, roomSendCmd{room: 1, mediaID: 9}, nil},
+		{`{"type":"chat","room_id":1,"media_id":9}`, roomSendCmd{room: 1, mediaID: 9}, nil},
 		{`{"type":"chat","room_id":1,"media_id":9,"reply_to":7}`, roomSendCmd{room: 1, mediaID: 9, replyTo: 7}, nil},
 		{`{"type":"dm","to":5,"content":"hey"}`, dmCmd{to: 5, content: "hey"}, nil},
 		{`{"type":"chat","room_id":1,"content":"hi","reply_to":77}`, roomSendCmd{room: 1, content: "hi", replyTo: 77}, nil},
@@ -43,81 +50,105 @@ func TestParseCommand(t *testing.T) {
 		// No client sends "tomorrow" since the Tonight design, so the server
 		// no longer takes it (review note 68).
 		{`{"type":"tomorrow","user_id":2}`, nil, errUnknown},
-		{`not json`, nil, errFrame},
 	}
 	for _, tt := range tests {
-		got, err := parseCommand([]byte(tt.raw))
+		got, err := parseCommand(wireCommand(t, tt.raw))
 		if got != tt.want || err != tt.err {
 			t.Errorf("parseCommand(%s) = (%#v, %v), want (%#v, %v)", tt.raw, got, err, tt.want, tt.err)
 		}
 	}
 }
 
-// TestCompactCard pins the short card form, which the web client reads
-// back (web/core/cards.js): the fixed order, the flags, and empty fields at
-// the end left off.
+// Bytes that are not a command are refused as a bad frame, and so is
+// text that is not UTF-8: JSON could not carry it, and the filters and
+// the database trust that it is.
+func TestParseCommandRefusesBadBytes(t *testing.T) {
+	chat := wireCommand(t, `{"type":"chat","room_id":1}`)
+	for name, raw := range map[string][]byte{
+		"a length that runs past the end": {0x32, 0x09, 'h', 'i'},
+		"a number cut short":              {0x18, 0x80},
+		"words that are not UTF-8":        wire.AppendString(chat, 6, "hi \xff there"),
+		"a call step that is not UTF-8":   wire.AppendString(chat, 11, "\xc3\x28"),
+	} {
+		if cmd, err := parseCommand(raw); cmd != nil || err != errFrame {
+			t.Errorf("%s: got (%#v, %v), want a bad frame", name, cmd, err)
+		}
+	}
+	// A field from a newer page is skipped, not refused.
+	newer := wire.AppendString(wireCommand(t, `{"type":"join","room_id":4}`), 99, "later")
+	if cmd, err := parseCommand(newer); cmd != (joinCmd{room: 4}) || err != nil {
+		t.Errorf("a command with an unknown field: (%#v, %v)", cmd, err)
+	}
+}
+
+// cardObject reads a card's bytes back as its fields.
+func cardObject(t *testing.T, card []byte) map[string]any {
+	t.Helper()
+	fields, err := wire.Decode(wire.Card, card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(fields)
+	var out map[string]any
+	_ = json.Unmarshal(raw, &out)
+	return out
+}
+
+// TestCompactCard pins the card the people list carries, which the web
+// client reads back (web/core/cards.js): the flags, and empty fields
+// left out.
 func TestCompactCard(t *testing.T) {
 	full := user.Card{ID: 7, Kind: user.KindMember, Role: user.RoleModerator, Name: "Asha", Gender: user.GenderFemale,
 		Age: 25, Tags: []string{"music"}, About: "hi", Location: "Pune", Country: "IN", HasPhoto: true,
-		OnlineSince: 1700000000, KnocksFrom: user.KnocksMembers}
-	want := `[7,"Asha","female",25,1700000000,7,["music"],"hi","Pune","IN","members"]`
-	if got := string(compactCard(full)); got != want {
-		t.Errorf("full card\n got %s\nwant %s", got, want)
-	}
-
-	plain := user.Card{ID: 8, Kind: user.KindGuest, Role: user.RoleUser, Name: "kit", Age: 30}
-	if got, want := string(compactCard(plain)), `[8,"kit","",30,0,0]`; got != want {
-		t.Errorf("plain card\n got %s\nwant %s", got, want)
-	}
-
-	admin := plain
+		OnlineSince: 1700000000, KnocksFrom: user.KnocksMembers, City: "Pune"}
+	kit := user.Card{ID: 8, Kind: user.KindGuest, Role: user.RoleUser, Name: "kit", Age: 30}
+	admin := kit
 	admin.Role, admin.Location = user.RoleAdmin, "Goa"
-	if got, want := string(compactCard(admin)), `[8,"kit","",30,0,8,null,"","Goa"]`; got != want {
-		t.Errorf("a field after empty ones keeps its place\n got %s\nwant %s", got, want)
+	for name, tc := range map[string]struct {
+		card user.Card
+		want string
+	}{
+		"every field": {full, `{"id":7,"name":"Asha","gender":"female","age":25,"online_since":1700000000,"flags":7,
+			"tags":["music"],"about":"hi","location":"Pune","country":"IN","knocks_from":"members","city":"Pune"}`},
+		"a guest with nothing else": {kit, `{"id":8,"name":"kit","age":30,"flags":0}`},
+		"an admin with a place":     {admin, `{"id":8,"name":"kit","age":30,"flags":8,"location":"Goa"}`},
+	} {
+		var want map[string]any
+		if err := json.Unmarshal([]byte(tc.want), &want); err != nil {
+			t.Fatal(err)
+		}
+		if got := cardObject(t, compactCard(tc.card)); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s:\n got %v\nwant %v", name, got, want)
+		}
 	}
-
-	city := plain
-	city.City = "Mumbai"
-	if got, want := string(compactCard(city)), `[8,"kit","",30,0,0,null,"","","","","Mumbai"]`; got != want {
-		t.Errorf("the city comes last, after an empty knocks_from\n got %s\nwant %s", got, want)
-	}
-
-	if full, short := len(encode(full)), len(compactCard(full)); short*2 > full {
-		t.Errorf("compact card is %d bytes, full %d; want under half", short, full)
+	// Smaller than the JSON card it replaced, which was itself half the
+	// size of the card with field names.
+	asJSON, _ := json.Marshal(full)
+	if short := len(compactCard(full)); short*2 > len(asJSON) {
+		t.Errorf("the card is %d bytes, more than half of its %d as JSON", short, len(asJSON))
 	}
 }
 
-// TestRoomLineFrame pins the short room line, which the web client reads
-// back (web/core/lines.js): the fixed order, and empty fields at the end
-// left off.
+// TestRoomLineFrame pins what a room line carries: no time (the id holds
+// it) and no empty field.
 func TestRoomLineFrame(t *testing.T) {
-	text := chatEvent{Type: "chat", ID: 412345678901999, RoomID: 1, SenderID: 41234, Name: "ravi", Content: "hi there", Timestamp: 1}
-	if got, want := string(roomLineFrame(text)), `["c",412345678901999,1,41234,"ravi","hi there"]`; got != want {
-		t.Errorf("text line\n got %s\nwant %s", got, want)
-	}
+	text := chatEvent{Type: "chat", ID: 412345678901999, RoomID: 1, SenderID: 41234, Name: "ravi", Content: "hi there", Timestamp: 1700000000}
+	wantFrame(t, roomLineFrame(text), `{"type":"chat","id":412345678901999,"room_id":1,"sender_id":41234,"name":"ravi","content":"hi there"}`)
 	photo := text
 	photo.Content, photo.Image, photo.Filtered = "", &imageView{MediaID: 9, URL: "/media/t/x/full"}, true
-	if got, want := string(roomLineFrame(photo)), `["c",412345678901999,1,41234,"ravi","",{"media_id":9,"url":"/media/t/x/full"},true]`; got != want {
-		t.Errorf("photo line\n got %s\nwant %s", got, want)
-	}
+	wantFrame(t, roomLineFrame(photo), `{"type":"chat","id":412345678901999,"room_id":1,"sender_id":41234,"name":"ravi","image":{"media_id":9,"url":"/media/t/x/full"},"filtered":true}`)
 	call := text
 	call.Content, call.Call = "@any who is up?", callAny
-	if got, want := string(roomLineFrame(call)), `["c",412345678901999,1,41234,"ravi","@any who is up?",null,false,"any"]`; got != want {
-		t.Errorf("a marked line keeps the empty fields before its call\n got %s\nwant %s", got, want)
-	}
+	wantFrame(t, roomLineFrame(call), `{"type":"chat","id":412345678901999,"room_id":1,"sender_id":41234,"name":"ravi","content":"@any who is up?","call":"any"}`)
 	reply := text
 	reply.ReplyTo = 412345678900001
-	if got, want := string(roomLineFrame(reply)), `["c",412345678901999,1,41234,"ravi","hi there",null,false,"",412345678900001]`; got != want {
-		t.Errorf("a reply keeps the empty fields before its number\n got %s\nwant %s", got, want)
-	}
-	if long, short := len(encode(text)), len(roomLineFrame(text)); short*10 > long*7 {
-		t.Errorf("short line is %d bytes, the object %d; want at least 30%% less", short, long)
+	wantFrame(t, roomLineFrame(reply), `{"type":"chat","id":412345678901999,"room_id":1,"sender_id":41234,"name":"ravi","content":"hi there","reply_to":412345678900001}`)
+	asJSON, _ := json.Marshal(text)
+	if short := len(roomLineFrame(text)); short*2 > len(asJSON) {
+		t.Errorf("a room line is %d bytes, more than half of its %d as a JSON object", short, len(asJSON))
 	}
 }
 
-// A refused join or leave names its command and room, so the page puts
-// that room back and takes no other refusal for it; any other refusal
-// names neither (review note 71, F128).
 func TestErrorFrameNamesARefusedRoomStep(t *testing.T) {
 	cases := []struct {
 		cmd  command
@@ -129,19 +160,15 @@ func TestErrorFrameNamesARefusedRoomStep(t *testing.T) {
 		{nil, `{"type":"error","error":"slow down, you are sending too fast","code":"RATE_LIMITED"}`},
 	}
 	for _, tc := range cases {
-		if got := string(errorFrame(errRateLimited, tc.cmd, 0)); got != tc.want {
-			t.Errorf("errorFrame for %T = %s, want %s", tc.cmd, got, tc.want)
-		}
+		wantFrame(t, errorFrame(errRateLimited, tc.cmd, 0), tc.want)
 	}
 }
 
 // A sender who is going too fast is told how long to wait, rounded up
 // to whole seconds, so the page can say when they may send again (F134).
 func TestRateLimitedSaysHowLongToWait(t *testing.T) {
-	got := string(errorFrame(errRateLimited, roomSendCmd{room: 7}, 41200*time.Millisecond))
-	if want := `{"type":"error","error":"slow down, you are sending too fast","code":"RATE_LIMITED","retry_in":42}`; got != want {
-		t.Fatalf("errorFrame = %s, want %s", got, want)
-	}
+	wantFrame(t, errorFrame(errRateLimited, roomSendCmd{room: 7}, 41200*time.Millisecond),
+		`{"type":"error","error":"slow down, you are sending too fast","code":"RATE_LIMITED","retry_in":42}`)
 }
 
 // A GIF from the GIF library is flagged in the chat frame, so the page
@@ -152,49 +179,40 @@ func TestImageViewFlagsLibraryGIFs(t *testing.T) {
 	if !lib.Library || own.Library {
 		t.Fatalf("library = %v, gallery = %v; want only the library GIF flagged", lib.Library, own.Library)
 	}
-	if got := string(encode(lib)); !strings.Contains(got, `"library":true`) {
-		t.Fatalf("library GIF frame %s has no library flag", got)
+	line := decodeBatchOfOne(t, roomLineFrame(chatEvent{ID: 5, RoomID: 1, SenderID: 2, Name: "ravi", Image: lib}))
+	if image, _ := line["image"].(map[string]any); image["library"] != true {
+		t.Fatalf("library GIF line %v has no library flag", line)
 	}
 }
 
-// marshalledRoomLine is roomLineFrame as it was written through
-// json.Marshal: the reference the hand-written one must match byte for byte.
-func marshalledRoomLine(ev chatEvent) []byte {
-	fields := []any{"c", ev.ID, ev.RoomID, ev.SenderID, ev.Name, ev.Content, ev.Image, ev.Filtered}
-	if ev.Call != "" || ev.ReplyTo != 0 {
-		fields = append(fields, string(ev.Call))
-	}
-	if ev.ReplyTo != 0 {
-		fields = append(fields, ev.ReplyTo)
-	}
-	last := len(fields)
-	for last > 5 && isEmptyField(fields[last-1]) {
-		last--
-	}
-	return encode(fields[:last])
-}
-
+// awkwardStrings are names and lines that have tripped encoders: empty,
+// quotes, control bytes, other scripts, bytes that are not UTF-8, and
+// one long enough that its length needs two bytes.
 var awkwardStrings = []string{
-	"", "hi", `say "hi" \ back`, "tab\tnew\nline\rreturn", "bell\x07 null\x00 esc\x1b del\x7f", "\b\f",
-	"<script>alert(1)</script> & more", "हाय सब लोग", "emoji \U0001F600 here", "line\u2028sep\u2029para",
-	"bad \xff utf8 \xc3", "\xed\xa0\x80 surrogate", "mixed <\u2028\"\\>\xfe&", strings.Repeat("long ", 300),
+	"", "hi", `say "hi" \ back`, "tab\tnew\nline\rreturn", "bell\x07 null\x00 esc\x1b del\x7f",
+	"<script>alert(1)</script> & more", "\u0939\u093e\u092f \u0938\u092c", "line\u2028sep\u2029para",
+	"bad \xff utf8 \xc3", strings.Repeat("long ", 300),
 }
 
-func TestRoomLineFrameMatchesMarshal(t *testing.T) {
-	image := &imageView{}
+// The frames written by hand must be, byte for byte, what the schema's
+// plan writes from the same struct: the plan is the reference every
+// other reader and writer is held to (internal/wire).
+func TestHandWrittenFramesMatchTheirPlans(t *testing.T) {
+	images := []*imageView{nil, {}, {MediaID: 9, URL: "/media/t/x", ThumbURL: "/media/t/x?t", Once: true, Animated: true, Library: true, Voice: true, DurationMS: 900}}
 	for _, name := range awkwardStrings {
 		for _, content := range awkwardStrings {
-			for _, ev := range []chatEvent{
-				{ID: 412345678901999, RoomID: 1, SenderID: 41234, Name: name, Content: content},
-				{ID: math.MaxUint64, RoomID: 0, SenderID: 7, Name: name, Content: content, Filtered: true},
-				{ID: 1, RoomID: 2, SenderID: 3, Name: name, Content: content, Image: image},
-				{ID: 1, RoomID: 2, SenderID: 3, Name: name, Content: content, Call: callAll},
-				{ID: 1, RoomID: 2, SenderID: 3, Name: name, Content: content, Image: image, Filtered: true, Call: callAny},
-				{ID: 9, RoomID: 2, SenderID: 3, Name: name, Content: content, ReplyTo: 4},
-				{ID: math.MaxUint64, RoomID: 2, SenderID: 3, Name: name, Content: content, Call: callAny, ReplyTo: math.MaxUint64 - 1},
-			} {
-				if got, want := roomLineFrame(ev), marshalledRoomLine(ev); !bytes.Equal(got, want) {
-					t.Fatalf("room line differs from json.Marshal\n got %s\nwant %s", got, want)
+			for _, image := range images {
+				for _, ev := range []chatEvent{
+					{ID: 412345678901999, RoomID: 1, SenderID: 41234, Name: name, Content: content, Image: image},
+					{ID: math.MaxUint64, RoomID: 0, SenderID: 7, Name: name, Content: content, Filtered: true, Image: image},
+					{ID: 1, RoomID: 2, SenderID: 3, Name: name, Content: content, Image: image, Filtered: true, Call: callAny},
+					{ID: 9, RoomID: 2, SenderID: 3, Name: name, Content: content, Call: callAll, ReplyTo: 4},
+					{ID: math.MaxUint64, RoomID: 2, SenderID: 3, Name: name, Content: content, ReplyTo: math.MaxUint64 - 1},
+				} {
+					ev.Type, ev.Timestamp = "chat", 1797700000
+					if got, want := roomLineFrame(ev), encode(ev); !bytes.Equal(got, want) {
+						t.Fatalf("room line differs from its plan\n got %x\nwant %x", got, want)
+					}
 				}
 			}
 		}
@@ -215,17 +233,6 @@ func TestAnsweredIDIsAnEarlierMessage(t *testing.T) {
 	}
 }
 
-func FuzzAppendJSONString(f *testing.F) {
-	for _, s := range awkwardStrings {
-		f.Add(s)
-	}
-	f.Fuzz(func(t *testing.T, s string) {
-		if got, want := appendJSONString(nil, s), encode(s); !bytes.Equal(got, want) {
-			t.Fatalf("appendJSONString(%q) = %s, json.Marshal gives %s", s, got, want)
-		}
-	})
-}
-
 // A plain room line is built in one buffer (finding F157).
 func TestRoomLineFrameAllocatesOnce(t *testing.T) {
 	ev := chatEvent{ID: 412345678901999, RoomID: 1, SenderID: 41234, Name: "ravi", Content: "hey everyone, anyone else up this late?"}
@@ -234,21 +241,146 @@ func TestRoomLineFrameAllocatesOnce(t *testing.T) {
 	}
 }
 
-// BenchmarkRoomLineFrame is the JSON side of the protobuf comparison in
-// tools/protobench: the same three lines, written by hand as the server
-// does, and through json.Marshal as it did.
+// BenchmarkRoomLineFrame is one room line written for the whole room: by
+// hand, as the server does, and through the schema's plan. As JSON by
+// hand it was 178 ns and 197 bytes of buffer (2026-12-20, Apple M1).
 func BenchmarkRoomLineFrame(b *testing.B) {
 	lines := []chatEvent{
-		{ID: 412345678901999, RoomID: 1, SenderID: 41234, Name: "night_owl", Content: "hey everyone, anyone else up this late? can't sleep again lol"},
-		{ID: 412345678902017, RoomID: 7, SenderID: 9120, Name: "ravi", Content: `she said "no way" & left <3`, Filtered: true},
-		{ID: 412345678902101, RoomID: 1, SenderID: 77001, Name: "meera", Content: "हाय सब लोग, कैसे हो? कोई बात करना चाहता है?"},
+		{Type: "chat", ID: 412345678901999, RoomID: 1, SenderID: 41234, Name: "night_owl", Content: "hey everyone, anyone else up this late? can't sleep again lol"},
+		{Type: "chat", ID: 412345678902017, RoomID: 7, SenderID: 9120, Name: "ravi", Content: `she said "no way" & left <3`, Filtered: true},
+		{Type: "chat", ID: 412345678902101, RoomID: 1, SenderID: 77001, Name: "meera", Content: "हाय सब लोग, कैसे हो? कोई बात करना चाहता है?"},
 	}
-	for name, frame := range map[string]func(chatEvent) []byte{"json-by-hand": roomLineFrame, "json-library": marshalledRoomLine} {
+	for name, frame := range map[string]func(chatEvent) []byte{"by-hand": roomLineFrame, "plan": func(ev chatEvent) []byte { return encode(ev) }} {
 		b.Run(name, func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; b.Loop(); i++ {
 				frame(lines[i%len(lines)])
 			}
 		})
+	}
+}
+
+// benchCard is a newcomer's card as compactCard writes it.
+var benchCard = compactCard(user.Card{ID: 181234567890123, Kind: user.KindGuest, Role: user.RoleUser, Name: "Nova_12", Gender: user.GenderFemale,
+	Age: 25, OnlineSince: 1797700000, HasPhoto: true, Tags: []string{"music", "films"}, About: "here for a chat", Country: "IN"})
+
+// benchHistory is a room's last 20 lines, as a join gets them.
+func benchHistory() []chatEvent {
+	lines := make([]chatEvent, 20)
+	for i := range lines {
+		lines[i] = chatEvent{Type: "chat", ID: 181234567890123 + uint64(i)*4096000, RoomID: 1, SenderID: 181234500000000 + uint64(i%7),
+			Name: "Nova_12", Content: "anyone else up this late and bored out of their mind", Timestamp: 1797700000 + int64(i)}
+	}
+	lines[7].ReplyTo = lines[3].ID
+	return lines
+}
+
+// BenchmarkPresenceFrame is one presence change as everyone online gets
+// it: a join (the card) and a leave. A join storm sends one for each
+// arrival, so this runs once per person who joins.
+func BenchmarkPresenceFrame(b *testing.B) {
+	b.Run("join", func(b *testing.B) {
+		b.ReportAllocs()
+		size := 0
+		for b.Loop() {
+			size = len(presenceFrame("join", 181234567890123, benchCard))
+		}
+		b.ReportMetric(float64(size), "bytes")
+	})
+	b.Run("leave", func(b *testing.B) {
+		b.ReportAllocs()
+		size := 0
+		for b.Loop() {
+			size = len(presenceFrame("leave", 181234567890123, nil))
+		}
+		b.ReportMetric(float64(size), "bytes")
+	})
+}
+
+// BenchmarkHistoryFrame is the last 20 lines of a room, sent to each
+// person for each room they join.
+func BenchmarkHistoryFrame(b *testing.B) {
+	lines := benchHistory()
+	b.ReportAllocs()
+	size := 0
+	for b.Loop() {
+		size = len(historyFrame(1, lines))
+	}
+	b.ReportMetric(float64(size), "bytes")
+}
+
+// A join and a card change carry the card; a leave carries only the id.
+func TestPresenceFrameShapes(t *testing.T) {
+	card := compactCard(user.Card{ID: 7, Name: "asha", Gender: user.GenderFemale, Age: 25, OnlineSince: 1797700000})
+	joined := `{"type":"presence","event":"join","user_id":7,"user":{"id":7,"name":"asha","gender":"female","age":25,"online_since":1797700000,"flags":0}}`
+	left := `{"type":"presence","event":"leave","user_id":7}`
+	for _, tc := range []struct {
+		event string
+		card  []byte
+		want  string
+	}{
+		{"join", card, joined},
+		{"update", card, joined},
+		{"leave", nil, left},
+		{"leave", card, left},
+	} {
+		wantFrame(t, presenceFrame(tc.event, 7, tc.card), tc.want)
+	}
+}
+
+// History is the live lines, oldest first, so one reader on the page
+// serves both.
+func TestHistoryFrameHoldsLiveLinesOldestFirst(t *testing.T) {
+	lines := benchHistory()
+	got := decodeBatchOfOne(t, historyFrame(9, lines))
+	messages, _ := got["messages"].([]any)
+	if got["type"] != "history" || got["room_id"] != float64(9) || len(messages) != len(lines) {
+		t.Fatalf("history = %v room %v with %d lines, want history, 9, %d", got["type"], got["room_id"], len(messages), len(lines))
+	}
+	for i, m := range messages {
+		if want := decodeBatchOfOne(t, roomLineFrame(lines[i])); !reflect.DeepEqual(m, want) {
+			t.Errorf("line %d = %v, want %v", i, m, want)
+		}
+	}
+	wantFrame(t, historyFrame(9, nil), `{"type":"history","room_id":9,"messages":[]}`)
+}
+
+// The page carries the same number in its own code (web/core/wire.js). A
+// server ahead of it makes every open page load itself again at each
+// connect, so the two must change together.
+func TestWireVersionMatchesThePage(t *testing.T) {
+	js, err := os.ReadFile("../../web/core/wire.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("export const WIRE = %d;", WireVersion)
+	if !bytes.Contains(js, []byte(want)) {
+		t.Fatalf("web/core/wire.js lacks %q: change WIRE there and WireVersion here together", want)
+	}
+}
+
+// A page loaded before the socket format changed cannot read one frame
+// of it. It is sent the one thing it can read, a notice to reload, and
+// never joins: no hello, no place in the people list.
+func TestAnOldPageIsToldToReload(t *testing.T) {
+	h := newHarness(t)
+	asha := h.join("asha")
+	current := asha.url + asha.token
+	for name, addr := range map[string]string{
+		"an older version":  strings.Replace(current, "wire="+wireVersionParam, "wire=2", 1),
+		"no version at all": strings.Replace(current, "wire="+wireVersionParam+"&", "", 1),
+	} {
+		conn, _, err := gws.DefaultDialer.Dial(addr, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		kind, msg, err := conn.ReadMessage()
+		if err != nil || kind != gws.TextMessage || !strings.Contains(string(msg), `"type":"notice"`) || !strings.Contains(string(msg), "Reload") {
+			t.Fatalf("%s: got kind %d %q, err %v; want a JSON notice to reload", name, kind, msg, err)
+		}
+		if _, _, err := conn.ReadMessage(); err == nil {
+			t.Fatalf("%s: the socket stayed open", name)
+		}
+		_ = conn.Close()
 	}
 }

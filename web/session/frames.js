@@ -2,7 +2,7 @@
 // Handlers change state, then ask the panes that show it to catch up;
 // chat phases and the reveal ladder move only through their tables.
 
-import { cardFromCompact, meFromCard } from '../core/cards.js';
+import { meFromCard } from '../core/cards.js';
 import { toast } from '../core/dom.js';
 import { startMinute, waitMinute } from '../room/sendguard.js';
 import { sendAgainText } from '../room/sendpace.js';
@@ -16,6 +16,7 @@ import { endSession } from './session.js';
 import { openGalleryOf } from '../media/gallery.js';
 import { markSpent, redrawOnce } from '../media/shots.js';
 import { notify } from '../ui/sounds.js';
+import { reloadIfBehind } from '../core/wire.js';
 import { FEED_KEEP, LADDER, LADDER_START, conn, movePlace, screen, state } from '../core/state.js';
 import { readJSON } from '../core/store.js';
 import { clock } from '../core/time.js';
@@ -92,10 +93,13 @@ const HANDLERS = {
   // people arrives just before hello: everyone online, as short cards
   // (web/core/cards.js), the same list for every newcomer. hello uses it.
   people(f) {
-    state.online = cardsById(f.people.map(cardFromCompact));
+    state.online = cardsById(f.people);
   },
 
   hello(f) {
+    // A server that speaks newer frames than this code: get the new code
+    // before reading anything else it sends.
+    if (reloadIfBehind(f.wire)) return;
     if (!conn.send('hello')) return;
     state.me = f.you;
     state.pace = f.pace || null;
@@ -106,9 +110,7 @@ const HANDLERS = {
     state.spent = new Set(readJSON(spentKey(f.you.id)) || []);
     rememberProfile(f.you);
     openGalleryOf(f.you.id);
-    // The people list came just before (the people frame); older servers
-    // put it in hello itself, as people or online.
-    if (f.people || f.online) state.online = cardsById(f.people ? f.people.map(cardFromCompact) : f.online);
+    // The people list came just before, in the people frame.
     state.online.delete(f.you.id);
     forgetMentionNames();
     markPeopleStale();
@@ -164,8 +166,9 @@ const HANDLERS = {
   },
 
   history(f) {
-    // History arrives newest first; one rebuild and one scroll for all of it.
-    const lines = f.messages.toReversed().slice(-FEED_KEEP);
+    // History arrives oldest first, each line in the short form live
+    // lines have; one rebuild and one scroll for all of it.
+    const lines = f.messages.slice(-FEED_KEEP);
     if (!keepHistory(f.room_id, lines)) return; // a room not on screen
     state.feed = lines;
     redrawFeed();
@@ -196,7 +199,6 @@ const HANDLERS = {
   },
 
   presence(f) {
-    if (Array.isArray(f.user)) f = { ...f, user: cardFromCompact(f.user) };
     forgetMentionNames();
     if (f.user_id === state.me?.id) {
       if (f.user) state.me = meFromCard(state.me, f.user, state.staffReady);

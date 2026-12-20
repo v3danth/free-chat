@@ -1,7 +1,7 @@
-// Drift: cards in their short form (internal/chat/protocol.go,
-// compactCard), as the people list and presence notices carry them: each
-// card is an array in a fixed order, which made a newcomer's hello less
-// than half the size. cardFromCompact turns one back into a Card object.
+// Drift: cards as the people list, presence notices and waiting chats
+// carry them (internal/wire Card, chat.compactCard): the kind, role and
+// photo are packed into one number, flags, and empty fields are not
+// sent. cardFromWire turns one back into the Card the app reads.
 
 const MEMBER = 1;
 const HAS_PHOTO = 2;
@@ -14,21 +14,21 @@ const roleOf = (flags) => {
   return 'user';
 };
 
-// cardFromCompact rebuilds a Card. Fields the server leaves out of a Card
-// when empty (gender when hidden, about, location, country, has_photo,
-// online_since, knocks_from, city) stay absent here too.
-export function cardFromCompact(a) {
-  const [id, name, gender, age, onlineSince, flags, tags = null, about, location, country, knocksFrom, city] = a;
-  const card = { id, kind: flags & MEMBER ? 'member' : 'guest', role: roleOf(flags), name, age, tags };
-  if (gender) card.gender = gender;
-  if (onlineSince) card.online_since = onlineSince;
-  if (flags & HAS_PHOTO) card.has_photo = true;
-  if (about) card.about = about;
-  if (location) card.location = location;
-  if (country) card.country = country;
-  if (knocksFrom) card.knocks_from = knocksFrom;
-  if (city) card.city = city;
-  return card;
+// cardFromWire makes what arrived a Card: kind, role and has_photo come
+// out of flags, and a card with no tags has tags null. Fields the server
+// leaves out when empty (gender when hidden, about, location, country,
+// online_since, knocks_from, city) stay absent.
+//
+// It changes the object it is given and keeps flags on it. A new object
+// for each card cost 5 to 9% more in every browser, and the people list
+// is a thousand cards (docs/perf/README.md, "Protobuf on the socket").
+export function cardFromWire(w) {
+  const { flags } = w;
+  w.kind = flags & MEMBER ? 'member' : 'guest';
+  w.role = roleOf(flags);
+  if (flags & HAS_PHOTO) w.has_photo = true;
+  if (w.tags === undefined) w.tags = null;
+  return w;
 }
 
 // meFromCard is me after my own card changed (a presence update). The

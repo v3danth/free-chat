@@ -1,0 +1,724 @@
+[
+ {
+  "hex": "0a2808efe5dcadebe05d10011892c2022204726176692a126869202274686572652220e280a8203c623e",
+  "frame": {
+   "content": "hi \"there\" \u2028 \u003cb\u003e",
+   "id": 412345678901999,
+   "name": "ravi",
+   "room_id": 1,
+   "sender_id": 41234,
+   "type": "chat"
+  }
+ },
+ {
+  "hex": "0a4008f0e5dcadebe05d100118052202626f32240809120a2f6d656469612f742f781a102f6d656469612f742f783f7468756d6228013001380148efe5dcadebe05d",
+  "frame": {
+   "filtered": true,
+   "id": 412345678902000,
+   "image": {
+    "animated": true,
+    "library": true,
+    "media_id": 9,
+    "thumb_url": "/media/t/x?thumb",
+    "url": "/media/t/x"
+   },
+   "name": "bo",
+   "reply_to": 412345678901999,
+   "room_id": 1,
+   "sender_id": 5,
+   "type": "chat"
+  }
+ },
+ {
+  "hex": "12500a4e08cb89a9b0cf9a2912044d6179611a0666656d616c65201b28c0e6b5b20d300b3a096e69676874206f776c3a0463686169420268694a0450756e655202494e5a076d656d62657273620450756e65",
+  "frame": {
+   "card": {
+    "about": "hi",
+    "age": 27,
+    "city": "Pune",
+    "country": "IN",
+    "flags": 11,
+    "gender": "female",
+    "id": 181234567890123,
+    "knocks_from": "members",
+    "location": "Pune",
+    "name": "Maya",
+    "online_since": 1797700000,
+    "tags": [
+     "night owl",
+     "chai"
+    ]
+   },
+   "type": "presence"
+  }
+ },
+ {
+  "hex": "120a0a0808051202626f2012",
+  "frame": {
+   "card": {
+    "age": 18,
+    "flags": 0,
+    "id": 5,
+    "name": "bo"
+   },
+   "type": "presence"
+  }
+ },
+ {
+  "hex": "12021005",
+  "frame": {
+   "left": 5,
+   "type": "presence"
+  }
+ },
+ {
+  "hex": "1a00",
+  "frame": {
+   "people": [],
+   "type": "people"
+  }
+ },
+ {
+  "hex": "1a5a0a4e08cb89a9b0cf9a2912044d6179611a0666656d616c65201b28c0e6b5b20d300b3a096e69676874206f776c3a0463686169420268694a0450756e655202494e5a076d656d62657273620450756e650a0808051202626f2012",
+  "frame": {
+   "people": [
+    {
+     "about": "hi",
+     "age": 27,
+     "city": "Pune",
+     "country": "IN",
+     "flags": 11,
+     "gender": "female",
+     "id": 181234567890123,
+     "knocks_from": "members",
+     "location": "Pune",
+     "name": "Maya",
+     "online_since": 1797700000,
+     "tags": [
+      "night owl",
+      "chai"
+     ]
+    },
+    {
+     "age": 18,
+     "flags": 0,
+     "id": 5,
+     "name": "bo"
+    }
+   ],
+   "type": "people"
+  }
+ },
+ {
+  "hex": "42020801",
+  "frame": {
+   "messages": [],
+   "room_id": 1,
+   "type": "history"
+  }
+ },
+ {
+  "hex": "426e0801122808efe5dcadebe05d10011892c2022204726176692a126869202274686572652220e280a8203c623e124008f0e5dcadebe05d100118052202626f32240809120a2f6d656469612f742f781a102f6d656469612f742f783f7468756d6228013001380148efe5dcadebe05d",
+  "frame": {
+   "messages": [
+    {
+     "content": "hi \"there\" \u2028 \u003cb\u003e",
+     "id": 412345678901999,
+     "name": "ravi",
+     "room_id": 1,
+     "sender_id": 41234
+    },
+    {
+     "filtered": true,
+     "id": 412345678902000,
+     "image": {
+      "animated": true,
+      "library": true,
+      "media_id": 9,
+      "thumb_url": "/media/t/x?thumb",
+      "url": "/media/t/x"
+     },
+     "name": "bo",
+     "reply_to": 412345678901999,
+     "room_id": 1,
+     "sender_id": 5
+    }
+   ],
+   "room_id": 1,
+   "type": "history"
+  }
+ },
+ {
+  "hex": "3a0408071200",
+  "frame": {
+   "ids": [],
+   "room_id": 7,
+   "type": "room_people"
+  }
+ },
+ {
+  "hex": "3a0e0807120a01ac02cb89a9b0cf9a29",
+  "frame": {
+   "ids": [
+    1,
+    300,
+    181234567890123
+   ],
+   "room_id": 7,
+   "type": "room_people"
+  }
+ },
+ {
+  "hex": "3a0508071a010b",
+  "frame": {
+   "in": [
+    11
+   ],
+   "room_id": 7,
+   "type": "room_people"
+  }
+ },
+ {
+  "hex": "3a0c080722080acb89a9b0cf9a29",
+  "frame": {
+   "out": [
+    10,
+    181234567890123
+   ],
+   "room_id": 7,
+   "type": "room_people"
+  }
+ },
+ {
+  "hex": "c20100",
+  "frame": {
+   "type": "awake"
+  }
+ },
+ {
+  "hex": "22210806121d6a06616e796f6e650805120567756573741a04757365722202626f3012",
+  "frame": {
+   "doors": [],
+   "first_room": 0,
+   "in": [],
+   "rate_limit": {
+    "limit": 0,
+    "remaining": 0,
+    "reset_in_seconds": 0,
+    "window_seconds": 0
+   },
+   "rooms": [],
+   "type": "hello",
+   "wire": 3,
+   "you": {
+    "age": 18,
+    "calls": false,
+    "hide_city": false,
+    "hide_gender": false,
+    "id": 5,
+    "kind": "guest",
+    "knocks_from": "anyone",
+    "name": "bo",
+    "read_receipts": false,
+    "role": "user",
+    "tags": []
+   }
+  }
+ },
+ {
+  "hex": "22d8030806129a018a010d61406578616d706c652e6f72676a05776f6d656e900101980101a00101a80101b00101ba0103476f61c20102494e7a0c2f6d656469612f742f61626380014d08cb89a9b0cf9a2912066d656d6265721a096d6f64657261746f7222044d6179612a0666656d616c65301b3a096e69676874206f776c3a0463686169420268694a0450756e655202494e580160c0e6b5b20d720450756e651a0a080112064c6f756e67651a09080212054e696768742208083c1078183a20182a04080a1014327e0805100142727a0c2f6d656469612f742f61626380014d08cb89a9b0cf9a2912066d656d6265721a096d6f64657261746f7222044d6179612a0666656d616c65301b3a096e69676874206f776c3a0463686169420268694a0450756e655202494e580160c0e6b5b20d6a076d656d62657273720450756e65280130013801321708061801220f080410061a0368657920c2e6b5b20d4801320208073a08080b120450756e654208080c1204636861694a09010bcb89a9b0cf9a29500b5a0d080812037a656418e0e4c0b20d6206080b10201804680170da057a170a157374756e3a7374756e2e6578616d706c652e6f72677a1a0a127475726e3a742e6578616d706c652e6f72671201751a0163800101",
+  "frame": {
+   "busy": {
+    "from_utc": 16,
+    "place_id": 11,
+    "to_utc": 2
+   },
+   "call_ice": [
+    {
+     "urls": "stun:stun.example.org"
+    },
+    {
+     "credential": "c",
+     "urls": "turn:t.example.org",
+     "username": "u"
+    }
+   ],
+   "direct": true,
+   "doors": [
+    {
+     "asked_by_me": true,
+     "asked_by_them": true,
+     "close": true,
+     "open": true,
+     "peer": {
+      "about": "hi",
+      "age": 27,
+      "city": "Pune",
+      "country": "IN",
+      "gender": "female",
+      "has_photo": true,
+      "id": 181234567890123,
+      "kind": "member",
+      "knocks_from": "members",
+      "location": "Pune",
+      "name": "Maya",
+      "online_since": 1797700000,
+      "photo_id": 77,
+      "photo_url": "/media/t/abc",
+      "role": "moderator",
+      "tags": [
+       "night owl",
+       "chai"
+      ]
+     },
+     "with": 5
+    },
+    {
+     "away": true,
+     "knock": {
+      "content": "hey",
+      "from": 6,
+      "id": 4,
+      "ts": 1797700001
+     },
+     "knocked_by_me": true,
+     "open": false,
+     "with": 6
+    },
+    {
+     "open": false,
+     "with": 7
+    }
+   ],
+   "first_room": 11,
+   "in": [
+    1,
+    11,
+    181234567890123
+   ],
+   "keep_deleted_days": 365,
+   "letter_to": [
+    {
+     "id": 8,
+     "name": "zed",
+     "until": 1797790000
+    }
+   ],
+   "pace": {
+    "lines": 5,
+    "seconds": 10
+   },
+   "places": [
+    {
+     "id": 11,
+     "name": "Pune"
+    }
+   ],
+   "rate_limit": {
+    "limit": 30,
+    "remaining": 29,
+    "reset_in_seconds": 12,
+    "window_seconds": 60
+   },
+   "rooms": [
+    {
+     "id": 1,
+     "name": "Lounge"
+    },
+    {
+     "id": 2,
+     "name": "Night"
+    }
+   ],
+   "staff_ready": true,
+   "tag_rooms": [
+    {
+     "id": 12,
+     "name": "chai"
+    }
+   ],
+   "type": "hello",
+   "wire": 3,
+   "you": {
+    "about": "hi",
+    "age": 27,
+    "calls": true,
+    "city": "Pune",
+    "city_country": "IN",
+    "city_picked": true,
+    "city_was": "Goa",
+    "country": "IN",
+    "email": "a@example.org",
+    "gender": "female",
+    "has_photo": true,
+    "hide_city": true,
+    "hide_gender": true,
+    "id": 181234567890123,
+    "kind": "member",
+    "knocks_from": "women",
+    "location": "Pune",
+    "name": "Maya",
+    "online_since": 1797700000,
+    "photo_id": 77,
+    "photo_url": "/media/t/abc",
+    "read_receipts": true,
+    "role": "moderator",
+    "tags": [
+     "night owl",
+     "chai"
+    ]
+   }
+  }
+ },
+ {
+  "hex": "221e12188a01000805120567756573741a04757365722202626f30122a006200",
+  "frame": {
+   "busy": {
+    "from_utc": 0,
+    "place_id": 0,
+    "to_utc": 0
+   },
+   "doors": [],
+   "first_room": 0,
+   "in": [],
+   "pace": {
+    "lines": 0,
+    "seconds": 0
+   },
+   "rate_limit": {
+    "limit": 0,
+    "remaining": 0,
+    "reset_in_seconds": 0,
+    "window_seconds": 0
+   },
+   "rooms": [],
+   "type": "hello",
+   "wire": 0,
+   "you": {
+    "age": 18,
+    "calls": false,
+    "email": "",
+    "hide_city": false,
+    "hide_gender": false,
+    "id": 5,
+    "kind": "guest",
+    "knocks_from": "",
+    "name": "bo",
+    "read_receipts": false,
+    "role": "user",
+    "tags": []
+   }
+  }
+ },
+ {
+  "hex": "2a00",
+  "frame": {
+   "rooms": [],
+   "type": "rooms"
+  }
+ },
+ {
+  "hex": "2a0c0a0a080112064c6f756e6765",
+  "frame": {
+   "rooms": [
+    {
+     "id": 1,
+     "name": "Lounge"
+    }
+   ],
+   "type": "rooms"
+  }
+ },
+ {
+  "hex": "320a0a08080b120450756e65",
+  "frame": {
+   "places": [
+    {
+     "id": 11,
+     "name": "Pune"
+    }
+   ],
+   "tag_rooms": [],
+   "type": "places"
+  }
+ },
+ {
+  "hex": "32131208080c1204636861691207080d1203746561",
+  "frame": {
+   "places": [],
+   "tag_rooms": [
+    {
+     "id": 12,
+     "name": "chai"
+    },
+    {
+     "id": 13,
+     "name": "tea"
+    }
+   ],
+   "type": "places"
+  }
+ },
+ {
+  "hex": "4a2908cc89a9b0cf9a2910051806221568656c6c6f203c623e20e280a8202274686572652230c4e6b5b20d",
+  "frame": {
+   "content": "hello \u003cb\u003e \u2028 \"there\"",
+   "from": 5,
+   "id": 181234567890124,
+   "to": 6,
+   "ts": 1797700002,
+   "type": "dm"
+  }
+ },
+ {
+  "hex": "4a4408cd89a9b0cf9a29100518062a240809120a2f6d656469612f742f781a102f6d656469612f742f783f7468756d622801300130c6e6b5b20d3801400148cc89a9b0cf9a29",
+  "frame": {
+   "filtered": true,
+   "from": 5,
+   "id": 181234567890125,
+   "image": {
+    "animated": true,
+    "library": true,
+    "media_id": 9,
+    "thumb_url": "/media/t/x?thumb",
+    "url": "/media/t/x"
+   },
+   "knock": true,
+   "reply_to": 181234567890124,
+   "to": 6,
+   "ts": 1797700003,
+   "type": "dm"
+  }
+ },
+ {
+  "hex": "4a1d0801100518062a15080a120a2f6d656469612f742f762001380140e820",
+  "frame": {
+   "from": 5,
+   "id": 1,
+   "image": {
+    "duration_ms": 4200,
+    "media_id": 10,
+    "once": true,
+    "url": "/media/t/v",
+    "voice": true
+   },
+   "to": 6,
+   "ts": 0,
+   "type": "dm"
+  }
+ },
+ {
+  "hex": "52740a727a0c2f6d656469612f742f61626380014d08cb89a9b0cf9a2912066d656d6265721a096d6f64657261746f7222044d6179612a0666656d616c65301b3a096e69676874206f776c3a0463686169420268694a0450756e655202494e580160c0e6b5b20d6a076d656d62657273720450756e65",
+  "frame": {
+   "type": "door",
+   "with": {
+    "about": "hi",
+    "age": 27,
+    "city": "Pune",
+    "country": "IN",
+    "gender": "female",
+    "has_photo": true,
+    "id": 181234567890123,
+    "kind": "member",
+    "knocks_from": "members",
+    "location": "Pune",
+    "name": "Maya",
+    "online_since": 1797700000,
+    "photo_id": 77,
+    "photo_url": "/media/t/abc",
+    "role": "moderator",
+    "tags": [
+     "night owl",
+     "chai"
+    ]
+   }
+  }
+ },
+ {
+  "hex": "52170a150805120567756573741a04757365722202626f3012",
+  "frame": {
+   "type": "door",
+   "with": {
+    "age": 18,
+    "id": 5,
+    "kind": "guest",
+    "name": "bo",
+    "role": "user",
+    "tags": []
+   }
+  }
+ },
+ {
+  "hex": "5a08080512046c656674",
+  "frame": {
+   "reason": "left",
+   "type": "door_closed",
+   "with": 5
+  }
+ },
+ {
+  "hex": "5a14080512086465636c696e6564180120e0e4c0b20d",
+  "frame": {
+   "by_me": true,
+   "letter_until": 1797790000,
+   "reason": "declined",
+   "type": "door_closed",
+   "with": 5
+  }
+ },
+ {
+  "hex": "62020805",
+  "frame": {
+   "type": "closer",
+   "with": 5
+  }
+ },
+ {
+  "hex": "627c08052a727a0c2f6d656469612f742f61626380014d08cb89a9b0cf9a2912066d656d6265721a096d6f64657261746f7222044d6179612a0666656d616c65301b3a096e69676874206f776c3a0463686169420268694a0450756e655202494e580160c0e6b5b20d6a076d656d62657273720450756e65100118012001",
+  "frame": {
+   "asked_by_me": true,
+   "asked_by_them": true,
+   "close": true,
+   "peer": {
+    "about": "hi",
+    "age": 27,
+    "city": "Pune",
+    "country": "IN",
+    "gender": "female",
+    "has_photo": true,
+    "id": 181234567890123,
+    "kind": "member",
+    "knocks_from": "members",
+    "location": "Pune",
+    "name": "Maya",
+    "online_since": 1797700000,
+    "photo_id": 77,
+    "photo_url": "/media/t/abc",
+    "role": "moderator",
+    "tags": [
+     "night owl",
+     "chai"
+    ]
+   },
+   "type": "closer",
+   "with": 5
+  }
+ },
+ {
+  "hex": "6a170805120472696e671a0d7b22736470223a22763d30227d",
+  "frame": {
+   "call": "ring",
+   "from": 5,
+   "signal": "{\"sdp\":\"v=0\"}",
+   "type": "call"
+  }
+ },
+ {
+  "hex": "720708051203656e64",
+  "frame": {
+   "call": "end",
+   "from": 5,
+   "type": "link"
+  }
+ },
+ {
+  "hex": "7a020801",
+  "frame": {
+   "on": true,
+   "type": "direct"
+  }
+ },
+ {
+  "hex": "7a00",
+  "frame": {
+   "on": false,
+   "type": "direct"
+  }
+ },
+ {
+  "hex": "820110080510cc89a9b0cf9a2918c8e6b5b20d",
+  "frame": {
+   "from": 5,
+   "message_id": 181234567890124,
+   "ts": 1797700004,
+   "type": "seen"
+  }
+ },
+ {
+  "hex": "8a0116080312037a65641a0773656520796f7520cae6b5b20d",
+  "frame": {
+   "content": "see you",
+   "id": 3,
+   "name": "zed",
+   "sent_at": 1797700005,
+   "type": "letter"
+  }
+ },
+ {
+  "hex": "92010608809fb8b20d",
+  "frame": {
+   "deliver_at": 1797720000,
+   "type": "letter_sent"
+  }
+ },
+ {
+  "hex": "9a010a08cd89a9b0cf9a291006",
+  "frame": {
+   "by": 6,
+   "id": 181234567890125,
+   "type": "viewed"
+  }
+ },
+ {
+  "hex": "a2010a08cd89a9b0cf9a291006",
+  "frame": {
+   "by": 6,
+   "id": 181234567890125,
+   "type": "captured"
+  }
+ },
+ {
+  "hex": "aa010808cc89a9b0cf9a29",
+  "frame": {
+   "message_id": 181234567890124,
+   "type": "removed"
+  }
+ },
+ {
+  "hex": "b201200a054d555445441211717569657420666f722061207768696c6518c8f4b5b20d",
+  "frame": {
+   "code": "MUTED",
+   "text": "quiet for a while",
+   "type": "notice",
+   "until": 1797700900
+  }
+ },
+ {
+  "hex": "b2010d0a064b49434b45441203627965",
+  "frame": {
+   "code": "KICKED",
+   "text": "bye",
+   "type": "notice"
+  }
+ },
+ {
+  "hex": "ba01210a15696e7465726e616c20736572766572206572726f721208494e5445524e414c",
+  "frame": {
+   "code": "INTERNAL",
+   "error": "internal server error",
+   "type": "error"
+  }
+ },
+ {
+  "hex": "ba01250a09736c6f7720646f776e120c524154455f4c494d495445441a046a6f696e200b2805300e",
+  "frame": {
+   "code": "RATE_LIMITED",
+   "command": "join",
+   "error": "slow down",
+   "retry_in": 7,
+   "room_id": 11,
+   "to": 5,
+   "type": "error"
+  }
+ }
+]

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -71,17 +70,17 @@ func connect(ctx context.Context, server, token, name string) (*person, error) {
 }
 
 // read keeps every frame until the socket closes. One message may carry
-// several frames, one per line.
+// several frames.
 func (p *person) read() {
 	defer close(p.closed)
 	for {
-		_, msg, err := p.conn.ReadMessage()
+		frames, err := botclient.ReadFrames(p.conn)
 		if err != nil {
 			return
 		}
-		for line := range bytes.SplitSeq(msg, []byte{'\n'}) {
+		for _, raw := range frames {
 			var f frame
-			if json.Unmarshal(botclient.ExpandLine(line), &f) == nil {
+			if json.Unmarshal(raw, &f) == nil {
 				p.mu.Lock()
 				p.frames = append(p.frames, f)
 				p.mu.Unlock()
@@ -91,7 +90,7 @@ func (p *person) read() {
 }
 
 func (p *person) send(f frame) {
-	_ = p.conn.WriteJSON(f)
+	_ = botclient.Send(p.conn, f)
 }
 
 func (p *person) close() { _ = p.conn.Close() }

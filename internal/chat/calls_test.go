@@ -421,10 +421,12 @@ func TestTwoStepResetHidesTheBadgeOnWaitingChats(t *testing.T) {
 			if door["away"] != true {
 				t.Fatalf("the chat does not wait for her: %v", door)
 			}
-			for _, key := range []string{"card", "peer"} {
-				if role, _ := door[key].(map[string]any)["role"].(string); role != string(user.RoleUser) {
-					t.Fatalf("the %s that heads the waiting chat says %q, want user", key, role)
-				}
+			if role, _ := door["peer"].(map[string]any)["role"].(string); role != string(user.RoleUser) {
+				t.Fatalf("the peer that heads the waiting chat says %q, want user", role)
+			}
+			// The card carries the role in its flags (compactCard).
+			if flags, _ := door["card"].(map[string]any)["flags"].(float64); int(flags)&(cardModerator|cardAdmin) != 0 {
+				t.Fatalf("the card that heads the waiting chat has flags %v, want no staff role", flags)
 			}
 		})
 	}

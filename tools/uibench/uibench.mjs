@@ -15,6 +15,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { QUIET } from '../e2e/lib/browser.mjs';
+import { pageWireScript } from '../e2e/lib/wire.mjs';
 
 const DEFAULT_WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../web');
 const ORIGIN = 'http://drift.bench';
@@ -175,6 +176,11 @@ function installFakeServer({ me, autoHello }) {
   let nextUserId = 2;
   let nextMsgId = 1;
 
+  // message is one socket message as the server sends it: the frames in
+  // protobuf (tools/e2e/lib/wire.mjs). It is built before a measurement
+  // starts, so only the page's reading is timed.
+  const message = (frames) => window.__wire.serverMessage(frames);
+
   const helloFrame = (n, doors = []) => {
     online.clear();
     const start = now() - 3600;
@@ -182,10 +188,11 @@ function installFakeServer({ me, autoHello }) {
       const c = card(nextUserId++, start + i);
       online.set(c.id, c);
     }
-    return JSON.stringify({
-      type: 'hello', you: me, online: [me, ...online.values()],
-      rooms: [{ id: 1, name: 'The Room' }], rate_limit: { remaining: 20, reset_in_seconds: 10 }, doors,
-    });
+    // As the hub does: everyone online first, then hello.
+    return message([
+      { type: 'people', people: [me, ...online.values()] },
+      { type: 'hello', you: me, rooms: [{ id: 1, name: 'The Room' }], rate_limit: { remaining: 20, reset_in_seconds: 10 }, doors },
+    ]);
   };
 
   const chatFrame = (ts = now()) => {
@@ -198,8 +205,8 @@ function installFakeServer({ me, autoHello }) {
 
   const historyFrame = () => {
     const msgs = [];
-    for (let i = 0; i < 20; i++) msgs.push(chatFrame(now() - i * 30));
-    return JSON.stringify({ type: 'history', room_id: 1, messages: msgs });
+    for (let i = 19; i >= 0; i--) msgs.push(chatFrame(now() - i * 30)); // oldest first, as the server sends it
+    return message({ type: 'history', room_id: 1, messages: msgs });
   };
 
   // churnBatch mixes joins, card edits and leaves in roughly equal parts,
@@ -211,19 +218,19 @@ function installFakeServer({ me, autoHello }) {
       if (kind === 0) {
         const c = card(nextUserId++, now());
         online.set(c.id, c);
-        lines.push(JSON.stringify({ type: 'presence', event: 'join', user_id: c.id, user: c }));
+        lines.push({ type: 'presence', event: 'join', user_id: c.id, user: c });
       } else if (kind === 1) {
         const ids = [...online.keys()];
         const c = { ...online.get(pick(ids)), about: pick(LINES) };
         online.set(c.id, c);
-        lines.push(JSON.stringify({ type: 'presence', event: 'update', user_id: c.id, user: c }));
+        lines.push({ type: 'presence', event: 'update', user_id: c.id, user: c });
       } else {
         const id = online.keys().next().value;
         online.delete(id);
-        lines.push(JSON.stringify({ type: 'presence', event: 'leave', user_id: id }));
+        lines.push({ type: 'presence', event: 'leave', user_id: id });
       }
     }
-    return lines.join('\n');
+    return message(lines);
   };
 
   const dmLines = (peerId, count) => {
@@ -231,15 +238,16 @@ function installFakeServer({ me, autoHello }) {
     const start = now() - count * 20;
     for (let i = 0; i < count; i++) {
       const mine = rand() < 0.4;
-      lines.push(JSON.stringify({
+      lines.push({
         type: 'dm', id: nextMsgId++, from: mine ? me.id : peerId, to: mine ? peerId : me.id,
         content: pick(LINES), ts: start + i * 20,
-      }));
+      });
     }
     return lines;
   };
 
   let socket = null;
+  let prepared = null;
   const replies = [];
 
   // FakeSocket keeps the parts of WebSocket that app.js uses. Replies to
@@ -263,8 +271,8 @@ function installFakeServer({ me, autoHello }) {
       }, 0);
     }
 
-    send(text) {
-      const frame = JSON.parse(text);
+    send(bytes) {
+      const frame = window.__wire.command(bytes);
       if (frame.type === 'join' && frame.room_id === 1) replies.push(historyFrame());
     }
 
@@ -331,10 +339,10 @@ function installFakeServer({ me, autoHello }) {
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       const lines = [];
       while (sent < total && sent * gapMs < (w + 1) * windowMs) {
-        lines.push(JSON.stringify(chatFrame()));
+        lines.push(chatFrame());
         sent++;
       }
-      if (lines.length) socket.onmessage(new MessageEvent('message', { data: lines.join('\n') }));
+      if (lines.length) socket.onmessage(new MessageEvent('message', { data: message(lines) }));
     }
     await nextPaint();
     watching = false;
@@ -348,14 +356,19 @@ function installFakeServer({ me, autoHello }) {
   window.__bench = {
     isReady: () => socket?.readyState === 1 && !!document.querySelector('#side'),
     hello: (n, doors) => deliver(helloFrame(n, doors)),
+    // prepare builds a message ahead of a timed step, and deliverPrepared
+    // hands it over: writing protobuf in script is the fake server's
+    // work, and must not count as the page's.
+    prepare: (kind, n) => { prepared = kind === 'hello' ? helloFrame(n) : churnBatch(n); },
+    deliverPrepared: () => deliver(prepared),
     cardOf: (id) => online.get(id),
     deliverReplies: async () => {
       deliverReplies();
       await nextPaint();
     },
-    push: (lines) => deliver(lines.join('\n')),
+    push: (frames) => deliver(message(frames)),
     churn: (size) => deliver(churnBatch(size)),
-    dm: (peerId, count, oneByOne) => (oneByOne ? dmLines(peerId, count) : [dmLines(peerId, count).join('\n')]),
+    dm: (peerId, count) => dmLines(peerId, count),
     firstPeer: () => online.keys().next().value,
     busyRoom,
     nodes: () => document.getElementsByTagName('*').length,
@@ -403,6 +416,7 @@ async function openRoom(env, { autoHello = 0, cpu = 1 } = {}) {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('404')) errors.push(m.text()); });
   await routePage(page, env.webFile, loaded, unexpected, faces);
+  await page.addInitScript({ content: pageWireScript });
   await page.addInitScript(installFakeServer, { me: ME, autoHello });
   const cdp = await context.newCDPSession(page);
   await cdp.send('Performance.enable');
@@ -456,7 +470,8 @@ async function coldLoad(env) {
 async function enterRoom(env, n, cpu) {
   const room = await openRoom(env, { cpu });
   await room.page.evaluate(() => window.__bench.resetLongTasks());
-  const { result, mainMs } = await timedOnMain(room.cdp, () => room.page.evaluate((count) => window.__bench.hello(count), n));
+  await room.page.evaluate((count) => window.__bench.prepare('hello', count), n);
+  const { result, mainMs } = await timedOnMain(room.cdp, () => room.page.evaluate(() => window.__bench.deliverPrepared()));
   await room.page.evaluate(() => window.__bench.deliverReplies());
   const heap = await settledHeap(room.page, room.cdp);
   const nodes = await room.page.evaluate(() => window.__bench.nodes());
@@ -472,7 +487,8 @@ async function churn(env, cpu) {
   const per = [];
   const paints = [];
   for (let i = 0; i < CHURN_BATCHES; i++) {
-    const { result, mainMs } = await timedOnMain(room.cdp, () => room.page.evaluate((size) => window.__bench.churn(size), CHURN_LINES));
+    await room.page.evaluate((size) => window.__bench.prepare('churn', size), CHURN_LINES);
+    const { result, mainMs } = await timedOnMain(room.cdp, () => room.page.evaluate(() => window.__bench.deliverPrepared()));
     per.push(mainMs);
     paints.push(result.paint);
   }
@@ -501,19 +517,18 @@ async function busy(env, cpu) {
   };
 }
 
-// openBenchChat knocks on the first person Tonight lists and has the door
-// open, so the chat is ready for messages. It returns their id.
+// openBenchChat has the first person online knock and the door open, as
+// the fake server would send it, and puts that chat on screen from the
+// Chats list. It returns their id.
 async function openBenchChat(page) {
-  const peer = await page.evaluate(() => {
-    const knock = document.querySelector('#side [data-key^="knock-"]');
-    knock.click();
-    return Number(knock.dataset.key.slice('knock-'.length));
-  });
+  const peer = await page.evaluate(() => window.__bench.firstPeer());
   await page.evaluate((id) => window.__bench.push([
-    JSON.stringify({ type: 'dm', id: 1e9, from: 1, to: id, content: 'hi', knock: true, ts: Math.floor(Date.now() / 1000) }),
-    JSON.stringify({ type: 'door', with: window.__bench.cardOf(id) }),
+    { type: 'dm', id: 1e9, from: id, to: 1, content: 'hi', knock: true, ts: Math.floor(Date.now() / 1000) },
+    { type: 'door', with: window.__bench.cardOf(id) },
   ]), peer);
-  await page.waitForSelector(`#side .convo[data-peer="${peer}"][data-phase="open"]`);
+  await page.locator('.main-tabs .tab:visible', { hasText: 'Chats' }).click();
+  await page.click(`.convo-item[data-peer="${peer}"]`);
+  await page.waitForSelector(`.convo[data-peer="${peer}"][data-phase="open"]`);
   await page.waitForTimeout(200);
   return peer;
 }
@@ -527,10 +542,10 @@ async function dmChat(env) {
   await page.evaluate(() => window.__bench.hello(1000));
   await page.evaluate(() => window.__bench.deliverReplies());
   const peer = await openBenchChat(page);
-  const burst = await page.evaluate(async ([id, n]) => window.__bench.push(window.__bench.dm(id, n, false)), [peer, DM_COUNT]);
+  const burst = await page.evaluate(async ([id, n]) => window.__bench.push(window.__bench.dm(id, n)), [peer, DM_COUNT]);
   const each = await page.evaluate(async ([id, n]) => {
     const times = [];
-    for (const line of window.__bench.dm(id, n, true)) times.push((await window.__bench.push([line])).script);
+    for (const line of window.__bench.dm(id, n)) times.push((await window.__bench.push([line])).script);
     return times;
   }, [peer, DM_COUNT]);
   const drawn = await page.evaluate(() => document.querySelectorAll('#bubbles .msg').length);
@@ -642,7 +657,7 @@ async function profileScenario(env, name) {
   if (name === 'hello5000') await page.evaluate(() => window.__bench.hello(5000));
   if (name === 'churn') for (let i = 0; i < CHURN_BATCHES; i++) await page.evaluate((s) => window.__bench.churn(s), CHURN_LINES);
   if (name === 'busy') await page.evaluate((a) => window.__bench.busyRoom(...a), [BUSY_RATE, BUSY_SECONDS, BUSY_WINDOW_MS]);
-  if (name === 'dm') await page.evaluate(([id, n]) => window.__bench.push(window.__bench.dm(id, n, false)), [peer, DM_COUNT]);
+  if (name === 'dm') await page.evaluate(([id, n]) => window.__bench.push(window.__bench.dm(id, n)), [peer, DM_COUNT]);
   const { profile } = await cdp.send('Profiler.stop');
   await room.context.close();
   return profile;

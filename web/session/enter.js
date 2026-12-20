@@ -10,6 +10,7 @@ import { isFormLocked } from '../core/forms.js';
 import { $, h, icon } from '../core/dom.js';
 import { pictureStyle } from '../ui/person.js';
 import { createProofs } from './pow.js';
+import { looksAutomated } from './automation.js';
 import { cardProblems, fieldForServerError, problemNote, serverMessage } from './entrycheck.js';
 import { returningAs, savedProfile } from './profile.js';
 import { startRoom } from './screens.js';
@@ -233,7 +234,7 @@ function clearProblem(form, field) {
 }
 
 // profileBody is the card the server is asked to make.
-const profileBody = (d, honeypot) => ({ name: d.name.trim(), gender: d.gender, age: Number(d.age), tags: d.tags, about: d.mode === 'guest' ? d.about.trim() : '', accept_terms: true, website: honeypot });
+const profileBody = (d, honeypot) => ({ name: d.name.trim(), gender: d.gender, age: Number(d.age), tags: d.tags, about: d.mode === 'guest' ? d.about.trim() : '', accept_terms: true, website: honeypot, automated: looksAutomated() });
 
 // login asks for a session with an email and password. restore brings
 // back an account its owner deleted (Keep my account).

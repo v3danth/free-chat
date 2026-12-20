@@ -227,7 +227,7 @@ export default [
     t.step('Vic shows as a moderator: no staff account in the suite has a name this long');
     // Vic's real join has arrived once the card shows, so it cannot undo the fake one.
     await cardOf(a.page, b.user.id);
-    await deliverFrame(a.page, { type: 'presence', event: 'join', user_id: b.user.id, user: [b.user.id, b.name, 'female', 25, Math.floor(Date.now() / 1000), 4] });
+    await deliverFrame(a.page, { type: 'presence', event: 'join', user_id: b.user.id, user: { id: b.user.id, kind: 'guest', role: 'moderator', name: b.name, gender: 'female', age: 25, online_since: Math.floor(Date.now() / 1000) } });
     await showSide(a.page, 'Lounge');
     t.step('the line: the name is cut, the badge stays whole beside it');
     const text = said('a line from staff');

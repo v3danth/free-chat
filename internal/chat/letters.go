@@ -30,7 +30,7 @@ func (h *Hub) sendLetter(c *Client, cmd letterCmd) error {
 	if err := h.withDB(func(ctx context.Context) error { return h.Letters.Send(ctx, l) }); err != nil {
 		return err
 	}
-	c.deliver(encode(letterSentEvent{Type: "letter_sent", To: cmd.to, DeliverAt: l.DeliverAt.Unix()}))
+	c.deliver(encode(letterSentEvent{Type: "letter_sent", DeliverAt: l.DeliverAt.Unix()}))
 	return nil
 }
 
@@ -61,7 +61,7 @@ func (h *Hub) DeliverLetter(l letters.Letter) bool {
 		return false
 	}
 	if _, blocked := c.blocked[l.SenderID]; !blocked {
-		c.deliver(encode(letterEvent{Type: "letter", ID: l.ID, From: l.SenderID, Name: l.SenderName,
+		c.deliver(encode(letterEvent{Type: "letter", ID: l.ID, Name: l.SenderName,
 			Content: l.Body, SentAt: l.SentAt().Unix()}))
 	}
 	return true

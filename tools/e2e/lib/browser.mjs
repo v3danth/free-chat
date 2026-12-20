@@ -8,6 +8,7 @@ import { chromium, firefox, webkit } from 'playwright-core';
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { pageWireScript } from './wire.mjs';
 
 // chromiumPath finds the headless shell `npx playwright-core install
 // --only-shell chromium` downloads, or null to let Playwright decide.
@@ -128,9 +129,7 @@ function watchSockets() {
       super(...args);
       e2e.sockets.push(this);
       this.addEventListener('message', (e) => {
-        for (const line of String(e.data).split('\n')) {
-          let type;
-          try { type = JSON.parse(line).type; } catch { continue; }
+        for (const type of window.__wire.types(e.data)) {
           e2e.frames[type] = (e2e.frames[type] || 0) + 1;
           if (type === 'hello') {
             e2e.hellos++;
@@ -181,6 +180,7 @@ export async function createPerson(browser, { base, ip, label, phone = false, en
     // Clipboard grants are Chromium's; WebKit's fake microphone needs a grant.
     permissions: { chromium: ['clipboard-read', 'clipboard-write'], webkit: ['microphone'], firefox: [] }[engine],
   });
+  await ctx.addInitScript({ content: pageWireScript });
   await ctx.addInitScript(watchSockets);
   await ctx.addInitScript(silenceSound);
   // Every test browser is the same headless Chrome, so all would share one

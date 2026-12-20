@@ -1,9 +1,8 @@
 package chat
 
 import (
-	"encoding/json"
-
 	"github.com/v3danth/free-chat/internal/fanout"
+	"github.com/v3danth/free-chat/internal/wire"
 )
 
 // peopleShare is the "people" message, everyone online in compact form
@@ -23,21 +22,19 @@ type peopleShare struct {
 	prep *fanout.Prepared
 }
 
-// peopleFrame is the "people" message for cards.
-func peopleFrame(cards []json.RawMessage) []byte {
-	size := len(`{"type":"people","people":[]}`) + len(cards)
+// peopleFrame is the "people" message (wire.People) for cards, each
+// spliced in as it was encoded (compactCard).
+func peopleFrame(cards [][]byte) []byte {
+	body := 0
 	for _, c := range cards {
-		size += len(c)
+		body += 1 + wire.VarintLen(uint64(len(c))) + len(c)
 	}
-	buf := make([]byte, 0, size)
-	buf = append(buf, `{"type":"people","people":[`...)
-	for i, c := range cards {
-		if i > 0 {
-			buf = append(buf, ',')
-		}
-		buf = append(buf, c...)
+	buf := make([]byte, 0, body+6)
+	buf = wire.AppendVarint(append(buf, framePeople<<3|2), uint64(body))
+	for _, c := range cards {
+		buf = wire.AppendBytes(buf, 1, c)
 	}
-	return append(buf, "]}"...)
+	return buf
 }
 
 // peopleLocked is the shared list, built again if a flush (or, without
@@ -47,7 +44,7 @@ func (h *Hub) peopleLocked() *peopleShare {
 	if h.people != nil && h.people.gen == h.peopleGen {
 		return h.people
 	}
-	cards := make([]json.RawMessage, 0, len(h.clients))
+	cards := make([][]byte, 0, len(h.clients))
 	for _, c := range h.clients {
 		cards = append(cards, c.compact)
 	}
@@ -74,7 +71,7 @@ func (h *Hub) sendPeopleLocked(c *Client) {
 		c.deliverShared(h.peopleLocked())
 		return
 	}
-	cards := make([]json.RawMessage, 0, len(h.clients))
+	cards := make([][]byte, 0, len(h.clients))
 	for _, other := range h.clients {
 		if !blockedLocked(c, other) {
 			cards = append(cards, other.compact)

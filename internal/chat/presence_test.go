@@ -1,12 +1,12 @@
 package chat
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/v3danth/free-chat/internal/botclient"
 	"github.com/v3danth/free-chat/internal/user"
 )
 
@@ -44,6 +44,11 @@ func batchHub(t *testing.T, ids ...uint64) (*Hub, map[uint64]*Client) {
 	return h, clients
 }
 
+// testCard is a card with only an id and a name, as the wire carries it.
+func testCard(id uint64, name string) []byte {
+	return compactCard(user.Card{ID: id, Name: name})
+}
+
 // queued returns the presence lines waiting for c, frame by frame.
 func queued(t *testing.T, c *Client) [][]map[string]any {
 	t.Helper()
@@ -52,10 +57,14 @@ func queued(t *testing.T, c *Client) [][]map[string]any {
 		select {
 		case frame := <-c.send:
 			var lines []map[string]any
-			for _, line := range strings.Split(string(frame), "\n") {
-				ev, err := decodeFrame([]byte(line))
+			raws, err := botclient.Frames(frame)
+			if err != nil {
+				t.Fatalf("frames %x: %v", frame, err)
+			}
+			for _, raw := range raws {
+				ev, err := decodeFrame(raw)
 				if err != nil {
-					t.Fatalf("frame line %q: %v", line, err)
+					t.Fatalf("frame %s: %v", raw, err)
 				}
 				lines = append(lines, ev)
 			}
@@ -80,9 +89,9 @@ func TestFlushPresenceSendsOneFramePerListener(t *testing.T) {
 	for _, uid := range []uint64{10, 11} {
 		cs[uid] = bareClient(uid)
 	}
-	h.announce(cs[10], "join", json.RawMessage(`{"name":"old"}`))
-	h.announce(cs[11], "join", json.RawMessage(`{}`))
-	h.announce(cs[10], "update", json.RawMessage(`{"name":"new"}`))
+	h.announce(cs[10], "join", testCard(10, "old"))
+	h.announce(cs[11], "join", testCard(11, ""))
+	h.announce(cs[10], "update", testCard(10, "new"))
 	h.announce(cs[11], "leave", nil)
 	if got := queued(t, cs[1]); len(got) != 0 {
 		t.Fatalf("sent before the batch: %v", got)
@@ -113,8 +122,8 @@ func TestFlushPresenceHidesBlockedPeople(t *testing.T) {
 	x := queuedClient(user.User{ID: 10}, map[uint64]struct{}{2: {}}) // x blocked 2
 	y := bareClient(11)
 	cs[3].blocked[11] = struct{}{} // 3 blocked y
-	h.announce(x, "join", json.RawMessage(`{}`))
-	h.announce(y, "join", json.RawMessage(`{}`))
+	h.announce(x, "join", testCard(10, ""))
+	h.announce(y, "join", testCard(11, ""))
 	h.flushPresence()
 
 	want := map[uint64]string{1: "join:10 join:11", 2: "join:11", 3: "join:10"}
@@ -137,7 +146,7 @@ func TestIntroduceSendsAWaitingJoinFirst(t *testing.T) {
 		t.Fatalf("introduced someone with no waiting join: %v", got)
 	}
 
-	h.announce(x, "join", json.RawMessage(`{}`))
+	h.announce(x, "join", testCard(10, ""))
 	h.introduceLocked(x, cs[1])
 	frames := queued(t, cs[1])
 	if len(frames) != 1 || strings.Join(eventsOf(frames[0]), " ") != "join:10" {
@@ -157,7 +166,7 @@ func TestARoomHearsOfANewcomerBeforeTheirFirstLine(t *testing.T) {
 		t.Fatalf("introduced someone with no waiting join: %v", got)
 	}
 
-	h.announce(x, "join", json.RawMessage(`{}`))
+	h.announce(x, "join", testCard(10, ""))
 	h.introduceRoomLocked(x, r)
 	frames := queued(t, cs[1])
 	if len(frames) != 1 || strings.Join(eventsOf(frames[0]), " ") != "join:10" {
@@ -211,7 +220,7 @@ func BenchmarkFlushPresence(b *testing.B) {
 			for i := range joiners {
 				joiners[i] = bareClient(uint64(online + i))
 			}
-			card := json.RawMessage(`{"id":1,"name":"night_owl","gender":"f","age":24,"tags":["music"]}`)
+			card := compactCard(user.Card{ID: 1, Name: "night_owl", Gender: user.GenderFemale, Age: 24, Tags: []string{"music"}})
 			sent := 0
 			b.ReportAllocs()
 			for b.Loop() {

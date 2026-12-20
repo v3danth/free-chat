@@ -308,10 +308,6 @@ type View struct {
 	// Voice notes only: their length.
 	Voice      bool `json:"voice,omitempty"`
 	DurationMS int  `json:"duration_ms,omitempty"`
-	// Blurred copies only: how many faces were destroyed, and where the
-	// owner can still see the original.
-	Faces       *int   `json:"faces,omitempty"`
-	OriginalURL string `json:"original_url,omitempty"`
 }
 
 // idInPath is the {id} in the path. A bad one is answered like a photo
@@ -331,9 +327,6 @@ func ViewOf(m Media) View {
 	}
 	if m.Voice() {
 		v.ThumbURL = "" // a voice note has only its recording
-	}
-	if m.SourceID != 0 {
-		v.OriginalURL = mediapath.OwnURL(m.ID, mediapath.Original)
 	}
 	return v
 }

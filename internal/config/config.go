@@ -185,12 +185,18 @@ type Config struct {
 	// minutes (internal/auth/service.go). 5 is the owner's choice for a
 	// live site; a test server raises it.
 	NetworkSignups int
+	// BlockAutomated refuses sign-ups from browsers driven by a program
+	// (headless Chrome, Selenium, Playwright). Off only for a test
+	// server, whose browser tests are such browsers.
+	BlockAutomated bool
 	// StaffTwoStep makes staff turn on authenticator codes before any
 	// staff tool works (internal/twostep). Off only for a test server.
 	StaffTwoStep bool
 
 	// PowDifficulty is the sign-up proof of work in bits; each extra bit
-	// doubles the work. 18 takes a phone about half a second.
+	// doubles the work. 20 takes a phone about 2 seconds (a million tries
+	// on average), spent in a worker while the person fills in the form.
+	// It was 18 until 2026-12-20; the owner asked for a harder one.
 	PowDifficulty int
 
 	// PublicURL is the site's address (https://example.com), used for
@@ -299,8 +305,9 @@ func Load() (Config, error) {
 		ExtraEmailDomains: get(e, "EXTRA_EMAIL_DOMAINS", []string(nil), commaList),
 		CalmSignups:       get(e, "CALM_SIGNUPS", 50, strconv.Atoi),
 		NetworkSignups:    get(e, "SIGNUPS_PER_NETWORK", 5, strconv.Atoi),
+		BlockAutomated:    get(e, "BLOCK_AUTOMATED", true, strconv.ParseBool),
 		StaffTwoStep:      get(e, "STAFF_TWO_STEP", true, strconv.ParseBool),
-		PowDifficulty:     get(e, "POW_DIFFICULTY", 18, strconv.Atoi),
+		PowDifficulty:     get(e, "POW_DIFFICULTY", 20, strconv.Atoi),
 		PublicURL:         strings.TrimRight(os.Getenv("PUBLIC_URL"), "/"),
 		SiteOperator:      os.Getenv("SITE_OPERATOR"),
 		SiteContact:       os.Getenv("SITE_CONTACT"),

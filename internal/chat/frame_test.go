@@ -2,30 +2,58 @@ package chat
 
 import (
 	"encoding/json"
+	"reflect"
+	"testing"
 
 	"github.com/v3danth/free-chat/internal/botclient"
 )
 
-// cardFields names the short card's places (compactCard), as the web
-// client reads them (web/core/cards.js).
-var cardFields = []string{"id", "name", "gender", "age", "online_since", "flags", "tags", "about", "location", "country", "knocks_from", "city"}
-
-// decodeFrame reads a frame the way the web client does: a short room line
-// becomes the chat object, and a presence notice's short card gets its
-// field names back (an empty gender left out, as a hidden one is).
+// decodeFrame reads a frame as the tests check it: an object with the
+// names SPEC.md gives (botclient.Frames made it from the wire's bytes).
 func decodeFrame(raw []byte) (map[string]any, error) {
 	var f map[string]any
-	if err := json.Unmarshal(botclient.ExpandLine(raw), &f); err != nil {
-		return nil, err
+	err := json.Unmarshal(raw, &f)
+	return f, err
+}
+
+// decodeBatchOfOne reads bytes that must hold exactly one frame, as a
+// test client sees its object.
+func decodeBatchOfOne(t testing.TB, batch []byte) map[string]any {
+	t.Helper()
+	frames, err := botclient.Frames(batch)
+	if err != nil || len(frames) != 1 {
+		t.Fatalf("batch of one: %d frames, err %v", len(frames), err)
 	}
-	if short, ok := f["user"].([]any); ok {
-		card := map[string]any{}
-		for i, v := range short {
-			if i < len(cardFields) && (cardFields[i] != "gender" || v != "") {
-				card[cardFields[i]] = v
-			}
-		}
-		f["user"] = card
+	f, err := decodeFrame(frames[0])
+	if err != nil {
+		t.Fatal(err)
 	}
-	return f, nil
+	return f
+}
+
+// wantFrame checks that frame reads as the object wantJSON spells out.
+func wantFrame(t *testing.T, frame []byte, wantJSON string) {
+	t.Helper()
+	var want map[string]any
+	if err := json.Unmarshal([]byte(wantJSON), &want); err != nil {
+		t.Fatalf("want %s: %v", wantJSON, err)
+	}
+	if got := decodeBatchOfOne(t, frame); !reflect.DeepEqual(got, want) {
+		t.Errorf("frame reads as\n got %v\nwant %v", got, want)
+	}
+}
+
+// wireCommand is the bytes a client sends for the command spelt as JSON,
+// so a test reads as SPEC.md does.
+func wireCommand(t testing.TB, commandJSON string) []byte {
+	t.Helper()
+	var command map[string]any
+	if err := json.Unmarshal([]byte(commandJSON), &command); err != nil {
+		t.Fatalf("command %s: %v", commandJSON, err)
+	}
+	raw, err := botclient.Command(command)
+	if err != nil {
+		t.Fatalf("command %s: %v", commandJSON, err)
+	}
+	return raw
 }

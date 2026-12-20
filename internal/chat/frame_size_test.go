@@ -3,7 +3,6 @@ package chat
 import (
 	"bytes"
 	"compress/flate"
-	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -14,7 +13,7 @@ import (
 // TestPeopleListCompressesWell records why big frames are deflated: the
 // people list is mostly repeated face URLs, even without card keys.
 func TestPeopleListCompressesWell(t *testing.T) {
-	cards := make([]json.RawMessage, 0, 1000)
+	cards := make([][]byte, 0, 1000)
 	for i := range 1000 {
 		u := user.User{ID: uint64(i + 1), Kind: user.KindGuest, Role: user.RoleUser,
 			Profile:  user.Profile{Name: fmt.Sprintf("person %d", i), Gender: user.GenderFemale, Age: 25, Tags: []string{"just talk", "switch"}, About: "Night owl, bad at sleeping", Location: "Lisbon"},

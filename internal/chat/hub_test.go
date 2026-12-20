@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -19,6 +18,7 @@ import (
 	gws "github.com/gorilla/websocket"
 
 	"github.com/v3danth/free-chat/internal/auth"
+	"github.com/v3danth/free-chat/internal/botclient"
 	"github.com/v3danth/free-chat/internal/fanout"
 	"github.com/v3danth/free-chat/internal/filter"
 	"github.com/v3danth/free-chat/internal/geo"
@@ -204,7 +204,7 @@ func newHarnessWith(t *testing.T, grace time.Duration, guards auth.Guards) *harn
 	Routes(mux, hub, authSvc, users, httpx.NewIPResolver(false, nil))
 	srv := httptest.NewServer(mux)
 	h := &harness{t: t, hub: hub, auth: authSvc, users: users, writer: writer, letters: box,
-		wsURL: "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws?token="}
+		wsURL: "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws?wire=" + wireVersionParam + "&token="}
 	// Cleanups run in reverse: the server shuts down, then the peers'
 	// sockets close. Naming h here keeps it reachable until the test ends.
 	t.Cleanup(h.closePeers)
@@ -315,7 +315,7 @@ func (p *peer) reconnect() map[string]any {
 
 func (p *peer) send(frame map[string]any) {
 	p.t.Helper()
-	if err := p.conn.WriteJSON(frame); err != nil {
+	if err := botclient.Send(p.conn, frame); err != nil {
 		p.t.Fatal(err)
 	}
 }
@@ -355,11 +355,11 @@ func (p *peer) read() (map[string]any, error) {
 		if err := p.conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
 			return nil, err
 		}
-		_, msg, err := p.conn.ReadMessage()
+		frames, err := botclient.ReadFrames(p.conn)
 		if err != nil {
 			return nil, err
 		}
-		p.pending = bytes.Split(msg, []byte{'\n'})
+		p.pending = frames
 	}
 	raw := p.pending[0]
 	p.pending = p.pending[1:]
@@ -665,7 +665,8 @@ func TestARepliedMessageCarriesItsNumber(t *testing.T) {
 	late := h.join("late")
 	late.send(map[string]any{"type": "join", "room_id": 1})
 	lines := late.expect("history")["messages"].([]any)
-	if got := lines[1].(map[string]any); got["content"] != "me" || got["reply_to"] != first["id"] {
+	// Oldest first: the reply is the line before the last.
+	if got := lines[len(lines)-2].(map[string]any); got["content"] != "me" || got["reply_to"] != first["id"] {
 		t.Fatalf("history lost the reply: %v", got)
 	}
 
@@ -769,7 +770,7 @@ func TestARoomTakesOnlyARoomGIF(t *testing.T) {
 	for _, c := range []*peer{ravi, maya} {
 		line := c.expect("chat")
 		image, _ := line["image"].(map[string]any)
-		if image == nil || image["library"] != true || image["animated"] != true || line["content"] != "" {
+		if image == nil || image["library"] != true || image["animated"] != true || line["content"] != nil {
 			t.Fatalf("%d got the GIF line as %v", c.id, line)
 		}
 	}
@@ -981,7 +982,7 @@ func TestOpenDoorCannotBeDeclined(t *testing.T) {
 // patchMe sends a card edit as p and returns the Self it answers with.
 func patchMe(t *testing.T, h *harness, p *peer, body string) map[string]any {
 	t.Helper()
-	base := "http" + strings.TrimPrefix(strings.TrimSuffix(h.wsURL, "/ws?token="), "ws")
+	base := "http" + strings.TrimPrefix(strings.TrimSuffix(h.wsURL, "/ws?wire="+wireVersionParam+"&token="), "ws")
 	req, err := http.NewRequest(http.MethodPatch, base+"/me", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)

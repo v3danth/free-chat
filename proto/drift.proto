@@ -1,0 +1,346 @@
+// Generated from internal/wire/schema.go by `go generate ./internal/wire`. Do not edit.
+//
+// Drift's WebSocket format. A message from the server is a Batch; a
+// message from the page is a Command.
+
+syntax = "proto3";
+
+package drift;
+
+// Batch is one WebSocket message from the server: frames, in the order
+// they were written. A reader must take the fields in wire order, not
+// grouped by type.
+message Batch {
+  repeated Chat chat = 1;
+  repeated Presence presence = 2;
+  repeated People people = 3;
+  repeated Hello hello = 4;
+  repeated Rooms rooms = 5;
+  repeated Places places = 6;
+  repeated RoomPeople room_people = 7;
+  repeated History history = 8;
+  repeated DM dm = 9;
+  repeated Door door = 10;
+  repeated DoorClosed door_closed = 11;
+  repeated Closer closer = 12;
+  repeated Call call = 13;
+  repeated Call link = 14;
+  repeated Direct direct = 15;
+  repeated Seen seen = 16;
+  repeated Letter letter = 17;
+  repeated LetterSent letter_sent = 18;
+  repeated Viewed viewed = 19;
+  repeated Viewed captured = 20;
+  repeated Removed removed = 21;
+  repeated Notice notice = 22;
+  repeated Error error = 23;
+  repeated Awake awake = 24;
+}
+
+enum CommandType {
+  COMMAND_TYPE_UNKNOWN = 0;
+  HIDDEN = 1;
+  JOIN = 2;
+  LEAVE = 3;
+  CHAT = 4;
+  DM = 5;
+  LETTER = 6;
+  CALL = 7;
+  LINK = 8;
+  SEEN = 9;
+  BLOCK = 10;
+  UNBLOCK = 11;
+  CLOSER = 12;
+  DECLINE = 13;
+  LEAVE_CHAT = 14;
+}
+
+message Image {
+  uint64 media_id = 1;
+  string url = 2;
+  string thumb_url = 3;
+  bool once = 4;
+  bool animated = 5;
+  bool library = 6;
+  bool voice = 7;
+  uint64 duration_ms = 8;
+}
+
+message Chat {
+  uint64 id = 1;
+  uint64 room_id = 2;
+  uint64 sender_id = 3;
+  string name = 4;
+  string content = 5;
+  Image image = 6;
+  bool filtered = 7;
+  string call = 8;
+  uint64 reply_to = 9;
+}
+
+message Card {
+  uint64 id = 1;
+  string name = 2;
+  string gender = 3;
+  uint64 age = 4;
+  sint64 online_since = 5;
+  uint64 flags = 6;
+  repeated string tags = 7;
+  string about = 8;
+  string location = 9;
+  string country = 10;
+  string knocks_from = 11;
+  string city = 12;
+}
+
+message Presence {
+  Card card = 1;
+  uint64 left = 2;
+}
+
+message People {
+  repeated Card people = 1;
+}
+
+message Revealed {
+  uint64 id = 1;
+  string kind = 2;
+  string role = 3;
+  string name = 4;
+  string gender = 5;
+  uint64 age = 6;
+  repeated string tags = 7;
+  string about = 8;
+  string location = 9;
+  string country = 10;
+  bool has_photo = 11;
+  sint64 online_since = 12;
+  string knocks_from = 13;
+  string city = 14;
+  string photo_url = 15;
+  uint64 photo_id = 16;
+}
+
+message Self {
+  uint64 id = 1;
+  string kind = 2;
+  string role = 3;
+  string name = 4;
+  string gender = 5;
+  uint64 age = 6;
+  repeated string tags = 7;
+  string about = 8;
+  string location = 9;
+  string country = 10;
+  bool has_photo = 11;
+  sint64 online_since = 12;
+  string knocks_from = 13;
+  string city = 14;
+  string photo_url = 15;
+  uint64 photo_id = 16;
+  string email = 17;
+  bool hide_gender = 18;
+  bool hide_city = 19;
+  bool read_receipts = 20;
+  bool calls = 21;
+  bool city_picked = 22;
+  string city_was = 23;
+  string city_country = 24;
+}
+
+message Room {
+  uint64 id = 1;
+  string name = 2;
+}
+
+message RateLimit {
+  sint64 limit = 1;
+  sint64 window_seconds = 2;
+  sint64 remaining = 3;
+  sint64 reset_in_seconds = 4;
+}
+
+message Pace {
+  sint64 lines = 1;
+  sint64 seconds = 2;
+}
+
+message Knock {
+  uint64 id = 1;
+  uint64 from = 2;
+  string content = 3;
+  sint64 ts = 4;
+}
+
+message LetterTo {
+  uint64 id = 1;
+  string name = 2;
+  sint64 until = 3;
+}
+
+message Busy {
+  uint64 place_id = 1;
+  sint64 from_utc = 2;
+  sint64 to_utc = 3;
+}
+
+message ICEServer {
+  string urls = 1;
+  string username = 2;
+  string credential = 3;
+}
+
+message DoorView {
+  uint64 with = 1;
+  bool open = 2;
+  bool knocked_by_me = 3;
+  Knock knock = 4;
+  bool asked_by_me = 5;
+  bool asked_by_them = 6;
+  bool close = 7;
+  Revealed peer = 8;
+  bool away = 9;
+  Card card = 10;
+}
+
+message Hello {
+  sint64 wire = 1;
+  Self you = 2;
+  repeated Room rooms = 3;
+  RateLimit rate_limit = 4;
+  Pace pace = 5;
+  repeated DoorView doors = 6;
+  repeated Room places = 7;
+  repeated Room tag_rooms = 8;
+  repeated uint64 in = 9;
+  uint64 first_room = 10;
+  repeated LetterTo letter_to = 11;
+  Busy busy = 12;
+  bool staff_ready = 13;
+  sint64 keep_deleted_days = 14;
+  repeated ICEServer call_ice = 15;
+  bool direct = 16;
+}
+
+message Rooms {
+  repeated Room rooms = 1;
+}
+
+message Places {
+  repeated Room places = 1;
+  repeated Room tag_rooms = 2;
+}
+
+message RoomPeople {
+  uint64 room_id = 1;
+  repeated uint64 ids = 2;
+  repeated uint64 in = 3;
+  repeated uint64 out = 4;
+}
+
+message History {
+  uint64 room_id = 1;
+  repeated Chat messages = 2;
+}
+
+message DM {
+  uint64 id = 1;
+  uint64 from = 2;
+  uint64 to = 3;
+  string content = 4;
+  Image image = 5;
+  sint64 ts = 6;
+  bool knock = 7;
+  bool filtered = 8;
+  uint64 reply_to = 9;
+}
+
+message Door {
+  Revealed with = 1;
+}
+
+message DoorClosed {
+  uint64 with = 1;
+  string reason = 2;
+  bool by_me = 3;
+  sint64 letter_until = 4;
+}
+
+message Closer {
+  uint64 with = 1;
+  bool asked_by_me = 2;
+  bool asked_by_them = 3;
+  bool close = 4;
+  Revealed peer = 5;
+}
+
+message Call {
+  uint64 from = 1;
+  string call = 2;
+  string signal = 3;
+}
+
+message Direct {
+  bool on = 1;
+}
+
+message Seen {
+  uint64 from = 1;
+  uint64 message_id = 2;
+  sint64 ts = 3;
+}
+
+message Letter {
+  uint64 id = 1;
+  string name = 2;
+  string content = 3;
+  sint64 sent_at = 4;
+}
+
+message LetterSent {
+  sint64 deliver_at = 1;
+}
+
+message Viewed {
+  uint64 id = 1;
+  uint64 by = 2;
+}
+
+message Removed {
+  uint64 message_id = 1;
+}
+
+message Notice {
+  string code = 1;
+  string text = 2;
+  sint64 until = 3;
+}
+
+message Error {
+  string error = 1;
+  string code = 2;
+  string command = 3;
+  uint64 room_id = 4;
+  uint64 to = 5;
+  sint64 retry_in = 6;
+}
+
+message Awake {
+}
+
+message Command {
+  CommandType type = 1;
+  bool hidden = 2;
+  uint64 room_id = 3;
+  uint64 to = 4;
+  uint64 user_id = 5;
+  string content = 6;
+  uint64 media_id = 7;
+  bool view_once = 8;
+  bool confirm = 9;
+  bool undo = 10;
+  string call = 11;
+  string signal = 12;
+  uint64 message_id = 13;
+  uint64 reply_to = 14;
+}

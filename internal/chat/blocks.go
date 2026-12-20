@@ -2,7 +2,6 @@ package chat
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"github.com/v3danth/free-chat/internal/karma"
@@ -113,7 +112,7 @@ func (h *Hub) unblock(c *Client, cmd unblockCmd) error {
 	c.blocked = mine
 	peer := h.clients[target]
 	var visible bool
-	var cCard, pCard json.RawMessage
+	var cCard, pCard []byte
 	var shared []uint64
 	if peer != nil {
 		peer.blocked = theirs

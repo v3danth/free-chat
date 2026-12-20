@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"encoding/json"
 	"errors"
 	"sync"
 	"sync/atomic"
@@ -20,8 +19,9 @@ const (
 	maxFrameBytes = 16 << 10
 	sendBuffer    = 256
 	// compressFrom is the smallest frame worth deflating. Chat lines are a
-	// few hundred bytes and go out as they are; hello and history are tens
-	// to hundreds of kilobytes of JSON and shrink several times over.
+	// few hundred bytes and go out as they are; the people list and a
+	// history are tens of kilobytes of names and words and still shrink
+	// several times over.
 	compressFrom = 2 << 10
 	// maxBatch caps one coalesced message (see batchQueued).
 	maxBatch = 64 << 10
@@ -107,12 +107,10 @@ type Client struct {
 	// Guarded by Hub.mu.
 	user  user.User
 	since time.Time
-	// card is user's Card, encoded once per change rather than once per
-	// reader, for hello's list of chats. compact is the same card in the
-	// short form (compactCard) that the people list and every presence
-	// notice carry.
-	card    json.RawMessage
-	compact json.RawMessage
+	// compact is user's Card as the wire carries it (compactCard),
+	// encoded once per change rather than once per reader: the people
+	// list, every presence notice and hello's list of chats splice it in.
+	compact []byte
 	rooms   map[uint64]struct{}
 	blocked map[uint64]struct{}
 	spam    spamRecord
@@ -175,7 +173,7 @@ func (c *Client) refreshCardLocked() {
 	if !c.user.Settings.HideCity {
 		card.City = c.city
 	}
-	c.card, c.compact = encode(card), compactCard(card)
+	c.compact = compactCard(card)
 }
 
 // id never changes, so it needs no lock (c.user is replaced under Hub.mu).
@@ -317,7 +315,7 @@ func (c *Client) writePump() {
 			msg, buf, closed := batchQueued(scratch, frame, c.send)
 			scratch = buf
 			c.conn.EnableWriteCompression(len(msg) >= compressFrom)
-			if err := c.conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+			if err := c.conn.WriteMessage(websocket.BinaryMessage, msg); err != nil {
 				return
 			}
 			lastWrite = time.Now()
@@ -383,12 +381,13 @@ func holdBack(lastWrite, now time.Time, window time.Duration) time.Duration {
 	return max(0, window-now.Sub(lastWrite))
 }
 
-// batchQueued joins first with the frames already waiting behind it, one
-// per line, so they go out in one write. Each write is a system call, and
+// batchQueued joins first with the frames already waiting behind it, so
+// they go out in one write. Each write is a system call, and
 // a busy room made those 91% of the server's CPU. With nothing waiting it
 // returns first as it is, so a quiet connection gains no delay and no copy;
-// under load batches grow by themselves. JSON never holds a raw newline,
-// which makes it a safe separator. scratch is reused between calls and
+// under load batches grow by themselves. Frames join with nothing
+// between them: each is a field with its own length (internal/wire).
+// scratch is reused between calls and
 // returned grown; closed reports that the queue was closed while draining.
 func batchQueued(scratch, first []byte, queue <-chan []byte) (msg, grown []byte, closed bool) {
 	msg, grown = first, scratch[:0]
@@ -401,7 +400,7 @@ func batchQueued(scratch, first []byte, queue <-chan []byte) (msg, grown []byte,
 			if len(grown) == 0 {
 				grown = append(grown, first...)
 			}
-			grown = append(append(grown, '\n'), next...)
+			grown = append(grown, next...)
 			msg = grown
 		default:
 			return msg, grown, false

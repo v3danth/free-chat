@@ -2,7 +2,6 @@ package chat
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -142,18 +141,21 @@ func BenchmarkProfileEdit(b *testing.B) {
 	}
 }
 
-func TestPeopleFrameIsValidJSON(t *testing.T) {
-	for _, cards := range [][]json.RawMessage{nil, {json.RawMessage(`[1,"a"]`)}, {json.RawMessage(`[1,"a"]`), json.RawMessage(`[2,"b"]`)}} {
-		frame := peopleFrame(cards)
-		var got struct {
-			Type   string  `json:"type"`
-			People [][]any `json:"people"`
+// The people list splices cards in as they were encoded. Whatever the
+// number of cards, the frame must read back as that many people.
+func TestPeopleFrameHoldsEveryCard(t *testing.T) {
+	a := compactCard(user.Card{ID: 1, Name: "a", Age: 20})
+	b := compactCard(user.Card{ID: 2, Name: "b", Age: 30, Tags: []string{"x"}})
+	for _, cards := range [][][]byte{nil, {a}, {a, b}} {
+		got := decodeBatchOfOne(t, peopleFrame(cards))
+		people, _ := got["people"].([]any)
+		if got["type"] != "people" || len(people) != len(cards) {
+			t.Fatalf("%d cards read back as %v", len(cards), got)
 		}
-		if err := json.Unmarshal(frame, &got); err != nil {
-			t.Fatalf("%s: %v", frame, err)
-		}
-		if got.Type != "people" || len(got.People) != len(cards) {
-			t.Fatalf("%s: got %+v", frame, got)
+		for k, p := range people {
+			if id := p.(map[string]any)["id"]; id != float64(k+1) {
+				t.Fatalf("card %d has id %v", k, id)
+			}
 		}
 	}
 }

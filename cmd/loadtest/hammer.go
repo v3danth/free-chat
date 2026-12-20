@@ -15,6 +15,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/v3danth/free-chat/internal/botclient"
+	"github.com/v3danth/free-chat/internal/wire"
 )
 
 // hammer looks for where the server bends: the signed-in API under rising
@@ -111,7 +112,7 @@ func crowdTalks(ctx context.Context, server string, tokens []string, talkers int
 				return
 			}
 			if i >= talkers && i < talkers+hidden {
-				if err := conn.WriteJSON(map[string]any{"type": "hidden", "hidden": true}); err != nil {
+				if err := botclient.Send(conn, map[string]any{"type": "hidden", "hidden": true}); err != nil {
 					failed.Add(1)
 					return
 				}
@@ -182,7 +183,7 @@ func connect(ctx context.Context, server, token string) (*websocket.Conn, time.D
 		return nil, 0, fmt.Errorf("no hello: %v", err)
 	}
 	took := time.Since(began)
-	if err := conn.WriteJSON(map[string]any{"type": "join", "room_id": 1}); err != nil {
+	if err := botclient.Send(conn, map[string]any{"type": "join", "room_id": 1}); err != nil {
 		_ = conn.Close()
 		return nil, 0, err
 	}
@@ -235,10 +236,13 @@ type talkResult struct {
 
 // listen starts reading conn at once and keeps reading until stop.
 // Frames are matched by a marker in the raw bytes, not decoded: with
-// thousands of people the client would otherwise spend more CPU on JSON
-// than the server does, and measure itself.
+// thousands of people the client would otherwise spend more CPU on
+// decoding than the server does on sending, and measure itself. A line's
+// words are plain bytes in a frame (internal/wire), so the marker is
+// found as it was sent; lineEnd closes each line, since nothing else
+// marks where the words stop.
 func listen(conn *websocket.Conn, id string, delivered *atomic.Int64) *member {
-	m := &member{conn: conn, marker: []byte(`"lt ` + id), done: make(chan struct{}), sent: map[string]time.Time{}}
+	m := &member{conn: conn, marker: []byte("lt " + id), done: make(chan struct{}), sent: map[string]time.Time{}}
 	go func() {
 		defer close(m.done)
 		for {
@@ -249,12 +253,25 @@ func listen(conn *websocket.Conn, id string, delivered *atomic.Int64) *member {
 				m.mu.Unlock()
 				return
 			}
-			// A message may hold several frames, one per line.
-			delivered.Add(int64(bytes.Count(msg, []byte{'\n'}) + 1))
+			delivered.Add(framesIn(msg))
 			m.match(msg)
 		}
 	}()
 	return m
+}
+
+// lineEnd closes a load-test line: seqWord never makes one.
+const lineEnd = '!'
+
+// framesIn counts the frames in one websocket message. It walks the
+// frames' lengths and reads none of them.
+func framesIn(msg []byte) int64 {
+	var n int64
+	_ = wire.Each(msg, func(int, uint64, []byte) error {
+		n++
+		return nil
+	})
+	return n
 }
 
 // match times every one of the member's own lines found in msg.
@@ -265,7 +282,7 @@ func (m *member) match(msg []byte) {
 			return
 		}
 		msg = msg[at+len(m.marker):]
-		end := bytes.IndexByte(msg, '"')
+		end := bytes.IndexByte(msg, lineEnd)
 		if end < 0 {
 			return
 		}
@@ -291,7 +308,7 @@ func (m *member) speak(i, n int, deadline time.Time) {
 		m.sent[key] = time.Now()
 		m.res.sent++
 		m.mu.Unlock()
-		if err := m.conn.WriteJSON(map[string]any{"type": "chat", "room_id": 1, "content": "lt " + string(m.marker[len(`"lt `):]) + key}); err != nil {
+		if err := botclient.Send(m.conn, map[string]any{"type": "chat", "room_id": 1, "content": string(m.marker) + key + string(lineEnd)}); err != nil {
 			return
 		}
 		<-tick.C

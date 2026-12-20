@@ -412,7 +412,7 @@ func siteHandler(cfg config.Config, mux http.Handler) http.Handler {
 // anonymizer lists load from disk at once, so a restart blocks from its
 // first request, then refresh in the background.
 func entryGuards(ctx context.Context, cfg config.Config) auth.Guards {
-	g := auth.Guards{EmailDomains: auth.NewEmailDomains(cfg.ExtraEmailDomains), CalmSignups: cfg.CalmSignups, NetworkSignups: cfg.NetworkSignups}
+	g := auth.Guards{EmailDomains: auth.NewEmailDomains(cfg.ExtraEmailDomains), CalmSignups: cfg.CalmSignups, NetworkSignups: cfg.NetworkSignups, BlockAutomated: cfg.BlockAutomated}
 	if cfg.PowDifficulty > 0 {
 		key := sha256.Sum256([]byte("pow:" + cfg.JWTSecret))
 		g.Proofs = pow.NewIssuer(key[:], cfg.PowDifficulty, 10*time.Minute)
@@ -547,8 +547,6 @@ func serveMetrics(addr string, monitor *capacity.Monitor, sample func() capacity
 	}
 }
 
-// safetyMetrics writes the numbers deploy/watch.sh alerts on besides
-// capacity: a sign-up surge, the report queue and memory. Read once a
 // senderCores is the one core the sender's thread is held to, or none for
 // a negative core.
 func senderCores(core int) []int {
@@ -558,7 +556,10 @@ func senderCores(core int) []int {
 	return []int{core}
 }
 
-// scrape (watch.sh: once a minute); the report count uses the queue index.
+// safetyMetrics writes the numbers deploy/watch.sh alerts on besides
+// capacity: a sign-up surge, the report queue and memory, and after them
+// the garbage collector's counts. Read once a scrape (watch.sh: once a
+// minute); the report count uses the queue index.
 func safetyMetrics(db *sql.DB, authSvc *auth.Service) func(context.Context, io.Writer) error {
 	mem := []metrics.Sample{{Name: "/memory/classes/total:bytes"}}
 	return func(ctx context.Context, w io.Writer) error {
@@ -577,7 +578,10 @@ drift_open_reports %d
 # TYPE drift_memory_bytes gauge
 drift_memory_bytes %d
 `, authSvc.SurgeBits(time.Now()), open, mem[0].Value.Uint64())
-		return err
+		if err != nil {
+			return err
+		}
+		return writeCollectorMetrics(w, readCollector())
 	}
 }
 

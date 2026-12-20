@@ -215,9 +215,13 @@ func gzipped(body []byte) []byte {
 // brotlied is not pooled like gzipped: it runs once per app file version,
 // not once per cache miss.
 func brotlied(body []byte, quality int) []byte {
+	return brotliedWith(body, brotli.WriterOptions{Quality: quality, LGWin: brotliWindowBits(len(body))})
+}
+
+func brotliedWith(body []byte, opts brotli.WriterOptions) []byte {
 	var buf bytes.Buffer
 	buf.Grow(len(body) / 3)
-	bw := brotli.NewWriterLevel(&buf, quality)
+	bw := brotli.NewWriterOptions(&buf, opts)
 	if _, err := bw.Write(body); err != nil {
 		return nil
 	}
@@ -225,6 +229,27 @@ func brotlied(body []byte, quality int) []byte {
 		return nil
 	}
 	return buf.Bytes()
+}
+
+// Brotli's window sizes, in bits (RFC 7932, section 9.1).
+const (
+	brotliMinWindowBits = 10
+	brotliMaxWindowBits = 24
+)
+
+// brotliWindowBits is the smallest window that holds a body of size
+// bytes. The encoder's default is 4 MB whatever the body, and at the best
+// quality it allocates tables as large as the window: 32 MB for each web
+// file, 288 MB of garbage at every start (BenchmarkBrotliWindow). A
+// window larger than the body finds no extra matches; the output is the
+// same size or one byte more, because a small window's size takes a few
+// more bits to write down.
+func brotliWindowBits(size int) int {
+	bits := brotliMinWindowBits
+	for bits < brotliMaxWindowBits && 1<<bits-16 < size {
+		bits++
+	}
+	return bits
 }
 
 func etagMatches(header, etag string) bool {

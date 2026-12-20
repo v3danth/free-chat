@@ -37,6 +37,7 @@ func (h *Hub) register(c *Client) {
 	// client (a DM, someone else's join) can arrive ahead of it.
 	c.deliver(encode(helloEvent{
 		Type:  "hello",
+		Wire:  WireVersion,
 		You:   selfOfClient(c.user, c),
 		Rooms: h.roomList,
 		RateLimit: rateLimitView{
@@ -76,7 +77,7 @@ func (h *Hub) doorViewLocked(d *door, viewer, other uint64) doorView {
 		if !away {
 			return v
 		}
-		peer, v.Away, v.Card = a.last, true, a.last.card
+		peer, v.Away, v.Card = a.last, true, a.last.compact
 	}
 	if d.isClose() {
 		revealed := user.ToRevealed(peer.shownUser(), peer.since, h.photoFor(peer.user, viewer))

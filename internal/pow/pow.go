@@ -65,8 +65,9 @@ func NewIssuer(key []byte, difficulty int, ttl time.Duration) *Issuer {
 	return &Issuer{key: key, difficulty: difficulty, ttl: ttl, used: map[string]time.Time{}}
 }
 
-// MaxDifficulty caps a raised challenge at 16 times the default 18-bit
-// work, so a real person on a slow phone still gets in during a surge.
+// MaxDifficulty caps a raised challenge at 4 times the default 20-bit
+// work (about 8 seconds on a phone), so a real person on a slow phone
+// still gets in during a surge.
 const MaxDifficulty = 22
 
 // Issue makes a fresh challenge.

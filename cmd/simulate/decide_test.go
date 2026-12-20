@@ -1,8 +1,12 @@
 package main
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
+
+	"github.com/v3danth/free-chat/internal/botclient"
+	"github.com/v3danth/free-chat/internal/wire"
 )
 
 // at is the clock the decisions are given in tests.
@@ -39,7 +43,7 @@ func TestBotAsksCloserOnceTheChatHasGoneBackAndForth(t *testing.T) {
 func TestHelloRestoresDoors(t *testing.T) {
 	w, moves := react(world{}, frame{
 		"type": "hello", "you": map[string]any{"id": float64(1)},
-		"people": []any{[]any{float64(2), "Asha"}},
+		"people": []any{map[string]any{"id": float64(2), "name": "Asha"}},
 		"doors":  []any{map[string]any{"with": float64(2), "knocked_by_me": true}},
 	}, 0, at)
 	if w.Me != 1 || w.Online[2] != "Asha" || w.Chats[2].Phase != "outgoing" {
@@ -198,7 +202,7 @@ func TestCastPutsNamedPersonasFirst(t *testing.T) {
 // TestPeopleFrameBeforeHello checks a bot keeps the list that arrives in
 // the people frame when hello follows without one.
 func TestPeopleFrameBeforeHello(t *testing.T) {
-	w, _ := react(world{}, frame{"type": "people", "people": []any{[]any{float64(1), "Me"}, []any{float64(2), "Asha"}}}, 0, at)
+	w, _ := react(world{}, frame{"type": "people", "people": []any{map[string]any{"id": float64(1), "name": "Me"}, map[string]any{"id": float64(2), "name": "Asha"}}}, 0, at)
 	w, _ = react(w, frame{"type": "hello", "you": map[string]any{"id": float64(1)}}, 0, at)
 	if w.Me != 1 || w.Online[2] != "Asha" || len(w.Online) != 1 {
 		t.Fatalf("world after people then hello: %+v", w)
@@ -316,5 +320,34 @@ func TestABotLeavesAChatThatHasRunItsCourse(t *testing.T) {
 	left, _ := react(w, frame{"type": "door_closed", "with": float64(2), "reason": "left", "by_me": true}, 0, at)
 	if id, ok := knockable(left, ""); !ok || id != 2 {
 		t.Fatal("after Leave chat the bot cannot knock on them again")
+	}
+}
+
+// A bot learns who is here from presence notices as the server sends
+// them: frames in the wire's format, opened by botclient.Frames. The
+// name was read from the wrong shape of card once, so every newcomer was
+// recorded with no name.
+func TestPresenceFramesAsTheServerSendsThem(t *testing.T) {
+	card := func(id uint64, name string) []byte {
+		return wire.AppendUint(wire.AppendString(wire.AppendUint(nil, 1, id), 2, name), 4, 25)
+	}
+	var batch []byte
+	batch = wire.AppendBytes(batch, 2, wire.AppendBytes(nil, 1, card(2, "Asha")))
+	batch = wire.AppendBytes(batch, 2, wire.AppendBytes(nil, 1, card(3, "Ravi")))
+	batch = wire.AppendBytes(batch, 2, wire.AppendUint(nil, 2, 2))
+	frames, err := botclient.Frames(batch)
+	if err != nil || len(frames) != 3 {
+		t.Fatalf("%d frames, err %v", len(frames), err)
+	}
+	w := world{Me: 1, Online: map[uint64]string{}, Chats: map[uint64]chat{}}
+	for _, raw := range frames {
+		var f frame
+		if err := json.Unmarshal(raw, &f); err != nil {
+			t.Fatalf("frame %s: %v", raw, err)
+		}
+		w, _ = react(w, f, 0, at)
+	}
+	if len(w.Online) != 1 || w.Online[3] != "Ravi" {
+		t.Fatalf("online after two joins and a leave: %v, want only 3: Ravi", w.Online)
 	}
 }

@@ -17,7 +17,7 @@ var dubai = geo.Place{Country: "AE", CountryName: "United Arab Emirates", City: 
 // JSON answer.
 func askAs(t *testing.T, h *harness, p *peer, method, path, body string) (int, map[string]any) {
 	t.Helper()
-	base := "http" + strings.TrimPrefix(strings.TrimSuffix(h.wsURL, "/ws?token="), "ws")
+	base := "http" + strings.TrimPrefix(strings.TrimSuffix(h.wsURL, "/ws?wire="+wireVersionParam+"&token="), "ws")
 	req, err := http.NewRequest(method, base+path, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func TestAPickedCityPlacesTheNextConnect(t *testing.T) {
 
 	status, found := askAs(t, h, ravi, http.MethodGet, "/cities?q=pu", "")
 	names, _ := found["cities"].([]any)
-	if status != http.StatusOK || found["country"] != "IN" || found["country_name"] != "India" || len(names) == 0 || names[0] != "Pune" {
+	if status != http.StatusOK || found["country_name"] != "India" || len(names) == 0 || names[0] != "Pune" {
 		t.Fatalf("GET /cities?q=pu = %d %v, want India's cities with Pune first", status, found)
 	}
 
@@ -120,7 +120,7 @@ func TestACityAbroadIsRefused(t *testing.T) {
 	if status, _ := askAs(t, h, ravi, http.MethodPatch, "/me", `{"city":"Pune"}`); status != http.StatusBadRequest {
 		t.Errorf("a city was taken from someone with no country: %d", status)
 	}
-	if _, found := askAs(t, h, ravi, http.MethodGet, "/cities?q=pu", ""); found["country"] != "" || len(found["cities"].([]any)) != 0 {
+	if _, found := askAs(t, h, ravi, http.MethodGet, "/cities?q=pu", ""); found["country_name"] != "" || len(found["cities"].([]any)) != 0 {
 		t.Errorf("with no country, GET /cities = %v, want nothing", found)
 	}
 }

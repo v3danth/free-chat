@@ -23,6 +23,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/v3danth/free-chat/internal/pow"
+	"github.com/v3danth/free-chat/internal/wire"
 )
 
 var httpClient = &http.Client{Timeout: 15 * time.Second}
@@ -208,7 +209,8 @@ func SocketURL(server, token string) (string, error) {
 	}
 	u.Scheme = strings.Replace(u.Scheme, "http", "ws", 1)
 	u.Path = "/ws"
-	u.RawQuery = url.Values{"token": {token}}.Encode()
+	// wire names the socket format this client reads (Frames).
+	u.RawQuery = url.Values{"token": {token}, "wire": {strconv.Itoa(wire.Version)}}.Encode()
 	return u.String(), nil
 }
 
@@ -263,44 +265,75 @@ func send(ctx context.Context, method, target, clientIP, token, contentType stri
 	return json.NewDecoder(res.Body).Decode(out)
 }
 
-// ReadFrames reads one websocket message and returns the frames in it. The
-// server joins frames that queued up for a client into one message, one
-// per line, so a message holds one or more.
+// ReadFrames reads one websocket message and returns the frames in it,
+// each as the JSON object bots read (see Frames).
 func ReadFrames(conn *websocket.Conn) ([][]byte, error) {
 	_, msg, err := conn.ReadMessage()
 	if err != nil {
 		return nil, err
 	}
-	frames := bytes.Split(msg, []byte{'\n'})
-	for i, f := range frames {
-		frames[i] = ExpandLine(f)
-	}
-	return frames, nil
+	return Frames(msg)
 }
 
-// ExpandLine turns a room line in its short form, ["c", id, room_id,
-// sender_id, name, content, image, filtered, call, reply_to] (see SPEC.md, chat),
-// back into the chat object, so bots read every frame the same way. Any
-// other frame is returned as it is.
-func ExpandLine(frame []byte) []byte {
-	if !bytes.HasPrefix(frame, []byte(`["c",`)) {
-		return frame
-	}
-	var a []json.RawMessage
-	if json.Unmarshal(frame, &a) != nil || len(a) < 5 {
-		return frame
-	}
-	line := map[string]json.RawMessage{"type": json.RawMessage(`"chat"`), "id": a[1], "room_id": a[2], "sender_id": a[3], "name": a[4]}
-	for i, key := range []string{5: "content", 6: "image", 7: "filtered", 8: "call", 9: "reply_to"} {
-		if key != "" && i < len(a) {
-			line[key] = a[i]
+// Frames turns one websocket message from the server into its frames,
+// each as a JSON object with the names SPEC.md gives. The server sends
+// protobuf (internal/wire), and joins the frames that queued up for a
+// client into one message, so a message holds one or more. Bots and
+// tests are not on a hot path, and an object with names is the easiest
+// thing to read and to check. A frame this client does not know is left
+// out, as the page leaves it out.
+func Frames(msg []byte) ([][]byte, error) {
+	var frames [][]byte
+	err := wire.Each(msg, func(num int, _ uint64, body []byte) error {
+		frame, known, err := wire.DecodeFrame(num, body)
+		if err != nil || !known {
+			return err
+		}
+		out, err := json.Marshal(asRead(frame))
+		if err != nil {
+			return fmt.Errorf("frame %d: %w", num, err)
+		}
+		frames = append(frames, out)
+		return nil
+	})
+	return frames, err
+}
+
+// asRead gives two frames the shape their readers go by, as the page
+// does (web/core/lines.js): a presence notice says who and whether they
+// came or went, and each line of a history is marked as a chat line.
+func asRead(frame map[string]any) map[string]any {
+	switch frame["type"] {
+	case "presence":
+		if card, ok := frame["card"].(map[string]any); ok {
+			return map[string]any{"type": "presence", "event": "join", "user_id": card["id"], "user": card}
+		}
+		return map[string]any{"type": "presence", "event": "leave", "user_id": frame["left"]}
+	case "history":
+		lines, _ := frame["messages"].([]any)
+		for _, line := range lines {
+			if chat, ok := line.(map[string]any); ok {
+				chat["type"] = "chat"
+			}
 		}
 	}
-	out, err := json.Marshal(line)
+	return frame
+}
+
+// Command is a command as the page sends it: the bytes of one binary
+// websocket message (wire.Command). The keys are the names SPEC.md gives
+// ("type", "room_id", "content").
+func Command(command map[string]any) ([]byte, error) {
+	return wire.Encode(wire.Command, command)
+}
+
+// Send sends one command over conn.
+func Send(conn *websocket.Conn, command map[string]any) error {
+	raw, err := Command(command)
 	if err != nil {
-		return frame
+		return err
 	}
-	return out
+	return conn.WriteMessage(websocket.BinaryMessage, raw)
 }
 
 // ReadHello reads messages until the hello frame and returns it. A server
