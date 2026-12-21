@@ -11,7 +11,7 @@ import { closeOwnDialog, dialog } from '../ui/controls.js';
 import { $, focusedKey, h, icon, refocus, toast, whenIdle } from '../core/dom.js';
 import { forgetMentionNames } from '../ui/mentions.js';
 import { banUser, fetchMutes, kickUser, muteEnd, muteUser, unmuteUser } from '../desk/moderation.js';
-import { canReport, pictureStyle, staffBadge, staffRole, whoName } from '../ui/person.js';
+import { canReport, countryName, pictureStyle, staffBadge, staffRole, whoName } from '../ui/person.js';
 import { reachBar } from '../ui/reach.js';
 import { redrawChatsSoon, renderSide } from '../core/redraw.js';
 import { openReport } from '../ui/report.js';
@@ -225,6 +225,17 @@ export function refreshPerson(id) {
 // its DOM changes cost nothing until it shows, and switching back then
 // needs no rebuild. Only a pane that is not built at all (Chats on screen,
 // or the room not open) is marked for a rebuild.
+// keepFocusNear moves focus off a card about to leave the pane to the card
+// beside it, or the strip it was in, so a keyboard user browsing Tonight
+// is not thrown to the top of the page when someone leaves.
+function keepFocusNear(card) {
+  if (!card?.contains(document.activeElement)) return;
+  const next = card.nextElementSibling ?? card.previousElementSibling;
+  const target = next?.querySelector('button, [tabindex]') ?? card.closest('[data-section]');
+  if (target && !target.matches('button, [tabindex]')) target.tabIndex = -1;
+  target?.focus({ preventScroll: true });
+}
+
 function refreshPersonCard(id) {
   if (!isPeoplePaneBuilt()) {
     peopleStale = true;
@@ -238,12 +249,15 @@ function refreshPersonCard(id) {
     if (old) {
       const el = personCard(card);
       peopleCards.set(id, el);
+      const key = focusedKey(old);
       old.replaceWith(el);
+      refocus(el, key);
     }
     return;
   }
   const oldStrip = old?.parentElement;
   if (oldKey) countSection(oldKey, -1);
+  keepFocusNear(old);
   old?.remove();
   peopleCards.delete(id);
   peopleQueue.delete(id);
@@ -349,16 +363,6 @@ function personCard(card) {
       h('span', { class: 'sub' }, genderAge(card)),
       card.about ? h('span', { class: 'about' }, card.about) : null,
       cardNote(card, c)));
-}
-
-// countryName is a country code as a word ("NG" is "Nigeria"), from the
-// browser's own list, so no table of names ships with the app. A code the
-// browser does not know stays off the sheet.
-let regionNames = null;
-function countryName(code) {
-  if (!/^[A-Z]{2}$/.test(code)) return '';
-  regionNames ??= new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
-  return regionNames.of(code) || '';
 }
 
 // browseIds is everyone Tonight lists now, in its order: the people a

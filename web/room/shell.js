@@ -27,7 +27,7 @@ export function renderRoom() {
   const typing = document.activeElement?.id === 'room-input';
 
   const feed = h('div', {
-    class: 'feed', id: 'feed', role: 'log', 'aria-live': 'polite',
+    class: 'feed', id: 'feed', role: 'log', 'aria-live': 'off', 'aria-label': t('roomMessages'),
     onscroll: () => noteFeedScroll(feed),
   });
   const input = h('input', { class: 'input', id: 'room-input', maxlength: 1000, value: draft, placeholder: t('sayRoom'), autocomplete: 'off', 'aria-label': t('sayRoom') });
@@ -51,14 +51,32 @@ export function renderRoom() {
     feed, jump, replySlot(ROOM_REPLY), composer);
 
   const side = h('section', { class: 'pane side', id: 'side' });
-  const stage = h('div', { class: 'stage', id: 'stage', 'data-view': state.view }, main, side);
+  // The stage is the page's main landmark, with a heading a screen reader
+  // can jump to; the sighted get the brand in the bar instead.
+  const stage = h('main', { class: 'stage', id: 'stage', 'data-view': state.view }, h('h1', { class: 'sr' }, t('appHeading')), main, side);
 
   const phoneTabs = h('nav', { class: 'main-tabs phone-tabs', 'aria-label': t('tabs') });
-  $('#app').replaceChildren(h('div', { class: 'shell' }, topbar({ tabs: true }), stage, phoneTabs));
+  $('#app').replaceChildren(h('div', { class: 'shell' }, skipLinks(), topbar({ tabs: true }), stage, phoneTabs));
   redrawFeed();
   renderSide();
   renderTabs();
   if (typing) input.focus();
+}
+
+// skipLinks show on the first Tab only: the message box is behind about
+// three stops for every Lounge line, and a keyboard user must be able to
+// pass them (WCAG 2.4.1). Each goes to the one on screen now.
+function skipLinks() {
+  const jump = (selectors) => (e) => {
+    e.preventDefault();
+    const target = selectors.map((sel) => $(sel)).find((el) => el?.checkVisibility());
+    if (!target) return;
+    if (!target.matches('input, button, [tabindex]')) target.tabIndex = -1;
+    target.focus();
+  };
+  return h('div', { class: 'skip-links' },
+    h('a', { class: 'skip-link', href: '#stage', onclick: jump(['#dm-input', '#room-input']) }, t('skipToBox')),
+    h('a', { class: 'skip-link', href: '#side', onclick: jump(['#side .convo-list', '#side .people', '#side']) }, t('skipToSide')));
 }
 
 // renderSide draws the side pane (people or chats) again from state.

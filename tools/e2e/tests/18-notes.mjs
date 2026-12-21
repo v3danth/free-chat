@@ -32,11 +32,12 @@ function showAndMeasure(page, index, myName) {
     const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
     const tabs = document.querySelector('.top-tabs');
     return {
-      notes: [...document.querySelectorAll('#toasts .toast')].map(box),
+      notes: [...document.querySelectorAll('#toasts .toast')].map((el) => ({ ...box(el), bad: el.classList.contains('bad') })),
       me: box(document.querySelector('.me-pill')),
       leftEdge: tabs?.offsetParent ? box(tabs).right : box(document.querySelector('.topbar .brand')).right,
       bar: box(document.querySelector('.topbar')),
       screen: window.innerWidth,
+      screenHeight: window.innerHeight,
       scrolls: document.documentElement.scrollWidth > window.innerWidth,
     };
   }, [index, LONGEST_NAME, myName]);
@@ -46,7 +47,11 @@ function checkPlaced(where, m) {
   const [first, ...rest] = m.notes;
   assert(first, `${where}: no note showed`);
   assert(first.left >= m.leftEdge && first.right <= m.me.left, `${where}: the note (${first.left} to ${first.right}) is over the brand or tabs (end ${m.leftEdge}) or Me (starts ${m.me.left})`);
-  assert(first.top >= m.bar.top && first.bottom <= m.bar.bottom + 1, `${where}: the note (${first.top} to ${first.bottom}) is outside the bar (${m.bar.top} to ${m.bar.bottom})`);
+  // An error shows all its words, so on a narrow screen it may grow down
+  // out of the bar (docs/design/accessibility.md); it still starts in the
+  // bar and stays on screen. Every other note stays inside the bar.
+  const lowest = first.bad ? m.screenHeight : m.bar.bottom + 1;
+  assert(first.top >= m.bar.top && first.top < m.bar.bottom && first.bottom <= lowest, `${where}: the note (${first.top} to ${first.bottom}) is outside the bar (${m.bar.top} to ${m.bar.bottom})`);
   assert(Math.abs((first.left + first.right) / 2 - m.screen / 2) <= 2, `${where}: the note is not in the middle (${first.left} to ${first.right} of ${m.screen})`);
   for (const n of [first, ...rest]) assert(n.left >= 0 && n.right <= m.screen, `${where}: a note runs off the screen (${n.left} to ${n.right} of ${m.screen})`);
   for (const n of rest) assert(n.right <= m.me.left || n.top >= m.me.bottom, `${where}: the second note covers Me`);
@@ -54,7 +59,7 @@ function checkPlaced(where, m) {
 }
 
 export default [
-  test('notes: the longest names and sentences stay in the bar, in the middle, off Me', ['NOTE-1'], async (t) => {
+  test('notes: the longest names and sentences stay in the bar (errors may grow down), in the middle, off Me', ['NOTE-1'], async (t) => {
     const a = await t.person({ label: 'Ann' });
     for (const width of WIDTHS) {
       await a.page.setViewportSize({ width, height: 700 });

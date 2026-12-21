@@ -51,10 +51,14 @@ function earlierChat(c) {
 // closeChat goes back from a chat to the list: the Back button and the
 // swipe right (swipe.js).
 function closeChat() {
+  const peerId = state.active;
   movePlace('close');
   savePlace();
   renderSide();
   returnFromChat();
+  // The Back button was drawn away with the chat: focus goes to the chat's
+  // row in the list, where a keyboard or screen reader user came from.
+  document.querySelector(`#side .convo-item[data-peer="${CSS.escape(String(peerId))}"]`)?.focus();
 }
 
 // isOnlineNow says whether a chat shows the green dot: they are connected
@@ -80,13 +84,22 @@ export function convoView(peerId, c) {
   // behind an icon or a menu.
   const head = h('div', { class: `convo-head${gone ? ' gone' : ''}` },
     h('button', { class: 'icon-btn bare', type: 'button', 'aria-label': t('back'), onclick: closeChat }, icon('back')),
-    h('button', { class: 'who-btn', type: 'button', onclick: () => openPerson(peerId, peer.name), 'aria-label': `${t('viewCard')}: ${peer.name}` },
+    // Named by what it shows, so a screen reader hears the name, here or
+    // away, and that it opens the card (WCAG 2.5.3, label in name).
+    h('button', { class: 'who-btn', type: 'button', onclick: () => openPerson(peerId, peer.name) },
       withPresence(avatar(peer, 44), isOnlineNow(peerId, c), c.away && !gone),
-      h('span', { class: 'who' }, h('b', {}, whoName(peer)), h('small', {}, c.phase === 'past' ? t('pastChat') : gone ? t('ended', { name: peer.name }) : meta))),
+      h('span', { class: 'who' }, h('b', {}, whoName(peer)), h('small', {}, c.phase === 'past' ? t('pastChat') : gone ? t('ended', { name: peer.name }) : meta)),
+      h('span', { class: 'sr' }, `, ${t('viewCard')}`)),
     canCall(c) ? h('button', { class: 'icon-btn call-btn', type: 'button', 'aria-label': t('callVoice'), title: t('callVoice'), onclick: () => startCall(peerId) }, icon('phone', 18)) : null,
     h('button', { class: 'btn sm', type: 'button', 'data-key': `leave-${peerId}`, onclick: () => openLeave(peerId) }, t('leave')));
 
-  const bubbles = h('div', { class: 'bubbles', id: 'bubbles' });
+  // New messages are read out by core/announce.js, not by this region: a
+  // chat drawn again on every message would be read again. An ended chat
+  // has nothing to press, so the list itself takes focus to be scrolled.
+  const bubbles = h('div', {
+    class: 'bubbles', id: 'bubbles', role: 'log', 'aria-live': 'off', 'aria-label': t('chatMessages', { name: peer.name }),
+    tabindex: gone || c.phase === 'past' ? '0' : null,
+  });
   const myId = state.me.id;
   const drawMessages = (msgs) => msgs.forEach((m, i) => append(bubbles, [isMessage(m)
     ? bubbleRow(m, msgs[i - 1], msgs[i + 1], m.from === myId)
@@ -179,13 +192,15 @@ export function bubbleRow(m, prev, next, mine) {
   const canReply = state.convos.get(peerId)?.phase === 'open';
   return h('div', { class: `msg${mine ? ' mine' : ''}${first ? ' first' : ''}${last ? ' last' : ''}`, 'data-id': m.id, 'data-halo': messageHalo(sender) },
     h('div', { class: `bubble${m.content ? '' : ' media-only'}` },
+      // Which side a bubble is on says who wrote it; a screen reader is told.
+      h('span', { class: 'sr' }, `${mine ? t('you') : sender?.name ?? ''}, ${clock(m.ts)}: `),
       m.reply_to == null ? null : quoteBlock(quotedIn(peerId, m.reply_to), showBubble(m.reply_to)),
       m.content ? richText(m.content) : null, m.image ? attachment(m.image, { id: m.id, mine, held: !mine, onReport: mine ? null : () => openPhotoReport(m.image, m.id) }) : null),
     mine || !canReport(sender) ? null : h('button', { class: 'icon-btn bare msg-act', type: 'button', 'aria-label': t('report'), title: t('report'), onclick: () => (isDirectId(m.id) ? openReport('user', m.from) : openReport('message', m.id)) }, icon('flag', 14)),
     mine && canReply && canSendAgain(m.image) ? sendAgainButton(m.image, peerId, 'msg-act') : null,
     canReply ? replyButton(peerId, { id: m.id, mine, name: sender?.name ?? '', content: m.content, image: m.image }, 'msg-act') : null,
     mine ? tick() : null,
-    last ? h('span', { class: 'stamp' }, clock(m.ts)) : null);
+    last ? h('span', { class: 'stamp', 'aria-hidden': 'true' }, clock(m.ts)) : null);
 }
 
 // markerBanner draws a moment in the chat that is not a message, or

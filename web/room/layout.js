@@ -43,9 +43,13 @@ function unreadTotal() {
 }
 
 // updateTitle puts what is waiting in the tab title, like "(3) Drift".
+// The title also names the tab showing, so a screen reader user switching
+// browser tabs hears where they are (WCAG 2.4.2).
 function updateTitle() {
   const n = unreadTotal() + state.mentions;
-  document.title = n ? `(${n}) ${BASE_TITLE}` : BASE_TITLE;
+  const view = { room: t('lounge'), people: t('tonight'), chats: t('chats') }[state.view];
+  const title = view ? `${view} · ${BASE_TITLE}` : BASE_TITLE;
+  document.title = n ? `(${n}) ${title}` : title;
 }
 
 // unseenCount is the red count on the Chats tab: chats with unread
@@ -64,10 +68,10 @@ export function renderTabs() {
   const tabs = mainTabs();
   for (const nav of document.querySelectorAll('.main-tabs')) {
     if (nav.children.length !== tabs.length) {
-      nav.replaceChildren(...tabs.map((tab) => tabButton(tab.label, state.view === tab.view, () => showView(tab.view), tab.badge)));
+      nav.replaceChildren(...tabs.map((tab) => tabButton(tab.label, state.view === tab.view, () => showView(tab.view), tab.badge, tab.spoken)));
       continue;
     }
-    tabs.forEach((tab, i) => setTab(nav.children[i], state.view === tab.view, tab.badge));
+    tabs.forEach((tab, i) => setTab(nav.children[i], state.view === tab.view, tab.badge, tab.spoken));
   }
 }
 
@@ -76,9 +80,9 @@ export function renderTabs() {
 // a grid of cards (owner, 2026-12-13).
 function mainTabs() {
   return [
-    { view: 'room', label: t('lounge'), badge: state.mentions ? `@${state.mentions}` : null },
+    { view: 'room', label: t('lounge'), badge: state.mentions ? `@${state.mentions}` : null, spoken: t('mentionsOfYou', { n: state.mentions }) },
     { view: 'people', label: t('tonight'), badge: null },
-    { view: 'chats', label: t('chats'), badge: unseenCount() },
+    { view: 'chats', label: t('chats'), badge: unseenCount(), spoken: t('unreadN', { n: unseenCount() }) },
   ];
 }
 

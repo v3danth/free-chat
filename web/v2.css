@@ -46,7 +46,7 @@
   --r-pill: 999px;
 }
 
-body { font-size: 16px; }
+body { font-size: 1rem; }
 a, a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 a.btn, a.btn:hover { text-decoration: none; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
@@ -125,7 +125,7 @@ a.btn, a.btn:hover { text-decoration: none; }
 
 /* ---------- Tabs and counts ---------- */
 .tab { border-radius: 0; }
-.tab[aria-selected="true"] { background: transparent; color: var(--text); font-weight: 600; box-shadow: inset 0 -1px 0 var(--text); }
+.tab[aria-current="page"] { background: transparent; color: var(--text); font-weight: 600; box-shadow: inset 0 -1px 0 var(--text); }
 .badge { background: var(--accent); color: var(--amber-ink); font-weight: 700; }
 
 /* ---------- Chats ---------- */
@@ -226,7 +226,7 @@ canvas.shot, canvas.shot.broken, .viewer-photo, .viewer-stage, .send-preview { b
 
 /* ---------- Top bar ---------- */
 .topbar { border-bottom-color: var(--line); }
-.topbar .brand { font-size: 24px; }
+.topbar .brand { font-size: 1.5rem; }
 /* How many are here is the room's pulse: white and bold, not grey. */
 .live-dot { color: var(--text); font-weight: 600; }
 .me-pill { border-color: var(--line); }
@@ -238,7 +238,7 @@ canvas.shot, canvas.shot.broken, .viewer-photo, .viewer-stage, .send-preview { b
 .line .avatar { width: 36px; height: 36px; }
 .avatar-gap { width: 36px; }
 .line .meta button { color: var(--text); }
-.pane-head h2 { font-size: 20px; }
+.pane-head h2 { font-size: 1.25rem; }
 
 /* ---------- Here now: open cards, the face is the card ---------- */
 .strip { gap: 24px 16px; }
@@ -246,16 +246,16 @@ canvas.shot, canvas.shot.broken, .viewer-photo, .viewer-stage, .send-preview { b
 .pcard .photo { border-radius: 16px; border: 1px solid var(--line); overflow: hidden; }
 .pcard:hover .photo, .pcard:focus-within .photo { border-color: var(--text); }
 .pcard .info { padding: 10px 2px 0; }
-.pcard .name { font-size: 15px; }
+.pcard .name { font-size: 0.9375rem; }
 /* Knock is the reason to open Here now, so it gets the white edge. */
 .pcard .btn:not(:disabled) { border-color: var(--text); }
 
 /* ---------- Tabs ---------- */
 .tabs { gap: 24px; border-bottom: 1px solid var(--line); padding-bottom: 0; }
 .tab { padding: 0; height: 44px; }
-.tab[aria-selected="true"] { box-shadow: inset 0 -1px 0 var(--text); }
+.tab[aria-current="page"] { box-shadow: inset 0 -1px 0 var(--text); }
 .phone-tabs .tab { height: 52px; }
-.phone-tabs .tab[aria-selected="true"] { box-shadow: inset 0 1px 0 var(--text); }
+.phone-tabs .tab[aria-current="page"] { box-shadow: inset 0 1px 0 var(--text); }
 
 /* ---------- Chats: rows split by hairlines ---------- */
 .convo-list { padding: 0; gap: 0; border-right-color: var(--line); }
@@ -274,7 +274,7 @@ dialog { border-radius: 20px; }
 @media (max-width: 960px) {
   dialog.sheet { border: none; border-top: 1px solid var(--line-2); }
   .topbar { height: 56px; }
-  .topbar .brand { font-size: 20px; }
+  .topbar .brand { font-size: 1.25rem; }
 }
 
 /* ---------- Enter: the whole guest card fits one screen ---------- */
@@ -288,12 +288,12 @@ dialog { border-radius: 20px; }
 .hero { position: static; padding-top: 0; }
 .make-card { padding: 18px 24px; gap: 10px; border-radius: 20px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .make-card > * { grid-column: 1 / -1; }
-.make-card h2 { font-size: 22px; }
-.make-card .fine { font-size: 13px; }
+.make-card h2 { font-size: 1.375rem; }
+.make-card .fine { font-size: 0.8125rem; }
 .make-card .field { gap: 4px; }
 .make-card .input { height: 40px; }
 /* The face preview speaks for itself; its caption is in the help page. */
-.make-card .chip { height: 32px; padding: 0 12px; font-size: 14px; }
+.make-card .chip { height: 32px; padding: 0 12px; font-size: 0.875rem; }
 .make-card .tag-chip.small, .make-card .tag-ideas .chip { height: 28px; }
 .make-card .tag-editor { gap: 6px; }
 .make-card .btn.primary { height: 48px !important; }
@@ -302,7 +302,7 @@ dialog { border-radius: 20px; }
   /* On a phone the card comes first; the pitch is the title and one line,
      lined up with the card's edge. */
   .enter-main { padding: 12px 16px 24px; gap: 12px; align-items: start; }
-  .hero h1 { font-size: 26px; margin: 0; }
+  .hero h1 { font-size: 1.625rem; margin: 0; }
   .hero h1 br { display: none; }
   .hero p, .hero ul { display: none; }
   .make-card { padding: 0; gap: 10px; border: none; }
@@ -319,8 +319,8 @@ dialog { border-radius: 20px; }
 /* My card, City: the city and where it came from, with Change beside it. */
 .city-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .city-row > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.city-row small { color: var(--muted); font-size: 13px; }
-.city-field > small { color: var(--muted); font-size: 13px; }
+.city-row small { color: var(--muted); font-size: 0.8125rem; }
+.city-field > small { color: var(--muted); font-size: 0.8125rem; }
 
 /* The call bar's filled buttons keep their fill under the pointer: the
    hover rule for every icon button (a faint wash) won over it, and left
@@ -341,13 +341,13 @@ dialog { border-radius: 20px; }
   display: flex; flex-direction: column; gap: 8px; padding: 16px;
   background: var(--raise); border: 1px solid var(--line-2); border-radius: 16px;
 }
-.sound-menu > b { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.sound-menu > b { font-size: 0.8125rem; font-weight: 600; color: var(--text-2); }
 .sound-menu > b:not(:first-child) { margin-top: 8px; }
 .sound-menu .choice { height: auto; min-height: 44px; padding-top: 8px; padding-bottom: 8px; text-align: left; }
 .sound-menu .choice span { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 
 /* Me > Sounds: the ringtone list. */
-.panel-label { margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.panel-label { margin-top: 8px; font-size: 0.8125rem; font-weight: 600; color: var(--text-2); }
 .choice-text { display: flex; flex-direction: column; padding: 8px 0; }
 
 /* The offline page (offline.html), shown by sw.js when Drift is opened
@@ -355,6 +355,59 @@ dialog { border-radius: 20px; }
 .offline-page { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 .offline { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 32px 24px; text-align: center; }
 .offline-mark { width: 56px; height: 56px; border-radius: 50%; border: 1px solid var(--line-2); display: grid; place-items: center; }
-.offline h1 { margin: 0; font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.15; }
+.offline h1 { margin: 0; font-family: var(--display); font-size: 1.5rem; font-weight: 600; line-height: 1.15; }
 .offline p { margin: 0; max-width: 300px; color: var(--text-2); line-height: 1.5; }
-.offline .offline-status { min-height: 1.5em; font-size: 14px; color: var(--muted); }
+.offline .offline-status { min-height: 1.5em; font-size: 0.875rem; color: var(--muted); }
+
+/* ---------- Reading (docs/design/accessibility.md) ---------- */
+/* Long messages end at about 65 letters a line: short lines are read
+   faster, most of all by struggling readers (Schneps 2013). */
+.line .text { max-width: 65ch; }
+.msg .bubble { max-width: min(calc(100% - 72px), 65ch); }
+.msg.mine .bubble { max-width: min(calc(100% - 58px), 65ch); }
+
+/* Easier reading, the setting in Me (core/reading.js): 18 px text, more
+   room between lines, letters and words (the WCAG 1.4.12 values), and
+   off-white on dark grey instead of white on black, which some dyslexic
+   readers find harsh (BDA). Every size is in rem, so the page grows with it. */
+html.easy-read { font-size: 112.5%; }
+html.easy-read {
+  --bg: #121212; --panel: #121212; --card: #121212; --raise: #1C1C1C;
+  --text: #E8E6E1; --amber: #E8E6E1; --danger: #E8E6E1; --ok: #E8E6E1; --staff: #E8E6E1;
+  --amber-ink: #121212; --amber-soft: #121212; --danger-soft: #121212; --staff-soft: #121212;
+  --g-male: #E8E6E1; --g-female: #E8E6E1; --g-non-binary: #E8E6E1; --g-femboy: #E8E6E1; --g-couple: #E8E6E1; --g-other: #E8E6E1;
+}
+html.easy-read .line .text, html.easy-read .bubble, html.easy-read .knock-msg, html.easy-read .letter p {
+  line-height: 1.8; letter-spacing: 0.12em; word-spacing: 0.16em;
+}
+html.easy-read .line .text { max-width: 34em; }
+html.easy-read .msg .bubble, html.easy-read .msg.mine .bubble { max-width: min(calc(100% - 58px), 34em); }
+
+/* ---------- Text box focus ---------- */
+/* The same ring as every other control; the 1 px edge turning white was
+   too easy to miss (WCAG 2.4.7). */
+.input:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* ---------- Skip links ---------- */
+/* Off screen until focused, then a white pill at the top left. */
+.skip-links { position: fixed; top: 8px; left: 8px; z-index: 1000; display: flex; gap: 8px; }
+.skip-link { position: absolute; left: -10000px; padding: 10px 16px; border-radius: var(--r-pill); background: var(--text); color: var(--bg); font-weight: 600; white-space: nowrap; }
+.skip-link:focus { position: static; outline-color: var(--text); }
+a.skip-link, a.skip-link:hover { color: var(--bg); text-decoration: none; }
+
+/* ---------- Windows high contrast ---------- */
+/* Forced colours drop box shadows and replace backgrounds, and this file
+   draws states with both: a switch's on and off looked the same, and the
+   open tab, a line to me and the online dot vanished. Here they are drawn
+   with borders, outlines and the colours the person chose. */
+@media (forced-colors: active) {
+  .switch { forced-color-adjust: none; background: Canvas; border: 2px solid CanvasText; box-shadow: none; }
+  .switch::after { top: 1px; left: 1px; background: GrayText; }
+  .switch:checked { border-color: Highlight; background: Canvas; }
+  .switch:checked::after { background: Highlight; }
+  .tab[aria-current="page"], .desk nav button[aria-current="page"] { text-decoration: underline 2px; text-underline-offset: 6px; }
+  .line.at-me { border-left: 3px solid Highlight; }
+  .presence-dot { forced-color-adjust: none; background: CanvasText; }
+  .badge { border: 1px solid CanvasText; }
+  .choice[aria-checked="true"], .chip[aria-pressed="true"], .convo-item[aria-current="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}

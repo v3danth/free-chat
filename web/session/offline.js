@@ -4,6 +4,7 @@
 // from then until the socket is live again (or the session ends), and Try
 // now skips the wait between tries.
 
+import { say } from '../core/announce.js';
 import { $, h } from '../core/dom.js';
 import { reconnectNow } from '../core/socket.js';
 import { t } from '../core/words.js';
@@ -15,16 +16,24 @@ export function showConnection(next) {
   if (next === 'offline') {
     $('#toasts [data-key="reconnecting"]')?.remove(); // the bar says it now
     if (bar) markTrying(bar, false);
-    else document.body.append(offlineBar());
+    else {
+      document.body.append(offlineBar());
+      say(t('offline'));
+    }
     return;
   }
   if (!bar) return;
   if (next === 'reconnecting') markTrying(bar, true);
-  else if (next !== 'retrying') bar.remove();
+  else if (next !== 'retrying') {
+    bar.remove();
+    if (next === 'live') say(t('backOnline'));
+  }
 }
 
 function offlineBar() {
-  return h('div', { class: 'offline-bar', id: 'offline', role: 'status' },
+  // Read out through core/announce.js: a region added with its words
+  // already in it is often not read.
+  return h('div', { class: 'offline-bar', id: 'offline' },
     h('span', { class: 'offline-dot', 'aria-hidden': 'true' }),
     h('span', {}, t('offline')),
     h('button', { class: 'btn sm', type: 'button', onclick: reconnectNow }, t('tryNow')));

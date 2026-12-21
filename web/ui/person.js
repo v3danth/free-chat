@@ -70,11 +70,23 @@ export function keepPictures(oldRoot, newRoot) {
   }
 }
 
-// Flags are SVG images keyed by ISO country code, never emoji.
+// countryName is a country code as a word ("NG" is "Nigeria"), from the
+// browser's own list, so no table of names ships with the app. A code the
+// browser does not know stays off the sheet.
+let regionNames = null;
+export function countryName(code) {
+  if (!/^[A-Z]{2}$/.test(code)) return '';
+  regionNames ??= new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
+  return regionNames.of(code) || '';
+}
+
+// Flags are SVG images keyed by ISO country code, never emoji. A screen
+// reader hears the country's name, not two letters.
 export function flag(cc) {
   if (!/^[A-Z]{2}$/.test(cc || '')) return null;
+  const name = countryName(cc) || cc;
   return h('img', {
-    class: 'flag', alt: cc, title: cc, loading: 'lazy', width: 18, height: 13,
+    class: 'flag', alt: name, title: name, loading: 'lazy', width: 18, height: 13,
     src: `/flags/${cc.toLowerCase()}.svg`, // bundled from flag-icons (MIT), see web/flags/LICENSE
   });
 }

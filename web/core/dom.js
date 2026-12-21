@@ -2,6 +2,8 @@
 // through h(), which turns strings into text nodes, so text from the
 // network is never parsed as HTML.
 
+import { t } from './words.js';
+
 // debounce runs fn once calls stop for ms, so a burst of messages or
 // keystrokes costs one write or one request.
 export function debounce(fn, ms) {
@@ -151,19 +153,56 @@ export function toast(text, bad = false, key = null, action = null, ms = 0) {
     clearTimeout(el.timer);
   } else {
     el = h('div', { 'data-key': key });
+    holdWhileUsed(el);
     $('#toasts').append(el);
   }
   const note = el;
   const close = () => leaveNote(note);
-  note.className = `toast${bad ? ' bad' : ''}${action?.run ? ' with-act' : ''}${action?.go ? ' go' : ''}`;
+  // An error stays until it is closed, or its form fixed (closeToast): read
+  // slowly, or with a screen magnifier, it was gone in 4 seconds (WCAG
+  // 2.2.1, docs/design/accessibility.md). Calm notes still go by themselves.
+  const stays = bad && !ms;
+  note.className = `toast${bad ? ' bad' : ''}${action?.run || stays ? ' with-act' : ''}${action?.go ? ' go' : ''}`;
   note.setAttribute('role', bad ? 'alert' : 'status');
-  note.replaceChildren(...toastBody(text, action, close));
+  note.toggleAttribute('data-stays', stays);
+  note.replaceChildren(...toastBody(text, action, close, stays));
   // The note goes before the action runs, so a note the action shows under
   // the same key is a new one, not this one on its way out.
   note.onclick = action?.run ? null : () => { close(); action?.go(); };
-  note.timer = setTimeout(close, ms || (action?.run ? 2 * TOAST_MS : TOAST_MS));
+  note.timer = stays ? 0 : setTimeout(close, ms || (action?.run ? 2 * TOAST_MS : TOAST_MS));
   markNoteShowing();
   placeToasts();
+}
+
+// retellToast changes the words of the note under key without the screen
+// reader saying it again: a countdown ("Undo, 7 s") that ticks every
+// second was read out every second. The note is quiet while its words
+// change; its role comes back after, with nothing new to say.
+export function retellToast(key, text) {
+  const words = $(`#toasts [data-key="${CSS.escape(key)}"] > span`);
+  if (!words) return false;
+  const note = words.parentElement;
+  const role = note.getAttribute('role');
+  note.removeAttribute('role');
+  words.textContent = text;
+  requestAnimationFrame(() => note.setAttribute('role', role));
+  return true;
+}
+
+// holdWhileUsed keeps a note up while the pointer is on it or focus is in
+// it: someone reading slowly, or tabbing to Undo, must not lose it on a
+// timer (WCAG 2.2.1). It closes a while after they move off.
+function holdWhileUsed(note) {
+  const hold = () => clearTimeout(note.timer);
+  const release = () => {
+    if (note.hasAttribute('data-stays') || note.matches(':hover') || note.contains(document.activeElement)) return;
+    clearTimeout(note.timer);
+    note.timer = setTimeout(() => leaveNote(note), TOAST_MS);
+  };
+  note.addEventListener('pointerenter', hold);
+  note.addEventListener('focusin', hold);
+  note.addEventListener('pointerleave', release);
+  note.addEventListener('focusout', () => setTimeout(release));
 }
 
 // closeToast takes the note under key away now, such as a form's error
@@ -281,12 +320,13 @@ export function clearToasts() {
 
 // toastBody is a note's words and its button, if it has one. A go
 // button acts through the note's own tap (toast), so it needs no handler.
-function toastBody(text, action, close) {
-  if (!action) return [h('span', {}, text)];
+function toastBody(text, action, close, stays) {
+  const closer = () => h('button', { class: 'toast-close', type: 'button', 'aria-label': t('close'), title: t('close'), onclick: (e) => { e.stopPropagation(); close(); } }, icon('x', 14));
+  if (!action) return stays ? [h('span', {}, text), closer()] : [h('span', {}, text)];
   if (!action.run) return [h('span', {}, text), h('button', { class: 'toast-act', type: 'button' }, action.label)];
   return [
     h('span', {}, text),
     h('button', { class: 'toast-act', type: 'button', onclick: () => { action.run(); close(); } }, action.label),
-    h('button', { class: 'toast-close', type: 'button', 'aria-label': 'Close', title: 'Close', onclick: close }, icon('x', 14)),
+    closer(),
   ];
 }

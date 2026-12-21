@@ -3,6 +3,7 @@
 // and the composer submit. Built on dom.js, words.js and the FORM machine
 // only, so any screen can use them.
 
+import { liveRegion } from '../core/announce.js';
 import { closeToast, h, icon, placeToasts, toast } from '../core/dom.js';
 import { pushLayer } from '../core/back.js';
 import { FORM, isFormLocked } from '../core/forms.js';
@@ -18,17 +19,60 @@ const MAX_TAGS = 3;
 // spaces, _ and -, at most 20.
 const TAG_SHAPE = /^[\p{L}\p{M}\p{N}_ -]{1,20}$/u;
 
+// Arrow keys move between the choices of any radio group (the knock
+// setting, ringtones, cities, call devices), as screen reader users expect
+// of role="radio" (WAI-ARIA APG). Focus moves; Space or Enter picks, since
+// picking a city or a ringtone acts at once.
+const RADIO_STEPS = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+document.addEventListener('keydown', (e) => {
+  const step = RADIO_STEPS[e.key];
+  const radio = step && e.target.closest?.('[role="radiogroup"] [role="radio"]');
+  if (!radio) return;
+  const all = [...radio.closest('[role="radiogroup"]').querySelectorAll('[role="radio"]:not(:disabled)')];
+  e.preventDefault();
+  all[(all.indexOf(radio) + step + all.length) % all.length]?.focus();
+});
+
 // dialog shows children in a modal that closes on a click outside it and
 // removes itself once closed.
 export function dialog(...children) {
-  const d = h('dialog', { onclose: () => { release(); placeToasts(); d.remove(); } }, ...children);
+  const opener = document.activeElement;
+  const d = h('dialog', { onclose: () => { release(); placeToasts(); d.remove(); returnFocus(opener); } }, ...children, liveRegion());
   d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+  nameDialog(d);
   document.body.append(d);
   d.showModal();
   placeToasts();
   // The phone back button closes the dialog instead of leaving Drift.
   const release = pushLayer(() => d.close(), () => d.open);
   return d;
+}
+
+// nameDialog gives a sheet the name a screen reader says when it opens:
+// its first heading. A sheet with no heading (a photo viewer) is named by
+// its maker with aria-label.
+let dialogCount = 0;
+function nameDialog(d) {
+  if (d.hasAttribute('aria-label')) return;
+  const heading = d.querySelector('h1, h2, h3, .sheet-head b');
+  if (!heading) return;
+  heading.id ||= `dialog-title-${++dialogCount}`;
+  d.setAttribute('aria-labelledby', heading.id);
+}
+
+// returnFocus puts focus back where it was before a sheet opened, once
+// it closes, so a keyboard user carries on from there (WCAG 2.4.3). The
+// browser does this itself unless the opener was drawn again meanwhile, or
+// was in a sheet that closed: then the control with the same data-key, or
+// nothing, rather than the top of the page.
+function returnFocus(opener) {
+  setTimeout(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    if (document.querySelector('dialog[open]')) return;
+    const target = opener?.isConnected ? opener
+      : opener?.dataset?.key && document.querySelector(`[data-key="${CSS.escape(opener.dataset.key)}"]`);
+    target?.focus({ preventScroll: true });
+  });
 }
 
 // sheet is a dialog that rises from the bottom on phones (an action sheet)
@@ -171,6 +215,8 @@ export function errorState(message, onRetry) {
     h('button', { class: 'btn sm', type: 'button', onclick: onRetry }, t('tryAgain')));
 }
 
+let formSheets = 0;
+
 // formSheet is a one-field form in a sheet: a title, a line of help, the
 // field, and Close beside submit. onSubmit returns, or resolves to, true
 // to close the sheet, false to keep it open, or a message to keep it open
@@ -179,6 +225,13 @@ export function errorState(message, onRetry) {
 export function formSheet({ title, help, field, submitLabel, onSubmit }) {
   const submit = h('button', { class: 'btn primary', type: 'submit' }, submitLabel);
   field.setAttribute('autofocus', ''); // focused inside showModal, never late
+  // The field is named by the sheet's title and described by its help, so
+  // a screen reader says more than the placeholder (WCAG 1.3.1, 3.3.2).
+  const titleId = `form-title-${++formSheets}`;
+  const title3 = h('h3', { id: titleId }, title);
+  const helpText = h('p', { class: 'fine', id: `${titleId}-help` }, help);
+  if (!field.hasAttribute('aria-label')) field.setAttribute('aria-labelledby', titleId);
+  field.setAttribute('aria-describedby', helpText.id);
   const d = sheet(h('form', {
     class: 'dlg',
     onsubmit: withBusyForm(submit, async () => {
@@ -188,18 +241,23 @@ export function formSheet({ title, help, field, submitLabel, onSubmit }) {
       return '';
     }),
   },
-    h('h3', {}, title),
-    h('p', { class: 'fine' }, help),
+    title3,
+    helpText,
     field,
     h('div', { class: 'actions' },
       closeButton(),
       submit)));
 }
 
-// tabButton is one tab of a tab list, with an optional count badge.
-export function tabButton(label, selected, onPick, badge = null) {
-  return h('button', { class: 'tab', type: 'button', role: 'tab', 'aria-selected': String(selected), onclick: onPick },
-    label, badge ? h('span', { class: 'badge' }, badge) : null);
+// tabButton is one of the main tabs, with an optional count badge. They
+// are buttons in a nav marked with aria-current, not ARIA tabs: a tab
+// needs a tab list, tab panels and arrow keys, and these switch whole
+// views. spoken is the badge as a screen reader says it ("3 unread"); the
+// badge itself ("@3") is hidden from it.
+export function tabButton(label, selected, onPick, badge = null, spoken = '') {
+  const button = h('button', { class: 'tab', type: 'button', onclick: onPick }, label);
+  setTab(button, selected, badge, spoken);
+  return button;
 }
 
 // setTab brings a tab made by tabButton in line with new facts, in place.
@@ -207,15 +265,40 @@ export function tabButton(label, selected, onPick, badge = null) {
 // the same element, and a button swapped for a new one in between gets
 // no click. The main tabs change on every arrival and departure, so in a
 // busy room a tap on a tab was lost now and then (seen in Firefox).
-export function setTab(button, selected, badge = null) {
-  const want = String(selected);
-  if (button.getAttribute('aria-selected') !== want) button.setAttribute('aria-selected', want);
-  const old = button.querySelector('.badge');
-  const text = badge ? String(badge) : '';
+export function setTab(button, selected, badge = null, spoken = '') {
+  if (selected !== (button.getAttribute('aria-current') === 'page')) {
+    if (selected) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+  setBadge(button, '.badge', badge ? String(badge) : '', { class: 'badge', 'aria-hidden': 'true' });
+  setBadge(button, '.badge-sr', badge && spoken ? `, ${spoken}` : '', { class: 'sr badge-sr' });
+}
+
+// setBadge puts text in the part of button matching sel, adding or
+// removing the part as needed, and leaves it alone when it already says it.
+function setBadge(button, sel, text, props) {
+  const old = button.querySelector(sel);
   if ((old?.textContent ?? '') === text) return;
   if (!text) old.remove();
   else if (old) old.textContent = text;
-  else button.append(h('span', { class: 'badge' }, text));
+  else button.append(h('span', props, text));
+}
+
+// radioChoices is a one-of-a-few setting drawn as a radio group, named by
+// the element labelId; onPick gets the value picked. Arrow keys move
+// between the choices (the keydown handler above).
+export function radioChoices(labelId, choices, current, onPick) {
+  const list = h('div', { class: 'choice-list', role: 'radiogroup', 'aria-labelledby': labelId });
+  for (const [value, label] of choices) {
+    list.append(h('button', {
+      class: 'choice', type: 'button', role: 'radio', 'data-v': value, 'aria-checked': String(value === current),
+      onclick: () => {
+        for (const b of list.children) b.setAttribute('aria-checked', String(b.dataset.v === value));
+        onPick(value);
+      },
+    }, label));
+  }
+  return list;
 }
 
 // switchRow is an on/off setting: a label, optional help, and a switch.

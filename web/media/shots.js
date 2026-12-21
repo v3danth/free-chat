@@ -8,7 +8,7 @@ import { h, icon } from '../core/dom.js';
 import { spentKey } from '../core/keys.js';
 import { refuse } from '../core/machine.js';
 import {
-  CAPTURE_SIGNS, ONCE_SECONDS, blockSaving, canAnimate, fetchImage, holdToView, onceNext, paintBlob, prefersStill,
+  CAPTURE_SIGNS, ONCE_SECONDS, blockSaving, canAnimate, fetchImage, holdToView, tapsToView, onceNext, paintBlob, prefersStill,
   watchExposure, wipe,
 } from './private-image.js';
 import { state } from '../core/state.js';
@@ -194,18 +194,26 @@ function closeOnOutsideClick(d, photo, empty) {
 // closes; a likely screenshot also calls onCapture. named says the copy
 // carries the viewer's name: the server marks a still photo for anyone
 // but its owner, and never a moving GIF, so only then does the foot say so.
+// SAY_LEFT_AT is the second a timed photo's countdown is read out at.
+const SAY_LEFT_AT = 5;
+
 function openViewer(url, { blob = null, seconds = 0, hold = false, named = false, onReport = null, onCapture = null, onDone = () => {} } = {}) {
   const canvas = h('canvas', { class: 'viewer-photo', role: 'img', 'aria-label': 'Photo' });
   blockSaving(canvas);
   const count = seconds ? h('span', { class: 'viewer-count', 'aria-hidden': 'true' }, String(seconds)) : null;
   const live = h('span', { class: 'sr', 'aria-live': 'polite' }, seconds ? t('secondsLeft', { n: seconds }) : '');
   let shown = !hold;
+  const press = t(tapsToView() ? 'tapToShow' : 'holdToView');
   const stage = hold
-    ? h('button', { class: 'viewer-stage', type: 'button', 'aria-label': t('holdToView') },
-      canvas, h('span', { class: 'hold-tag', 'aria-hidden': 'true' }, icon('eye', 18), t('holdToView')))
+    ? h('button', { class: 'viewer-stage', type: 'button', 'aria-label': press, 'aria-pressed': tapsToView() ? 'false' : null },
+      canvas, h('span', { class: 'hold-tag', 'aria-hidden': 'true' }, icon('eye', 18), press))
     : canvas;
   const stopHolding = hold
-    ? holdToView(stage, (on) => { shown = on; stage.toggleAttribute('data-shown', on); })
+    ? holdToView(stage, (on) => {
+      shown = on;
+      stage.toggleAttribute('data-shown', on);
+      if (stage.hasAttribute('aria-pressed')) stage.setAttribute('aria-pressed', String(on));
+    })
     : () => {};
   const motion = h('span', { class: 'viewer-motion' });
   const foot = h('div', { class: 'viewer-foot' },
@@ -216,6 +224,7 @@ function openViewer(url, { blob = null, seconds = 0, hold = false, named = false
     closeButton('btn sm'));
   const box = h('div', { class: 'viewer' }, stage, foot, live);
   const d = dialog(box);
+  d.setAttribute('aria-label', t('photoViewer'));
   d.classList.add('lightbox');
   blockSaving(d);
   closeOnOutsideClick(d, stage, [d, box, foot]);
@@ -240,6 +249,8 @@ function openViewer(url, { blob = null, seconds = 0, hold = false, named = false
       if (!shown) return;
       left -= 1;
       count.textContent = String(left);
+      // Said once near the end, not every second.
+      if (left === SAY_LEFT_AT) live.textContent = t('secondsLeft', { n: left });
       if (left <= 0) { why = 'timeout'; d.close(); }
     }, 1000);
   }

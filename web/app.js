@@ -13,7 +13,7 @@ import { renderEnter } from './session/enter.js';
 import { FEATURES } from './core/features.js';
 import { onRefusal } from './core/machine.js';
 import { showConnection } from './session/offline.js';
-import { watchAttention } from './media/private-image.js';
+import { wantsCurtain, watchAttention } from './media/private-image.js';
 import { registerDrawers } from './core/redraw.js';
 import { renderSignedIn, startRoom, stepAside } from './session/screens.js';
 import { dropToken, endSession, savedToken, tabChannel } from './session/session.js';
@@ -25,6 +25,10 @@ import { isRoomVisible, isViewing, renderTabs } from './room/layout.js';
 import { hasStalePeople, refreshHereCount, refreshPerson } from './room/people.js';
 import { renderSide } from './room/shell.js';
 import { keepOfflinePage } from './core/offlinepage.js';
+import { showReading } from './core/reading.js';
+
+// Easier reading applies before anything is drawn, so the page never jumps.
+showReading();
 
 registerDrawers({ renderEnter, renderSignedIn, renderSide, redrawChatsSoon, refreshPerson, refreshHereCount, resumeSession: boot });
 
@@ -53,7 +57,7 @@ document.addEventListener('visibilitychange', () => {
 // Only a tab that holds the connection follows the address: the tab that
 // stepped aside would draw a room with no connection behind it.
 window.addEventListener('hashchange', () => { if (state.token && state.me && screen.is('room', 'desk')) renderSignedIn(); });
-if (FEATURES.privacyCurtain) watchAttention((here) => document.body.toggleAttribute('data-away', !here));
+if (FEATURES.privacyCurtain) watchAttention((here) => document.body.toggleAttribute('data-away', !here && wantsCurtain()));
 
 // A tab coming back catches up on what changed while it was hidden.
 document.addEventListener('visibilitychange', () => {

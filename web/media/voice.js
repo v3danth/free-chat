@@ -177,10 +177,12 @@ export function voiceClip(note, { id = null, mine = false, onReport = null } = {
       bar.firstChild.style.width = `${(audio.currentTime / (audio.duration || note.duration_ms / 1000 || 1)) * 100}%`;
       length.textContent = lengthLabel(audio.currentTime * 1000);
     };
-    audio.onplay = () => btn.replaceChildren(icon('pause', 18));
-    audio.onpause = () => btn.replaceChildren(icon('play', 18));
+    // The button says what a press does now, as its icon shows.
+    audio.onplay = () => { btn.replaceChildren(icon('pause', 18)); btn.setAttribute('aria-label', t('pauseVoice')); };
+    audio.onpause = () => { btn.replaceChildren(icon('play', 18)); btn.setAttribute('aria-label', t('playVoice')); };
     audio.onended = () => {
       btn.replaceChildren(icon(once ? 'check' : 'play', 18));
+      btn.setAttribute('aria-label', t(once ? 'voicePlayed' : 'playVoice'));
       length.textContent = lengthLabel(note.duration_ms || 0);
       if (once) {
         URL.revokeObjectURL(audio.src);

@@ -609,7 +609,7 @@ export default [
     const kept = await a.page.locator('.main-tabs .tab[data-kept="yes"]').count();
     const all = await a.page.locator('.main-tabs .tab').count();
     assert(kept === all && all > 0, `${all - kept} of ${all} tab buttons were replaced while someone joined, knocked and left`);
-    await seen(a.page, '.main-tabs .tab[aria-selected="true"]:visible', { text: 'Tonight' });
+    await seen(a.page, '.main-tabs .tab[aria-current="page"]:visible', { text: 'Tonight' });
   }),
 
   test('room: what arrived while the tab was hidden clears on return; a page the browser saved reconnects at once', ['PHONE-18', 'SESSION-23 (simulated)'], async (t) => {

@@ -163,7 +163,7 @@ bar (`web/session/offline.js`) follows it: the bar shows on `offline`, and goes 
 | CONN-19 | live (socket dead without a close, e.g. after hours asleep) | back into view, no awake within 5 s | reconnecting | the page closes the socket; the usual reconnect, and the offline bar if that fails |
 | CONN-20 | reconnecting, waiting for the device signals | the login changes (a new password) | live | the socket opens with the new login; the wait never ends the reconnect |
 | AWAY-1 | open chat, the other side's connection drops (a locked phone) | presence leave | away | no toast on any screen; the chat header and the Chats list say "Away, chat stays open" and the green online dot goes; it comes back with them |
-| NOTE-1 | any screen, 320 to 1280 px wide | a note shows: short, a 32-character name with See or Undo, a long error, a word with no break, two at once; also when my own name is 32 characters | same | the first note is inside the top bar, in the middle of the screen, clear of the brand, the tabs and Me; no note runs off the screen; a second note sits under the first and off Me; the page never scrolls sideways |
+| NOTE-1 | any screen, 320 to 1280 px wide | a note shows: short, a 32-character name with See or Undo, a long error, a word with no break, two at once; also when my own name is 32 characters | same | the first note is inside the top bar (an error starts in the bar and may grow down, since it shows all its words), in the middle of the screen, clear of the brand, the tabs and Me; no note runs off the screen; a second note sits under the first and off Me; the page never scrolls sideways |
 | NOTE-2 | a note is up | it closes (its time is over, its close button, or the reason is gone) | gone | the note is gone at once; a copy in its place shrinks back into the bar in 0.2 s, the opening animation in reverse. The copy takes no taps, is not read out, and has no key |
 | NOTE-3 | a note has just closed | a new note under the same key | the new note | the new one is a note of its own and stays; the copy of the old one still goes |
 | NOTE-4 | a note is up, the device asks for less motion | it closes | gone | at once, with no copy and no animation |
@@ -1470,6 +1470,33 @@ again from the device. Every row runs at laptop size and at phone size.
 | RESEND-8 | a photo in my gallery | load the page again | same | the gallery is still there; the sheet says photos are kept on this device only |
 | RESEND-9 | choosing | Remove from this device | choosing | the chosen photo leaves the gallery; with none left the picker opens |
 | RESEND-10 | any | Leave Drift | entry | every account's gallery is removed from this device, like their chats |
+
+---
+
+## 36. ACCESS
+
+Using Drift without sight, without a mouse, or with assistive technology
+(docs/design/accessibility.md, docs/research/accessibility.md). A screen
+reader hears new messages from one calm voice (web/core/announce.js), not
+from the lists themselves.
+
+| id | state | event | next | notes |
+| --- | --- | --- | --- | --- |
+| ACCESS-1 | any main screen, laptop and phone | run the accessibility checker (axe-core, WCAG 2.2 A and AA, best practice) | same | no rule fails: the front page, the Lounge, Tonight, a profile, a private chat, the Leave sheet, the Chats list, Me |
+| ACCESS-2 | open chat on screen | they send a message | same | a screen reader hears "name: words"; each bubble says who wrote it and when; the chat is a log named after them |
+| ACCESS-3 | Lounge on screen, focus not in a private chat | someone says a line | same | read as "name: words"; a line to me as "name, to you: words"; more than 3 within 1.5 seconds are summed up as "N new messages in the room" |
+| ACCESS-4 | another chat or tab on screen | a message from someone else | same | "New message from X", at most once in 10 seconds per person; their words are not read |
+| ACCESS-5 | a sheet opened from a button | Escape | the page | the sheet had a spoken name (its heading); focus goes back to the button |
+| ACCESS-6 | typing @ in the box | arrows, Escape | list, then box | the box is a combobox pointing at the picked row; Escape closes only the list, a reply being written stays |
+| ACCESS-7 | private chat, window lost focus | press a key in the page | chat shows | the curtain lifts; the mouse leaving the window no longer hides the chat |
+| ACCESS-8 | a held photo open | another window takes focus | same | the photo stays open; only a hidden tab, the capture keys or printing close it |
+| ACCESS-9 | Me, Accessibility | Read new room messages aloud: Off | Lounge | room lines are no longer read; Only to me reads lines to me only; private chats are always read |
+| ACCESS-10 | Me, Accessibility | Easier reading on | every screen | 18 px text, line height 1.8, wider letter and word gaps, off-white on #121212; kept after a reload |
+| ACCESS-11 | Me, Accessibility, Tap to show on | open a held photo, tap, tap | viewer | the first tap shows it, the second hides it; the button says "Tap to show" and is pressed while shown |
+| ACCESS-12 | signed in | first Tab | skip link | "Skip to message box" shows at the top left; Enter puts the cursor in the box on screen |
+| ACCESS-13 | any | an error note | same | it stays, with all its words, until closed or its form is fixed; calm notes still go by themselves |
+| ACCESS-14 | phone, a profile | look | same | Previous and Next show as well as swipe |
+| ACCESS-15 | Windows high contrast | a switch on and one off | same | they look different, in the person's own colours |
 
 ---
 

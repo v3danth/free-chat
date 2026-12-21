@@ -269,7 +269,7 @@ export default [
     await seen(a.page, `.convo[data-peer="${b.user.id}"]`);
     const views = await a.page.evaluate(() => window.__views);
     assert(!views.includes('people'), `Tonight showed while reloading: ${views}`);
-    await seen(a.page, '.main-tabs .tab[aria-selected="true"]:visible', { text: 'Chats' });
+    await seen(a.page, '.main-tabs .tab[aria-current="page"]:visible', { text: 'Chats' });
     t.step('Back to the list, reload: the list, not the chat');
     await a.page.locator('.convo .icon-btn[aria-label="Back"]').click();
     await seen(a.page, `.convo-item[data-peer="${b.user.id}"]`);

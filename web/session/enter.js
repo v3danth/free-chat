@@ -50,17 +50,34 @@ export function renderEnter(message, resume = null) {
   const saved = savedProfile();
   if (saved?.kind === 'member') { d.mode = 'signin'; d.email ||= saved.email || ''; }
   proofs.warm();
-  const form = h('form', { class: 'make-card', novalidate: true });
+  // The card is what the Guest, Sign in and Create account tabs control. A
+  // form may not take the tabpanel role, so it stays a form, named by the
+  // tab that is open.
+  const form = h('form', { class: 'make-card', id: 'enter-card', novalidate: true });
   const card = createFormMachine('enter card', form);
   // Switching tabs redraws the card only; what was typed stays in the draft.
   const draw = (note) => {
     form.dataset.mode = d.mode;
+    form.setAttribute('aria-labelledby', `enter-tab-${d.mode}`);
     form.replaceChildren(...cardFields(d, form, card.machine, note, resume, draw).filter(Boolean));
     card.show();
   };
   draw(message);
   $('#app').replaceChildren(enterPage(form));
   focusFirst(form, d, resume);
+}
+
+// stepTabs moves between the enter tabs with the arrow keys, Home and End,
+// and picks the one it lands on.
+function stepTabs(e) {
+  const all = [...e.currentTarget.querySelectorAll('[role="tab"]')];
+  const at = all.indexOf(e.target);
+  const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: all.length - 1 }[e.key];
+  if (at < 0 || to == null) return;
+  e.preventDefault();
+  const next = all[(to + all.length) % all.length];
+  next.click();
+  document.getElementById(next.id)?.focus();
 }
 
 // focusFirst puts the cursor where the person starts typing.
@@ -147,9 +164,12 @@ function cardFields(d, form, machine, message, resume, draw) {
   };
   form.oninput = (e) => fixing(e.target.closest('[data-field]')?.dataset.field);
 
-  const tabs = h('div', { class: 'enter-tabs', role: 'tablist', 'aria-label': t('enterWays') },
+  // A tab list is one Tab stop; arrows move between the tabs and pick, as
+  // the WAI-ARIA tabs pattern has it.
+  const tabs = h('div', { class: 'enter-tabs', role: 'tablist', 'aria-label': t('enterWays'), onkeydown: stepTabs },
     ...Object.entries(MODES).map(([mode, word]) => h('button', {
       type: 'button', role: 'tab', 'aria-selected': String(d.mode === mode), 'data-mode': mode,
+      id: `enter-tab-${mode}`, 'aria-controls': 'enter-card', tabindex: d.mode === mode ? '0' : '-1',
       onclick: () => {
         if (d.mode === mode || isFormLocked(machine.state)) return;
         countTap(`enter_tab_${mode}`);
@@ -225,12 +245,15 @@ function showProblems(form, problems) {
   return first !== null;
 }
 
-// clearProblem removes one field's message once it is being fixed.
+// clearProblem removes one field's message once it is being fixed. The
+// note at the top goes too: it names the first problem, which is now
+// wrong, and an error note stays until closed. The other fields keep
+// their own messages.
 function clearProblem(form, field) {
   if (!field) return;
   form.querySelector(`[data-error="${field}"]`)?.remove();
   form.querySelector(`[data-field="${field}"] [aria-invalid]`)?.removeAttribute('aria-invalid');
-  if (!form.querySelector('[data-error]')) clearFormError();
+  clearFormError();
 }
 
 // profileBody is the card the server is asked to make.

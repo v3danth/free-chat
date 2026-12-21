@@ -36,7 +36,9 @@ export function quoteText({ content, image }) {
 export function quoteBlock(quoted, onJump) {
   if (!quoted) return h('span', { class: 'quote gone' }, h('span', {}, t('quoteGone')));
   return h('button', { class: `quote${quoted.mine ? ' me' : ''}`, type: 'button', onclick: onJump },
+    h('span', { class: 'sr' }, `${t('inReplyTo')} `),
     h('b', {}, quoted.mine ? t('quoteYou') : quoted.name),
+    h('span', { class: 'sr' }, ': '),
     h('span', {}, quoteText(quoted)));
 }
 
@@ -129,10 +131,18 @@ export function cancelOnEscape(key) {
 
 // showQuoted scrolls the row a quote names into view inside list and
 // lights it for a moment. It reports whether the row is still drawn.
+// focusRow moves focus to a message a quote led to, so a keyboard or
+// screen reader user lands where the eye does, and reads it next.
+export function focusRow(row) {
+  row.tabIndex = -1;
+  row.focus({ preventScroll: true });
+}
+
 export function showQuoted(list, selector) {
   const row = list?.querySelector(selector);
   if (!row) return false;
   row.scrollIntoView({ block: 'center' });
+  focusRow(row);
   row.classList.add('jumped');
   setTimeout(() => row.classList.remove('jumped'), JUMP_MS);
   return true;

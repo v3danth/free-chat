@@ -3,7 +3,7 @@
 // (docs/design/tonight/README.md: one place to find knocks, no floating
 // cards over the screen).
 
-import { toast } from '../core/dom.js';
+import { retellToast, toast } from '../core/dom.js';
 import { redrawChatsSoon } from '../core/redraw.js';
 import { send } from '../core/socket.js';
 import { movePlace, state } from '../core/state.js';
@@ -32,11 +32,10 @@ export function passKnock(peerId) {
   if (passing.has(peerId)) return;
   const ends = Date.now() + PASS_UNDO_MS;
   const name = state.convos.get(peerId)?.peer.name ?? '';
-  const showLeft = () => {
-    const left = Math.max(0, Math.ceil((ends - Date.now()) / 1000));
-    toast(t('passedToast', { name, left }), false, `pass-${peerId}`, { label: t('undo'), run: () => undoPass(peerId) }, ends - Date.now());
-  };
-  passing.set(peerId, { timer: setTimeout(() => sendPass(peerId), PASS_UNDO_MS), ticker: setInterval(showLeft, 1000) });
+  const text = () => t('passedToast', { name, left: Math.max(0, Math.ceil((ends - Date.now()) / 1000)) });
+  const showLeft = () => toast(text(), false, `pass-${peerId}`, { label: t('undo'), run: () => undoPass(peerId) }, ends - Date.now());
+  const tick = () => retellToast(`pass-${peerId}`, text());
+  passing.set(peerId, { timer: setTimeout(() => sendPass(peerId), PASS_UNDO_MS), ticker: setInterval(tick, 1000) });
   forgetWayBack(peerId);
   if (movePlace('close', peerId)) savePlace();
   redrawChatsSoon();

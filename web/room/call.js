@@ -3,6 +3,7 @@
 // only passes the setup steps (internal/chat/voicecall.go). One call at a
 // time; its phase follows CALL_FLOW and nothing else sets it.
 
+import { say } from '../core/announce.js';
 import { dropNote, h, holdNote, icon, toast } from '../core/dom.js';
 import { redrawChatsSoon } from '../core/redraw.js';
 import { send } from '../core/socket.js';
@@ -48,16 +49,11 @@ function move(event) {
   return true;
 }
 
-// announce tells screen readers what changed, once, from a region that
-// stays on the page (the call bar's clock is not read out).
-function announce(text) {
-  let region = document.getElementById('call-live');
-  if (!region) {
-    region = h('div', { id: 'call-live', class: 'sr', 'aria-live': 'polite' });
-    document.body.append(region);
-  }
-  region.textContent = text;
-}
+// announce tells screen readers what changed, once (the call bar's clock
+// is not read out). The region was made on first use, with its words in
+// the same moment, and NVDA misses a region's first change; core/announce.js
+// keeps one on the page from the start.
+const announce = (text) => say(text);
 
 function connection(peerId) {
   const pc = new RTCPeerConnection({ iceServers: state.callIce });

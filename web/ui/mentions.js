@@ -110,12 +110,26 @@ const optionParts = (pick) => (pick.call
 // while typing "@" in input; picking one writes "@name ". The room is read
 // as each key is typed, because the composer stays the same when the room
 // changes. Returns the popup to place beside the input.
+//
+// It is an ARIA combobox: the box keeps focus, arrows move the picked
+// row, and a screen reader hears each row as it is picked
+// (aria-activedescendant). Rows are not buttons, so Tab never stops on
+// them.
+let mentionLists = 0;
 export function mentionBox(input) {
-  const pop = h('div', { class: 'mention-pop', role: 'listbox', hidden: true });
+  const listId = `mentions-${++mentionLists}`;
+  const pop = h('div', { class: 'mention-pop', role: 'listbox', id: listId, 'aria-label': t('mentionList'), hidden: true });
+  Object.entries({ role: 'combobox', 'aria-autocomplete': 'list', 'aria-controls': listId, 'aria-expanded': 'false' })
+    .forEach(([k, v]) => input.setAttribute(k, v));
   let matches = [];
   let pick = 0;
   const query = () => /(?:^|\s)@([^\s@]{0,32})$/.exec(input.value.slice(0, input.selectionStart ?? input.value.length));
-  const close = () => { pop.hidden = true; matches = []; };
+  const close = () => {
+    pop.hidden = true;
+    matches = [];
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+  };
   const choose = (match) => {
     const caret = input.selectionStart ?? input.value.length;
     const before = input.value.slice(0, caret).replace(/@[^\s@]*$/, `@${match.call ?? match.name} `);
@@ -125,11 +139,14 @@ export function mentionBox(input) {
     close();
   };
   const draw = () => {
-    pop.replaceChildren(...matches.map((match, i) => h('button', {
-      type: 'button', class: `mention-opt${match.call ? ' call' : ''}`, role: 'option', 'aria-selected': String(i === pick),
+    pop.replaceChildren(...matches.map((match, i) => h('div', {
+      class: `mention-opt${match.call ? ' call' : ''}`, role: 'option', id: `${listId}-${i}`, 'aria-selected': String(i === pick),
       onmousedown: (e) => { e.preventDefault(); choose(match); },
     }, optionParts(match))));
     pop.hidden = !matches.length;
+    input.setAttribute('aria-expanded', String(!pop.hidden));
+    if (pop.hidden) input.removeAttribute('aria-activedescendant');
+    else input.setAttribute('aria-activedescendant', `${listId}-${pick}`);
   };
   input.addEventListener('input', () => {
     const m = query();
@@ -153,9 +170,12 @@ export function mentionBox(input) {
       e.preventDefault();
       choose(matches[pick]);
     } else if (e.key === 'Escape') {
+      // One Escape closes the list and nothing else: the reply being
+      // written stays (room/reply.js listens for Escape too).
+      e.stopImmediatePropagation();
       close();
     }
-  });
+  }, true);
   // Leaving the box closes the list a moment later. Coming back before
   // then cancels that close: a tap away and straight back, then "@",
   // must not lose the list it just opened (F79 in docs/test-plan.md).

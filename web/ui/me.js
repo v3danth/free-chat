@@ -7,9 +7,13 @@ import { api } from '../core/api.js';
 import { blockedList } from './blocks.js';
 import { cityRow } from './city.js';
 import {
-  clearFormError, closeButton, createFormMachine, dialog, labelledSwitch, sheet, showFormError, showFormFailure, switchRow, tagEditor,
-  toastError,
+  clearFormError, closeButton, createFormMachine, dialog, labelledSwitch, radioChoices, sheet, showFormError, showFormFailure, switchRow,
+  tagEditor, toastError,
 } from './controls.js';
+import { ROOM_SAY, roomSay, setRoomSay } from '../core/announce.js';
+import { readsEasily, setEasyRead } from '../core/reading.js';
+import { writeJSON } from '../core/store.js';
+import { CURTAIN_KEY, TAP_TO_VIEW_KEY, tapsToView, wantsCurtain } from '../media/private-image.js';
 import { h, toast } from '../core/dom.js';
 import { filePicker } from '../media/media.js';
 import { avatar, pictureStyle } from './person.js';
@@ -40,6 +44,7 @@ function openMe() {
     row(t('myCard'), openEditCard),
     row(t('whoCanKnock'), openReach),
     row(t('sounds'), openSounds),
+    row(t('accessibility'), openAccessibility),
     row(t('blockedPeople'), openBlocked),
     me.kind === 'member' ? row(t('account'), openAccount) : row(t('saveCard'), openSaveCard),
     isStaff() ? row(t('desk'), () => { location.hash = '#desk'; }) : null,
@@ -51,6 +56,19 @@ function openMe() {
 // panel is a sheet with a title, its content and Close.
 function panel(title, ...content) {
   return sheet(h('div', { class: 'dlg' }, h('h3', {}, title), ...content, h('div', { class: 'actions' }, closeButton('btn primary'))));
+}
+
+// openAccessibility holds the settings for people who use a screen
+// reader, cannot hold a press, or read more easily with more room
+// (docs/design/accessibility.md). Kept on this device only.
+function openAccessibility() {
+  panel(t('accessibility'),
+    h('p', { class: 'fine' }, t('accessibilityHelp')),
+    h('div', { class: 'field' }, h('span', { id: 'say-room-label' }, t('sayRoomLabel')), h('small', { class: 'fine' }, t('sayRoomHelp')),
+      radioChoices('say-room-label', ROOM_SAY.map((mode) => [mode, t(`sayRoom_${mode}`)]), roomSay(), setRoomSay)),
+    switchRow(t('tapToViewSetting'), t('tapToViewHelp'), tapsToView(), (on) => writeJSON(TAP_TO_VIEW_KEY, on)),
+    switchRow(t('curtainSetting'), t('curtainHelp'), wantsCurtain(), (on) => writeJSON(CURTAIN_KEY, on)),
+    switchRow(t('easyReadSetting'), t('easyReadHelp'), readsEasily(), setEasyRead));
 }
 
 function openReach() {
@@ -165,7 +183,7 @@ function openEditCard() {
     preview,
     me.kind === 'member'
       ? h('div', { class: 'actions', style: { justifyContent: 'flex-start' } },
-        h('label', { class: 'btn sm', for: 'edit-photo' }, t('changePhoto')), photoIn,
+        h('button', { class: 'btn sm', type: 'button', onclick: () => photoIn.click() }, t('changePhoto')), photoIn,
         h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { photoId = null; Object.assign(preview.style, pictureStyle({ name: me.name, gender: me.gender })); } }, t('removePhoto')))
       : h('p', { class: 'fine' }, t('guestFace')),
     h('label', { class: 'field' }, h('span', {}, t('about')), about),

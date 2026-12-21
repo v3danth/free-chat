@@ -8,6 +8,7 @@
 
 import { NO_NETWORK } from '../core/api.js';
 import { nextState } from '../core/machine.js';
+import { readJSON } from '../core/store.js';
 
 // ONCE is the view-once bubble (docs/chat-states.md). "spent" is final: a
 // photo that reached the screen, or that the server says was opened, never
@@ -240,22 +241,22 @@ const isCaptureChord = (e) => e.metaKey && e.shiftKey;
 export const CAPTURE_SIGNS = new Set(['printscreen', 'chord', 'print']);
 
 // watchExposure calls onExpose(why) when the photo might be captured: the
-// window loses focus (a screenshot tool or another app takes over), the tab
-// is hidden, a screenshot shortcut starts, PrintScreen is released, or the
-// page is printed. It returns the function that stops watching.
+// tab is hidden (another app or tab took over), a screenshot shortcut
+// starts, PrintScreen is released, or the page is printed. It returns the
+// function that stops watching. The window losing focus alone does not
+// count: an on-screen keyboard, dictation and a screen reader's own windows
+// take focus too, and closed a view-once photo before a disabled person
+// could see it (owner, 2026-12-21, docs/design/accessibility.md).
 export function watchExposure(onExpose) {
   const onKeyUp = (e) => { if (e.key === 'PrintScreen') onExpose('printscreen'); };
   const onKeyDown = (e) => { if (isCaptureChord(e)) onExpose('chord'); };
   const onHidden = () => { if (document.visibilityState === 'hidden') onExpose('hidden'); };
-  const onBlur = () => onExpose('blur');
   const onPrint = () => onExpose('print');
-  window.addEventListener('blur', onBlur);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('beforeprint', onPrint);
   document.addEventListener('visibilitychange', onHidden);
   return () => {
-    window.removeEventListener('blur', onBlur);
     window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('beforeprint', onPrint);
@@ -263,12 +264,21 @@ export function watchExposure(onExpose) {
   };
 }
 
+// TAP_TO_VIEW_KEY is the setting in Me that shows a held photo with one
+// tap and hides it with the next. Holding is hard with a tremor or a
+// switch, and a screen reader's tap never holds; everyone else keeps the
+// hold (owner left it to the designer, 2026-12-21).
+export const TAP_TO_VIEW_KEY = 'drift.tapToView';
+export const tapsToView = () => readJSON(TAP_TO_VIEW_KEY) === true;
+
 // holdToView calls onChange(true) while target is pressed (pointer, or
 // Space or Enter when it has focus) and onChange(false) on release. A
 // photo that shows only under a held finger is awkward to screenshot on a
-// phone, and on a desktop the free hand must reach the shortcut. It
-// returns the function that stops listening.
+// phone, and on a desktop the free hand must reach the shortcut. With
+// tapsToView, a press shows it and the next press hides it. It returns
+// the function that stops listening.
 export function holdToView(target, onChange) {
+  if (tapsToView()) return tapToView(target, onChange);
   let held = false;
   const set = (on) => { if (on !== held) { held = on; onChange(on); } };
   const down = (e) => {
@@ -290,27 +300,51 @@ export function holdToView(target, onChange) {
   };
 }
 
+// tapToView is holdToView for those who cannot hold: a click (pointer,
+// Enter, Space or a screen reader's double tap) turns the photo on and
+// off. Leaving the button hides it again.
+function tapToView(target, onChange) {
+  let shown = false;
+  const set = (on) => { if (on !== shown) { shown = on; onChange(on); } };
+  const flip = () => set(!shown);
+  const hide = () => set(false);
+  target.addEventListener('click', flip);
+  target.addEventListener('blur', hide);
+  return () => {
+    target.removeEventListener('click', flip);
+    target.removeEventListener('blur', hide);
+    set(false);
+  };
+}
+
 // watchAttention calls onChange(false) when the person may have looked
-// away from the page (the window loses focus or the mouse leaves it), and
-// onChange(true) when they are back. Snapchat for Web hides chats this way.
+// away from the page (the window loses focus or the tab is hidden), and
+// onChange(true) when they are back: focus returns, or they type, tap or
+// move focus in the page. Snapchat for Web hides chats this way. The mouse
+// leaving the window no longer counts: a keyboard user's parked pointer,
+// an on-screen keyboard or voice control left their own chat blurred while
+// they wrote in it (owner, 2026-12-21, docs/design/accessibility.md).
 export function watchAttention(onChange) {
   const away = () => onChange(false);
   const back = () => { if (document.hasFocus()) onChange(true); };
+  const here = () => onChange(true);
   const onHidden = () => { if (document.visibilityState === 'hidden') away(); };
-  const root = document.documentElement;
+  const signs = [['keydown', here], ['pointerdown', here], ['focusin', here]];
   window.addEventListener('blur', away);
   window.addEventListener('focus', back);
-  root.addEventListener('mouseleave', away);
-  root.addEventListener('mouseenter', back);
+  for (const [type, fn] of signs) document.addEventListener(type, fn, true);
   document.addEventListener('visibilitychange', onHidden);
   return () => {
     window.removeEventListener('blur', away);
     window.removeEventListener('focus', back);
-    root.removeEventListener('mouseleave', away);
-    root.removeEventListener('mouseenter', back);
+    for (const [type, fn] of signs) document.removeEventListener(type, fn, true);
     document.removeEventListener('visibilitychange', onHidden);
   };
 }
+
+// CURTAIN_KEY is the setting in Me that turns the curtain off.
+export const CURTAIN_KEY = 'drift.curtain';
+export const wantsCurtain = () => readJSON(CURTAIN_KEY) !== false;
 
 // createPhotoCache keeps object URLs for profile photos, which are drawn as
 // CSS backgrounds. Each URL is revoked when it falls out, so at most limit

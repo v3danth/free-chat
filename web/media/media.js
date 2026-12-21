@@ -332,7 +332,8 @@ async function shrinkPhoto(file) {
 // photoInput is a hidden file input that hands over the chosen file.
 function photoInput(id, onFile) {
   return h('input', {
-    type: 'file', accept: IMAGE_TYPES, class: 'sr', id,
+    // Opened by its button; never a tab stop of its own, unseen and unnamed.
+    type: 'file', accept: IMAGE_TYPES, class: 'sr', id, tabindex: '-1', 'aria-hidden': 'true',
     onchange: (e) => {
       const file = e.target.files[0];
       e.target.value = '';
@@ -347,7 +348,8 @@ function photoInput(id, onFile) {
 // gets the error of a refused upload.
 export function filePicker(id, onUploaded, onError = toastError) {
   return h('input', {
-    type: 'file', accept: IMAGE_TYPES, class: 'sr', id,
+    // Opened by its button; never a tab stop of its own, unseen and unnamed.
+    type: 'file', accept: IMAGE_TYPES, class: 'sr', id, tabindex: '-1', 'aria-hidden': 'true',
     onchange: async (e) => {
       const file = e.target.files[0];
       e.target.value = '';

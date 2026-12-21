@@ -2,6 +2,7 @@
 // Handlers change state, then ask the panes that show it to catch up;
 // chat phases and the reveal ladder move only through their tables.
 
+import { sayPrivate, sayRoomLine } from '../core/announce.js';
 import { meFromCard } from '../core/cards.js';
 import { toast } from '../core/dom.js';
 import { startMinute, waitMinute } from '../room/sendguard.js';
@@ -186,6 +187,7 @@ const HANDLERS = {
     }
     addFeed(f, atMe);
     if (f.sender_id === state.me?.id) return;
+    if (isRoomVisible() && !document.activeElement?.closest('#side')) sayRoomLine(f.name, f, atMe);
     if (!atMe) {
       notify('room');
       return;
@@ -262,6 +264,7 @@ const HANDLERS = {
       notify(f.knock ? 'knock' : viewing ? 'tick' : 'dm');
       if (!viewing) c.unread++;
       if (f.knock && !viewing) announceKnock(peerId, c.peer.name);
+      else sayPrivate(peerId, c.peer.name, f, viewing);
     }
     saveArchiveSoon();
     if (move === 'stayed') {

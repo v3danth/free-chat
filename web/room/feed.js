@@ -13,7 +13,7 @@ import { FEED_KEEP, isStaff, state } from '../core/state.js';
 import { clock } from '../core/time.js';
 import { genderAge, t } from '../core/words.js';
 import { openPerson } from './people.js';
-import { ROOM_REPLY, quoteBlock, replyButton } from './reply.js';
+import { ROOM_REPLY, focusRow, quoteBlock, replyButton } from './reply.js';
 import { playsRoomGifs } from './roomgifs.js';
 
 // A line continues the one before when the same person wrote it within a
@@ -54,8 +54,14 @@ function feedLine(ev, prev, atMe = isAtMe(ev) || answersMe(ev)) {
   return h('div', { class: `line${cont ? ' cont' : ''}${marks}`, 'data-id': ev.id, 'data-halo': messageHalo(person) },
     cont ? h('span', { class: 'avatar-gap', title: clock(ev.ts) }) : avatar(person, 32),
     h('div', { class: 'body' },
+      // A line that continues a run shows no name or time; a screen
+      // reader still needs them, and to hear that a line is to me.
+      cont ? h('span', { class: 'sr' }, `${ev.name}, ${clock(ev.ts)}: `) : null,
+      atMe ? h('span', { class: 'sr' }, `${t('toYou')}. `) : null,
       cont ? null : h('span', { class: 'meta' },
-        whoName({ ...person, name: ev.name }, 'button', { type: 'button', onclick: () => !mine && openPerson(ev.sender_id, ev.name) }),
+        // My own name opens nothing, so it is not a button to stop on.
+        mine ? whoName({ ...person, name: ev.name }, 'span')
+          : whoName({ ...person, name: ev.name }, 'button', { type: 'button', onclick: () => openPerson(ev.sender_id, ev.name) }),
         mine ? h('span', { class: 'you-tag' }, ` (${t('you')})`) : null,
         person.age ? ` · ${genderAge(person)}` : '',
         ` · ${clock(ev.ts)}`,
@@ -135,6 +141,7 @@ export function showLine(id) {
   const line = feed?.querySelector(`.line[data-id="${CSS.escape(String(id))}"]`);
   if (!line) return false;
   line.scrollIntoView({ block: 'center' });
+  focusRow(line);
   feedPinned = isNearBottom(feed);
   line.classList.add('jumped');
   setTimeout(() => line.classList.remove('jumped'), JUMP_RING_MS);
