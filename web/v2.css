@@ -411,3 +411,25 @@ a.skip-link, a.skip-link:hover { color: var(--bg); text-decoration: none; }
   .badge { border: 1px solid CanvasText; }
   .choice[aria-checked="true"], .chip[aria-pressed="true"], .convo-item[aria-current="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
+
+/* ---------- Gender list, orientation and flags (docs/design/gender-and-pride.md) ---------- */
+.gender-sheet { gap: 12px; }
+.gender-list { display: flex; flex-direction: column; max-height: min(52vh, 460px); overflow-y: auto; }
+.gender-group { margin: 14px 0 4px; font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.gender-row {
+  display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 4px;
+  border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font-size: 0.9375rem; text-align: left;
+}
+.gender-row::after { content: ""; flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line-2); }
+.gender-row[aria-checked="true"]::after { background: var(--text); box-shadow: inset 0 0 0 5px var(--bg); }
+.gender-row:hover { background: var(--hover); }
+.gender-row[hidden], .gender-group[hidden] { display: none; }
+.own-word { display: flex; flex-direction: column; gap: 8px; }
+.own-word .btn { align-self: flex-start; }
+.pride-fields { display: flex; flex-direction: column; gap: 16px; }
+.pride-fields .field > .btn { align-self: flex-start; }
+.flag-field { display: flex; flex-direction: column; gap: 10px; }
+.chip[role="radio"][aria-checked="true"] { border-color: var(--text); color: var(--text); }
+@media (forced-colors: active) {
+  .gender-row[aria-checked="true"]::after { background: Highlight; }
+}

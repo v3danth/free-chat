@@ -128,6 +128,7 @@ var (
 		opt(i(5, "online_since")),
 		always(u(6, "flags")),
 		opt(list(s(7, "tags")), s(8, "about"), s(9, "location"), s(10, "country"), s(11, "knocks_from"), s(12, "city")),
+		opt(s(13, "word"), list(s(14, "orientation")), s(15, "flag")),
 	)}
 
 	// Presence is one person joining or changing their card (card), or
@@ -143,6 +144,8 @@ var (
 		always(u(6, "age"), list(s(7, "tags"))),
 		opt(s(8, "about"), s(9, "location"), s(10, "country"), b(11, "has_photo"), i(12, "online_since"),
 			s(13, "knocks_from"), s(14, "city"), s(15, "photo_url"), u(16, "photo_id")),
+		// 17 to 24 are Self's own; Revealed goes on at 25.
+		opt(s(25, "word"), list(s(26, "orientation")), s(27, "flag")),
 	)
 
 	// Revealed is a person with the photo an open chat lets you see.
@@ -248,6 +251,8 @@ func selfFields() []Field {
 		opt(s(17, "email")),
 		always(b(18, "hide_gender"), b(19, "hide_city"), b(20, "read_receipts"), b(21, "calls")),
 		opt(b(22, "city_picked"), s(23, "city_was"), s(24, "city_country")),
+		always(b(28, "show_orientation")),
+		opt(b(29, "risky")),
 	)
 }
 

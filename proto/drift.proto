@@ -91,6 +91,9 @@ message Card {
   string country = 10;
   string knocks_from = 11;
   string city = 12;
+  string word = 13;
+  repeated string orientation = 14;
+  string flag = 15;
 }
 
 message Presence {
@@ -119,6 +122,9 @@ message Revealed {
   string city = 14;
   string photo_url = 15;
   uint64 photo_id = 16;
+  string word = 25;
+  repeated string orientation = 26;
+  string flag = 27;
 }
 
 message Self {
@@ -138,6 +144,9 @@ message Self {
   string city = 14;
   string photo_url = 15;
   uint64 photo_id = 16;
+  string word = 25;
+  repeated string orientation = 26;
+  string flag = 27;
   string email = 17;
   bool hide_gender = 18;
   bool hide_city = 19;
@@ -146,6 +155,8 @@ message Self {
   bool city_picked = 22;
   string city_was = 23;
   string city_country = 24;
+  bool show_orientation = 28;
+  bool risky = 29;
 }
 
 message Room {

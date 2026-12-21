@@ -654,7 +654,7 @@ func compactCard(c user.Card) []byte {
 	case user.RoleAdmin:
 		flags |= cardAdmin
 	}
-	size := 48 + len(c.Name) + len(c.About) + len(c.Location) + len(c.City)
+	size := 64 + len(c.Name) + len(c.About) + len(c.Location) + len(c.City) + len(c.Word)
 	for _, tag := range c.Tags {
 		size += len(tag) + 2
 	}
@@ -678,7 +678,12 @@ func compactCard(c user.Card) []byte {
 	buf = appendText(buf, 9, c.Location)
 	buf = appendText(buf, 10, c.Country)
 	buf = appendText(buf, 11, string(c.KnocksFrom))
-	return appendText(buf, 12, c.City)
+	buf = appendText(buf, 12, c.City)
+	buf = appendText(buf, 13, c.Word)
+	for _, w := range c.Orientation {
+		buf = wire.AppendString(buf, 14, w)
+	}
+	return appendText(buf, 15, c.Flag)
 }
 
 // appendText appends a text field, or nothing when it is empty.

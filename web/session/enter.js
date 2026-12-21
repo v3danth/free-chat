@@ -5,7 +5,7 @@
 // while the card is filled in.
 
 import { api } from '../core/api.js';
-import { chipGroup, clearFormError, createFormMachine, errorState, showFormError, tagEditor, withBusyButton } from '../ui/controls.js';
+import { clearFormError, createFormMachine, errorState, showFormError, tagEditor, withBusyButton } from '../ui/controls.js';
 import { isFormLocked } from '../core/forms.js';
 import { $, h, icon } from '../core/dom.js';
 import { pictureStyle } from '../ui/person.js';
@@ -17,7 +17,8 @@ import { startRoom } from './screens.js';
 import { setSession } from './session.js';
 import { enterDraft, screen } from '../core/state.js';
 import { brand } from '../ui/topbar.js';
-import { GENDERS, HERO_POINTS, HOME_LINKS, t } from '../core/words.js';
+import { HERO_POINTS, HOME_LINKS, t } from '../core/words.js';
+import { createGenderPicker } from '../ui/identity.js';
 import { countTap } from '../core/events.js';
 import { fullDate } from '../core/time.js';
 
@@ -209,7 +210,8 @@ function cardFields(d, form, machine, message, resume, draw) {
     h('div', { class: 'card-face' }, preview,
       h('label', { class: 'field', 'data-field': 'name' }, h('span', {}, t('name')), bind('name', { name: 'name', maxlength: 32, required: true, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', oninput: showPreview })),
       h('label', { class: 'field age', 'data-field': 'age' }, h('span', {}, t('age')), bind('age', { name: 'age', type: 'number', min: 18, max: 99, required: true, inputmode: 'numeric', placeholder: '18+' }))),
-    h('div', { class: 'field', 'data-field': 'gender' }, h('span', {}, t('gender')), chipGroup(t('gender'), GENDERS, d.gender, (v) => { d.gender = v; showPreview(); fixing('gender'); })),
+    h('div', { class: 'field', 'data-field': 'gender' }, h('span', {}, t('gender')),
+      createGenderPicker(d, ({ gender, word }) => { d.gender = gender; d.word = word; showPreview(); fixing('gender'); })),
     // A new account fits one screen without the Bio and the tags; they
     // are in My card. A guest writes them here: one optional line, the
     // same one My card edits, read on the card and the profile.
@@ -257,7 +259,7 @@ function clearProblem(form, field) {
 }
 
 // profileBody is the card the server is asked to make.
-const profileBody = (d, honeypot) => ({ name: d.name.trim(), gender: d.gender, age: Number(d.age), tags: d.tags, about: d.mode === 'guest' ? d.about.trim() : '', accept_terms: true, website: honeypot, automated: looksAutomated() });
+const profileBody = (d, honeypot) => ({ name: d.name.trim(), gender: d.gender, word: d.word || '', age: Number(d.age), tags: d.tags, about: d.mode === 'guest' ? d.about.trim() : '', accept_terms: true, website: honeypot, automated: looksAutomated() });
 
 // login asks for a session with an email and password. restore brings
 // back an account its owner deleted (Keep my account).

@@ -163,6 +163,11 @@ func (c *Client) shownUser() user.User {
 	if !c.staffReady && u.Role.AtLeast(user.RoleModerator) {
 		u.Role = user.RoleUser
 	}
+	// Someone now in a country where being LGBTQ is a crime shows none of
+	// it, wherever they signed up (user.Card.Shielded).
+	if user.IsRiskyCountry(c.cityCountry) {
+		u.Profile.Word, u.Settings.Orientation, u.Settings.ShowOrientation, u.Settings.Flag = "", nil, false, ""
+	}
 	return u
 }
 

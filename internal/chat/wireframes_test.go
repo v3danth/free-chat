@@ -18,7 +18,8 @@ func sampleFrames() []any {
 	blank := ""
 	card := user.Card{ID: 181234567890123, Kind: user.KindMember, Role: user.RoleModerator, Name: "Maya", Gender: "female",
 		Age: 27, Tags: []string{"night owl", "chai"}, About: "hi", Location: "Pune", Country: "IN", HasPhoto: true,
-		OnlineSince: 1797700000, KnocksFrom: user.KnocksMembers, City: "Pune"}
+		OnlineSince: 1797700000, KnocksFrom: user.KnocksMembers, City: "Pune",
+		Word: "trans-woman", Orientation: []string{"lesbian", "queer"}, Flag: "trans"}
 	shown := user.Revealed{Card: card, Photo: "/media/t/abc", PhotoID: 77}
 	bare := user.Revealed{Card: user.Card{ID: 5, Kind: user.KindGuest, Role: user.RoleUser, Name: "bo", Age: 18}}
 	image := &imageView{MediaID: 9, URL: "/media/t/x", ThumbURL: "/media/t/x?thumb", Animated: true, Library: true}
@@ -135,7 +136,8 @@ type wireFixture struct {
 func fixtureFrames() [][]byte {
 	maya := compactCard(user.Card{ID: 181234567890123, Kind: user.KindMember, Role: user.RoleAdmin, Name: "Maya", Gender: "female",
 		Age: 27, Tags: []string{"night owl", "chai"}, About: "hi", Location: "Pune", Country: "IN", HasPhoto: true,
-		OnlineSince: 1797700000, KnocksFrom: user.KnocksMembers, City: "Pune"})
+		OnlineSince: 1797700000, KnocksFrom: user.KnocksMembers, City: "Pune",
+		Word: "trans-woman", Orientation: []string{"lesbian", "queer"}, Flag: "trans"})
 	bo := compactCard(user.Card{ID: 5, Kind: user.KindGuest, Role: user.RoleUser, Name: "bo", Age: 18})
 	line := chatEvent{ID: 412345678901999, RoomID: 1, SenderID: 41234, Name: "ravi", Content: "hi \"there\"   <b>"}
 	gif := chatEvent{ID: 412345678902000, RoomID: 1, SenderID: 5, Name: "bo", Filtered: true, ReplyTo: 412345678901999,

@@ -16,7 +16,7 @@ import { reachBar } from '../ui/reach.js';
 import { redrawChatsSoon, renderSide } from '../core/redraw.js';
 import { openReport } from '../ui/report.js';
 import { isAdmin, isStaff, movePlace, screen, state } from '../core/state.js';
-import { STAFF_ROLES, genderAge, genderLabel, t } from '../core/words.js';
+import { genderAge, genderLabel, orientationText, STAFF_ROLES, t } from '../core/words.js';
 import { hasDoor, isStarted, saveArchive } from './convos.js';
 import { BROWSE, browseOrder, neighbour, placeIn, stepFrom } from './browse.js';
 import { createMachine } from '../core/machine.js';
@@ -479,7 +479,9 @@ function backToProfile(id) {
 function profileSheet(id) {
   const card = state.online.get(id);
   const c = state.convos.get(id);
-  const facts = [genderLabel(c?.peer.gender || card.gender) && genderAge({ ...card, gender: c?.peer.gender || card.gender }), placeLine(card, state.me?.country, countryName), card.kind === 'member' ? 'member' : ''].filter(Boolean);
+  // An open chat may know the gender a stranger cannot see, and its word.
+  const known = { ...card, gender: c?.peer.gender || card.gender, word: c?.peer.word || card.word };
+  const facts = [genderLabel(known.gender) && genderAge(known), orientationText(card), placeLine(card, state.me?.country, countryName), card.kind === 'member' ? 'member' : ''].filter(Boolean);
   // closing runs an action once the profile is out of the way.
   const closing = (run) => (e) => { closeOwnDialog(e); run(); };
 

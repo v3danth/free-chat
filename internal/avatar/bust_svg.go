@@ -9,6 +9,9 @@ import (
 func FaceSVG(f Face) []byte {
 	l := f.layers()
 	p := paintFor(f.Finish, l, genderColours[f.Gender])
+	if l.flag != nil {
+		p = paint{} // a flag mask has no finish
+	}
 	var b strings.Builder
 	b.Grow(24 << 10)
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="22 22 156 156">`)
@@ -38,6 +41,15 @@ func FaceSVG(f Face) []byte {
 		if d != "" {
 			b.WriteString(`<path d="` + d + `" fill="` + colour + `" stroke="` + colour + `"/>`)
 		}
+	}
+	if l.flag != nil {
+		for _, part := range l.flag {
+			facets(part.d, part.colour)
+		}
+		facets(l.dark, sceneInk)
+		b.WriteString(`</g>`)
+		b.WriteString(`<path d="` + l.trim + `" fill="none" stroke="` + flagTrim + `" stroke-opacity="` + flagTrimOpacity + `" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/></svg>`)
+		return []byte(b.String())
 	}
 	for i, d := range l.tones {
 		facets(d, p.tones[i])

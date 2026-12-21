@@ -21,7 +21,7 @@ func TestSchemaAndSettings(t *testing.T) {
 	ctx := context.Background()
 	for pragma, want := range map[string]string{
 		"journal_mode": "wal", "synchronous": "1", "foreign_keys": "1", "temp_store": "2",
-		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "26", "cache_size": "-65536",
+		"mmap_size": "0", "wal_autocheckpoint": "0", "user_version": "27", "cache_size": "-65536",
 	} {
 		var got string
 		if err := db.QueryRowContext(ctx, "PRAGMA "+pragma).Scan(&got); err != nil {
@@ -74,6 +74,10 @@ var undoWatchedNetworks = []string{
 	`ALTER TABLE users DROP COLUMN no_calls`,
 	`ALTER TABLE users DROP COLUMN picked_city`, // added by upgrade 23
 	`ALTER TABLE users DROP COLUMN picked_city_country`,
+	`ALTER TABLE users DROP COLUMN gender_word`, // added by upgrade 26
+	`ALTER TABLE users DROP COLUMN orientation`,
+	`ALTER TABLE users DROP COLUMN show_orientation`,
+	`ALTER TABLE users DROP COLUMN flag`,
 	`ALTER TABLE banned_devices DROP COLUMN source_user_id`,
 	`ALTER TABLE users DROP COLUMN net_hash`,
 	`DROP TABLE watched_networks`,
@@ -124,7 +128,7 @@ func TestUpgradeFromVersion1(t *testing.T) {
 	}
 	defer db.Close()
 	var version, users, durations int
-	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 26 {
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != 27 {
 		t.Fatalf("version = %d, %v", version, err)
 	}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil || users != 1 {
@@ -587,6 +591,10 @@ func TestUpgradeTakesTheRenderPrint(t *testing.T) {
 		`ALTER TABLE users DROP COLUMN no_calls`,
 		`ALTER TABLE users DROP COLUMN picked_city`, // added by upgrade 23
 		`ALTER TABLE users DROP COLUMN picked_city_country`,
+		`ALTER TABLE users DROP COLUMN gender_word`, // added by upgrade 26
+		`ALTER TABLE users DROP COLUMN orientation`,
+		`ALTER TABLE users DROP COLUMN show_orientation`,
+		`ALTER TABLE users DROP COLUMN flag`,
 		`PRAGMA user_version = 20`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
@@ -670,6 +678,10 @@ func TestUpgradeRekeysLookAlikeNames(t *testing.T) {
 		`INSERT INTO users (id, kind, name, name_key, gender, age, email, password_hash) VALUES (3, 'member', 'Nova', 'nova', 'female', 25, 'c@x.test', 'h')`,
 		`INSERT INTO users (id, kind, name, name_key, gender, age) VALUES (4, 'guest', 'N0va', 'n0va', 'female', 25)`,
 		`INSERT INTO users (id, kind, name, name_key, gender, age) VALUES (5, 'guest', 'maya.rose', 'maya.rose', 'female', 25)`,
+		`ALTER TABLE users DROP COLUMN gender_word`, // added by upgrade 26
+		`ALTER TABLE users DROP COLUMN orientation`,
+		`ALTER TABLE users DROP COLUMN show_orientation`,
+		`ALTER TABLE users DROP COLUMN flag`,
 		`PRAGMA user_version = 24`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
@@ -710,6 +722,10 @@ func TestUpgradeUndoesDigitLookAlikes(t *testing.T) {
 		`INSERT INTO users (id, kind, name, name_key, gender, age, email, password_hash) VALUES (1, 'member', 'Nova', 'nova', 'female', 25, 'a@x.test', 'h')`,
 		`INSERT INTO users (id, kind, name, name_key, gender, age, email, password_hash) VALUES (2, 'member', 'N0va', 'nova#2', 'female', 25, 'b@x.test', 'h')`,
 		`INSERT INTO users (id, kind, name, name_key, gender, age) VALUES (3, 'guest', 'Bi11', 'blll', 'male', 30)`,
+		`ALTER TABLE users DROP COLUMN gender_word`, // added by upgrade 26
+		`ALTER TABLE users DROP COLUMN orientation`,
+		`ALTER TABLE users DROP COLUMN show_orientation`,
+		`ALTER TABLE users DROP COLUMN flag`,
 		`PRAGMA user_version = 25`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {

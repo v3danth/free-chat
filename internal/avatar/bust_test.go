@@ -88,7 +88,7 @@ func TestFaceEndpoint(t *testing.T) {
 		mux.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
 		return rec
 	}
-	rec := get(URLV3("Night Owl", "female"))
+	rec := get(URLV3("Night Owl", "female", ""))
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/svg+xml" || !strings.HasPrefix(body, "<svg") {
 		t.Fatalf("face: %d %s %.80s", rec.Code, rec.Header().Get("Content-Type"), body)
@@ -99,13 +99,13 @@ func TestFaceEndpoint(t *testing.T) {
 	if strings.Contains(body, "night owl") {
 		t.Error("the name must not appear in the image")
 	}
-	if get(URLV3("Night Owl", "male")).Body.String() == body {
+	if get(URLV3("Night Owl", "male", "")).Body.String() == body {
 		t.Error("gender must change the face")
 	}
 	if rec := get("/avatar/v3/robot/night%20owl"); rec.Code != http.StatusBadRequest {
 		t.Errorf("unknown gender: %d", rec.Code)
 	}
-	if got, want := URLV3("  Night  Owl ", ""), "/avatar/v3/unset/night%20owl"; got != want {
+	if got, want := URLV3("  Night  Owl ", "", ""), "/avatar/v3/unset/night%20owl"; got != want {
 		t.Errorf("URLV3 = %q, want %q", got, want)
 	}
 }

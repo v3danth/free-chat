@@ -47,7 +47,7 @@ func FuzzFaceURL(f *testing.F) {
 		if len(name) > 128 || !utf8.ValidString(name) {
 			return // the route refuses longer names; card names are valid UTF-8
 		}
-		link := URLV3(name, gender)
+		link := URLV3(name, gender, "")
 		segments := strings.Split(link, "/")
 		if len(segments) != 5 {
 			t.Fatalf("URLV3(%q) = %q is not /avatar/v3/{gender}/{name}", name, link)

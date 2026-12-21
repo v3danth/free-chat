@@ -30,7 +30,7 @@ type Repository interface {
 	GetByEmail(ctx context.Context, email string) (User, error)
 	// UpdateCard changes the editable card fields; photoID must belong to
 	// the user and not be removed, or ErrPhotoNotYours.
-	UpdateCard(ctx context.Context, id uint64, tags []string, about, location string, photoID *uint64) error
+	UpdateCard(ctx context.Context, id uint64, p Profile, photoID *uint64) error
 	UpdateSettings(ctx context.Context, id uint64, s Settings) error
 	// TouchMany marks every id seen now, in as few statements as it can.
 	TouchMany(ctx context.Context, ids []uint64) error
@@ -74,21 +74,21 @@ func NewRepository(db *sql.DB) *SQLiteRepository {
 }
 
 const selectUser = `
-	SELECT u.id, u.kind, u.role, u.name, u.gender, u.age, u.tags, u.about, u.location,
-	       u.knocks_from, u.hide_gender, u.hide_city, u.no_receipts, u.no_calls, u.picked_city, u.picked_city_country, u.country_code, u.photo_media_id, m.file_key, u.email, u.password_hash,
+	SELECT u.id, u.kind, u.role, u.name, u.gender, u.gender_word, u.age, u.tags, u.about, u.location,
+	       u.knocks_from, u.hide_gender, u.hide_city, u.no_receipts, u.no_calls, u.picked_city, u.picked_city_country, u.orientation, u.show_orientation, u.flag, u.country_code, u.photo_media_id, m.file_key, u.email, u.password_hash,
 	       u.token_version, u.banned_until, u.muted_until, u.deleted_at, u.ip_hash, u.net_hash, u.terms_version, u.last_seen_at, u.created_at
 	FROM users u
 	LEFT JOIN media m ON m.id = u.photo_media_id AND m.removed_at IS NULL `
 
 func (r *SQLiteRepository) Create(ctx context.Context, u User) (User, error) {
 	const query = `
-		INSERT INTO users (kind, role, name, name_key, gender, age, tags, about, location,
+		INSERT INTO users (kind, role, name, name_key, gender, gender_word, age, tags, about, location,
 		                   country_code, email, password_hash, ip_hash, net_hash, terms_version, terms_accepted_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE CURRENT_TIMESTAMP END)`
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE CURRENT_TIMESTAMP END)`
 
 	p := u.Profile
 	terms := nullString(u.TermsVersion)
-	res, err := r.db.ExecContext(ctx, query, u.Kind, u.Role, p.Name, NameKey(p.Name), p.Gender, p.Age, tagsJSON(p.Tags),
+	res, err := r.db.ExecContext(ctx, query, u.Kind, u.Role, p.Name, NameKey(p.Name), p.Gender, p.Word, p.Age, tagsJSON(p.Tags),
 		p.About, p.Location, nullString(u.Country), u.Email, u.PasswordHash, u.IPHash, u.NetHash, terms, terms)
 	switch {
 	case database.IsDuplicateKeyOn(err, memberKeyColumn):
@@ -114,9 +114,12 @@ func (r *SQLiteRepository) GetByEmail(ctx context.Context, email string) (User, 
 	return r.one(ctx, selectUser+`WHERE u.email = ?`, email)
 }
 
-func (r *SQLiteRepository) UpdateCard(ctx context.Context, id uint64, tags []string, about, location string, photoID *uint64) error {
+// UpdateCard saves the parts of p a person may change after signing up:
+// tags, about, location and the gender word. Name, age and gender group
+// are fixed.
+func (r *SQLiteRepository) UpdateCard(ctx context.Context, id uint64, p Profile, photoID *uint64) error {
 	const query = `
-		UPDATE users SET tags = ?, about = ?, location = ?, photo_media_id = ?
+		UPDATE users SET tags = ?, about = ?, location = ?, gender_word = ?, photo_media_id = ?
 		WHERE id = ? AND (? IS NULL OR EXISTS (
 			SELECT 1 FROM media WHERE id = ? AND owner_id = ? AND removed_at IS NULL))`
 
@@ -124,14 +127,15 @@ func (r *SQLiteRepository) UpdateCard(ctx context.Context, id uint64, tags []str
 	if photoID != nil {
 		none = ErrPhotoNotYours
 	}
-	return database.ExecOne(ctx, r.db, none, query, tagsJSON(tags), about, location, photoID, id, photoID, photoID, id)
+	return database.ExecOne(ctx, r.db, none, query, tagsJSON(p.Tags), p.About, p.Location, p.Word, photoID, id, photoID, photoID, id)
 }
 
 func (r *SQLiteRepository) UpdateSettings(ctx context.Context, id uint64, s Settings) error {
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE users SET knocks_from = ?, hide_gender = ?, hide_city = ?, no_receipts = ?, no_calls = ?,
-		                 picked_city = ?, picked_city_country = ? WHERE id = ?`,
-		s.KnocksFrom, s.HideGender, s.HideCity, s.NoReceipts, s.NoCalls, s.City, s.CityCountry, id)
+		                 picked_city = ?, picked_city_country = ?, orientation = ?, show_orientation = ?, flag = ? WHERE id = ?`,
+		s.KnocksFrom, s.HideGender, s.HideCity, s.NoReceipts, s.NoCalls, s.City, s.CityCountry,
+		strings.Join(s.Orientation, ","), s.ShowOrientation, s.Flag, id)
 	return err
 }
 
@@ -283,17 +287,21 @@ func scanUser(row interface{ Scan(...any) error }) (User, error) {
 		terms                  sql.NullString
 		banned, muted, deleted sql.NullTime
 		tags                   []byte
+		orientation            string
 	)
 	err := row.Scan(
-		&u.ID, &u.Kind, &u.Role, &u.Profile.Name, &u.Profile.Gender, &u.Profile.Age,
+		&u.ID, &u.Kind, &u.Role, &u.Profile.Name, &u.Profile.Gender, &u.Profile.Word, &u.Profile.Age,
 		&tags, &u.Profile.About, &u.Profile.Location, &u.Settings.KnocksFrom,
 		&u.Settings.HideGender, &u.Settings.HideCity, &u.Settings.NoReceipts, &u.Settings.NoCalls,
-		&u.Settings.City, &u.Settings.CityCountry, &country, &u.PhotoID,
+		&u.Settings.City, &u.Settings.CityCountry, &orientation, &u.Settings.ShowOrientation, &u.Settings.Flag, &country, &u.PhotoID,
 		&u.PhotoKey, &u.Email, &u.PasswordHash, &u.TokenVersion, &banned, &muted,
 		&deleted, &u.IPHash, &u.NetHash, &terms, &u.LastSeenAt, &u.CreatedAt,
 	)
 	if err == nil {
 		err = json.Unmarshal(tags, &u.Profile.Tags)
+	}
+	if orientation != "" {
+		u.Settings.Orientation = strings.Split(orientation, ",")
 	}
 	u.Country = country.String
 	u.TermsVersion = terms.String

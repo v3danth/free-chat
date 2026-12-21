@@ -29,29 +29,37 @@ var genderColours = map[string]string{
 	GenderUnset:  "#A3A1A8",
 }
 
-// GenderKey is the gender as it appears in a v3 URL; anything unknown,
-// including a hidden gender, is GenderUnset.
+// GenderKey is what colours the mask in a v3 URL: the gender, or a pride
+// flag as flag-<name>; anything unknown, including a hidden gender, is
+// GenderUnset.
 func GenderKey(gender string) string {
-	if _, ok := genderColours[gender]; ok {
+	if _, ok := genderColours[gender]; ok || flagOf(gender) != "" {
 		return gender
 	}
 	return GenderUnset
 }
 
-// URLV3 is where the v3 face for name and gender is served. The gender is
-// in the path because it colours the mask, so a person who reveals it gets
-// a new image instead of a stale cached one.
-func URLV3(name, gender string) string {
-	return "/avatar/" + VersionV3 + "/" + GenderKey(gender) + "/" + url.PathEscape(Normalize(name))
+// URLV3 is where the v3 face for name is served, coloured by its flag if
+// it wears one and its gender otherwise. The colour is in the path, so a
+// person who reveals their gender or picks a flag gets a new image
+// instead of a stale cached one.
+func URLV3(name, gender, flag string) string {
+	key := gender
+	if flag != "" {
+		key = flagPrefix + flag
+	}
+	return "/avatar/" + VersionV3 + "/" + GenderKey(key) + "/" + url.PathEscape(Normalize(name))
 }
 
 // Face is every decision behind a v3 face; For3 is pure.
 type Face struct {
 	Name, Gender string
-	Animal       maskSpec
-	Body         bustShape
-	Finish       finish
-	draws        [faceDraws]float64
+	// Flag is the pride flag the mask wears, "" for the gender colour.
+	Flag   string
+	Animal maskSpec
+	Body   bustShape
+	Finish finish
+	draws  [faceDraws]float64
 }
 
 // faceDraws: 0 animal, 1 rare finish, 2 body, 3-5 head and shoulder size,
@@ -72,7 +80,10 @@ func For3(name, gender string) Face {
 		h = (h ^ uint32(r)) * 16777619
 	}
 	next := mulberry32(h)
-	f := Face{Name: key, Gender: GenderKey(gender)}
+	f := Face{Name: key, Gender: GenderKey(gender), Flag: flagOf(gender)}
+	if f.Flag != "" {
+		f.Gender = GenderUnset // the flag colours the mask; the gender never shows
+	}
 	for i := range f.draws {
 		f.draws[i] = next()
 	}

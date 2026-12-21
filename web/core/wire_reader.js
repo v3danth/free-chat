@@ -140,6 +140,9 @@ export function createReader(finishers = {}) {
         case 82: out.country = text(lengthEnd(end)); break;
         case 90: out.knocks_from = text(lengthEnd(end)); break;
         case 98: out.city = text(lengthEnd(end)); break;
+        case 106: out.word = text(lengthEnd(end)); break;
+        case 114: (out.orientation ?? (out.orientation = [])).push(text(lengthEnd(end))); break;
+        case 122: out.flag = text(lengthEnd(end)); break;
         default: skip(tag % 8);
       }
     }
@@ -198,6 +201,9 @@ export function createReader(finishers = {}) {
         case 114: out.city = text(lengthEnd(end)); break;
         case 122: out.photo_url = text(lengthEnd(end)); break;
         case 128: out.photo_id = varint(); break;
+        case 202: out.word = text(lengthEnd(end)); break;
+        case 210: (out.orientation ?? (out.orientation = [])).push(text(lengthEnd(end))); break;
+        case 218: out.flag = text(lengthEnd(end)); break;
         default: skip(tag % 8);
       }
     }
@@ -207,7 +213,7 @@ export function createReader(finishers = {}) {
 
   const finishSelf = finishers.Self;
   function readSelf(end) {
-    const out = { id: 0, kind: '', role: '', name: '', age: 0, tags: [], knocks_from: '', hide_gender: false, hide_city: false, read_receipts: false, calls: false };
+    const out = { id: 0, kind: '', role: '', name: '', age: 0, tags: [], knocks_from: '', hide_gender: false, hide_city: false, read_receipts: false, calls: false, show_orientation: false };
     while (at < end) {
       const tag = varint();
       switch (tag) {
@@ -227,6 +233,9 @@ export function createReader(finishers = {}) {
         case 114: out.city = text(lengthEnd(end)); break;
         case 122: out.photo_url = text(lengthEnd(end)); break;
         case 128: out.photo_id = varint(); break;
+        case 202: out.word = text(lengthEnd(end)); break;
+        case 210: (out.orientation ?? (out.orientation = [])).push(text(lengthEnd(end))); break;
+        case 218: out.flag = text(lengthEnd(end)); break;
         case 138: out.email = text(lengthEnd(end)); break;
         case 144: out.hide_gender = varint() !== 0; break;
         case 152: out.hide_city = varint() !== 0; break;
@@ -235,6 +244,8 @@ export function createReader(finishers = {}) {
         case 176: out.city_picked = varint() !== 0; break;
         case 186: out.city_was = text(lengthEnd(end)); break;
         case 194: out.city_country = text(lengthEnd(end)); break;
+        case 224: out.show_orientation = varint() !== 0; break;
+        case 232: out.risky = varint() !== 0; break;
         default: skip(tag % 8);
       }
     }

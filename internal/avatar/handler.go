@@ -11,7 +11,7 @@ const maxNameBytes = 128
 
 var (
 	errName   = apperr.New(apperr.Invalid, "name must be at most 128 bytes")
-	errGender = apperr.New(apperr.Invalid, "gender must be female, male, non-binary, femboy, couple, other or unset")
+	errGender = apperr.New(apperr.Invalid, "gender must be female, male, non-binary, femboy, couple, other, unset or flag-<flag>")
 )
 
 // Routes serves faces. Faces are pure functions of the path, so they
@@ -28,7 +28,7 @@ var faces = newRenderCache(renderBudget)
 func serveFace(w http.ResponseWriter, r *http.Request) {
 	name, err := nameOf(r)
 	gender := r.PathValue("gender")
-	if _, ok := genderColours[gender]; err == nil && !ok {
+	if err == nil && GenderKey(gender) != gender {
 		err = errGender
 	}
 	if err != nil {

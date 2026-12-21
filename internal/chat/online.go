@@ -44,6 +44,7 @@ func selfWithCity(u user.User, city string) user.Self {
 func selfAt(u user.User, found geo.Place) user.Self {
 	self := selfWithCity(u, cityRoomName(placedBy(found, u.Settings)))
 	self.CityCountry, self.CityPicked = found.Country, holdsPickedCity(found, u.Settings)
+	self.Risky = self.Risky || user.IsRiskyCountry(found.Country)
 	return self
 }
 
@@ -54,6 +55,7 @@ func selfAt(u user.User, found geo.Place) user.Self {
 func selfOfClient(u user.User, c *Client) user.Self {
 	self := selfWithCity(u, c.city)
 	self.CityCountry, self.CityPicked = c.cityCountry, c.cityPicked
+	self.Risky = self.Risky || user.IsRiskyCountry(c.cityCountry)
 	if !c.cityPicked && c.cityCountry != "" {
 		self.CityWas = u.Settings.City
 	}

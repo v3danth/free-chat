@@ -17,6 +17,7 @@ import { CURTAIN_KEY, TAP_TO_VIEW_KEY, tapsToView, wantsCurtain } from '../media
 import { h, toast } from '../core/dom.js';
 import { filePicker } from '../media/media.js';
 import { avatar, pictureStyle } from './person.js';
+import { createPrideFields } from './identity.js';
 import { reachChoices } from './reach.js';
 import { rememberProfile } from '../session/profile.js';
 import { redrawChatsSoon, renderSignedIn } from '../core/redraw.js';
@@ -140,6 +141,22 @@ function saveSwitch(key, box) {
   };
 }
 
+// savePride saves one change to my gender word, orientation or flag and
+// answers with the new me. A flag changes my face, so everything is drawn
+// again; a refusal says why and leaves the field as it was.
+async function savePride(change) {
+  clearFormError();
+  try {
+    state.me = await api('PATCH', '/me', change);
+    rememberProfile(state.me);
+    toast(t('saved'), false, 'setting');
+    if ('flag' in change) renderSignedIn();
+  } catch (ex) {
+    showFormError(t('settingFailed', { why: asSentence(ex.message) }));
+  }
+  return state.me;
+}
+
 function settingSwitch(key, label, help) {
   const box = h('input', { type: 'checkbox', role: 'switch', class: 'switch', checked: savedSettings(state.me)[key] });
   box.addEventListener('change', saveSwitch(key, box));
@@ -189,6 +206,7 @@ function openEditCard() {
     h('label', { class: 'field' }, h('span', {}, t('about')), about),
     h('div', { class: 'field' }, h('span', {}, t('tags')), tagBox.el),
     settingSwitch('hide_gender', t('hideGender'), t('hideGenderHelp')),
+    createPrideFields(me, savePride),
     cityRow(),
     settingSwitch('hide_city', t('hideCity'), t('hideCityHelp')),
     settingSwitch('read_receipts', t('readReceipts'), t('readReceiptsHelp')),

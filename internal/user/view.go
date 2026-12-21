@@ -31,6 +31,21 @@ type Card struct {
 	// is near them tonight. It comes from the address they connect from,
 	// is never stored, and is empty when unknown or hidden (HideCity).
 	City string `json:"city,omitempty"`
+	// Word is the gender word (identity.go); empty with the gender hidden.
+	// Orientation is on only when its owner shows it, and Flag is the
+	// pride flag the face wears. None of the three leaves a country where
+	// being LGBTQ is a crime (Shielded).
+	Word        string   `json:"word,omitempty"`
+	Orientation []string `json:"orientation,omitempty"`
+	Flag        string   `json:"flag,omitempty"`
+}
+
+// Shielded is the card with nothing that could out its owner: no gender
+// word, orientation or flag. It is what anyone sees of a person who signed
+// up in, or is now in, a country where being LGBTQ is a crime.
+func (c Card) Shielded() Card {
+	c.Word, c.Orientation, c.Flag = "", nil, ""
+	return c
 }
 
 // Revealed is a Card plus the sharp photo. PhotoID lets the viewer report
@@ -49,6 +64,11 @@ type Self struct {
 	KnocksFrom KnockPolicy `json:"knocks_from"`
 	HideGender bool        `json:"hide_gender"`
 	HideCity   bool        `json:"hide_city"`
+	// ShowOrientation is the switch for Orientation on the card. Risky says
+	// the person signed up in a country where being LGBTQ is a crime, so
+	// the page keeps orientation and the flag switched off.
+	ShowOrientation bool `json:"show_orientation"`
+	Risky           bool `json:"risky,omitempty"`
 	// ReadReceipts is Settings.NoReceipts the right way up, for the switch.
 	ReadReceipts bool `json:"read_receipts"`
 	// Calls is Settings.NoCalls the right way up, for the switch.
@@ -75,7 +95,14 @@ func ToCard(u User, onlineSince time.Time) Card {
 		Country:  u.Country,
 	}
 	if !u.Settings.HideGender {
-		c.Gender = u.Profile.Gender
+		c.Gender, c.Word = u.Profile.Gender, u.Profile.Word
+	}
+	if u.Settings.ShowOrientation {
+		c.Orientation = u.Settings.Orientation
+	}
+	c.Flag = u.Settings.Flag
+	if IsRiskyCountry(u.Country) {
+		c = c.Shielded()
 	}
 	if u.Settings.KnocksFrom != KnocksAnyone {
 		c.KnocksFrom = u.Settings.KnocksFrom
@@ -92,6 +119,9 @@ func ToCard(u User, onlineSince time.Time) Card {
 func ToKnown(u User, onlineSince time.Time) Revealed {
 	c := ToCard(u, onlineSince)
 	c.Gender = u.Profile.Gender
+	if !IsRiskyCountry(u.Country) {
+		c.Word = u.Profile.Word
+	}
 	return Revealed{Card: c}
 }
 
@@ -111,7 +141,12 @@ func ToSelf(u User) Self {
 	if u.PhotoID != nil {
 		own = mediapath.OwnURL(*u.PhotoID, mediapath.Full)
 	}
-	return Self{Revealed: ToRevealed(u, time.Time{}, own), Email: u.Email,
+	self := Self{Revealed: ToRevealed(u, time.Time{}, own), Email: u.Email,
 		KnocksFrom: u.Settings.KnocksFrom, HideGender: u.Settings.HideGender, HideCity: u.Settings.HideCity,
+		ShowOrientation: u.Settings.ShowOrientation, Risky: IsRiskyCountry(u.Country),
 		ReadReceipts: !u.Settings.NoReceipts, Calls: !u.Settings.NoCalls}
+	// Their own choices, even those not on the card, so the switches show
+	// what is saved.
+	self.Word, self.Orientation, self.Flag = u.Profile.Word, u.Settings.Orientation, u.Settings.Flag
+	return self
 }

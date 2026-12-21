@@ -59,6 +59,13 @@ type Settings struct {
 	// still there, so nobody can place themselves in a city abroad.
 	City        string
 	CityCountry string
+	// Orientation is up to three words from Orientations; it is on the
+	// card only when ShowOrientation is on. Flag is the pride flag the
+	// face wears, "" for the face in the gender colour. Neither is ever
+	// shown where being LGBTQ is a crime (IsRiskyCountry).
+	Orientation     []string
+	ShowOrientation bool
+	Flag            string
 }
 
 var errKnockFrom = apperr.New(apperr.Invalid, "knocks_from must be anyone, members, women, men or nobody")

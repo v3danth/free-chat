@@ -38,6 +38,13 @@ CREATE TABLE users (
     -- empty for the city guessed from their address.
     picked_city         TEXT NOT NULL DEFAULT '',
     picked_city_country TEXT NOT NULL DEFAULT '',
+    -- How they describe their gender inside the gender group, up to three
+    -- orientation words (comma-separated), whether the card shows them,
+    -- and the pride flag the face wears (internal/user/identity.go).
+    gender_word      TEXT NOT NULL DEFAULT '' CHECK (length(gender_word) <= 24),
+    orientation      TEXT NOT NULL DEFAULT '',
+    show_orientation INTEGER NOT NULL DEFAULT 0,
+    flag             TEXT NOT NULL DEFAULT '',
     -- Typed by the user ("Mumbai"). Optional.
     location       TEXT NOT NULL DEFAULT '' CHECK (length(location) <= 40),
     -- Two-letter country code from GeoIP at sign-up. NULL when unknown.

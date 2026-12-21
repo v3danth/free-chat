@@ -37,7 +37,7 @@ var upgrader = websocket.Upgrader{
 
 type Profiles interface {
 	GetByID(ctx context.Context, id uint64) (user.User, error)
-	UpdateCard(ctx context.Context, id uint64, tags []string, about, location string, photoID *uint64) error
+	UpdateCard(ctx context.Context, id uint64, p user.Profile, photoID *uint64) error
 	UpdateSettings(ctx context.Context, id uint64, s user.Settings) error
 }
 
@@ -179,18 +179,25 @@ type cardUpdate struct {
 	// City is a city picked from GET /cities, or "" to go back to the
 	// one guessed from the address.
 	City *string `json:"city"`
+	// Word is the gender word, inside the gender group already stored.
+	// Orientation, ShowOrientation and Flag are settings (user.Settings).
+	Word            *string   `json:"word"`
+	Orientation     *[]string `json:"orientation"`
+	ShowOrientation *bool     `json:"show_orientation"`
+	Flag            *string   `json:"flag"`
 }
 
 // changesCard reports whether the update touches the card itself, so
 // switching a setting costs no rewrite of the card.
 func (req cardUpdate) changesCard() bool {
-	return req.Tags != nil || req.About != nil || req.Location != nil || len(req.PhotoID) > 0
+	return req.Tags != nil || req.About != nil || req.Location != nil || req.Word != nil || len(req.PhotoID) > 0
 }
 
 // changesSettings reports whether the update touches any setting, so a
 // plain card edit costs no extra write.
 func (req cardUpdate) changesSettings() bool {
-	return req.KnocksFrom != nil || req.HideGender != nil || req.HideCity != nil || req.ReadReceipts != nil || req.Calls != nil || req.City != nil
+	return req.KnocksFrom != nil || req.HideGender != nil || req.HideCity != nil || req.ReadReceipts != nil || req.Calls != nil ||
+		req.City != nil || req.Orientation != nil || req.ShowOrientation != nil || req.Flag != nil
 }
 
 // citySearch is the answer to GET /cities: the caller's country, by
@@ -249,6 +256,9 @@ func (req cardUpdate) applySettings(s user.Settings, country string) (user.Setti
 	if req.Calls != nil {
 		s.NoCalls = !*req.Calls
 	}
+	if s, err = req.applyPride(s); err != nil {
+		return s, err
+	}
 	if req.City != nil {
 		switch city := *req.City; {
 		case city == "":
@@ -257,6 +267,28 @@ func (req cardUpdate) applySettings(s user.Settings, country string) (user.Setti
 			s.City, s.CityCountry = city, country
 		default:
 			return s, errCityAbroad
+		}
+	}
+	return s, nil
+}
+
+// applyPride merges orientation, its switch and the flag. In a country
+// where being LGBTQ is a crime the page offers none of them; a request
+// that sets them anyway is held to the same rule by the card, which never
+// shows them there (user.Card.Shielded).
+func (req cardUpdate) applyPride(s user.Settings) (user.Settings, error) {
+	var err error
+	if req.Orientation != nil {
+		if s.Orientation, err = user.ParseOrientation(*req.Orientation); err != nil {
+			return s, err
+		}
+	}
+	if req.ShowOrientation != nil {
+		s.ShowOrientation = *req.ShowOrientation
+	}
+	if req.Flag != nil {
+		if s.Flag, err = user.ParseFlag(*req.Flag); err != nil {
+			return s, err
 		}
 	}
 	return s, nil
@@ -283,6 +315,11 @@ func (req cardUpdate) apply(u user.User) (user.Profile, *uint64, error) {
 	}
 	if req.Location != nil {
 		if p.Location, err = user.ParseLocation(*req.Location); err != nil {
+			return p, nil, err
+		}
+	}
+	if req.Word != nil {
+		if p.Word, err = user.ParseWord(*req.Word, p.Gender); err != nil {
 			return p, nil, err
 		}
 	}
@@ -352,7 +389,7 @@ func (h handler) updateMe(w http.ResponseWriter, r *http.Request, id auth.Identi
 	}
 
 	if req.changesCard() {
-		if err := h.profiles.UpdateCard(r.Context(), id.UserID, p.Tags, p.About, p.Location, photo); err != nil {
+		if err := h.profiles.UpdateCard(r.Context(), id.UserID, p, photo); err != nil {
 			httpx.Error(w, err)
 			return
 		}

@@ -6,5 +6,6 @@
 // too; folding it here as well keeps one browser cache entry per face.
 export const faceKey = (name) => (name || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase() || 'stranger';
 
-// faceURL is the face drawn for name in gender's colours.
-export const faceURL = (name, gender) => `/avatar/v3/${gender}/${encodeURIComponent(faceKey(name))}`;
+// faceURL is the face drawn for name in gender's colours, or wearing a
+// pride flag (internal/avatar/flag.go).
+export const faceURL = (name, gender, flag) => `/avatar/v3/${flag ? `flag-${flag}` : gender}/${encodeURIComponent(faceKey(name))}`;

@@ -10,10 +10,10 @@ import { readJSON, storedKeys, writeJSON, writeStore } from '../core/store.js';
 // account id says whose keys the card leaves behind (forgetEarlierGuest).
 export function rememberProfile(me) {
   writeJSON(PROFILE_KEY, {
-    id: me.id, kind: me.kind, name: me.name, gender: me.gender, age: me.age, tags: me.tags || [],
+    id: me.id, kind: me.kind, name: me.name, gender: me.gender, word: me.word || '', age: me.age, tags: me.tags || [],
     location: me.location || '', about: me.about || '', email: me.email || '',
   });
-  writeJSON(LAST_CARD_KEY, { name: me.name, gender: me.gender, age: me.age, tags: me.tags || [] });
+  writeJSON(LAST_CARD_KEY, { name: me.name, gender: me.gender, word: me.word || '', age: me.age, tags: me.tags || [] });
 }
 
 // lastCard is the card last used on this browser, without the email.
@@ -51,7 +51,7 @@ export function draftFromProfile(saved, linkName) {
   return {
     mode: profile?.kind === 'member' && !linkName ? 'signin' : 'guest',
     name: linkName || profile?.name || '', tags: [...(profile?.tags || [])], agreed: false,
-    age: profile?.age ? String(profile.age) : '', gender: profile?.gender || '', email: profile?.email || '', about: profile?.about || '',
+    age: profile?.age ? String(profile.age) : '', gender: profile?.gender || '', word: profile?.word || '', email: profile?.email || '', about: profile?.about || '',
   };
 }
 

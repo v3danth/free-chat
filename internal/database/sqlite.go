@@ -27,7 +27,7 @@ import (
 var schema string
 
 // schemaVersion is stored in PRAGMA user_version once schema.sql is loaded.
-const schemaVersion = 26
+const schemaVersion = 27
 
 // upgrades bring a database from the version it is keyed by to the next,
 // so a dev database keeps its accounts across a small schema change.
@@ -246,6 +246,11 @@ var upgrades = map[int]string{
 	// A person may pick their own city, inside the country they are in.
 	23: `ALTER TABLE users ADD COLUMN picked_city TEXT NOT NULL DEFAULT '';
 	ALTER TABLE users ADD COLUMN picked_city_country TEXT NOT NULL DEFAULT ''`,
+	// Gender words, orientation and pride flags (docs/design/gender-and-pride.md).
+	26: `ALTER TABLE users ADD COLUMN gender_word TEXT NOT NULL DEFAULT '' CHECK (length(gender_word) <= 24);
+	ALTER TABLE users ADD COLUMN orientation TEXT NOT NULL DEFAULT '';
+	ALTER TABLE users ADD COLUMN show_orientation INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE users ADD COLUMN flag TEXT NOT NULL DEFAULT ''`,
 }
 
 // codeUpgrades are the upgrades SQL cannot do on its own, by the version

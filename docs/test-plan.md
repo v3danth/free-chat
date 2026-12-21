@@ -1500,6 +1500,19 @@ from the lists themselves.
 
 ---
 
+## 37. PRIDE
+
+Gender words, orientation and flag faces (docs/design/gender-and-pride.md).
+
+| ID | State | Move | Ends in | Check |
+|---|---|---|---|---|
+| PRIDE-1 | front page | look at I am, press Other, search, pick | card | three chips: Woman, Man, Other; Other opens the grouped list; search hides rows and empty groups; the picked word shows on the Other chip, is saved with its group, and others read it ("Trans woman, 25") |
+| PRIDE-2 | the list | write my own word | card | it needs a filter group (Women, Men, Non-binary people) before it is used; saved as written in that group |
+| PRIDE-3 | My card | pick orientation words | same | up to 3; a fourth says "Up to 3."; saved but not on the profile others see |
+| PRIDE-4 | My card | Show on my card | profile | others see "Lesbian, Queer, Bisexual" on the profile |
+| PRIDE-5 | My card | Wear a flag on my face, pick Trans | every face | my face and the face others see is /avatar/v3/flag-trans/..., drawn in the trans flag's colours |
+| PRIDE-6 | in a country where being LGBTQ is a crime | open My card; others look | same | My card says why instead of the switches; others see no gender word, orientation or flag, even when they were saved |
+
 ## Coverage list
 
 Every row above is one (state, event) pair. Its id is the first column.

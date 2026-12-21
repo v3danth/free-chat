@@ -85,6 +85,9 @@ type Profile struct {
 	Tags     []string // what they are here for, in their own words
 	About    string
 	Location string
+	// Word is how they describe their gender inside the Gender group: a
+	// word from the list (identity.go) or their own; "" for none.
+	Word string
 }
 
 type User struct {
@@ -311,6 +314,7 @@ var (
 	errNameWords = apperr.New(apperr.Invalid, "that name is not allowed")
 	errTextWords = apperr.New(apperr.Invalid, "your profile contains words that are not allowed")
 	errTagWords  = apperr.New(apperr.Invalid, "a tag contains words that are not allowed")
+	errWordWords = apperr.New(apperr.Invalid, "that gender word is not allowed")
 )
 
 // Screened applies the word filter to everything others will read. A name
@@ -324,6 +328,9 @@ func (p Profile) Screened(screen Screen) (Profile, error) {
 		if _, masked, blocked := screen(tag); masked || blocked {
 			return Profile{}, errTagWords
 		}
+	}
+	if _, masked, blocked := screen(p.Word); masked || blocked {
+		return Profile{}, errWordWords
 	}
 	about, _, aboutBlocked := screen(p.About)
 	location, _, locBlocked := screen(p.Location)
@@ -342,6 +349,7 @@ type ProfileInput struct {
 	Tags     []string `json:"tags"`
 	About    string   `json:"about"`
 	Location string   `json:"location"`
+	Word     string   `json:"word"`
 }
 
 func (in ProfileInput) Parse() (Profile, error) {
@@ -368,5 +376,9 @@ func (in ProfileInput) Parse() (Profile, error) {
 	if err != nil {
 		return Profile{}, err
 	}
-	return Profile{Name: name, Gender: gender, Age: uint8(in.Age), Tags: tags, About: about, Location: location}, nil
+	word, err := ParseWord(in.Word, gender)
+	if err != nil {
+		return Profile{}, err
+	}
+	return Profile{Name: name, Gender: gender, Age: uint8(in.Age), Tags: tags, About: about, Location: location, Word: word}, nil
 }

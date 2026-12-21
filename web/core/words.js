@@ -93,7 +93,16 @@ const WORDS = {
   calledAll: '{name} called everyone in the room', calledAllIn: '{name} called everyone in {room}',
   callAnyHint: 'Highlight for everyone here', callAllHint: 'Alert everyone here',
   newLines: '{n} new messages', newLine: '1 new message',
-  appHeading: 'Drift chat', skipToBox: 'Skip to message box', skipToSide: 'Skip to people and chats', accessibility: 'Accessibility', accessibilityHelp: 'Kept on this device only.',
+  appHeading: 'Drift chat',
+  genderOther: 'Other', genderListTitle: 'How do you describe yourself?', genderSearch: 'Search',
+  ownWordHead: 'Not listed', ownWordPlaceholder: 'Write your own, up to 24 letters', ownWordGroup: 'Show me when people filter for',
+  ownWordNeedsGroup: 'Pick who sees you in their filters.', ownWordShort: 'Write 2 to 24 letters.', usePick: 'Use this',
+  myGenderWord: 'How I describe my gender', myGenderWordHelp: 'From the list, or your own word. Your filter group stays the same.',
+  orientationTitle: 'Who I am into', orientationHelp: 'Optional, up to 3. Only you see it until you switch on Show on my card. Nobody can filter by it.',
+  showOrientation: 'Show on my card', showOrientationHelp: 'Off by default.',
+  flagFace: 'Wear a flag on my face', flagFaceHelp: 'Off by default. Anyone who sees your face sees the flag.',
+  riskyHidden: 'Hidden here: where being LGBTQ is a crime, Drift never shows orientation, gender words or flag faces.',
+  orientationMax: 'Up to 3.', pride: 'Pride', skipToBox: 'Skip to message box', skipToSide: 'Skip to people and chats', accessibility: 'Accessibility', accessibilityHelp: 'Kept on this device only.',
   sayRoomLabel: 'Read new room messages aloud', sayRoomHelp: 'For screen readers. Private chats are always read.',
   sayRoom_all: 'Every message', sayRoom_mentions: 'Only to me', sayRoom_off: 'Off',
   tapToViewSetting: 'Tap to show private photos', tapToViewHelp: 'One tap shows a photo, a second hides it, instead of press and hold.',
@@ -253,6 +262,32 @@ const WORDS = {
 };
 
 export const GENDERS = { female: 'Woman', male: 'Man', 'non-binary': 'Non-binary', femboy: 'Femboy', couple: 'Couple', other: 'Other' };
+
+// GENDER_LIST is the list behind Other on the card (internal/user/identity.go
+// has the same words): each group is the filter its words put a person in.
+export const GENDER_LIST = [
+  { group: 'female', label: 'Women', words: { woman: 'Woman', 'trans-woman': 'Trans woman', 'cis-woman': 'Cis woman', transfeminine: 'Transfeminine' } },
+  { group: 'male', label: 'Men', words: { man: 'Man', 'trans-man': 'Trans man', 'cis-man': 'Cis man', transmasculine: 'Transmasculine' } },
+  {
+    group: 'non-binary', label: 'Non-binary and more',
+    words: { 'non-binary': 'Non-binary', genderqueer: 'Genderqueer', genderfluid: 'Genderfluid', agender: 'Agender', bigender: 'Bigender', 'two-spirit': 'Two-Spirit', questioning: 'Questioning' },
+  },
+  { group: 'femboy', label: 'Femboys', words: { femboy: 'Femboy' } },
+  { group: 'couple', label: 'Couples', words: { 'couple-mf': 'Couple: woman and man', 'couple-ff': 'Couple: two women', 'couple-mm': 'Couple: two men', 'couple-other': 'Couple: other' } },
+];
+
+// OWN_WORD_GROUPS are the filters a person's own word may go in.
+export const OWN_WORD_GROUPS = { female: 'Women', male: 'Men', 'non-binary': 'Non-binary people' };
+
+export const ORIENTATIONS = {
+  straight: 'Straight', gay: 'Gay', lesbian: 'Lesbian', bisexual: 'Bisexual', pansexual: 'Pansexual', queer: 'Queer',
+  asexual: 'Asexual', demisexual: 'Demisexual', 'bi-curious': 'Bi-curious', questioning: 'Questioning',
+};
+
+export const FLAGS = {
+  rainbow: 'Rainbow', trans: 'Trans', bi: 'Bi', pan: 'Pan', lesbian: 'Lesbian', gay: 'Gay men', nonbinary: 'Non-binary', ace: 'Asexual',
+  aro: 'Aromantic', genderqueer: 'Genderqueer', genderfluid: 'Genderfluid', agender: 'Agender', bigender: 'Bigender',
+};
 export const KNOCKS = { anyone: 'Anyone', women: 'Only women', men: 'Only men', members: 'Only members', nobody: 'Nobody right now' };
 
 // REACH says each knocks_from setting as the sentence on top of Tonight.
@@ -296,6 +331,10 @@ export const t = (key, vars = {}) => (WORDS[key] ?? key).replace(/\{(\w+)\}/g, (
 
 export const genderLabel = (g) => GENDERS[g] ?? g;
 
+// wordLabel is a gender word as people read it: the list's label, or the
+// person's own word as they wrote it.
+export const wordLabel = (word) => GENDER_LIST.find((g) => Object.hasOwn(g.words, word))?.words[word] ?? word;
+
 // asSentence turns a server error ("you cannot moderate yourself") into a
 // sentence people can read on its own.
 export const asSentence = (text) => {
@@ -327,4 +366,7 @@ export const deletedText = (keepDays) => (keepDays > 0 ? t('deletedWithin', { da
 export const onceHelpText = (once, moving) => `${t(once ? 'onceHelp' : 'keepHelp')} ${t(moving ? 'gifNotNamed' : 'copiesNamed')}`;
 
 // genderAge reads "Woman, 25", or "25" for someone who hides their gender.
-export const genderAge = (person) => [genderLabel(person.gender), person.age].filter(Boolean).join(', ');
+export const genderAge = (person) => [person.word ? wordLabel(person.word) : genderLabel(person.gender), person.age].filter(Boolean).join(', ');
+
+// orientationText is someone's orientation words, "Lesbian, Queer".
+export const orientationText = (person) => (person.orientation ?? []).map((o) => ORIENTATIONS[o] ?? o).join(', ');

@@ -1256,7 +1256,7 @@ func TestResumeUsesTheLiveCopyWhileOnline(t *testing.T) {
 	asha := h.join("asha")
 	ctx := context.Background()
 	// Write the table behind the hub's back: only Resume's source can tell.
-	if err := h.users.UpdateCard(ctx, asha.id, nil, "written to the table", "", nil); err != nil {
+	if err := h.users.UpdateCard(ctx, asha.id, user.Profile{About: "written to the table"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	u, err := h.auth.Resume(ctx, asha.token, auth.Origin{})

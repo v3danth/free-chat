@@ -7,14 +7,17 @@ import { faceURL } from '../core/face.js';
 import { redrawChatsSoon, refreshPerson } from '../core/redraw.js';
 import { FEATURES } from '../core/features.js';
 import { photos, state } from '../core/state.js';
-import { GENDERS, STAFF_ROLES } from '../core/words.js';
+import { FLAGS, GENDERS, STAFF_ROLES } from '../core/words.js';
 import { nicknameOf } from '../core/nicknames.js';
 
 // faceOf is someone's masked face; everyone has one. The mask takes the
 // gender's colour, so it is built from the gender this viewer knows right
-// now, which changes when an open chat reveals a hidden gender.
+// now, which changes when an open chat reveals a hidden gender. A person
+// who wears a flag has it instead, if the server sent it (never from a
+// country where that could out them).
 function faceOf(person) {
-  return faceURL(person.name, Object.hasOwn(GENDERS, person.gender ?? '') ? person.gender : 'unset');
+  const flag = Object.hasOwn(FLAGS, person.flag ?? '') ? person.flag : '';
+  return faceURL(person.name, Object.hasOwn(GENDERS, person.gender ?? '') ? person.gender : 'unset', flag);
 }
 
 // The halo is a gender's colour round the face: blue for men, pink for

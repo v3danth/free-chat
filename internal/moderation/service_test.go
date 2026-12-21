@@ -486,7 +486,7 @@ func TestImageReportsNeedVisibilityAndOnlyHide(t *testing.T) {
 		t.Fatalf("unseen image: %v", err)
 	}
 	// Once both choose to get closer, the other side sees the photo and may report it.
-	if err := f.users.UpdateCard(ctx, owner.UserID, nil, "", "", ptr(uint64(5))); err != nil {
+	if err := f.users.UpdateCard(ctx, owner.UserID, user.Profile{}, ptr(uint64(5))); err != nil {
 		t.Fatal(err)
 	}
 	f.live.shared[[2]uint64{min(owner.UserID, b.UserID), max(owner.UserID, b.UserID)}] = true

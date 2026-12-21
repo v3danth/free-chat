@@ -263,6 +263,9 @@ type faceLayers struct {
 	inlay, dark, trim                                string
 	ramp                                             [6]string
 	inlayColour, darkColour, accent                  string
+	// flag is the mask painted with a pride flag (flag.go), only for a
+	// face that wears one.
+	flag []colouredPath
 }
 
 func writeFacet(p *pathData, t facet, dx, dy float64) {
@@ -287,6 +290,9 @@ func (f Face) layers() faceLayers {
 		mesh[4][6][0] = spec.flare[0] - 0.2
 	}
 	halves := [2]halfMask{buildHalfMask(spec, mesh, g, -1), buildHalfMask(spec, mesh, g, 1)}
+	if f.Flag != "" {
+		l.flag = chevronFacets(halves, flagStripes[f.Flag])
+	}
 
 	base := genderColours[f.Gender]
 	l.accent = accentFor(base, f.draws[7])
